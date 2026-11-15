@@ -1,0 +1,1095 @@
+using System.Security.Cryptography;
+using System.Text;
+using System.Text.Json;
+using ArdaNova.Application.Common.Interfaces;
+using ArdaNova.Application.Common.Results;
+using ArdaNova.Application.DTOs;
+using ArdaNova.Application.Services.Interfaces;
+using ArdaNova.Domain.Models.Entities;
+using Microsoft.Extensions.Configuration;
+
+namespace ArdaNova.Application.Services.Implementations;
+
+/// <summary>
+/// Implements ArdaNova commercial primitives (invoices, payment requests, HMAC-signed
+/// access links, Identomat KYC vendor deferral tracking, ownership receipts, and
+/// account document reports) backed by Prisma-aligned repositories and the deferral ledger.
+/// </summary>
+public sealed class CommercialDocumentsService : ICommercialDocumentsService
+{
+    private const string PaymentRequestNumberPrefix = "REQ-";
+    private const int DefaultLinkExpiryMinutes = 15;
+    private const int MaxLinkExpiryMinutes = 120;
+    private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
+
+    private static readonly IReadOnlySet<string> AllowedHolderClasses = new HashSet<string>(StringComparer.Ordinal)
+    {
+        "CONTRIBUTOR",
+        "INVESTOR",
+        "FOUNDER",
+        "MEMBER"
+    };
+
+    private static readonly IReadOnlyDictionary<string, string> DefaultDocumentTitles =
+        new Dictionary<string, string>(StringComparer.Ordinal)
+        {
+            [AccountDocumentTypes.MonthlyStatement] = "Monthly Account Activity Statement",
+            [AccountDocumentTypes.PayoutLedgerReport] = "Payout & Cash-Out Ledger Report",
+            [AccountDocumentTypes.OwnershipCertificate] = "Account Ownership Receipt Certificate",
+            [AccountDocumentTypes.KycConsentAttestation] = "KYC & Custody Consent Attestation",
+            [AccountDocumentTypes.TaxActivitySummary] = "Commercial & Payout Activity Summary"
+        };
+
+    private readonly IRepository<CommercialInvoice> _invoiceRepository;
+    private readonly IRepository<OwnershipReceiptRecord> _receiptRepository;
+    private readonly IRepository<AccountDocumentRecord> _documentRepository;
+    private readonly IUnitOfWork _unitOfWork;
+    private readonly IConfiguration _configuration;
+    private readonly IAzoaDeferralLedger? _deferralLedger;
+    private readonly IRepository<TokenAllocation>? _allocationRepository;
+    private readonly IRepository<PayoutRequest>? _payoutRepository;
+    private readonly IAzoaCustodialAccountService? _custodialAccountService;
+
+    public CommercialDocumentsService(
+        IRepository<CommercialInvoice> invoiceRepository,
+        IRepository<OwnershipReceiptRecord> receiptRepository,
+        IRepository<AccountDocumentRecord> documentRepository,
+        IUnitOfWork unitOfWork,
+        IConfiguration configuration,
+        IAzoaDeferralLedger? deferralLedger = null,
+        IRepository<TokenAllocation>? allocationRepository = null,
+        IRepository<PayoutRequest>? payoutRepository = null,
+        IAzoaCustodialAccountService? custodialAccountService = null)
+    {
+        _invoiceRepository = invoiceRepository ?? throw new ArgumentNullException(nameof(invoiceRepository));
+        _receiptRepository = receiptRepository ?? throw new ArgumentNullException(nameof(receiptRepository));
+        _documentRepository = documentRepository ?? throw new ArgumentNullException(nameof(documentRepository));
+        _unitOfWork = unitOfWork ?? throw new ArgumentNullException(nameof(unitOfWork));
+        _configuration = configuration ?? throw new ArgumentNullException(nameof(configuration));
+        _deferralLedger = deferralLedger;
+        _allocationRepository = allocationRepository;
+        _payoutRepository = payoutRepository;
+        _custodialAccountService = custodialAccountService;
+    }
+
+    public Task<Result<SignedAccessLinkDto>> MintSignedAccessLinkAsync(
+        string actorUserId,
+        MintSignedAccessLinkRequest request,
+        CancellationToken cancellationToken = default)
+    {
+        if (string.IsNullOrWhiteSpace(actorUserId))
+        {
+            return Task.FromResult(Result<SignedAccessLinkDto>.Failure("Authenticated actor ID is required."));
+        }
+
+        if (request is null || string.IsNullOrWhiteSpace(request.Scope))
+        {
+            return Task.FromResult(Result<SignedAccessLinkDto>.Failure("Access link scope is required."));
+        }
+
+        var normalizedScope = request.Scope.Trim().ToLowerInvariant();
+        if (!CommercialAccessLinkScopes.All.Contains(normalizedScope))
+        {
+            return Task.FromResult(Result<SignedAccessLinkDto>.Failure($"Unsupported access link scope '{request.Scope}'."));
+        }
+
+        if (!TryResolveSigningKey(out var signingKey, out var usingFallbackKey, out var keyError))
+        {
+            return Task.FromResult(Result<SignedAccessLinkDto>.Failure(keyError!));
+        }
+
+        var entries = _deferralLedger?.EvaluateAndRecordConfiguredGaps() ?? Array.Empty<ProviderDeferralEntryDto>();
+        var ttlMinutes = Math.Clamp(request.ExpiresInMinutes ?? DefaultLinkExpiryMinutes, 1, MaxLinkExpiryMinutes);
+        var createdAt = DateTime.UtcNow;
+        var expiresAt = createdAt.AddMinutes(ttlMinutes);
+        var linkId = $"lnk_{Guid.NewGuid():N}"[..20];
+        var rideAlongToken = ToBase64Url(RandomNumberGenerator.GetBytes(24));
+        var signature = ComputeAccessLinkSignature(
+            signingKey,
+            actorUserId.Trim(),
+            normalizedScope,
+            request.TargetResourceId?.Trim(),
+            rideAlongToken,
+            expiresAt);
+
+        var baseUrl = ResolveAccessLinkBaseUrl();
+        var signedUrl = BuildSignedAccessUrl(
+            baseUrl,
+            normalizedScope,
+            actorUserId.Trim(),
+            request.TargetResourceId?.Trim(),
+            request.ReturnUrl?.Trim(),
+            rideAlongToken,
+            expiresAt,
+            signature);
+
+        var hasTransportDeferral = entries.Any(e =>
+            string.Equals(e.Status, "deferred", StringComparison.OrdinalIgnoreCase)
+            && (string.Equals(e.ReasonCode, AzoaDeferralReasons.AzoaNodeTransportUnconfigured, StringComparison.Ordinal)
+                || (normalizedScope == CommercialAccessLinkScopes.Kyc
+                    && string.Equals(e.ReasonCode, AzoaDeferralReasons.IdentomatVendorCredentialsPending, StringComparison.Ordinal))
+                || (normalizedScope == CommercialAccessLinkScopes.CashOut
+                    && string.Equals(e.ReasonCode, AzoaDeferralReasons.LiveBankPayoutCredentialsPending, StringComparison.Ordinal))));
+
+        var relevantDeferral = entries.FirstOrDefault(e =>
+            string.Equals(e.Status, "deferred", StringComparison.OrdinalIgnoreCase)
+            && ((normalizedScope == CommercialAccessLinkScopes.Kyc && e.ReasonCode == AzoaDeferralReasons.IdentomatVendorCredentialsPending)
+                || (normalizedScope == CommercialAccessLinkScopes.CashOut && e.ReasonCode == AzoaDeferralReasons.LiveBankPayoutCredentialsPending)
+                || e.ReasonCode == AzoaDeferralReasons.AzoaNodeTransportUnconfigured));
+
+        var deferralStatus = hasTransportDeferral
+            ? "deferred_credentials"
+            : usingFallbackKey ? "sandbox_preview" : "active";
+
+        var dto = new SignedAccessLinkDto(
+            LinkId: linkId,
+            ExternalSubject: actorUserId.Trim(),
+            Scope: normalizedScope,
+            TargetResourceId: request.TargetResourceId?.Trim(),
+            ReturnUrl: request.ReturnUrl?.Trim(),
+            SignedUrl: signedUrl,
+            Signature: signature,
+            RideAlongToken: rideAlongToken,
+            ExpiresAt: expiresAt,
+            CreatedAt: createdAt,
+            Provider: normalizedScope == CommercialAccessLinkScopes.Kyc ? "Identomat" : "ArdaNovaCommercialLinks",
+            DeferralStatus: deferralStatus,
+            DeferredReason: relevantDeferral?.ReasonCode ?? (usingFallbackKey ? AzoaDeferralReasons.CommercialLinkSigningKeyFallback : null));
+
+        return Task.FromResult(Result<SignedAccessLinkDto>.Success(dto));
+    }
+
+    public bool VerifySignedAccessLink(
+        string externalSubject,
+        string scope,
+        string? targetResourceId,
+        string rideAlongToken,
+        DateTime expiresAtUtc,
+        string signature)
+    {
+        if (string.IsNullOrWhiteSpace(externalSubject)
+            || string.IsNullOrWhiteSpace(scope)
+            || string.IsNullOrWhiteSpace(rideAlongToken)
+            || string.IsNullOrWhiteSpace(signature))
+        {
+            return false;
+        }
+
+        if (expiresAtUtc.ToUniversalTime() < DateTime.UtcNow)
+        {
+            return false;
+        }
+
+        if (!TryResolveSigningKey(out var signingKey, out _, out _))
+        {
+            return false;
+        }
+
+        var expected = ComputeAccessLinkSignature(
+            signingKey,
+            externalSubject.Trim(),
+            scope.Trim().ToLowerInvariant(),
+            targetResourceId?.Trim(),
+            rideAlongToken.Trim(),
+            expiresAtUtc.ToUniversalTime());
+
+        var expectedBytes = Encoding.UTF8.GetBytes(expected);
+        var actualBytes = Encoding.UTF8.GetBytes(signature.Trim());
+        return expectedBytes.Length == actualBytes.Length
+            && CryptographicOperations.FixedTimeEquals(expectedBytes, actualBytes);
+    }
+
+    public async Task<Result<IdentomatSessionStatusDto>> StartOrGetIdentomatSessionAsync(
+        string actorUserId,
+        StartIdentomatSessionRequest? request = null,
+        CancellationToken cancellationToken = default)
+    {
+        if (string.IsNullOrWhiteSpace(actorUserId))
+        {
+            return Result<IdentomatSessionStatusDto>.Failure("Authenticated actor ID is required.");
+        }
+
+        var entries = _deferralLedger?.EvaluateAndRecordConfiguredGaps() ?? Array.Empty<ProviderDeferralEntryDto>();
+        var identomatDeferral = entries.FirstOrDefault(e =>
+            string.Equals(e.ReasonCode, AzoaDeferralReasons.IdentomatVendorCredentialsPending, StringComparison.Ordinal)
+            && string.Equals(e.Status, "deferred", StringComparison.OrdinalIgnoreCase));
+
+        var linkResult = await MintSignedAccessLinkAsync(
+            actorUserId,
+            new MintSignedAccessLinkRequest(
+                Scope: CommercialAccessLinkScopes.Kyc,
+                TargetResourceId: $"kyc_{actorUserId}",
+                ReturnUrl: request?.ReturnUrl,
+                ExpiresInMinutes: 30),
+            cancellationToken);
+
+        var signedAccessUrl = linkResult.IsSuccess ? linkResult.Value?.SignedUrl : null;
+        var sessionId = $"identomat_{(identomatDeferral is null ? "sess" : "def")}_{ShortHash($"{actorUserId}:{DateTime.UtcNow:yyyyMMdd}")[..12]}";
+
+        if (identomatDeferral is null)
+        {
+            var identomatBaseUrl = FirstNonEmpty("Azoa:Identomat:BaseUrl", "Identomat:BaseUrl", "IDENTOMAT_BASE_URL");
+            var verificationUrl = !string.IsNullOrWhiteSpace(identomatBaseUrl)
+                ? $"{identomatBaseUrl.TrimEnd('/')}/sessions/{Uri.EscapeDataString(sessionId)}"
+                : signedAccessUrl;
+
+            return Result<IdentomatSessionStatusDto>.Success(new IdentomatSessionStatusDto(
+                Provider: "Identomat",
+                Status: "Pending",
+                SessionId: sessionId,
+                VerificationUrl: verificationUrl,
+                SignedAccessUrl: signedAccessUrl,
+                DeferralLogged: false,
+                DeferredReason: null,
+                DeferralLoggedAt: null,
+                ExpiresAt: linkResult.Value?.ExpiresAt));
+        }
+
+        return Result<IdentomatSessionStatusDto>.Success(new IdentomatSessionStatusDto(
+            Provider: "Identomat",
+            Status: "PendingVendorCredentials",
+            SessionId: sessionId,
+            VerificationUrl: null,
+            SignedAccessUrl: signedAccessUrl,
+            DeferralLogged: true,
+            DeferredReason: identomatDeferral.ReasonCode,
+            DeferralLoggedAt: identomatDeferral.LoggedAt,
+            ExpiresAt: linkResult.Value?.ExpiresAt));
+    }
+
+    public async Task<Result<CommercialInvoiceDto>> CreateInvoiceAsync(
+        string actorUserId,
+        CreateCommercialInvoiceRequest request,
+        CancellationToken cancellationToken = default)
+    {
+        if (string.IsNullOrWhiteSpace(actorUserId))
+        {
+            return Result<CommercialInvoiceDto>.Failure("Authenticated actor ID is required.");
+        }
+
+        if (request is null || string.IsNullOrWhiteSpace(request.Title))
+        {
+            return Result<CommercialInvoiceDto>.Failure("Invoice title is required.");
+        }
+
+        if (request.LineItems is null || request.LineItems.Count == 0)
+        {
+            return Result<CommercialInvoiceDto>.Failure("At least one invoice line item is required.");
+        }
+
+        var feeMinorUnits = request.FeeMinorUnits ?? 0;
+        if (feeMinorUnits < 0)
+        {
+            return Result<CommercialInvoiceDto>.Failure("Fee minor units cannot be negative.");
+        }
+
+        var normalizedLineItems = new List<InvoiceLineItemDto>(request.LineItems.Count);
+        long subtotal = 0;
+        foreach (var item in request.LineItems)
+        {
+            if (string.IsNullOrWhiteSpace(item.Description))
+            {
+                return Result<CommercialInvoiceDto>.Failure("Each line item must include a description.");
+            }
+
+            if (item.Quantity < 1 || item.UnitPriceMinorUnits < 0)
+            {
+                return Result<CommercialInvoiceDto>.Failure("Line item quantity must be >= 1 and unit price >= 0.");
+            }
+
+            var lineAmount = checked((long)item.Quantity * item.UnitPriceMinorUnits);
+            subtotal = checked(subtotal + lineAmount);
+            normalizedLineItems.Add(new InvoiceLineItemDto(
+                item.Description.Trim(),
+                item.Quantity,
+                item.UnitPriceMinorUnits,
+                lineAmount));
+        }
+
+        var total = checked(subtotal + feeMinorUnits);
+        var currency = NormalizeCurrency(request.CurrencyCode);
+        var now = DateTime.UtcNow;
+        var invoiceId = $"inv_{Guid.NewGuid():N}";
+        var invoiceNumber = $"INV-{now:yyyyMMdd}-{Guid.NewGuid().ToString("N")[..6].ToUpperInvariant()}";
+
+        var linkResult = await MintSignedAccessLinkAsync(
+            actorUserId,
+            new MintSignedAccessLinkRequest(
+                Scope: CommercialAccessLinkScopes.InvoicePay,
+                TargetResourceId: invoiceId,
+                ReturnUrl: request.ReturnUrl,
+                ExpiresInMinutes: 60),
+            cancellationToken);
+
+        var entity = new CommercialInvoice
+        {
+            id = invoiceId,
+            userId = actorUserId.Trim(),
+            projectId = string.IsNullOrWhiteSpace(request.ProjectId) ? null : request.ProjectId.Trim(),
+            invoiceNumber = invoiceNumber,
+            title = request.Title.Trim(),
+            currencyCode = currency,
+            subtotalMinorUnits = subtotal,
+            feeMinorUnits = feeMinorUnits,
+            totalMinorUnits = total,
+            status = CommercialInvoiceStatuses.Open,
+            dueAt = request.DueAt?.ToUniversalTime(),
+            signedPaymentLink = linkResult.IsSuccess ? linkResult.Value?.SignedUrl : null,
+            lineItemsJson = JsonSerializer.Serialize(normalizedLineItems, JsonOptions),
+            createdAt = now
+        };
+
+        await _invoiceRepository.AddAsync(entity, cancellationToken);
+        await _unitOfWork.SaveChangesAsync(cancellationToken);
+
+        return Result<CommercialInvoiceDto>.Success(MapInvoiceDto(entity));
+    }
+
+    public async Task<Result<IReadOnlyList<CommercialInvoiceDto>>> ListInvoicesAsync(
+        string actorUserId,
+        string? status = null,
+        CancellationToken cancellationToken = default)
+    {
+        if (string.IsNullOrWhiteSpace(actorUserId))
+        {
+            return Result<IReadOnlyList<CommercialInvoiceDto>>.Failure("Authenticated actor ID is required.");
+        }
+
+        var trimmedUserId = actorUserId.Trim();
+        var trimmedStatus = string.IsNullOrWhiteSpace(status) ? null : status.Trim().ToLowerInvariant();
+
+        var records = await _invoiceRepository.FindAsync(
+            inv => inv.userId == trimmedUserId
+                   && (trimmedStatus == null || inv.status == trimmedStatus),
+            cancellationToken);
+
+        var dtos = records
+            .OrderByDescending(inv => inv.createdAt)
+            .Select(MapInvoiceDto)
+            .ToArray();
+
+        return Result<IReadOnlyList<CommercialInvoiceDto>>.Success(dtos);
+    }
+
+    public async Task<Result<CommercialInvoiceDto>> GetInvoiceAsync(
+        string actorUserId,
+        string invoiceId,
+        CancellationToken cancellationToken = default)
+    {
+        var ownershipCheck = await LoadOwnedInvoiceAsync(actorUserId, invoiceId, cancellationToken);
+        if (!ownershipCheck.IsSuccess)
+        {
+            return Result<CommercialInvoiceDto>.Failure(ownershipCheck.Error ?? "Invoice not found.");
+        }
+
+        return Result<CommercialInvoiceDto>.Success(MapInvoiceDto(ownershipCheck.Value!));
+    }
+
+    public async Task<Result<CommercialInvoiceDto>> MarkInvoicePaidAsync(
+        string actorUserId,
+        string invoiceId,
+        CancellationToken cancellationToken = default)
+    {
+        var ownershipCheck = await LoadOwnedInvoiceAsync(actorUserId, invoiceId, cancellationToken);
+        if (!ownershipCheck.IsSuccess)
+        {
+            return Result<CommercialInvoiceDto>.Failure(ownershipCheck.Error ?? "Invoice not found.");
+        }
+
+        var entity = ownershipCheck.Value!;
+        if (string.Equals(entity.status, CommercialInvoiceStatuses.Void, StringComparison.OrdinalIgnoreCase)
+            || string.Equals(entity.status, CommercialInvoiceStatuses.Expired, StringComparison.OrdinalIgnoreCase))
+        {
+            return Result<CommercialInvoiceDto>.Failure($"Cannot pay invoice in '{entity.status}' status.");
+        }
+
+        if (!string.Equals(entity.status, CommercialInvoiceStatuses.Paid, StringComparison.OrdinalIgnoreCase))
+        {
+            entity.status = CommercialInvoiceStatuses.Paid;
+            entity.paidAt = DateTime.UtcNow;
+            await _invoiceRepository.UpdateAsync(entity, cancellationToken);
+            await _unitOfWork.SaveChangesAsync(cancellationToken);
+        }
+
+        return Result<CommercialInvoiceDto>.Success(MapInvoiceDto(entity));
+    }
+
+    public async Task<Result<CommercialInvoiceDto>> VoidInvoiceAsync(
+        string actorUserId,
+        string invoiceId,
+        CancellationToken cancellationToken = default)
+    {
+        var ownershipCheck = await LoadOwnedInvoiceAsync(actorUserId, invoiceId, cancellationToken);
+        if (!ownershipCheck.IsSuccess)
+        {
+            return Result<CommercialInvoiceDto>.Failure(ownershipCheck.Error ?? "Invoice not found.");
+        }
+
+        var entity = ownershipCheck.Value!;
+        if (string.Equals(entity.status, CommercialInvoiceStatuses.Paid, StringComparison.OrdinalIgnoreCase))
+        {
+            return Result<CommercialInvoiceDto>.Failure("Cannot void an invoice that has already been paid.");
+        }
+
+        if (!string.Equals(entity.status, CommercialInvoiceStatuses.Void, StringComparison.OrdinalIgnoreCase))
+        {
+            entity.status = CommercialInvoiceStatuses.Void;
+            entity.voidedAt = DateTime.UtcNow;
+            await _invoiceRepository.UpdateAsync(entity, cancellationToken);
+            await _unitOfWork.SaveChangesAsync(cancellationToken);
+        }
+
+        return Result<CommercialInvoiceDto>.Success(MapInvoiceDto(entity));
+    }
+
+    public async Task<Result<PaymentRequestRecordDto>> CreatePaymentRequestAsync(
+        string actorUserId,
+        CreatePaymentRequestInput request,
+        CancellationToken cancellationToken = default)
+    {
+        if (string.IsNullOrWhiteSpace(actorUserId))
+        {
+            return Result<PaymentRequestRecordDto>.Failure("Authenticated actor ID is required.");
+        }
+
+        if (request is null || string.IsNullOrWhiteSpace(request.Title))
+        {
+            return Result<PaymentRequestRecordDto>.Failure("Payment request title is required.");
+        }
+
+        if (request.AmountMinorUnits < 1)
+        {
+            return Result<PaymentRequestRecordDto>.Failure("Payment request amount must be at least 1 minor unit.");
+        }
+
+        var now = DateTime.UtcNow;
+        var requestId = $"req_{Guid.NewGuid():N}";
+        var requestNumber = $"{PaymentRequestNumberPrefix}{now:yyyyMMdd}-{Guid.NewGuid().ToString("N")[..6].ToUpperInvariant()}";
+        var currency = NormalizeCurrency(request.CurrencyCode);
+
+        var linkResult = await MintSignedAccessLinkAsync(
+            actorUserId,
+            new MintSignedAccessLinkRequest(
+                Scope: CommercialAccessLinkScopes.InvoicePay,
+                TargetResourceId: requestId,
+                ReturnUrl: request.ReturnUrl,
+                ExpiresInMinutes: 60),
+            cancellationToken);
+
+        var lineItems = new[]
+        {
+            new InvoiceLineItemDto(
+                string.IsNullOrWhiteSpace(request.Memo) ? request.Title.Trim() : request.Memo.Trim(),
+                1,
+                request.AmountMinorUnits,
+                request.AmountMinorUnits)
+        };
+
+        var entity = new CommercialInvoice
+        {
+            id = requestId,
+            userId = actorUserId.Trim(),
+            projectId = string.IsNullOrWhiteSpace(request.ProjectId) ? null : request.ProjectId.Trim(),
+            invoiceNumber = requestNumber,
+            title = request.Title.Trim(),
+            currencyCode = currency,
+            subtotalMinorUnits = request.AmountMinorUnits,
+            feeMinorUnits = 0,
+            totalMinorUnits = request.AmountMinorUnits,
+            status = CommercialInvoiceStatuses.Open,
+            dueAt = request.DueAt?.ToUniversalTime(),
+            signedPaymentLink = linkResult.IsSuccess ? linkResult.Value?.SignedUrl : null,
+            lineItemsJson = JsonSerializer.Serialize(lineItems, JsonOptions),
+            createdAt = now
+        };
+
+        await _invoiceRepository.AddAsync(entity, cancellationToken);
+        await _unitOfWork.SaveChangesAsync(cancellationToken);
+
+        return Result<PaymentRequestRecordDto>.Success(MapPaymentRequestDto(entity));
+    }
+
+    public async Task<Result<IReadOnlyList<PaymentRequestRecordDto>>> ListPaymentRequestsAsync(
+        string actorUserId,
+        CancellationToken cancellationToken = default)
+    {
+        if (string.IsNullOrWhiteSpace(actorUserId))
+        {
+            return Result<IReadOnlyList<PaymentRequestRecordDto>>.Failure("Authenticated actor ID is required.");
+        }
+
+        var trimmedUserId = actorUserId.Trim();
+        var records = await _invoiceRepository.FindAsync(
+            inv => inv.userId == trimmedUserId && inv.invoiceNumber.StartsWith(PaymentRequestNumberPrefix),
+            cancellationToken);
+
+        var dtos = records
+            .OrderByDescending(inv => inv.createdAt)
+            .Select(MapPaymentRequestDto)
+            .ToArray();
+
+        return Result<IReadOnlyList<PaymentRequestRecordDto>>.Success(dtos);
+    }
+
+    public async Task<Result<OwnershipReceiptDocumentDto>> IssueOwnershipReceiptAsync(
+        string actorUserId,
+        IssueOwnershipReceiptRequest request,
+        CancellationToken cancellationToken = default)
+    {
+        if (string.IsNullOrWhiteSpace(actorUserId))
+        {
+            return Result<OwnershipReceiptDocumentDto>.Failure("Authenticated actor ID is required.");
+        }
+
+        if (request is null || string.IsNullOrWhiteSpace(request.AllocationOrSaleId))
+        {
+            return Result<OwnershipReceiptDocumentDto>.Failure("Allocation or sale ID is required.");
+        }
+
+        var trimmedActor = actorUserId.Trim();
+        var targetRef = request.AllocationOrSaleId.Trim();
+        TokenAllocation? matchedAllocation = null;
+        if (_allocationRepository is not null)
+        {
+            matchedAllocation = await _allocationRepository.GetByIdAsync(targetRef, cancellationToken);
+            if (matchedAllocation is not null && !string.Equals(matchedAllocation.recipientUserId, trimmedActor, StringComparison.Ordinal))
+            {
+                return Result<OwnershipReceiptDocumentDto>.Failure("Access denied for allocation owned by another actor.");
+            }
+        }
+
+        var fiatMinorUnits = request.FiatMinorUnits ?? 0;
+        if (fiatMinorUnits < 0)
+        {
+            return Result<OwnershipReceiptDocumentDto>.Failure("Fiat minor units cannot be negative.");
+        }
+
+        var holderClass = string.IsNullOrWhiteSpace(request.HolderClass)
+            ? matchedAllocation?.holderClass.ToString().ToUpperInvariant() ?? "MEMBER"
+            : request.HolderClass.Trim().ToUpperInvariant();
+        if (!AllowedHolderClasses.Contains(holderClass))
+        {
+            return Result<OwnershipReceiptDocumentDto>.Failure($"Invalid holder class '{request.HolderClass}'.");
+        }
+
+        var unitsFormatted = !string.IsNullOrWhiteSpace(request.UnitsFormatted)
+            ? request.UnitsFormatted.Trim()
+            : matchedAllocation is not null
+                ? matchedAllocation.tokenAmount.ToString(System.Globalization.CultureInfo.InvariantCulture)
+                : "0";
+
+        var currency = NormalizeCurrency(request.CurrencyCode);
+        var now = DateTime.UtcNow;
+        var receiptId = $"rcpt_{Guid.NewGuid():N}";
+        var receiptNumber = $"RCPT-{now:yyyyMMdd}-{Guid.NewGuid().ToString("N")[..6].ToUpperInvariant()}";
+
+        var projectId = request.ProjectId?.Trim() ?? matchedAllocation?.ProjectTokenConfig?.projectId;
+        var projectTokenConfigId = request.ProjectTokenConfigId?.Trim() ?? matchedAllocation?.projectTokenConfigId;
+        var chainTxHash = request.ChainTxHash?.Trim() ?? matchedAllocation?.distributionTxHash;
+
+        var verificationStatus = !string.IsNullOrWhiteSpace(chainTxHash) || !string.IsNullOrWhiteSpace(request.AzoaReceiptId)
+            ? OwnershipReceiptVerificationStatuses.Verified
+            : OwnershipReceiptVerificationStatuses.RecordedPendingChain;
+
+        var contentHash = ComputeReceiptContentHash(
+            receiptNumber,
+            trimmedActor,
+            targetRef,
+            holderClass,
+            unitsFormatted,
+            fiatMinorUnits,
+            currency,
+            now);
+
+        var entity = new OwnershipReceiptRecord
+        {
+            id = receiptId,
+            userId = trimmedActor,
+            projectId = projectId,
+            projectTokenConfigId = projectTokenConfigId,
+            holderClass = holderClass,
+            receiptNumber = receiptNumber,
+            allocationOrSaleId = targetRef,
+            unitsAmount = unitsFormatted,
+            fiatMinorUnits = fiatMinorUnits,
+            currencyCode = currency,
+            contentHash = contentHash,
+            azoaReceiptId = string.IsNullOrWhiteSpace(request.AzoaReceiptId) ? null : request.AzoaReceiptId.Trim(),
+            verificationStatus = verificationStatus,
+            issuedAt = now
+        };
+
+        await _receiptRepository.AddAsync(entity, cancellationToken);
+        await _unitOfWork.SaveChangesAsync(cancellationToken);
+
+        return Result<OwnershipReceiptDocumentDto>.Success(MapReceiptDto(
+            entity,
+            request.AssetSymbol ?? "UNIT",
+            chainTxHash));
+    }
+
+    public async Task<Result<IReadOnlyList<OwnershipReceiptDocumentDto>>> ListOwnershipReceiptsAsync(
+        string actorUserId,
+        CancellationToken cancellationToken = default)
+    {
+        if (string.IsNullOrWhiteSpace(actorUserId))
+        {
+            return Result<IReadOnlyList<OwnershipReceiptDocumentDto>>.Failure("Authenticated actor ID is required.");
+        }
+
+        var trimmedUserId = actorUserId.Trim();
+        var records = await _receiptRepository.FindAsync(r => r.userId == trimmedUserId, cancellationToken);
+
+        var dtos = records
+            .OrderByDescending(r => r.issuedAt)
+            .Select(r => MapReceiptDto(r))
+            .ToArray();
+
+        return Result<IReadOnlyList<OwnershipReceiptDocumentDto>>.Success(dtos);
+    }
+
+    public async Task<Result<OwnershipReceiptDocumentDto>> VerifyOwnershipReceiptAsync(
+        string actorUserId,
+        string receiptIdOrNumber,
+        CancellationToken cancellationToken = default)
+    {
+        if (string.IsNullOrWhiteSpace(actorUserId) || string.IsNullOrWhiteSpace(receiptIdOrNumber))
+        {
+            return Result<OwnershipReceiptDocumentDto>.Failure("Actor ID and receipt identifier are required.");
+        }
+
+        var trimmedUserId = actorUserId.Trim();
+        var lookup = receiptIdOrNumber.Trim();
+        var record = await _receiptRepository.FindOneAsync(
+            r => r.userId == trimmedUserId && (r.id == lookup || r.receiptNumber == lookup),
+            cancellationToken);
+
+        if (record is null)
+        {
+            return Result<OwnershipReceiptDocumentDto>.Failure("Ownership receipt not found.");
+        }
+
+        var expectedHash = ComputeReceiptContentHash(
+            record.receiptNumber,
+            record.userId,
+            record.allocationOrSaleId,
+            record.holderClass,
+            record.unitsAmount,
+            record.fiatMinorUnits,
+            record.currencyCode,
+            record.issuedAt);
+
+        if (!string.Equals(expectedHash, record.contentHash, StringComparison.Ordinal))
+        {
+            return Result<OwnershipReceiptDocumentDto>.Failure("Ownership receipt content hash verification failed.");
+        }
+
+        return Result<OwnershipReceiptDocumentDto>.Success(MapReceiptDto(record));
+    }
+
+    public async Task<Result<AccountDocumentReportDto>> GenerateAccountDocumentAsync(
+        string actorUserId,
+        GenerateAccountDocumentRequest request,
+        CancellationToken cancellationToken = default)
+    {
+        if (string.IsNullOrWhiteSpace(actorUserId))
+        {
+            return Result<AccountDocumentReportDto>.Failure("Authenticated actor ID is required.");
+        }
+
+        if (request is null || string.IsNullOrWhiteSpace(request.DocumentType))
+        {
+            return Result<AccountDocumentReportDto>.Failure("Document type is required.");
+        }
+
+        var normalizedType = request.DocumentType.Trim().ToLowerInvariant();
+        if (!AccountDocumentTypes.All.Contains(normalizedType))
+        {
+            return Result<AccountDocumentReportDto>.Failure($"Unsupported account document type '{request.DocumentType}'.");
+        }
+
+        var trimmedActor = actorUserId.Trim();
+        var periodStart = request.PeriodStart?.ToUniversalTime();
+        var periodEnd = request.PeriodEnd?.ToUniversalTime();
+        if (periodStart.HasValue && periodEnd.HasValue && periodEnd.Value < periodStart.Value)
+        {
+            return Result<AccountDocumentReportDto>.Failure("periodEnd cannot precede periodStart.");
+        }
+
+        var invoices = await _invoiceRepository.FindAsync(
+            i => i.userId == trimmedActor
+                 && (!periodStart.HasValue || i.createdAt >= periodStart.Value)
+                 && (!periodEnd.HasValue || i.createdAt <= periodEnd.Value),
+            cancellationToken);
+
+        var receipts = await _receiptRepository.FindAsync(
+            r => r.userId == trimmedActor
+                 && (!periodStart.HasValue || r.issuedAt >= periodStart.Value)
+                 && (!periodEnd.HasValue || r.issuedAt <= periodEnd.Value),
+            cancellationToken);
+
+        var payouts = _payoutRepository is not null
+            ? await _payoutRepository.FindAsync(
+                p => p.userId == trimmedActor
+                     && (!periodStart.HasValue || p.requestedAt >= periodStart.Value)
+                     && (!periodEnd.HasValue || p.requestedAt <= periodEnd.Value),
+                cancellationToken)
+            : Array.Empty<PayoutRequest>();
+
+        var allocations = _allocationRepository is not null
+            ? await _allocationRepository.FindAsync(a => a.recipientUserId == trimmedActor, cancellationToken)
+            : Array.Empty<TokenAllocation>();
+
+        var deferrals = _deferralLedger?.EvaluateAndRecordConfiguredGaps() ?? Array.Empty<ProviderDeferralEntryDto>();
+
+        var metrics = new Dictionary<string, string>(StringComparer.Ordinal)
+        {
+            ["invoiceCount"] = invoices.Count.ToString(System.Globalization.CultureInfo.InvariantCulture),
+            ["openInvoiceCount"] = invoices.Count(i => i.status == CommercialInvoiceStatuses.Open).ToString(System.Globalization.CultureInfo.InvariantCulture),
+            ["paidInvoiceMinorUnits"] = invoices.Where(i => i.status == CommercialInvoiceStatuses.Paid).Sum(i => i.totalMinorUnits).ToString(System.Globalization.CultureInfo.InvariantCulture),
+            ["ownershipReceiptCount"] = receipts.Count.ToString(System.Globalization.CultureInfo.InvariantCulture),
+            ["receiptTotalMinorUnits"] = receipts.Sum(r => r.fiatMinorUnits).ToString(System.Globalization.CultureInfo.InvariantCulture),
+            ["payoutRequestCount"] = payouts.Count.ToString(System.Globalization.CultureInfo.InvariantCulture),
+            ["allocationCount"] = allocations.Count.ToString(System.Globalization.CultureInfo.InvariantCulture),
+            ["unresolvedDeferralCount"] = deferrals.Count(d => d.Status == "deferred").ToString(System.Globalization.CultureInfo.InvariantCulture)
+        };
+
+        var docId = $"doc_{Guid.NewGuid():N}";
+        var generatedAt = DateTime.UtcNow;
+        var summaryJson = JsonSerializer.Serialize(metrics, JsonOptions);
+        var contentHash = $"sha256:{ShortHash($"{docId}|{trimmedActor}|{normalizedType}|{summaryJson}|{generatedAt:O}")}";
+
+        var downloadLinkResult = await MintSignedAccessLinkAsync(
+            trimmedActor,
+            new MintSignedAccessLinkRequest(
+                Scope: CommercialAccessLinkScopes.StatementView,
+                TargetResourceId: docId,
+                ExpiresInMinutes: 60),
+            cancellationToken);
+
+        var title = string.IsNullOrWhiteSpace(request.Title)
+            ? DefaultDocumentTitles[normalizedType]
+            : request.Title.Trim();
+
+        var entity = new AccountDocumentRecord
+        {
+            id = docId,
+            userId = trimmedActor,
+            documentType = normalizedType,
+            title = title,
+            periodStart = periodStart,
+            periodEnd = periodEnd,
+            summaryJson = summaryJson,
+            contentHash = contentHash,
+            downloadUrl = downloadLinkResult.IsSuccess ? downloadLinkResult.Value?.SignedUrl : null,
+            generatedAt = generatedAt
+        };
+
+        await _documentRepository.AddAsync(entity, cancellationToken);
+        await _unitOfWork.SaveChangesAsync(cancellationToken);
+
+        return Result<AccountDocumentReportDto>.Success(MapDocumentDto(entity, metrics));
+    }
+
+    public async Task<Result<IReadOnlyList<AccountDocumentReportDto>>> ListAccountDocumentsAsync(
+        string actorUserId,
+        string? documentType = null,
+        CancellationToken cancellationToken = default)
+    {
+        if (string.IsNullOrWhiteSpace(actorUserId))
+        {
+            return Result<IReadOnlyList<AccountDocumentReportDto>>.Failure("Authenticated actor ID is required.");
+        }
+
+        var trimmedActor = actorUserId.Trim();
+        var trimmedType = string.IsNullOrWhiteSpace(documentType) ? null : documentType.Trim().ToLowerInvariant();
+        var records = await _documentRepository.FindAsync(
+            d => d.userId == trimmedActor && (trimmedType == null || d.documentType == trimmedType),
+            cancellationToken);
+
+        var dtos = records
+            .OrderByDescending(d => d.generatedAt)
+            .Select(d => MapDocumentDto(d, DeserializeMetrics(d.summaryJson)))
+            .ToArray();
+
+        return Result<IReadOnlyList<AccountDocumentReportDto>>.Success(dtos);
+    }
+
+    public Task<Result<IReadOnlyList<ProviderDeferralEntryDto>>> GetDeferralLedgerAsync(
+        CancellationToken cancellationToken = default)
+    {
+        var entries = _deferralLedger?.EvaluateAndRecordConfiguredGaps()
+            ?? Array.Empty<ProviderDeferralEntryDto>();
+        return Task.FromResult(Result<IReadOnlyList<ProviderDeferralEntryDto>>.Success(entries));
+    }
+
+    private async Task<Result<CommercialInvoice>> LoadOwnedInvoiceAsync(
+        string actorUserId,
+        string invoiceId,
+        CancellationToken cancellationToken)
+    {
+        if (string.IsNullOrWhiteSpace(actorUserId) || string.IsNullOrWhiteSpace(invoiceId))
+        {
+            return Result<CommercialInvoice>.Failure("Actor ID and invoice ID are required.");
+        }
+
+        var record = await _invoiceRepository.GetByIdAsync(invoiceId.Trim(), cancellationToken);
+        if (record is null || !string.Equals(record.userId, actorUserId.Trim(), StringComparison.Ordinal))
+        {
+            return Result<CommercialInvoice>.Failure("Invoice not found.");
+        }
+
+        return Result<CommercialInvoice>.Success(record);
+    }
+
+    private bool TryResolveSigningKey(out byte[] keyBytes, out bool usingFallback, out string? error)
+    {
+        var configuredKey = FirstNonEmpty(
+            "CommercialLinks:HmacKey",
+            "Azoa:CommercialLinks:HmacKey",
+            "ACTOR_ASSERTION_HMAC_KEY");
+
+        if (!string.IsNullOrWhiteSpace(configuredKey))
+        {
+            keyBytes = Encoding.UTF8.GetBytes(configuredKey);
+            usingFallback = false;
+            error = null;
+            return true;
+        }
+
+        var environmentName = FirstNonEmpty("ASPNETCORE_ENVIRONMENT", "DOTNET_ENVIRONMENT");
+        if (string.Equals(environmentName, "Production", StringComparison.OrdinalIgnoreCase))
+        {
+            keyBytes = Array.Empty<byte>();
+            usingFallback = false;
+            error = "COMMERCIAL_LINK_SIGNING_KEY_REQUIRED: CommercialLinks:HmacKey must be configured in Production.";
+            return false;
+        }
+
+        keyBytes = SHA256.HashData(Encoding.UTF8.GetBytes("ArdaNova:NonProd:CommercialLinkFallbackKey:v1"));
+        usingFallback = true;
+        error = null;
+        return true;
+    }
+
+    private string ResolveAccessLinkBaseUrl()
+    {
+        var configured = FirstNonEmpty(
+            "CommercialLinks:BaseUrl",
+            "Azoa:CommercialLinks:BaseUrl",
+            "Frontend:BaseUrl",
+            "FRONTEND_URL",
+            "NEXT_PUBLIC_APP_URL");
+
+        if (!string.IsNullOrWhiteSpace(configured) && Uri.TryCreate(configured, UriKind.Absolute, out var uri))
+        {
+            return uri.ToString().TrimEnd('/');
+        }
+
+        return "https://app.ardanova.local";
+    }
+
+    private string? FirstNonEmpty(params string[] keys)
+    {
+        foreach (var key in keys)
+        {
+            var value = _configuration[key];
+            if (!string.IsNullOrWhiteSpace(value))
+            {
+                return value.Trim();
+            }
+        }
+
+        return null;
+    }
+
+    private static string ComputeAccessLinkSignature(
+        byte[] signingKey,
+        string externalSubject,
+        string scope,
+        string? targetResourceId,
+        string rideAlongToken,
+        DateTime expiresAtUtc)
+    {
+        var canonical = $"{externalSubject}|{scope}|{targetResourceId ?? string.Empty}|{rideAlongToken}|{expiresAtUtc:O}";
+        var hash = HMACSHA256.HashData(signingKey, Encoding.UTF8.GetBytes(canonical));
+        return ToBase64Url(hash);
+    }
+
+    private static string BuildSignedAccessUrl(
+        string baseUrl,
+        string scope,
+        string externalSubject,
+        string? targetResourceId,
+        string? returnUrl,
+        string rideAlongToken,
+        DateTime expiresAtUtc,
+        string signature)
+    {
+        var query = new List<string>
+        {
+            $"subject={Uri.EscapeDataString(externalSubject)}",
+            $"token={Uri.EscapeDataString(rideAlongToken)}",
+            $"expiresAt={Uri.EscapeDataString(expiresAtUtc.ToString("O"))}",
+            $"sig={Uri.EscapeDataString(signature)}"
+        };
+
+        if (!string.IsNullOrWhiteSpace(targetResourceId))
+        {
+            query.Add($"resource={Uri.EscapeDataString(targetResourceId)}");
+        }
+
+        if (!string.IsNullOrWhiteSpace(returnUrl))
+        {
+            query.Add($"returnUrl={Uri.EscapeDataString(returnUrl)}");
+        }
+
+        return $"{baseUrl}/access/{Uri.EscapeDataString(scope)}?{string.Join("&", query)}";
+    }
+
+    private static string ComputeReceiptContentHash(
+        string receiptNumber,
+        string userId,
+        string allocationOrSaleId,
+        string holderClass,
+        string unitsAmount,
+        long fiatMinorUnits,
+        string currencyCode,
+        DateTime issuedAtUtc)
+    {
+        var canonical = string.Join("|",
+            receiptNumber,
+            userId,
+            allocationOrSaleId,
+            holderClass,
+            unitsAmount,
+            fiatMinorUnits.ToString(System.Globalization.CultureInfo.InvariantCulture),
+            currencyCode,
+            issuedAtUtc.ToUniversalTime().ToString("O"));
+        return $"sha256:{ShortHash(canonical)}";
+    }
+
+    private static string ShortHash(string payload)
+    {
+        var bytes = SHA256.HashData(Encoding.UTF8.GetBytes(payload));
+        return Convert.ToHexString(bytes).ToLowerInvariant();
+    }
+
+    private static string ToBase64Url(byte[] data)
+        => Convert.ToBase64String(data).TrimEnd('=').Replace('+', '-').Replace('/', '_');
+
+    private static string NormalizeCurrency(string? currencyCode)
+    {
+        if (string.IsNullOrWhiteSpace(currencyCode))
+        {
+            return "USD";
+        }
+
+        var trimmed = currencyCode.Trim().ToUpperInvariant();
+        return trimmed.Length == 3 ? trimmed : "USD";
+    }
+
+    private static CommercialInvoiceDto MapInvoiceDto(CommercialInvoice entity)
+    {
+        var items = DeserializeLineItems(entity.lineItemsJson);
+        return new CommercialInvoiceDto(
+            Id: entity.id,
+            InvoiceNumber: entity.invoiceNumber,
+            Title: entity.title,
+            IssuerSubject: entity.userId,
+            PayerSubject: entity.userId,
+            ProjectId: entity.projectId,
+            CurrencyCode: entity.currencyCode,
+            SubtotalMinorUnits: entity.subtotalMinorUnits,
+            FeeMinorUnits: entity.feeMinorUnits,
+            TotalMinorUnits: entity.totalMinorUnits,
+            TokenEquivalentUnits: null,
+            LineItems: items,
+            Status: entity.status,
+            DueAt: entity.dueAt,
+            PaymentLinkUrl: entity.signedPaymentLink,
+            CreatedAt: entity.createdAt,
+            PaidAt: entity.paidAt,
+            VoidedAt: entity.voidedAt);
+    }
+
+    private static PaymentRequestRecordDto MapPaymentRequestDto(CommercialInvoice entity)
+    {
+        var items = DeserializeLineItems(entity.lineItemsJson);
+        return new PaymentRequestRecordDto(
+            Id: entity.id,
+            RequestNumber: entity.invoiceNumber,
+            Title: entity.title,
+            RequesterSubject: entity.userId,
+            PayerSubject: entity.userId,
+            CurrencyCode: entity.currencyCode,
+            AmountMinorUnits: entity.totalMinorUnits,
+            TokenEquivalentUnits: null,
+            Memo: items.FirstOrDefault()?.Description,
+            Status: entity.status,
+            DueAt: entity.dueAt,
+            PaymentLinkUrl: entity.signedPaymentLink,
+            CreatedAt: entity.createdAt,
+            PaidAt: entity.paidAt);
+    }
+
+    private static OwnershipReceiptDocumentDto MapReceiptDto(
+        OwnershipReceiptRecord entity,
+        string assetSymbol = "UNIT",
+        string? chainTxHash = null)
+        => new(
+            ReceiptId: entity.id,
+            ReceiptNumber: entity.receiptNumber,
+            AllocationOrSaleId: entity.allocationOrSaleId,
+            HolderSubject: entity.userId,
+            HolderClass: entity.holderClass,
+            ProjectId: entity.projectId,
+            ProjectTokenConfigId: entity.projectTokenConfigId,
+            AssetSymbol: assetSymbol,
+            AssetResourceId: entity.projectTokenConfigId,
+            UnitsFormatted: entity.unitsAmount,
+            FiatMinorUnits: entity.fiatMinorUnits,
+            CurrencyCode: entity.currencyCode,
+            ChainTxHash: chainTxHash,
+            AzoaReceiptId: entity.azoaReceiptId,
+            ContentHash: entity.contentHash,
+            IssuedAt: entity.issuedAt,
+            VerificationStatus: entity.verificationStatus);
+
+    private static AccountDocumentReportDto MapDocumentDto(
+        AccountDocumentRecord entity,
+        IReadOnlyDictionary<string, string> metrics)
+        => new(
+            DocumentId: entity.id,
+            Subject: entity.userId,
+            DocumentType: entity.documentType,
+            Title: entity.title,
+            PeriodStart: entity.periodStart,
+            PeriodEnd: entity.periodEnd,
+            SummaryMetrics: metrics,
+            ContentHash: entity.contentHash,
+            DownloadUrl: entity.downloadUrl,
+            GeneratedAt: entity.generatedAt);
+
+    private static IReadOnlyList<InvoiceLineItemDto> DeserializeLineItems(string json)
+    {
+        if (string.IsNullOrWhiteSpace(json))
+        {
+            return Array.Empty<InvoiceLineItemDto>();
+        }
+
+        return JsonSerializer.Deserialize<InvoiceLineItemDto[]>(json, JsonOptions)
+            ?? Array.Empty<InvoiceLineItemDto>();
+    }
+
+    private static IReadOnlyDictionary<string, string> DeserializeMetrics(string json)
+    {
+        if (string.IsNullOrWhiteSpace(json))
+        {
+            return new Dictionary<string, string>();
+        }
+
+        return JsonSerializer.Deserialize<Dictionary<string, string>>(json, JsonOptions)
+            ?? new Dictionary<string, string>();
+    }
+}

@@ -165,6 +165,10 @@ public class ArdaNovaDbContext : DbContext
     public DbSet<TaxonomyTerm> TaxonomyTerms => Set<TaxonomyTerm>();
     public DbSet<PayoutSaleQuote> PayoutSaleQuotes => Set<PayoutSaleQuote>();
     public DbSet<PayoutSaleVoid> PayoutSaleVoids => Set<PayoutSaleVoid>();
+    public DbSet<CommercialInvoice> CommercialInvoices => Set<CommercialInvoice>();
+    public DbSet<OwnershipReceiptRecord> OwnershipReceiptRecords => Set<OwnershipReceiptRecord>();
+    public DbSet<AccountDocumentRecord> AccountDocumentRecords => Set<AccountDocumentRecord>();
+
 
 
 
@@ -215,6 +219,14 @@ public class ArdaNovaDbContext : DbContext
         modelBuilder.Entity<PayoutRequest>().Property(p => p.processedAt).HasColumnType("timestamp(3)").HasConversion(utcTimestamp);
         modelBuilder.Entity<PayoutRequest>().Property(p => p.completedAt).HasColumnType("timestamp(3)").HasConversion(utcTimestamp);
         modelBuilder.Entity<PayoutRequest>().Property(p => p.exchangeAdmitBefore).HasColumnType("timestamp(3)").HasConversion(utcTimestamp);
+        modelBuilder.Entity<CommercialInvoice>().Property(c => c.dueAt).HasColumnType("timestamp(3)").HasConversion(utcTimestamp);
+        modelBuilder.Entity<CommercialInvoice>().Property(c => c.createdAt).HasColumnType("timestamp(3)").HasConversion(utcTimestamp);
+        modelBuilder.Entity<CommercialInvoice>().Property(c => c.paidAt).HasColumnType("timestamp(3)").HasConversion(utcTimestamp);
+        modelBuilder.Entity<CommercialInvoice>().Property(c => c.voidedAt).HasColumnType("timestamp(3)").HasConversion(utcTimestamp);
+        modelBuilder.Entity<OwnershipReceiptRecord>().Property(r => r.issuedAt).HasColumnType("timestamp(3)").HasConversion(utcTimestamp);
+        modelBuilder.Entity<AccountDocumentRecord>().Property(d => d.periodStart).HasColumnType("timestamp(3)").HasConversion(utcTimestamp);
+        modelBuilder.Entity<AccountDocumentRecord>().Property(d => d.periodEnd).HasColumnType("timestamp(3)").HasConversion(utcTimestamp);
+        modelBuilder.Entity<AccountDocumentRecord>().Property(d => d.generatedAt).HasColumnType("timestamp(3)").HasConversion(utcTimestamp);
 
         // Composite indexes and other generated configurations
         modelBuilder.ApplyGeneratedConfigurations();

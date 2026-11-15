@@ -48,7 +48,9 @@ async function result<T, U>(
   } catch (error) {
     const known = moneyCodeOf(error);
     const code: MoneyRefusalCode =
-      known && known !== "finished" ? known : "unconfirmed";
+      known && known !== "finished" && known !== "not_sellable"
+        ? known
+        : "unconfirmed";
     return {
       ok: false,
       refusal: {

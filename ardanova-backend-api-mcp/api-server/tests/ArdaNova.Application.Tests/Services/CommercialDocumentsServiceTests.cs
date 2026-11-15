@@ -1,0 +1,352 @@
+using ArdaNova.Application.DTOs;
+using ArdaNova.Application.Services.Implementations;
+using ArdaNova.Application.Tests.Support;
+using ArdaNova.Domain.Models.Entities;
+using ArdaNova.Domain.Models.Enums;
+using ArdaNova.Infrastructure.Azoa;
+using FluentAssertions;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.Logging.Abstractions;
+
+namespace ArdaNova.Application.Tests.Services;
+
+public class CommercialDocumentsServiceTests
+{
+    private static IConfiguration BuildConfig(Dictionary<string, string?>? values = null)
+        => new ConfigurationBuilder()
+            .AddInMemoryCollection(values ?? new Dictionary<string, string?>())
+            .Build();
+
+    private static (
+        CommercialDocumentsService Service,
+        AzoaDeferralLedger Deferrals,
+        InMemoryRepository<CommercialInvoice> Invoices,
+        InMemoryRepository<OwnershipReceiptRecord> Receipts,
+        InMemoryRepository<AccountDocumentRecord> Documents,
+        InMemoryRepository<TokenAllocation> Allocations,
+        InMemoryRepository<PayoutRequest> Payouts)
+        CreateSut(Dictionary<string, string?>? configValues = null)
+    {
+        var config = BuildConfig(configValues);
+        var deferrals = new AzoaDeferralLedger(config, NullLogger<AzoaDeferralLedger>.Instance);
+        var invoices = new InMemoryRepository<CommercialInvoice>();
+        var receipts = new InMemoryRepository<OwnershipReceiptRecord>();
+        var documents = new InMemoryRepository<AccountDocumentRecord>();
+        var allocations = new InMemoryRepository<TokenAllocation>();
+        var payouts = new InMemoryRepository<PayoutRequest>();
+        var unitOfWork = new InMemoryUnitOfWork();
+
+        var service = new CommercialDocumentsService(
+            invoices,
+            receipts,
+            documents,
+            unitOfWork,
+            config,
+            deferrals,
+            allocations,
+            payouts);
+
+        return (service, deferrals, invoices, receipts, documents, allocations, payouts);
+    }
+
+    [Fact]
+    public async Task MintSignedAccessLink_WhenAllCredentialsConfigured_ReturnsActiveLinkAndVerifies()
+    {
+        var (service, deferrals, _, _, _, _, _) = CreateSut(new Dictionary<string, string?>
+        {
+            ["Azoa:Mode"] = "Live",
+            ["Azoa:BaseUrl"] = "https://azoa.example.internal",
+            ["Azoa:TenantId"] = Guid.NewGuid().ToString(),
+            ["Azoa:CustodyApiKey"] = "custody-secret-key-123",
+            ["Azoa:ValueApiKey"] = "value-secret-key-123",
+            ["Azoa:Identomat:BaseUrl"] = "https://identomat.example.com",
+            ["Azoa:Identomat:ApiKey"] = "identomat-key-123",
+            ["Azoa:CashOut:VendorApiKey"] = "bank-payout-key-123",
+            ["Azoa:CashOut:SettlementAccountId"] = "acct-settlement-01",
+            ["CommercialLinks:HmacKey"] = "unit-test-hmac-signing-secret-32chars!",
+            ["CommercialLinks:BaseUrl"] = "https://portal.ardanova.test"
+        });
+
+        deferrals.GetEntries().Where(e => e.Status == "deferred").Should().BeEmpty();
+
+        var result = await service.MintSignedAccessLinkAsync(
+            "user_abc",
+            new MintSignedAccessLinkRequest(
+                Scope: CommercialAccessLinkScopes.AddFunds,
+                TargetResourceId: "proj_1",
+                ReturnUrl: "https://portal.ardanova.test/wallet",
+                ExpiresInMinutes: 20));
+
+        result.IsSuccess.Should().BeTrue();
+        var link = result.Value!;
+        link.DeferralStatus.Should().Be("active");
+        link.DeferredReason.Should().BeNull();
+        link.SignedUrl.Should().StartWith("https://portal.ardanova.test/access/add_funds?");
+        link.SignedUrl.Should().Contain("sig=");
+
+        service.VerifySignedAccessLink(
+            link.ExternalSubject,
+            link.Scope,
+            link.TargetResourceId,
+            link.RideAlongToken,
+            link.ExpiresAt,
+            link.Signature).Should().BeTrue();
+
+        service.VerifySignedAccessLink(
+            "user_tampered",
+            link.Scope,
+            link.TargetResourceId,
+            link.RideAlongToken,
+            link.ExpiresAt,
+            link.Signature).Should().BeFalse();
+
+        service.VerifySignedAccessLink(
+            link.ExternalSubject,
+            link.Scope,
+            link.TargetResourceId,
+            link.RideAlongToken,
+            DateTime.UtcNow.AddMinutes(-1),
+            link.Signature).Should().BeFalse();
+    }
+
+    [Fact]
+    public async Task MintSignedAccessLink_InProductionWithoutHmacKey_FailsClosed()
+    {
+        var (service, _, _, _, _, _, _) = CreateSut(new Dictionary<string, string?>
+        {
+            ["ASPNETCORE_ENVIRONMENT"] = "Production"
+        });
+
+        var result = await service.MintSignedAccessLinkAsync(
+            "user_prod",
+            new MintSignedAccessLinkRequest(CommercialAccessLinkScopes.Consent));
+
+        result.IsSuccess.Should().BeFalse();
+        result.Error.Should().Contain("COMMERCIAL_LINK_SIGNING_KEY_REQUIRED");
+    }
+
+    [Fact]
+    public async Task StartOrGetIdentomatSession_WhenVendorKeysMissing_LogsDeferralAndReturnsPreviewUrl()
+    {
+        var (service, deferrals, _, _, _, _, _) = CreateSut(new Dictionary<string, string?>
+        {
+            ["Azoa:Mode"] = "Simulated"
+        });
+
+        var sessionResult = await service.StartOrGetIdentomatSessionAsync(
+            "user_kyc_1",
+            new StartIdentomatSessionRequest(ReturnUrl: "https://app.ardanova.local/kyc/done"));
+
+        sessionResult.IsSuccess.Should().BeTrue();
+        var session = sessionResult.Value!;
+        session.Provider.Should().Be("Identomat");
+        session.Status.Should().Be("PendingVendorCredentials");
+        session.DeferralLogged.Should().BeTrue();
+        session.DeferredReason.Should().Be(AzoaDeferralReasons.IdentomatVendorCredentialsPending);
+        session.VerificationUrl.Should().BeNull();
+        session.SignedAccessUrl.Should().NotBeNullOrWhiteSpace();
+
+        deferrals.HasUnresolvedDeferral(AzoaDeferralReasons.AzoaNodeTransportUnconfigured).Should().BeTrue();
+        deferrals.HasUnresolvedDeferral(AzoaDeferralReasons.IdentomatVendorCredentialsPending).Should().BeTrue();
+        deferrals.HasUnresolvedDeferral(AzoaDeferralReasons.LiveBankPayoutCredentialsPending).Should().BeTrue();
+    }
+
+    [Fact]
+    public void AzoaDeferralLedger_TransitionsDeferredToResolvedWhenKeysAppear()
+    {
+        var mutable = new Dictionary<string, string?>
+        {
+            ["Azoa:Mode"] = "Simulated"
+        };
+        var config = new ConfigurationBuilder().AddInMemoryCollection(mutable).Build();
+        var ledger = new AzoaDeferralLedger(config, NullLogger<AzoaDeferralLedger>.Instance);
+
+        ledger.HasUnresolvedDeferral(AzoaDeferralReasons.IdentomatVendorCredentialsPending).Should().BeTrue();
+
+        config["Azoa:Identomat:BaseUrl"] = "https://identomat.vendor.example";
+        config["Azoa:Identomat:ApiKey"] = "identomat-live-key";
+        ledger.EvaluateAndRecordConfiguredGaps();
+
+        ledger.HasUnresolvedDeferral(AzoaDeferralReasons.IdentomatVendorCredentialsPending).Should().BeFalse();
+        ledger.GetEntries()
+            .Single(e => e.ReasonCode == AzoaDeferralReasons.IdentomatVendorCredentialsPending)
+            .Status.Should().Be("resolved");
+    }
+
+    [Fact]
+    public async Task InvoiceLifecycle_CreatePayVoidAndEnforceCrossActorIsolation()
+    {
+        var (service, _, invoices, _, _, _, _) = CreateSut();
+
+        var created = await service.CreateInvoiceAsync(
+            "actor_a",
+            new CreateCommercialInvoiceRequest(
+                Title: "Milestone Sprint Retainer",
+                ProjectId: "proj_99",
+                CurrencyCode: "usd",
+                LineItems: new[]
+                {
+                    new InvoiceLineItemDto("Engineering Hours", 2, 15000, 30000),
+                    new InvoiceLineItemDto("Design Review", 1, 5000, 5000)
+                },
+                FeeMinorUnits: 500));
+
+        created.IsSuccess.Should().BeTrue();
+        var inv = created.Value!;
+        inv.InvoiceNumber.Should().StartWith("INV-");
+        inv.CurrencyCode.Should().Be("USD");
+        inv.SubtotalMinorUnits.Should().Be(35000);
+        inv.FeeMinorUnits.Should().Be(500);
+        inv.TotalMinorUnits.Should().Be(35500);
+        inv.Status.Should().Be(CommercialInvoiceStatuses.Open);
+        inv.PaymentLinkUrl.Should().Contain("/access/invoice_pay?");
+
+        var crossRead = await service.GetInvoiceAsync("actor_b", inv.Id);
+        crossRead.IsSuccess.Should().BeFalse();
+
+        var crossPay = await service.MarkInvoicePaidAsync("actor_b", inv.Id);
+        crossPay.IsSuccess.Should().BeFalse();
+
+        var paid = await service.MarkInvoicePaidAsync("actor_a", inv.Id);
+        paid.IsSuccess.Should().BeTrue();
+        paid.Value!.Status.Should().Be(CommercialInvoiceStatuses.Paid);
+        paid.Value.PaidAt.Should().NotBeNull();
+
+        var voidPaid = await service.VoidInvoiceAsync("actor_a", inv.Id);
+        voidPaid.IsSuccess.Should().BeFalse();
+
+        var second = await service.CreateInvoiceAsync(
+            "actor_a",
+            new CreateCommercialInvoiceRequest(
+                Title: "Draft Retainer",
+                LineItems: new[] { new InvoiceLineItemDto("Consulting", 1, 2000, 2000) }));
+
+        var voided = await service.VoidInvoiceAsync("actor_a", second.Value!.Id);
+        voided.IsSuccess.Should().BeTrue();
+        voided.Value!.Status.Should().Be(CommercialInvoiceStatuses.Void);
+        voided.Value.VoidedAt.Should().NotBeNull();
+
+        var payVoided = await service.MarkInvoicePaidAsync("actor_a", second.Value.Id);
+        payVoided.IsSuccess.Should().BeFalse();
+
+        (await service.ListInvoicesAsync("actor_a")).Value.Should().HaveCount(2);
+        invoices.Query().Count().Should().Be(2);
+    }
+
+    [Fact]
+    public async Task PaymentRequests_CreateAndListFiltersOutRegularInvoices()
+    {
+        var (service, _, _, _, _, _, _) = CreateSut();
+
+        await service.CreateInvoiceAsync(
+            "actor_req",
+            new CreateCommercialInvoiceRequest(
+                Title: "Standard Invoice",
+                LineItems: new[] { new InvoiceLineItemDto("Item", 1, 1000, 1000) }));
+
+        var reqResult = await service.CreatePaymentRequestAsync(
+            "actor_req",
+            new CreatePaymentRequestInput(
+                Title: "Settlement Top-up",
+                AmountMinorUnits: 4200,
+                CurrencyCode: "USD",
+                Memo: "Escrow funding request"));
+
+        reqResult.IsSuccess.Should().BeTrue();
+        reqResult.Value!.RequestNumber.Should().StartWith("REQ-");
+        reqResult.Value.AmountMinorUnits.Should().Be(4200);
+        reqResult.Value.Memo.Should().Be("Escrow funding request");
+        reqResult.Value.PaymentLinkUrl.Should().Contain("/access/invoice_pay?");
+
+        var listed = await service.ListPaymentRequestsAsync("actor_req");
+        listed.IsSuccess.Should().BeTrue();
+        listed.Value.Should().HaveCount(1);
+        listed.Value![0].Id.Should().Be(reqResult.Value.Id);
+    }
+
+    [Fact]
+    public async Task OwnershipReceipt_IssueAndVerify_EnforcesOwnershipAndHashIntegrity()
+    {
+        var (service, _, _, receipts, _, allocations, _) = CreateSut();
+
+        await allocations.AddAsync(new TokenAllocation
+        {
+            id = "alloc_1",
+            projectTokenConfigId = "ptc_1",
+            recipientUserId = "holder_1",
+            tokenAmount = 250,
+            holderClass = TokenHolderClass.CONTRIBUTOR,
+            distributionTxHash = "0xCHAIN_TX_001",
+            createdAt = DateTime.UtcNow,
+            updatedAt = DateTime.UtcNow
+        });
+
+        var crossActor = await service.IssueOwnershipReceiptAsync(
+            "holder_other",
+            new IssueOwnershipReceiptRequest(AllocationOrSaleId: "alloc_1"));
+        crossActor.IsSuccess.Should().BeFalse();
+
+        var issued = await service.IssueOwnershipReceiptAsync(
+            "holder_1",
+            new IssueOwnershipReceiptRequest(
+                AllocationOrSaleId: "alloc_1",
+                FiatMinorUnits: 125000,
+                AssetSymbol: "ARDA"));
+
+        issued.IsSuccess.Should().BeTrue();
+        var receipt = issued.Value!;
+        receipt.ReceiptNumber.Should().StartWith("RCPT-");
+        receipt.UnitsFormatted.Should().Be("250");
+        receipt.HolderClass.Should().Be("CONTRIBUTOR");
+        receipt.VerificationStatus.Should().Be(OwnershipReceiptVerificationStatuses.Verified);
+        receipt.ContentHash.Should().StartWith("sha256:");
+
+        var verified = await service.VerifyOwnershipReceiptAsync("holder_1", receipt.ReceiptNumber);
+        verified.IsSuccess.Should().BeTrue();
+
+        var stored = await receipts.GetByIdAsync(receipt.ReceiptId);
+        stored!.unitsAmount = "999999";
+
+        var tampered = await service.VerifyOwnershipReceiptAsync("holder_1", receipt.ReceiptId);
+        tampered.IsSuccess.Should().BeFalse();
+        tampered.Error.Should().Contain("hash verification failed");
+    }
+
+    [Fact]
+    public async Task GenerateAccountDocument_AggregatesActorSummaryAndMintsDownloadLink()
+    {
+        var (service, _, _, _, _, _, _) = CreateSut();
+
+        var inv = await service.CreateInvoiceAsync(
+            "actor_doc",
+            new CreateCommercialInvoiceRequest(
+                Title: "Advisory Fee",
+                LineItems: new[] { new InvoiceLineItemDto("Advisory", 1, 8000, 8000) }));
+        await service.MarkInvoicePaidAsync("actor_doc", inv.Value!.Id);
+
+        await service.IssueOwnershipReceiptAsync(
+            "actor_doc",
+            new IssueOwnershipReceiptRequest(
+                AllocationOrSaleId: "sale_77",
+                UnitsFormatted: "100",
+                FiatMinorUnits: 8000));
+
+        var docResult = await service.GenerateAccountDocumentAsync(
+            "actor_doc",
+            new GenerateAccountDocumentRequest(AccountDocumentTypes.MonthlyStatement));
+
+        docResult.IsSuccess.Should().BeTrue();
+        var doc = docResult.Value!;
+        doc.DocumentType.Should().Be(AccountDocumentTypes.MonthlyStatement);
+        doc.ContentHash.Should().StartWith("sha256:");
+        doc.DownloadUrl.Should().Contain("/access/statement_view?");
+        doc.SummaryMetrics["invoiceCount"].Should().Be("1");
+        doc.SummaryMetrics["paidInvoiceMinorUnits"].Should().Be("8000");
+        doc.SummaryMetrics["ownershipReceiptCount"].Should().Be("1");
+        doc.SummaryMetrics["receiptTotalMinorUnits"].Should().Be("8000");
+
+        var listed = await service.ListAccountDocumentsAsync("actor_doc", AccountDocumentTypes.MonthlyStatement);
+        listed.IsSuccess.Should().BeTrue();
+        listed.Value.Should().HaveCount(1);
+    }
+}

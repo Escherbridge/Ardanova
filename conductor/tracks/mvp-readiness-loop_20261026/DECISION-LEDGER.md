@@ -97,3 +97,8 @@ project/environment/service and image identities, reviewed procedure, observatio
 time and independent verifier with each completed operational gate. Preserve
 protected evidence privately; link sanitized receipts rather than copying secrets
 or customer records into Conductor.
+
+## Track Continuation (`commercial-primitives-identomat-access-links_20261115`, 2026-11-15)
+
+- **Identomat + Commercial Primitives Integration (`PAY-A08` follow-up)**: Shared schema contract (`contracts/azoa-upstream/contracts/commercial-primitives.v1.json`), Prisma schema/migration (`20261115000000_commercial_primitives_and_receipts`), `.NET` `/api/commercial-documents/*` APIs, `AzoaDeferralLedger`, BFF `moneyRouter` procedures, and `azoa-sdk/react` UI integration are recorded in [commercial-primitives spec](../commercial-primitives-identomat-access-links_20261115/spec.md), [decision ledger](../commercial-primitives-identomat-access-links_20261115/DECISION-LEDGER.md), and [deferred items](../commercial-primitives-identomat-access-links_20261115/DEFERRED-ITEMS.md).
+- **Retained External & Owner Gates**: Live Identomat vendor credentials (`PendingVendorCredentials`), offline remote PostgreSQL `npx prisma migrate deploy` (`switchyard.proxy.rlwy.net:15034`), registry release of updated `azoa-sdk`, and `PAY-D03` live real-money activation remain open prerequisites.

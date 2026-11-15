@@ -24,6 +24,13 @@ const statusVariant = {
   BURNED: "destructive",
 } as const;
 
+const statusLabel = {
+  RESERVED: "Reserved",
+  DISTRIBUTED: "Distributed",
+  REVOKED: "Revoked",
+  BURNED: "Burned",
+} as const;
+
 function formatPct(value: number) {
   return `${value.toFixed(4)}%`;
 }
@@ -97,7 +104,7 @@ export default function AllocationTable({ allocations }: AllocationTableProps) {
       </div>
 
       <div className="border-border bg-muted/10 hidden grid-cols-[minmax(0,1fr)_auto_auto_auto_auto] gap-3 border-b px-4 py-2 text-xs md:grid">
-        <span className="text-muted-foreground">Recorded for</span>
+        <span className="text-muted-foreground">Assigned to</span>
         <SortButton
           label="Class"
           sortKey="holderClass"
@@ -132,17 +139,17 @@ export default function AllocationTable({ allocations }: AllocationTableProps) {
         <div className="flex flex-col items-center justify-center gap-3 py-10 text-center">
           <FileX className="text-muted-foreground size-8" />
           <p className="text-muted-foreground font-mono text-xs">
-            No recorded allocations in this view.
+            No allocations match this filter.
           </p>
         </div>
       ) : (
         <div className="divide-border divide-y">
           {sorted.map((allocation) => {
             const reference = allocation.pbiId
-              ? `PBI ${shortReference(allocation.pbiId)}`
+              ? `Work item ${shortReference(allocation.pbiId)}`
               : allocation.recipientUserId
-                ? `User ${shortReference(allocation.recipientUserId)}`
-                : "Unassigned record";
+                ? `Member ${shortReference(allocation.recipientUserId)}`
+                : "Unassigned allocation";
 
             return (
               <div
@@ -155,7 +162,7 @@ export default function AllocationTable({ allocations }: AllocationTableProps) {
                     className="text-muted-foreground truncate font-mono text-[10px]"
                     title={allocation.id}
                   >
-                    allocation {shortReference(allocation.id)}
+                    Ref {shortReference(allocation.id)}
                   </p>
                 </div>
                 <div>
@@ -171,7 +178,7 @@ export default function AllocationTable({ allocations }: AllocationTableProps) {
                     Status
                   </span>
                   <Badge variant={statusVariant[allocation.status]} size="sm">
-                    {allocation.status}
+                    {statusLabel[allocation.status]}
                   </Badge>
                 </div>
                 <div>

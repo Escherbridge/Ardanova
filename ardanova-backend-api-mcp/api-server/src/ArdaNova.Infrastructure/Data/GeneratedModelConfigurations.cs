@@ -68,6 +68,8 @@ public static class GeneratedModelConfigurations
         modelBuilder.Entity<SwapQuote>().HasIndex(e => new { e.actorUserId, e.expiresAt });
         modelBuilder.Entity<SwapOrder>().HasIndex(e => new { e.actorUserId, e.status });
         modelBuilder.Entity<TaxonomyTerm>().HasIndex(e => new { e.kind, e.slug }).IsUnique();
+        modelBuilder.Entity<CommercialInvoice>().HasIndex(e => new { e.userId, e.status });
+        modelBuilder.Entity<AccountDocumentRecord>().HasIndex(e => new { e.userId, e.documentType });
 
         // Bidirectional FK disambiguation
         // ProjectTask.opportunityId -> Opportunity

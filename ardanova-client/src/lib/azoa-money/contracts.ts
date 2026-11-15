@@ -33,6 +33,7 @@ export const accountSchema = z.object({
   kycStatus: z.enum([
     "Unknown",
     "Pending",
+    "PendingVendorCredentials",
     "Approved",
     "Rejected",
     "UnderReview",
@@ -166,7 +167,8 @@ export const handoffSchema = z.object({
   ownership: z.enum(["custodial", "claimed"]),
   status: z.enum(["pending", "approving", "approved", "declined"]),
   expiresAt: z.string(),
-  delivery: z.literal("operator_stub"),
+  delivery: z.enum(["operator_stub", "signed_link", "email", "in_app"]),
+  signedAccessUrl: z.string().url().optional(),
 });
 export type MemberHandoff = z.infer<typeof handoffSchema>;
 
@@ -178,3 +180,182 @@ export const saleVoidSchema = z.discriminatedUnion("outcome", [
   z.object({ outcome: z.literal("voided") }),
   z.object({ outcome: z.literal("revealed"), sale: saleSchema }),
 ]);
+
+// --- Commercial & Access Primitives (aligned with commercial-primitives.v1.json) ---
+
+export const accessLinkScopeSchema = z.enum([
+  "kyc",
+  "consent",
+  "add_funds",
+  "cash_out",
+  "invoice_pay",
+  "receipt_view",
+  "statement_view",
+]);
+export type AccessLinkScope = z.infer<typeof accessLinkScopeSchema>;
+
+export const signedAccessLinkSchema = z.object({
+  linkId: recordIdSchema,
+  externalSubject: z.string().min(1),
+  scope: accessLinkScopeSchema,
+  targetResourceId: z.string().nullish(),
+  returnUrl: z.string().nullish(),
+  signedUrl: z.string().min(1),
+  signature: z.string().min(1),
+  rideAlongToken: z.string().optional(),
+  expiresAt: z.string().min(1),
+  createdAt: z.string().optional(),
+  provider: z.string().min(1),
+  deferralStatus: z.enum([
+    "active",
+    "deferred_credentials",
+    "sandbox_preview",
+  ]),
+  deferredReason: z.string().nullish(),
+});
+export type SignedAccessLink = z.infer<typeof signedAccessLinkSchema>;
+
+export const identomatSessionStatusSchema = z.object({
+  provider: z.literal("Identomat"),
+  status: z.enum([
+    "Pending",
+    "PendingVendorCredentials",
+    "UnderReview",
+    "Approved",
+    "Rejected",
+  ]),
+  sessionId: z.string().nullish(),
+  verificationUrl: z.string().nullish(),
+  signedAccessUrl: z.string().nullish(),
+  deferralLogged: z.boolean(),
+  deferredReason: z.string().nullish(),
+  deferralLoggedAt: z.string().nullish(),
+  expiresAt: z.string().nullish(),
+});
+export type IdentomatSessionStatus = z.infer<
+  typeof identomatSessionStatusSchema
+>;
+
+export const invoiceLineItemSchema = z.object({
+  description: z.string().min(1),
+  quantity: z.number().int().min(1),
+  unitPriceMinorUnits: z.number().int().nonnegative(),
+  amountMinorUnits: z.number().int().nonnegative(),
+});
+export type InvoiceLineItem = z.infer<typeof invoiceLineItemSchema>;
+
+export const commercialInvoiceStatusSchema = z.enum([
+  "draft",
+  "open",
+  "paid",
+  "void",
+  "expired",
+]);
+export type CommercialInvoiceStatus = z.infer<
+  typeof commercialInvoiceStatusSchema
+>;
+
+export const commercialInvoiceSchema = z.object({
+  id: recordIdSchema,
+  invoiceNumber: z.string().min(1),
+  title: z.string().optional(),
+  issuerSubject: z.string().min(1),
+  payerSubject: z.string().min(1),
+  projectId: z.string().nullish(),
+  currencyCode: z.string().min(1),
+  subtotalMinorUnits: z.number().int().nonnegative(),
+  feeMinorUnits: z.number().int().nonnegative(),
+  totalMinorUnits: z.number().int().nonnegative(),
+  tokenEquivalentUnits: z.string().nullish(),
+  lineItems: z.array(invoiceLineItemSchema),
+  status: commercialInvoiceStatusSchema,
+  dueAt: z.string().nullish(),
+  paymentLinkUrl: z.string().nullish(),
+  createdAt: z.string().min(1),
+  paidAt: z.string().nullish(),
+  voidedAt: z.string().nullish(),
+});
+export type CommercialInvoice = z.infer<typeof commercialInvoiceSchema>;
+
+export const paymentRequestRecordSchema = z.object({
+  id: recordIdSchema,
+  requestNumber: z.string().min(1),
+  title: z.string().optional(),
+  requesterSubject: z.string().min(1),
+  payerSubject: z.string().min(1),
+  currencyCode: z.string().min(1),
+  amountMinorUnits: z.number().int().positive(),
+  tokenEquivalentUnits: z.string().nullish(),
+  memo: z.string().nullish(),
+  status: commercialInvoiceStatusSchema,
+  dueAt: z.string().nullish(),
+  paymentLinkUrl: z.string().nullish(),
+  createdAt: z.string().min(1),
+  paidAt: z.string().nullish(),
+});
+export type PaymentRequestRecord = z.infer<typeof paymentRequestRecordSchema>;
+
+export const ownershipReceiptDocumentSchema = z.object({
+  receiptId: recordIdSchema,
+  receiptNumber: z.string().min(1),
+  allocationOrSaleId: z.string().min(1),
+  holderSubject: z.string().min(1),
+  holderClass: z.enum(["CONTRIBUTOR", "INVESTOR", "FOUNDER", "MEMBER"]),
+  projectId: z.string().nullish(),
+  projectTokenConfigId: z.string().nullish(),
+  assetSymbol: z.string().min(1),
+  assetResourceId: z.string().nullish(),
+  unitsFormatted: z.string().min(1),
+  fiatMinorUnits: z.number().int().nonnegative(),
+  currencyCode: z.string().optional(),
+  chainTxHash: z.string().nullish(),
+  azoaReceiptId: z.string().nullish(),
+  contentHash: z.string().min(1),
+  issuedAt: z.string().min(1),
+  verificationStatus: z.enum([
+    "verified",
+    "recorded_pending_chain",
+    "sandbox_simulated",
+  ]),
+});
+export type OwnershipReceiptDocument = z.infer<
+  typeof ownershipReceiptDocumentSchema
+>;
+
+export const accountDocumentTypeSchema = z.enum([
+  "monthly_statement",
+  "payout_ledger_report",
+  "ownership_certificate",
+  "kyc_consent_attestation",
+  "tax_activity_summary",
+]);
+export type AccountDocumentType = z.infer<typeof accountDocumentTypeSchema>;
+
+export const accountDocumentReportSchema = z.object({
+  documentId: recordIdSchema,
+  subject: z.string().min(1),
+  documentType: accountDocumentTypeSchema,
+  title: z.string().min(1),
+  periodStart: z.string().nullish(),
+  periodEnd: z.string().nullish(),
+  summaryMetrics: z.record(
+    z.string(),
+    z.union([z.string(), z.number(), z.boolean(), z.null()]),
+  ),
+  contentHash: z.string().min(1),
+  downloadUrl: z.string().nullish(),
+  generatedAt: z.string().min(1),
+});
+export type AccountDocumentReport = z.infer<typeof accountDocumentReportSchema>;
+
+export const providerDeferralEntrySchema = z.object({
+  id: recordIdSchema,
+  provider: z.string().min(1),
+  capability: z.string().min(1),
+  reasonCode: z.string().min(1),
+  message: z.string().min(1),
+  missingConfigurationKeys: z.array(z.string()).optional(),
+  loggedAt: z.string().min(1),
+  status: z.enum(["deferred", "resolved"]),
+});
+export type ProviderDeferralEntry = z.infer<typeof providerDeferralEntrySchema>;

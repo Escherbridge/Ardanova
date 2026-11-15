@@ -175,6 +175,7 @@ public static class DependencyInjection
         services.AddScoped<IAzoaQuestAuthoringService, AzoaQuestAuthoringService>(); // azoa-quest-authoring
         services.AddScoped<IAzoaQuestSignalService, AzoaQuestSignalService>(); // azoa-quest-authoring
         services.AddScoped<IAzoaAllocationService, AzoaAllocationService>();   // treasury-reward-to-azoa-allocation
+        services.AddScoped<ICommercialDocumentsService, CommercialDocumentsService>(); // commercial-primitives-identomat-access-links
 
         // Nova AI (project refinement over the partner validator; IOgaiClient is registered by Infrastructure).
         services.AddSingleton(sp => new NovaSessionAllowance(sp.GetService<TimeProvider>() ?? TimeProvider.System));

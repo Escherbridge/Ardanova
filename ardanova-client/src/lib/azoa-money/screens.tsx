@@ -4,8 +4,10 @@ import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useSession } from "next-auth/react";
 import {
+  AccessLinkRideAlongCard,
   AddFundsForm,
   BalanceSummary,
+  IdentomatVerificationRide,
   KycStep,
   MoneyGate,
   SellUnitsForm,
@@ -17,7 +19,8 @@ import { normalizeInternalReturnTo } from "~/lib/auth-navigation";
 import { ArdaMoneyProvider } from "./provider";
 import { AccountAccessStep } from "./access-step";
 import { ArdaConsentStatus } from "./consent-status";
-import type { MoneyHolding } from "./contracts";
+import { ardaMoneySlots } from "./slots";
+import type { MoneyHolding, SignedAccessLink } from "./contracts";
 
 function PageFrame({
   title,
@@ -102,6 +105,10 @@ export function WithdrawScreen({
   );
   const [selected, setSelected] = useState("");
   const [revision, setRevision] = useState(0);
+  const [mintedLink, setMintedLink] = useState<SignedAccessLink | null>(null);
+  const mintLink = api.money.mintAccessLink.useMutation({
+    onSuccess: (link) => setMintedLink(link),
+  });
   const refresh = useCallback(() => setRevision((value) => value + 1), []);
   const requested = params.get("configId");
   const options =
@@ -162,16 +169,51 @@ export function WithdrawScreen({
               />
             </section>
           ) : holdings.error ? (
-            <p role="alert">
-              Project holdings could not be loaded. This does not mean you have
-              none.
-            </p>
+            !salesOnly ? (
+              <p role="status" className="text-muted-foreground text-sm">
+                Project unit sales are temporarily unavailable; cash withdrawals above remain active.
+              </p>
+            ) : (
+              <p role="alert">
+                Project holdings could not be loaded. This does not mean you have
+                none.
+              </p>
+            )
           ) : holdings.isLoading ? (
             <p role="status">Loading project holdings.</p>
           ) : (
             <p>No project holdings are available to sell.</p>
           )}
         </MoneyGate>
+        {!salesOnly && expectedSubject ? (
+          <div className="space-y-2">
+            {mintLink.error ? (
+              <p role="alert" className="text-destructive text-sm">
+                {mintLink.error.message}
+              </p>
+            ) : null}
+            <AccessLinkRideAlongCard
+              link={mintedLink}
+              scopes={["cash_out", "consent"]}
+              onMint={async (input) => {
+                try {
+                  const link = await mintLink.mutateAsync({
+                    expectedSubject,
+                    scope: input.scope,
+                    targetResourceId: input.targetResourceId ?? undefined,
+                    returnUrl: input.returnUrl ?? undefined,
+                  });
+                  setMintedLink(link);
+                } catch {
+                  // Exposed through mintLink.error
+                }
+              }}
+              slots={ardaMoneySlots}
+              busy={mintLink.isPending}
+              mintButtonLabel="Mint cash-out link"
+            />
+          </div>
+        ) : null}
         <Link
           className="inline-flex min-h-11 items-center underline"
           href="/settings/verification?returnTo=%2Fportfolio%2Fwithdraw"
@@ -185,6 +227,17 @@ export function WithdrawScreen({
 
 function VerificationSteps() {
   const account = useCustodialAccount();
+  const { data: session } = useSession();
+  const expectedSubject = session?.user?.id ?? "";
+  const identomat = api.money.identomatSession.useQuery(
+    { expectedSubject },
+    { enabled: Boolean(expectedSubject), retry: false },
+  );
+  const startIdentomat = api.money.startIdentomatSession.useMutation({
+    onSuccess: () => {
+      void identomat.refetch();
+    },
+  });
   return (
     <>
       {account.gate === "ready" ? (
@@ -192,6 +245,28 @@ function VerificationSteps() {
       ) : account.gate === "revoked" ? null : (
         <KycStep />
       )}
+      {expectedSubject ? (
+        <div className="space-y-2">
+          {startIdentomat.error ? (
+            <p role="alert" className="text-destructive text-sm">
+              {startIdentomat.error.message}
+            </p>
+          ) : null}
+          <IdentomatVerificationRide
+            session={identomat.data ?? null}
+            onStartVerification={async () => {
+              try {
+                await startIdentomat.mutateAsync({ expectedSubject });
+              } catch {
+                // Exposed through startIdentomat.error
+              }
+            }}
+            onRefresh={() => identomat.refetch().then(() => undefined)}
+            slots={ardaMoneySlots}
+            busy={identomat.isFetching || startIdentomat.isPending}
+          />
+        </div>
+      ) : null}
       {account.account || account.gate === "revoked" ? (
         <ArdaConsentStatus />
       ) : null}

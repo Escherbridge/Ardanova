@@ -27,30 +27,31 @@ const statusConfig: Record<
     color: "text-system",
     bg: "bg-system/10",
     border: "border-system",
-    label: "FUNDING",
-    description: "The backend reports that the project is in its funding gate.",
+    label: "Funding open",
+    description:
+      "Open to community sponsorships toward the project's milestone goal.",
   },
   ACTIVE: {
     color: "text-success",
     bg: "bg-success/10",
     border: "border-success",
-    label: "ACTIVE",
-    description: "The funding gate is cleared and the project gate is active.",
+    label: "Active milestone",
+    description: "Funding goal met — active community stewardship and build are underway.",
   },
   SUCCEEDED: {
     color: "text-success",
     bg: "bg-success/10",
     border: "border-success",
-    label: "SUCCEEDED",
-    description: "The backend reports that the success gate is cleared.",
+    label: "Goal reached",
+    description: "Milestone achieved and funding round completed.",
   },
   FAILED: {
     color: "text-destructive",
     bg: "bg-destructive/10",
     border: "border-destructive",
-    label: "FAILED",
+    label: "Goal not met",
     description:
-      "The backend reports a failed gate. Downstream processing is separate.",
+      "This round closed short of its goal. Any member protections or unit adjustments appear separately in your records.",
   },
 };
 
@@ -91,7 +92,7 @@ export default function GateStatusBanner({
               config.color,
             )}
           >
-            GATE STATUS
+            ROUND STATUS
           </span>
           <span
             className={cn(
@@ -122,7 +123,7 @@ export default function GateStatusBanner({
           {formatUSD(fundingRaised)}
         </span>
         <span className="text-muted-foreground font-mono text-sm">
-          goal: {formatUSD(fundingGoal)}
+          Goal: {formatUSD(fundingGoal)}
         </span>
       </div>
 
@@ -132,13 +133,17 @@ export default function GateStatusBanner({
         <div className="flex flex-col gap-2 pt-1 sm:flex-row sm:gap-4">
           {gate1ClearedAt && (
             <div className="text-success text-xs">
-              <span className="font-mono font-bold">Gate 1 cleared: </span>
+              <span className="font-mono font-bold">
+                Funding milestone met:{" "}
+              </span>
               {new Date(gate1ClearedAt).toLocaleDateString()}
             </div>
           )}
           {gate2ClearedAt && (
             <div className="text-success text-xs">
-              <span className="font-mono font-bold">Gate 2 cleared: </span>
+              <span className="font-mono font-bold">
+                Completion milestone met:{" "}
+              </span>
               {new Date(gate2ClearedAt).toLocaleDateString()}
             </div>
           )}

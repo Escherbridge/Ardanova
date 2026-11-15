@@ -235,4 +235,256 @@ export const moneyRouter = createTRPCRouter({
         contract.handoffSchema,
       ),
     ),
+  deferrals: subjectProcedure.query(() =>
+    read(
+      apiClient.get("/api/commercial-documents/deferrals"),
+      z.array(contract.providerDeferralEntrySchema),
+    ),
+  ),
+  mintAccessLink: subjectProcedure
+    .input(
+      z
+        .object({
+          scope: contract.accessLinkScopeSchema,
+          targetResourceId: z.string().max(128).optional(),
+          returnUrl: z.string().max(512).optional(),
+          expiresInMinutes: z.number().int().min(1).max(10080).optional(),
+          ...subjectSchema.shape,
+        })
+        .strict(),
+    )
+    .mutation(({ input }) =>
+      read(
+        apiClient.post("/api/commercial-documents/access-links", {
+          scope: input.scope,
+          targetResourceId: input.targetResourceId,
+          returnUrl: input.returnUrl,
+          expiresInMinutes: input.expiresInMinutes,
+        }),
+        contract.signedAccessLinkSchema,
+      ),
+    ),
+  identomatSession: subjectProcedure
+    .input(
+      z
+        .object({
+          returnUrl: z.string().max(512).optional(),
+          locale: z.string().max(32).optional(),
+          ...subjectSchema.shape,
+        })
+        .strict(),
+    )
+    .query(({ input }) => {
+      const qs = new URLSearchParams();
+      if (input.returnUrl) qs.set("returnUrl", input.returnUrl);
+      if (input.locale) qs.set("locale", input.locale);
+      const suffix = qs.toString();
+      return read(
+        apiClient.get(
+          `/api/commercial-documents/identomat/session${suffix ? `?${suffix}` : ""}`,
+        ),
+        contract.identomatSessionStatusSchema,
+      );
+    }),
+  startIdentomatSession: subjectProcedure
+    .input(
+      z
+        .object({
+          returnUrl: z.string().max(512).optional(),
+          locale: z.string().max(32).optional(),
+          ...subjectSchema.shape,
+        })
+        .strict(),
+    )
+    .mutation(({ input }) =>
+      read(
+        apiClient.post("/api/commercial-documents/identomat/session", {
+          returnUrl: input.returnUrl,
+          locale: input.locale,
+        }),
+        contract.identomatSessionStatusSchema,
+      ),
+    ),
+  invoices: subjectProcedure
+    .input(
+      z
+        .object({
+          status: contract.commercialInvoiceStatusSchema.optional(),
+          ...subjectSchema.shape,
+        })
+        .strict(),
+    )
+    .query(({ input }) =>
+      read(
+        apiClient.get(
+          `/api/commercial-documents/invoices${input.status ? `?status=${encodeURIComponent(input.status)}` : ""}`,
+        ),
+        z.array(contract.commercialInvoiceSchema),
+      ),
+    ),
+  createInvoice: subjectProcedure
+    .input(
+      z
+        .object({
+          title: z.string().min(1).max(200),
+          projectId: z.string().max(128).optional(),
+          currencyCode: z.string().min(3).max(8).optional(),
+          lineItems: z.array(contract.invoiceLineItemSchema).min(1),
+          feeMinorUnits: z.number().int().nonnegative().optional(),
+          dueAt: z.string().optional(),
+          returnUrl: z.string().max(512).optional(),
+          ...subjectSchema.shape,
+        })
+        .strict(),
+    )
+    .mutation(({ input }) =>
+      read(
+        apiClient.post("/api/commercial-documents/invoices", {
+          title: input.title,
+          projectId: input.projectId,
+          currencyCode: input.currencyCode ?? "USD",
+          lineItems: input.lineItems,
+          feeMinorUnits: input.feeMinorUnits ?? 0,
+          dueAt: input.dueAt,
+          returnUrl: input.returnUrl,
+        }),
+        contract.commercialInvoiceSchema,
+      ),
+    ),
+  payInvoice: subjectProcedure
+    .input(idInput)
+    .mutation(({ input }) =>
+      read(
+        apiClient.post(
+          apiPath`/api/commercial-documents/invoices/${input.id}/pay`,
+          {},
+        ),
+        contract.commercialInvoiceSchema,
+      ),
+    ),
+  voidInvoice: subjectProcedure
+    .input(idInput)
+    .mutation(({ input }) =>
+      read(
+        apiClient.post(
+          apiPath`/api/commercial-documents/invoices/${input.id}/void`,
+          {},
+        ),
+        contract.commercialInvoiceSchema,
+      ),
+    ),
+  paymentRequests: subjectProcedure.query(() =>
+    read(
+      apiClient.get("/api/commercial-documents/payment-requests"),
+      z.array(contract.paymentRequestRecordSchema),
+    ),
+  ),
+  createPaymentRequest: subjectProcedure
+    .input(
+      z
+        .object({
+          title: z.string().min(1).max(200),
+          amountMinorUnits: z.number().int().positive(),
+          projectId: z.string().max(128).optional(),
+          currencyCode: z.string().min(3).max(8).optional(),
+          memo: z.string().max(500).optional(),
+          dueAt: z.string().optional(),
+          returnUrl: z.string().max(512).optional(),
+          ...subjectSchema.shape,
+        })
+        .strict(),
+    )
+    .mutation(({ input }) =>
+      read(
+        apiClient.post("/api/commercial-documents/payment-requests", {
+          title: input.title,
+          amountMinorUnits: input.amountMinorUnits,
+          projectId: input.projectId,
+          currencyCode: input.currencyCode ?? "USD",
+          memo: input.memo,
+          dueAt: input.dueAt,
+          returnUrl: input.returnUrl,
+        }),
+        contract.paymentRequestRecordSchema,
+      ),
+    ),
+  ownershipReceipts: subjectProcedure.query(() =>
+    read(
+      apiClient.get("/api/commercial-documents/receipts"),
+      z.array(contract.ownershipReceiptDocumentSchema),
+    ),
+  ),
+  issueOwnershipReceipt: subjectProcedure
+    .input(
+      z
+        .object({
+          allocationOrSaleId: z.string().min(1).max(128),
+          projectId: z.string().max(128).optional(),
+          projectTokenConfigId: z.string().max(128).optional(),
+          holderClass: z
+            .enum(["CONTRIBUTOR", "INVESTOR", "FOUNDER", "MEMBER"])
+            .optional(),
+          assetSymbol: z.string().max(32).optional(),
+          unitsFormatted: z.string().max(64).optional(),
+          fiatMinorUnits: z.number().int().nonnegative().optional(),
+          currencyCode: z.string().max(8).optional(),
+          ...subjectSchema.shape,
+        })
+        .strict(),
+    )
+    .mutation(({ input }) =>
+      read(
+        apiClient.post("/api/commercial-documents/receipts", {
+          allocationOrSaleId: input.allocationOrSaleId,
+          projectId: input.projectId,
+          projectTokenConfigId: input.projectTokenConfigId,
+          holderClass: input.holderClass,
+          assetSymbol: input.assetSymbol,
+          unitsFormatted: input.unitsFormatted,
+          fiatMinorUnits: input.fiatMinorUnits,
+          currencyCode: input.currencyCode ?? "USD",
+        }),
+        contract.ownershipReceiptDocumentSchema,
+      ),
+    ),
+  accountDocuments: subjectProcedure
+    .input(
+      z
+        .object({
+          documentType: contract.accountDocumentTypeSchema.optional(),
+          ...subjectSchema.shape,
+        })
+        .strict(),
+    )
+    .query(({ input }) =>
+      read(
+        apiClient.get(
+          `/api/commercial-documents/documents${input.documentType ? `?documentType=${encodeURIComponent(input.documentType)}` : ""}`,
+        ),
+        z.array(contract.accountDocumentReportSchema),
+      ),
+    ),
+  generateAccountDocument: subjectProcedure
+    .input(
+      z
+        .object({
+          documentType: contract.accountDocumentTypeSchema,
+          title: z.string().max(200).optional(),
+          periodStart: z.string().optional(),
+          periodEnd: z.string().optional(),
+          ...subjectSchema.shape,
+        })
+        .strict(),
+    )
+    .mutation(({ input }) =>
+      read(
+        apiClient.post("/api/commercial-documents/documents", {
+          documentType: input.documentType,
+          title: input.title,
+          periodStart: input.periodStart,
+          periodEnd: input.periodEnd,
+        }),
+        contract.accountDocumentReportSchema,
+      ),
+    ),
 });

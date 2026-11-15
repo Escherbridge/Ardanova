@@ -89,6 +89,7 @@ public static class DependencyInjection
         // The self-claim's conditional write; see Services/Implementations/AGENTS.md §Task assignment.
         services.AddScoped<ITaskClaimStore, TaskClaimStore>();
         services.AddScoped<IPayoutSaleStore, PayoutSaleStore>();
+        services.AddSingleton<ArdaNova.Application.Services.Interfaces.IAzoaDeferralLedger, Azoa.AzoaDeferralLedger>();
 
         // Unit of Work
         services.AddScoped<IUnitOfWork, UnitOfWork.UnitOfWork>();

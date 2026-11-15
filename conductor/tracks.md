@@ -117,3 +117,6 @@ in-flight security-hardening pass.
 - [ ] [Task Board Workflow and Hiring Cleanup (loop 4)](tracks/projects-board-workflow-loop4_20261018/spec.md) - Task status transitions and assignee edit scope, due-date sanity, positions that fill and can be withdrawn from, one hiring path, enum and length validation, and a full rule for project delete. **P1**
 - [ ] [Backend Loop-4 Residuals](tracks/backend-loop4-residuals_20261018/spec.md) - Atomic event capacity, viewer-aware event list queries, edge rate limiting, least-privilege keys, nonce CSP, remaining DTO validators and a shared nested-user projection. **P1; from loop-4 backend QA (events-lane capacity race is high).**
 - [ ] [Design Loop-4 Follow-ups](tracks/design-loop4-followups_20261018/spec.md) - Wire `shouldRetryQuery` globally (still unwired; ~10.8 s 404 stall), route custody errors through the copy mapper, backend reason codes for operator messages, neon button AA, task swatches, /people default tab. **P0/P1; from loop-4 design QA.**
+
+- [ ] **Track: ArdaNova Consumer Integration: Identomat Access Links, Ride-Along SDK Components & Commercial Primitives**
+  *Link: [./tracks/commercial-primitives-identomat-access-links_20261115/](./tracks/commercial-primitives-identomat-access-links_20261115/)*

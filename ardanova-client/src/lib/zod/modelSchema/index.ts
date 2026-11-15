@@ -107,3 +107,6 @@ export * from './EconomicSettlementLegSchema';
 export * from './SwapQuoteSchema';
 export * from './SwapOrderSchema';
 export * from './TaxonomyTermSchema';
+export * from './CommercialInvoiceSchema';
+export * from './OwnershipReceiptRecordSchema';
+export * from './AccountDocumentRecordSchema';

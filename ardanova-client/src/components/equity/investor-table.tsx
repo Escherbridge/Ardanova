@@ -56,11 +56,10 @@ function EmptyState() {
       </div>
       <div>
         <p className="text-muted-foreground font-mono text-sm font-bold uppercase">
-          No funding records yet
+          No sponsorships recorded yet
         </p>
         <p className="text-muted-foreground mt-1 text-xs">
-          Reconciled funding records will appear here when the backend reports
-          them.
+          Confirmed sponsorships will appear here once settled.
         </p>
       </div>
     </div>
@@ -100,7 +99,7 @@ export default function InvestorTable({ investments }: InvestorTableProps) {
     <div className="border-border border">
       <div className="border-border bg-muted/30 border-b px-4 py-3">
         <span className="text-muted-foreground font-mono text-xs font-bold tracking-widest uppercase">
-          Recorded funding ({investments.length})
+          Recorded sponsorships ({investments.length})
         </span>
       </div>
 
@@ -134,7 +133,7 @@ export default function InvestorTable({ investments }: InvestorTableProps) {
             <div className="text-right">
               {investment.protectionPaidOut ? (
                 <>
-                  <Badge variant="outline">Protection recorded paid</Badge>
+                  <Badge variant="outline">Protection paid</Badge>
                   <p className="text-muted-foreground mt-1 text-[10px]">
                     {investment.protectionAmount === null
                       ? "Amount unavailable"
@@ -144,7 +143,7 @@ export default function InvestorTable({ investments }: InvestorTableProps) {
               ) : investment.protectionEligible ? (
                 <Badge variant="secondary">Protection eligible</Badge>
               ) : (
-                <Badge variant="outline">No protection eligibility</Badge>
+                <Badge variant="outline">No protection coverage</Badge>
               )}
             </div>
           </article>

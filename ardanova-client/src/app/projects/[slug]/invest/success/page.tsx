@@ -138,17 +138,21 @@ function InvestSuccessFlow() {
     setTimedOut(false);
   }, [intentId]);
 
-  const { data: intent, error } = api.fundingIntent.getStatus.useQuery(
+  const {
+    data: intent,
+    error,
+    isLoading,
+  } = api.fundingIntent.getStatus.useQuery(
     { intentId },
     {
       enabled: Boolean(intentId),
       refetchInterval: (query) => {
-        const presentation = getFundingIntentPresentation({
+        if (timedOut) return false;
+        const nextPresentation = getFundingIntentPresentation({
           status: query.state.data?.status,
         });
-        if (!presentation.poll) return false;
+        if (!nextPresentation.poll) return false;
         if (Date.now() - pollStartedAtRef.current >= POLL_TIMEOUT_MS) {
-          setTimedOut(true);
           return false;
         }
         return POLL_INTERVAL_MS;
@@ -160,6 +164,15 @@ function InvestSuccessFlow() {
 
   const presentation = useMemo(() => {
     if (error) return getFundingIntentPresentation();
+    if (Boolean(intentId) && isLoading && !intent) {
+      return {
+        outcome: "waiting" as const,
+        heading: "Confirming sponsorship",
+        detail:
+          "Checking your sponsorship status now. This page updates automatically.",
+        poll: true,
+      };
+    }
     // The server's own release time and its own refusal sentence. The fixed 30-day window in
     // `funding-intent-status.ts` is now only reachable when the server sends no date at all.
     return getFundingIntentPresentation({
@@ -167,12 +180,45 @@ function InvestSuccessFlow() {
       reasonDetail: serverFacts.holdingReasonDetail,
       releaseNotBefore: serverFacts.releaseNotBefore,
     });
-  }, [error, intent?.status, serverFacts]);
+  }, [error, intent, intentId, isLoading, serverFacts]);
+
+  useEffect(() => {
+    if (!intentId || error || !presentation.poll || timedOut) return;
+    const elapsed = Date.now() - pollStartedAtRef.current;
+    const remaining = Math.max(0, POLL_TIMEOUT_MS - elapsed);
+    const timer = window.setTimeout(() => {
+      setTimedOut(true);
+    }, remaining);
+    return () => window.clearTimeout(timer);
+  }, [intentId, error, presentation.poll, timedOut]);
 
   const releaseDate =
     presentation.outcome === "confirmed" && serverFacts.releaseNotBefore
       ? formatReleaseDate(serverFacts.releaseNotBefore)
       : null;
+
+  const progressSteps =
+    presentation.outcome === "confirmed"
+      ? [
+          "Funds transferred and your project units are recorded.",
+          releaseDate
+            ? `Holding period — your units become movable on ${releaseDate}.`
+            : "Holding period — new units sit in a brief hold before moving.",
+          "Track available units, distributions, and milestones in your portfolio.",
+        ]
+      : presentation.outcome === "went-wrong"
+        ? [
+            "This sponsorship did not complete, and no new units were issued.",
+            "Return to the project to review terms or start a fresh sponsorship.",
+            "Check your balance and recent activity in your portfolio.",
+          ]
+        : [
+            "Transferring funds from your balance and recording your project units.",
+            releaseDate
+              ? `Once settled, your units sit in a hold until ${releaseDate}.`
+              : "Once settled, new units sit in a brief hold before becoming movable.",
+            "Your portfolio updates automatically as soon as settlement finishes.",
+          ];
 
   return (
     <div className="bg-background flex min-h-screen items-center justify-center p-4">
@@ -184,16 +230,15 @@ function InvestSuccessFlow() {
 
         {releaseDate && (
           <p className="text-muted-foreground text-center text-xs">
-            Your stake is yours to move from{" "}
-            <strong className="text-foreground">{releaseDate}</strong>. That is
-            the date recorded against this sponsorship, not an estimate.
+            Movable from <strong className="text-foreground">{releaseDate}</strong>{" "}
+            — confirmed on your sponsorship record.
           </p>
         )}
 
         {timedOut && presentation.outcome === "waiting" && (
           <p className="text-muted-foreground text-center text-xs">
-            This is taking longer than usual. We&apos;ll still email you the
-            result — check back on your portfolio later.
+            Still processing — you can close this page safely. We&apos;ll email
+            you when it finishes, or check your portfolio shortly.
           </p>
         )}
 
@@ -203,7 +248,7 @@ function InvestSuccessFlow() {
           <Card className="border-border bg-muted/20 border-2">
             <CardContent className="space-y-2 p-5">
               <p className="text-muted-foreground font-mono text-[10px] font-bold tracking-widest uppercase">
-                As quoted when you confirmed
+                Sponsorship summary
               </p>
               <p className="text-sm">
                 {describeQuotedSpend(quotedIntent)} for{" "}
@@ -223,14 +268,14 @@ function InvestSuccessFlow() {
                   </summary>
                   <p className="mt-1 leading-relaxed">
                     {formatPct(quotedIntent.supplySharePercent)} of this
-                    project&apos;s configured supply, as quoted — not equity,
+                    project&apos;s configured supply — not equity,
                     governance power, or a redemption right.
                   </p>
                 </details>
               )}
               <p className="text-muted-foreground text-xs">
-                This is what you saw at checkout, not a confirmed figure. Your
-                portfolio reflects what was actually recorded.
+                Submitted quote. Once settlement completes, your confirmed units
+                and official record appear in your portfolio.
               </p>
             </CardContent>
           </Card>
@@ -239,38 +284,24 @@ function InvestSuccessFlow() {
         <Card className="border-system bg-system/5 border-2">
           <CardContent className="space-y-3 p-5">
             <span className="text-muted-foreground block font-mono text-xs font-bold tracking-widest">
-              WHAT HAPPENS NEXT
+              SPONSORSHIP PROGRESS
             </span>
             <ol className="text-muted-foreground list-none space-y-2 text-sm">
-              <li className="flex items-start gap-2">
-                <span className="text-system mt-0.5 font-mono text-xs font-bold">
-                  01
-                </span>
-                We&apos;re moving your funds now and recording the result on
-                your sponsorship.
-              </li>
-              <li className="flex items-start gap-2">
-                <span className="text-system mt-0.5 font-mono text-xs font-bold">
-                  02
-                </span>
-                {releaseDate
-                  ? `A freshly issued stake is held until ${releaseDate}, then it's yours to move — never confirmed from this redirect or a URL parameter.`
-                  : "A freshly issued stake sits in a short hold before it's yours to move — never confirmed from this redirect or a URL parameter."}
-              </li>
-              <li className="flex items-start gap-2">
-                <span className="text-system mt-0.5 font-mono text-xs font-bold">
-                  03
-                </span>
-                Your portfolio is the source for what you actually hold,
-                pending or available.
-              </li>
+              {progressSteps.map((text, index) => (
+                <li key={index} className="flex items-start gap-2">
+                  <span className="text-system mt-0.5 font-mono text-xs font-bold">
+                    0{index + 1}
+                  </span>
+                  {text}
+                </li>
+              ))}
             </ol>
 
             <div className="text-muted-foreground border-border/40 mt-1 flex items-start gap-2 border p-2 text-xs">
               <Lock className="text-muted-foreground mt-0.5 size-3 shrink-0" />
               <span>
-                A confirmed sponsorship, its hold window, and your recorded
-                balance determine any portfolio availability.
+                Only settled sponsorships appear as confirmed holdings in your
+                portfolio.
               </span>
             </div>
           </CardContent>

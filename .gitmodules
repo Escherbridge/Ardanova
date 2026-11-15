@@ -1,0 +1,3 @@
+[submodule "contracts/azoa-upstream"]
+	path = contracts/azoa-upstream
+	url = https://github.com/JadeZaher/azoa-autonomous-zones-of-action.git

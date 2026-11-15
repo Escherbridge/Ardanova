@@ -5,6 +5,7 @@ import { type BaseApiClient, type ApiResponse } from "../../base-client";
 export type AzoaKycStatus =
   | "Unknown"
   | "Pending"
+  | "PendingVendorCredentials"
   | "Approved"
   | "Rejected"
   | "UnderReview";
