@@ -61,7 +61,8 @@ public class CommercialDocumentsController : ControllerBase
             request.TargetResourceId,
             request.RideAlongToken,
             request.ExpiresAt,
-            request.Signature);
+            request.Signature,
+            request.ReturnUrl);
 
         return Ok(new VerifySignedAccessLinkResponse(valid, ActorId, request.Scope));
     }

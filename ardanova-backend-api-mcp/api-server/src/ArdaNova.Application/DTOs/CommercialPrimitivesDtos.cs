@@ -104,7 +104,8 @@ public sealed record VerifySignedAccessLinkRequest(
     string? TargetResourceId,
     string RideAlongToken,
     DateTime ExpiresAt,
-    string Signature);
+    string Signature,
+    string? ReturnUrl = null);
 
 public sealed record VerifySignedAccessLinkResponse(
     bool Valid,

@@ -54,6 +54,18 @@ corrections; where it names a branch or a CI blocker, this section wins.
 5. Identomat vendor credentials and client (DEF-ARDA-06): KYC stays on the AZOA custodial path until then.
 6. Reconcile the two contract copies (above).
 
+### Open items from the PR #24 review (2026-11-27, behaviour not changed)
+
+- **Handoff idempotency key:** `AzoaCustodialAccountGateway.BeginHandoffAsync` sends `"handoff:" + (requestId ?? externalSubject)`,
+  constant per user when `requestId` is null. If the node retains keys after a declined or expired handoff, that user can
+  never start a new one. Confirm node retention before enabling handoff for real users.
+- **Handoff delivery:** `ValidateHandoff` requires `Delivery == "operator_stub"`; handoff will be refused as unconfirmed the day the
+  node enables real email delivery. Widen the check in the same release.
+- **Owner decision:** `appsettings.json` defaults `OnRamp.Enabled` and `ClaimInvites.Enabled` to `true` in the base file, so they are
+  on in Production unless an environment override sets them off.
+- **Access-link canonical format is v2** (signs `returnUrl`; key info string `ardanova:commercial-link:v2`). Links minted before this
+  change no longer verify; they are 2 hours at most, so nothing needs migrating.
+
 ### Review of the commercial work (2026-11-27)
 
 Fixed: receipts attested caller-supplied units/class/chain proof (ARDA-COM-04); access-link key fell back to a public

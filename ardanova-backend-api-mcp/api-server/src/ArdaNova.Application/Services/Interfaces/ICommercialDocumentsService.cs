@@ -21,7 +21,8 @@ public interface ICommercialDocumentsService
         string? targetResourceId,
         string rideAlongToken,
         DateTime expiresAtUtc,
-        string signature);
+        string signature,
+        string? returnUrl = null);
 
     Task<Result<IdentomatSessionStatusDto>> StartOrGetIdentomatSessionAsync(
         string actorUserId,

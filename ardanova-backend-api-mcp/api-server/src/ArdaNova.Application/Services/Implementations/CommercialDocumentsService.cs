@@ -53,6 +53,7 @@ public sealed class CommercialDocumentsService : ICommercialDocumentsService
     private readonly IRepository<TokenAllocation>? _allocationRepository;
     private readonly IRepository<PayoutRequest>? _payoutRepository;
     private readonly IAzoaCustodialAccountService? _custodialAccountService;
+    private readonly IRepository<ProjectTokenConfig>? _tokenConfigRepository;
 
     public CommercialDocumentsService(
         IRepository<CommercialInvoice> invoiceRepository,
@@ -63,8 +64,10 @@ public sealed class CommercialDocumentsService : ICommercialDocumentsService
         IAzoaDeferralLedger? deferralLedger = null,
         IRepository<TokenAllocation>? allocationRepository = null,
         IRepository<PayoutRequest>? payoutRepository = null,
-        IAzoaCustodialAccountService? custodialAccountService = null)
+        IAzoaCustodialAccountService? custodialAccountService = null,
+        IRepository<ProjectTokenConfig>? tokenConfigRepository = null)
     {
+        _tokenConfigRepository = tokenConfigRepository;
         _invoiceRepository = invoiceRepository ?? throw new ArgumentNullException(nameof(invoiceRepository));
         _receiptRepository = receiptRepository ?? throw new ArgumentNullException(nameof(receiptRepository));
         _documentRepository = documentRepository ?? throw new ArgumentNullException(nameof(documentRepository));
@@ -123,6 +126,7 @@ public sealed class CommercialDocumentsService : ICommercialDocumentsService
             actorUserId.Trim(),
             normalizedScope,
             request.TargetResourceId?.Trim(),
+            request.ReturnUrl?.Trim(),
             rideAlongToken,
             expiresAt);
 
@@ -179,8 +183,15 @@ public sealed class CommercialDocumentsService : ICommercialDocumentsService
         string? targetResourceId,
         string rideAlongToken,
         DateTime expiresAtUtc,
-        string signature)
+        string signature,
+        string? returnUrl = null)
     {
+        // The return address is part of what was signed, so a swapped one fails; the origin rule re-runs too.
+        if (!IsSameOriginOrRelativeReturnUrl(returnUrl))
+        {
+            return false;
+        }
+
         if (string.IsNullOrWhiteSpace(externalSubject)
             || string.IsNullOrWhiteSpace(scope)
             || string.IsNullOrWhiteSpace(rideAlongToken)
@@ -204,6 +215,7 @@ public sealed class CommercialDocumentsService : ICommercialDocumentsService
             externalSubject.Trim(),
             scope.Trim().ToLowerInvariant(),
             targetResourceId?.Trim(),
+            returnUrl?.Trim(),
             rideAlongToken.Trim(),
             expiresAtUtc.ToUniversalTime());
 
@@ -563,7 +575,8 @@ public sealed class CommercialDocumentsService : ICommercialDocumentsService
         }
 
         var unitsFormatted = facts.Units;
-        var currency = NormalizeCurrency(request.CurrencyCode);
+        // Server-derived: sale and allocation values are stored in USD reference units, never in a caller-named currency.
+        const string currency = "USD";
         var now = DateTime.UtcNow;
         var receiptId = $"rcpt_{Guid.NewGuid():N}";
         var receiptNumber = $"RCPT-{now:yyyyMMdd}-{Guid.NewGuid().ToString("N")[..6].ToUpperInvariant()}";
@@ -609,27 +622,41 @@ public sealed class CommercialDocumentsService : ICommercialDocumentsService
 
         return Result<OwnershipReceiptDocumentDto>.Success(MapReceiptDto(
             entity,
-            request.AssetSymbol ?? "UNIT",
+            facts.AssetSymbol,
             chainTxHash));
     }
 
     private sealed record ReceiptFacts(
-        string Units, string HolderClass, long FiatMinorUnits, string? ProjectId, string? ProjectTokenConfigId, string? ChainTxHash);
+        string Units, string HolderClass, long FiatMinorUnits, string? ProjectId, string? ProjectTokenConfigId, string? ChainTxHash, string AssetSymbol);
+
+    // GetByIdAsync is a bare FindAsync: navigation properties are not loaded, so the config is read explicitly.
+    private async Task<ProjectTokenConfig?> LoadTokenConfigAsync(string? configId, CancellationToken cancellationToken)
+        => _tokenConfigRepository is null || string.IsNullOrWhiteSpace(configId)
+            ? null
+            : await _tokenConfigRepository.GetByIdAsync(configId, cancellationToken);
+
+    private static string SymbolOf(ProjectTokenConfig? config)
+        => string.IsNullOrWhiteSpace(config?.unitName) ? "UNIT" : config.unitName;
 
     private async Task<ReceiptFacts?> ResolveReceiptFactsAsync(string actorUserId, string recordId, CancellationToken cancellationToken)
     {
         if (_allocationRepository is not null)
         {
             var allocation = await _allocationRepository.GetByIdAsync(recordId, cancellationToken);
-            if (allocation is not null && string.Equals(allocation.recipientUserId, actorUserId, StringComparison.Ordinal))
+            // Only a distributed allocation is ownership; RESERVED, REVOKED and BURNED rows never receipt.
+            if (allocation is not null
+                && allocation.status == AllocationStatus.DISTRIBUTED
+                && string.Equals(allocation.recipientUserId, actorUserId, StringComparison.Ordinal))
             {
+                var config = await LoadTokenConfigAsync(allocation.projectTokenConfigId, cancellationToken);
                 return new ReceiptFacts(
                     allocation.tokenAmount.ToString(System.Globalization.CultureInfo.InvariantCulture),
                     allocation.holderClass.ToString().ToUpperInvariant(),
                     0,
-                    allocation.ProjectTokenConfig?.projectId,
+                    config?.projectId,
                     allocation.projectTokenConfigId,
-                    allocation.distributionTxHash);
+                    allocation.distributionTxHash,
+                    SymbolOf(config));
             }
         }
 
@@ -640,13 +667,15 @@ public sealed class CommercialDocumentsService : ICommercialDocumentsService
                 && sale.status == PayoutStatus.COMPLETED
                 && string.Equals(sale.userId, actorUserId, StringComparison.Ordinal))
             {
+                var saleConfig = await LoadTokenConfigAsync(sale.sourceProjectTokenConfigId, cancellationToken);
                 return new ReceiptFacts(
                     sale.sourceTokenAmount.ToString(System.Globalization.CultureInfo.InvariantCulture),
                     sale.holderClass.ToString().ToUpperInvariant(),
                     sale.usdReferenceMinorUnits ?? 0,
-                    sale.SourceProjectTokenConfig?.projectId,
+                    saleConfig?.projectId,
                     sale.sourceProjectTokenConfigId,
-                    sale.conversionTxHash);
+                    sale.conversionTxHash,
+                    SymbolOf(saleConfig));
             }
         }
 
@@ -901,7 +930,7 @@ public sealed class CommercialDocumentsService : ICommercialDocumentsService
 
     // Domain separation: a link key is never the raw secret, so a shared ACTOR_ASSERTION_HMAC_KEY never signs link bytes directly.
     private static byte[] DeriveLinkKey(byte[] secret)
-        => HMACSHA256.HashData(secret, Encoding.UTF8.GetBytes("ardanova:commercial-link:v1"));
+        => HMACSHA256.HashData(secret, Encoding.UTF8.GetBytes("ardanova:commercial-link:v2"));
 
     private static bool IsSafeTargetResourceId(string? target)
         => target is null || (target.Length <= 128 && target.All(c => !char.IsControl(c) && c != '|'));
@@ -914,7 +943,7 @@ public sealed class CommercialDocumentsService : ICommercialDocumentsService
         }
 
         var candidate = returnUrl.Trim();
-        if (candidate.Length > 512 || candidate.Any(char.IsControl))
+        if (candidate.Length > 512 || candidate.Any(c => char.IsControl(c) || c == '|'))
         {
             return false;
         }
@@ -966,10 +995,12 @@ public sealed class CommercialDocumentsService : ICommercialDocumentsService
         string externalSubject,
         string scope,
         string? targetResourceId,
+        string? returnUrl,
         string rideAlongToken,
         DateTime expiresAtUtc)
     {
-        var canonical = $"{externalSubject}|{scope}|{targetResourceId ?? string.Empty}|{rideAlongToken}|{expiresAtUtc:O}";
+        // returnUrl is signed ("" when absent); IsSameOriginOrRelativeReturnUrl refuses '|' so the fields cannot shift.
+        var canonical = $"{externalSubject}|{scope}|{targetResourceId ?? string.Empty}|{returnUrl ?? string.Empty}|{rideAlongToken}|{expiresAtUtc:O}";
         var hash = HMACSHA256.HashData(signingKey, Encoding.UTF8.GetBytes(canonical));
         return ToBase64Url(hash);
     }

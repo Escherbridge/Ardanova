@@ -93,7 +93,26 @@ public class CommercialDocumentsServiceTests
             link.TargetResourceId,
             link.RideAlongToken,
             link.ExpiresAt,
-            link.Signature).Should().BeTrue();
+            link.Signature,
+            link.ReturnUrl).Should().BeTrue();
+
+        // returnUrl is signed: swapping it (even to another allowed same-site address) must not verify.
+        service.VerifySignedAccessLink(
+            link.ExternalSubject,
+            link.Scope,
+            link.TargetResourceId,
+            link.RideAlongToken,
+            link.ExpiresAt,
+            link.Signature,
+            "https://portal.ardanova.test/elsewhere").Should().BeFalse();
+        service.VerifySignedAccessLink(
+            link.ExternalSubject,
+            link.Scope,
+            link.TargetResourceId,
+            link.RideAlongToken,
+            link.ExpiresAt,
+            link.Signature,
+            "https://evil.example/steal").Should().BeFalse();
 
         service.VerifySignedAccessLink(
             "user_tampered",
@@ -101,7 +120,8 @@ public class CommercialDocumentsServiceTests
             link.TargetResourceId,
             link.RideAlongToken,
             link.ExpiresAt,
-            link.Signature).Should().BeFalse();
+            link.Signature,
+            link.ReturnUrl).Should().BeFalse();
 
         service.VerifySignedAccessLink(
             link.ExternalSubject,
@@ -109,7 +129,8 @@ public class CommercialDocumentsServiceTests
             link.TargetResourceId,
             link.RideAlongToken,
             DateTime.UtcNow.AddMinutes(-1),
-            link.Signature).Should().BeFalse();
+            link.Signature,
+            link.ReturnUrl).Should().BeFalse();
     }
 
     [Fact]
@@ -317,6 +338,68 @@ public class CommercialDocumentsServiceTests
         listed.Value![0].Id.Should().Be(reqResult.Value.Id);
     }
 
+    private const string NotFoundForAccount = "Allocation or completed sale not found for this account.";
+
+    [Theory]
+    [InlineData("alloc_other", "holder_1")]    // someone else's DISTRIBUTED allocation
+    [InlineData("sale_other", "holder_1")]     // someone else's COMPLETED sale
+    [InlineData("sale_pending", "holder_1")]   // own sale that has not completed
+    [InlineData("alloc_revoked", "holder_1")]  // own allocation that was revoked, chain hash still set
+    [InlineData("alloc_reserved", "holder_1")] // own allocation not yet distributed
+    [InlineData("nothing_here", "holder_1")]   // absent: must be indistinguishable from the rows above
+    public async Task OwnershipReceipt_RefusesEveryUnreceiptableRecordWithOneIdenticalAnswer(string recordId, string actor)
+    {
+        var (service, _, _, receipts, _, allocations, payouts) = CreateSut();
+        TokenAllocation Allocation(string id, string owner, AllocationStatus status) => new()
+        {
+            id = id, projectTokenConfigId = "ptc_1", recipientUserId = owner, tokenAmount = 5, status = status,
+            holderClass = TokenHolderClass.CONTRIBUTOR, distributionTxHash = "0xTX",
+            createdAt = DateTime.UtcNow, updatedAt = DateTime.UtcNow
+        };
+        PayoutRequest Sale(string id, string owner, PayoutStatus status) => new()
+        {
+            id = id, userId = owner, sourceTokenAmount = 5, usdReferenceMinorUnits = 100, status = status,
+            holderClass = TokenHolderClass.CONTRIBUTOR, requestedAt = DateTime.UtcNow
+        };
+        await allocations.AddAsync(Allocation("alloc_other", "someone_else", AllocationStatus.DISTRIBUTED));
+        await allocations.AddAsync(Allocation("alloc_revoked", "holder_1", AllocationStatus.REVOKED));
+        await allocations.AddAsync(Allocation("alloc_reserved", "holder_1", AllocationStatus.RESERVED));
+        await payouts.AddAsync(Sale("sale_other", "someone_else", PayoutStatus.COMPLETED));
+        await payouts.AddAsync(Sale("sale_pending", "holder_1", PayoutStatus.PENDING));
+
+        var result = await service.IssueOwnershipReceiptAsync(actor, new IssueOwnershipReceiptRequest(recordId));
+
+        result.IsSuccess.Should().BeFalse();
+        result.Error.Should().Be(NotFoundForAccount);
+        (await receipts.GetAllAsync()).Should().BeEmpty();
+    }
+
+    [Fact]
+    public async Task OwnershipReceipt_TakesProjectSymbolAndUsdFromServerRows()
+    {
+        var config = new InMemoryRepository<ProjectTokenConfig>();
+        await config.AddAsync(new ProjectTokenConfig { id = "ptc_9", projectId = "proj_9", unitName = "GRN" });
+        var allocations = new InMemoryRepository<TokenAllocation>();
+        await allocations.AddAsync(new TokenAllocation
+        {
+            id = "alloc_9", projectTokenConfigId = "ptc_9", recipientUserId = "holder_9", tokenAmount = 7,
+            status = AllocationStatus.DISTRIBUTED, holderClass = TokenHolderClass.INVESTOR,
+            createdAt = DateTime.UtcNow, updatedAt = DateTime.UtcNow
+        });
+        var service = new CommercialDocumentsService(
+            new InMemoryRepository<CommercialInvoice>(), new InMemoryRepository<OwnershipReceiptRecord>(),
+            new InMemoryRepository<AccountDocumentRecord>(), new InMemoryUnitOfWork(),
+            BuildConfig(new Dictionary<string, string?> { ["ASPNETCORE_ENVIRONMENT"] = "Development" }),
+            allocationRepository: allocations, tokenConfigRepository: config);
+
+        var receipt = (await service.IssueOwnershipReceiptAsync(
+            "holder_9", new IssueOwnershipReceiptRequest("alloc_9", CurrencyCode: "EUR", AssetSymbol: "FAKE"))).Value!;
+
+        receipt.CurrencyCode.Should().Be("USD");
+        receipt.AssetSymbol.Should().Be("GRN");
+        receipt.ProjectId.Should().Be("proj_9");
+    }
+
     [Fact]
     public async Task OwnershipReceipt_IssueAndVerify_EnforcesOwnershipAndHashIntegrity()
     {
@@ -328,6 +411,7 @@ public class CommercialDocumentsServiceTests
             projectTokenConfigId = "ptc_1",
             recipientUserId = "holder_1",
             tokenAmount = 250,
+            status = AllocationStatus.DISTRIBUTED,
             holderClass = TokenHolderClass.CONTRIBUTOR,
             distributionTxHash = "0xCHAIN_TX_001",
             createdAt = DateTime.UtcNow,
