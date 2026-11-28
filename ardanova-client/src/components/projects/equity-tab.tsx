@@ -158,9 +158,9 @@ function TokenPositionContent({ config }: { config: ProjectTokenConfigDto }) {
                 </span>
               </div>
               <p className="text-muted-foreground text-xs leading-relaxed">
-                Reflects current milestone standing. Milestone transitions,
-                unit adjustments, and sponsor protections are handled through
-                project governance and settlement workflows.
+                Reflects current milestone standing. Milestone transitions, unit
+                adjustments, and sponsor protections are handled through project
+                governance and settlement workflows.
               </p>
             </>
           ) : (

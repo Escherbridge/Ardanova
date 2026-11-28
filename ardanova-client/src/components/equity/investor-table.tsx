@@ -34,7 +34,9 @@ export interface ProjectInvestorSummary {
  * The GetInvestors response shape: an itemised list for project members, or an aggregate-only
  * summary for everyone else. Distinguish with `Array.isArray`.
  */
-export type ProjectInvestorsResponse = ProjectInvestorLine[] | ProjectInvestorSummary;
+export type ProjectInvestorsResponse =
+  | ProjectInvestorLine[]
+  | ProjectInvestorSummary;
 
 interface InvestorTableProps {
   investments: ProjectInvestorsResponse;
@@ -93,7 +95,9 @@ export default function InvestorTable({ investments }: InvestorTableProps) {
 
   if (investments.length === 0) return <EmptyState />;
 
-  const sorted = [...investments].sort((left, right) => right.amount - left.amount);
+  const sorted = [...investments].sort(
+    (left, right) => right.amount - left.amount,
+  );
 
   return (
     <div className="border-border border">
@@ -123,9 +127,7 @@ export default function InvestorTable({ investments }: InvestorTableProps) {
                 {formatUsd(investment.amount)}
               </p>
               <p className="text-muted-foreground font-mono text-xs">
-                {new Intl.NumberFormat("en-US").format(
-                  investment.unitsPledged,
-                )}{" "}
+                {new Intl.NumberFormat("en-US").format(investment.unitsPledged)}{" "}
                 units
               </p>
             </div>

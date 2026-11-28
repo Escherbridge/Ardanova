@@ -7,7 +7,14 @@ import Link from "next/link";
 import { api } from "~/trpc/react";
 import { Button } from "~/components/ui/button";
 import { Card, CardContent } from "~/components/ui/card";
-import { AlertCircle, ArrowLeft, Briefcase, CheckCircle2, Clock3, Lock } from "lucide-react";
+import {
+  AlertCircle,
+  ArrowLeft,
+  Briefcase,
+  CheckCircle2,
+  Clock3,
+  Lock,
+} from "lucide-react";
 import {
   describeFundingError,
   getFundingIntentPresentation,
@@ -33,7 +40,9 @@ interface QuotedIntent {
 
 function readQuotedIntent(slug: string): QuotedIntent | null {
   try {
-    const raw = window.sessionStorage.getItem(`ardanova:funding-intent:${slug}`);
+    const raw = window.sessionStorage.getItem(
+      `ardanova:funding-intent:${slug}`,
+    );
     if (!raw) return null;
     const parsed: unknown = JSON.parse(raw);
     if (
@@ -230,8 +239,9 @@ function InvestSuccessFlow() {
 
         {releaseDate && (
           <p className="text-muted-foreground text-center text-xs">
-            Movable from <strong className="text-foreground">{releaseDate}</strong>{" "}
-            — confirmed on your sponsorship record.
+            Movable from{" "}
+            <strong className="text-foreground">{releaseDate}</strong> —
+            confirmed on your sponsorship record.
           </p>
         )}
 
@@ -245,41 +255,43 @@ function InvestSuccessFlow() {
         {quotedIntent &&
           quotedIntent.intentId === intentId &&
           quotedIntent.quantity > 0 && (
-          <Card className="border-border bg-muted/20 border-2">
-            <CardContent className="space-y-2 p-5">
-              <p className="text-muted-foreground font-mono text-[10px] font-bold tracking-widest uppercase">
-                Sponsorship summary
-              </p>
-              <p className="text-sm">
-                {describeQuotedSpend(quotedIntent)} for{" "}
-                <strong>
-                  {quotedIntent.quantity.toLocaleString()} {quotedIntent.unitName}
-                </strong>
-              </p>
-              {quotedIntent.dollarAmount != null && (
-                <p className="text-muted-foreground font-mono text-[10px]">
-                  Settles as {formatArda(quotedIntent.ardaAmount)} from your balance.
+            <Card className="border-border bg-muted/20 border-2">
+              <CardContent className="space-y-2 p-5">
+                <p className="text-muted-foreground font-mono text-[10px] font-bold tracking-widest uppercase">
+                  Sponsorship summary
                 </p>
-              )}
-              {quotedIntent.supplySharePercent !== null && (
-                <details className="text-muted-foreground text-xs">
-                  <summary className="text-foreground cursor-pointer font-semibold">
-                    Show my share of the project
-                  </summary>
-                  <p className="mt-1 leading-relaxed">
-                    {formatPct(quotedIntent.supplySharePercent)} of this
-                    project&apos;s configured supply — not equity,
-                    governance power, or a redemption right.
+                <p className="text-sm">
+                  {describeQuotedSpend(quotedIntent)} for{" "}
+                  <strong>
+                    {quotedIntent.quantity.toLocaleString()}{" "}
+                    {quotedIntent.unitName}
+                  </strong>
+                </p>
+                {quotedIntent.dollarAmount != null && (
+                  <p className="text-muted-foreground font-mono text-[10px]">
+                    Settles as {formatArda(quotedIntent.ardaAmount)} from your
+                    balance.
                   </p>
-                </details>
-              )}
-              <p className="text-muted-foreground text-xs">
-                Submitted quote. Once settlement completes, your confirmed units
-                and official record appear in your portfolio.
-              </p>
-            </CardContent>
-          </Card>
-        )}
+                )}
+                {quotedIntent.supplySharePercent !== null && (
+                  <details className="text-muted-foreground text-xs">
+                    <summary className="text-foreground cursor-pointer font-semibold">
+                      Show my share of the project
+                    </summary>
+                    <p className="mt-1 leading-relaxed">
+                      {formatPct(quotedIntent.supplySharePercent)} of this
+                      project&apos;s configured supply — not equity, governance
+                      power, or a redemption right.
+                    </p>
+                  </details>
+                )}
+                <p className="text-muted-foreground text-xs">
+                  Submitted quote. Once settlement completes, your confirmed
+                  units and official record appear in your portfolio.
+                </p>
+              </CardContent>
+            </Card>
+          )}
 
         <Card className="border-system bg-system/5 border-2">
           <CardContent className="space-y-3 p-5">

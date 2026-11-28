@@ -36,7 +36,8 @@ const statusConfig: Record<
     bg: "bg-success/10",
     border: "border-success",
     label: "Active milestone",
-    description: "Funding goal met — active community stewardship and build are underway.",
+    description:
+      "Funding goal met — active community stewardship and build are underway.",
   },
   SUCCEEDED: {
     color: "text-success",

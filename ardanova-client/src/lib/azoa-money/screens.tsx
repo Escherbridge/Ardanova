@@ -171,12 +171,13 @@ export function WithdrawScreen({
           ) : holdings.error ? (
             !salesOnly ? (
               <p role="status" className="text-muted-foreground text-sm">
-                Project unit sales are temporarily unavailable; cash withdrawals above remain active.
+                Project unit sales are temporarily unavailable; cash withdrawals
+                above remain active.
               </p>
             ) : (
               <p role="alert">
-                Project holdings could not be loaded. This does not mean you have
-                none.
+                Project holdings could not be loaded. This does not mean you
+                have none.
               </p>
             )
           ) : holdings.isLoading ? (

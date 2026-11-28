@@ -1,10 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { afterAll, afterEach, describe, expect, it, vi } from "vitest";
-import {
-  ACCESS_LINK_SCOPES,
-  ACCOUNT_DOCUMENT_TYPES,
-} from "azoa-sdk/money";
+import { ACCESS_LINK_SCOPES, ACCOUNT_DOCUMENT_TYPES } from "azoa-sdk/money";
 import {
   accountDocumentReportSchema,
   accountDocumentTypeSchema,
@@ -69,7 +66,9 @@ function loadUpstreamContract(): JsonSchemaContract {
     process.cwd(),
     "../contracts/azoa-upstream/contracts/commercial-primitives.v1.json",
   );
-  return JSON.parse(fs.readFileSync(contractPath, "utf8")) as JsonSchemaContract;
+  return JSON.parse(
+    fs.readFileSync(contractPath, "utf8"),
+  ) as JsonSchemaContract;
 }
 
 const sampleLink = {
@@ -155,7 +154,8 @@ const sampleReceipt = {
   fiatMinorUnits: 25000,
   currencyCode: "USD",
   chainTxHash: null,
-  contentHash: "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+  contentHash:
+    "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
   issuedAt: "2026-11-15T12:05:00Z",
   verificationStatus: "recorded_pending_chain" as const,
 };
@@ -175,7 +175,8 @@ const sampleDocument = {
     complete: true,
     note: null,
   },
-  contentHash: "a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2",
+  contentHash:
+    "a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2",
   downloadUrl: "https://azoa.local/ride/doc-001?sig=doc",
   generatedAt: "2026-11-15T12:10:00Z",
 };

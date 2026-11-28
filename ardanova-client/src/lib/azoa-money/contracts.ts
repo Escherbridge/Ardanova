@@ -206,11 +206,7 @@ export const signedAccessLinkSchema = z.object({
   expiresAt: z.string().min(1),
   createdAt: z.string().optional(),
   provider: z.string().min(1),
-  deferralStatus: z.enum([
-    "active",
-    "deferred_credentials",
-    "sandbox_preview",
-  ]),
+  deferralStatus: z.enum(["active", "deferred_credentials", "sandbox_preview"]),
   deferredReason: z.string().nullish(),
 });
 export type SignedAccessLink = z.infer<typeof signedAccessLinkSchema>;
