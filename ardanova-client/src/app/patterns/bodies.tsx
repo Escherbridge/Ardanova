@@ -4,7 +4,11 @@ import Link from "next/link";
 import { RelatedLinks } from "~/components/brand/related-links";
 import { SimulationNotice } from "~/components/brand/simulation-notice";
 import { WorkspaceFunnelGate } from "~/components/brand/WorkspaceFunnelGate";
-import { patternBySlug, type PatternSlug } from "~/lib/writing";
+import {
+  patternBySlug,
+  patternsReviewedAt,
+  type PatternSlug,
+} from "~/lib/writing";
 
 function TextLink({ href, children }: { href: string; children: ReactNode }) {
   const className = "underline underline-offset-4";
@@ -58,7 +62,8 @@ function CitedSources({ slug }: { slug: PatternSlug }) {
 function ReviewedLine() {
   return (
     <p className="text-muted-foreground text-sm">
-      Author: Escherbridge · Last reviewed: 2026-11-15, America/Denver.
+      Author: Escherbridge · Last reviewed: {patternsReviewedAt},
+      America/Denver.
     </p>
   );
 }
@@ -1080,7 +1085,7 @@ const bodies: Record<PatternSlug, () => ReactNode> = {
           <li>
             <strong>Not every message deserves permanence:</strong> Published 15
             July 2021 (ISBN 978-1-5286-2517-3, 32-page PDF covering England,
-            Northern Ireland, and Wales), the Code opens simply:{" "}
+            Northern Ireland, and Wales), §1.1.5 of the Code says:{" "}
             <em>&quot;not all information is a record&quot;</em> across paper or
             digital space—protecting commons from noise hoarding.
           </li>
@@ -1091,9 +1096,12 @@ const bodies: Record<PatternSlug, () => ReactNode> = {
               &quot;as long as they can show it has value and dispose of it when
               it no longer has value,&quot;
             </em>{" "}
-            safeguard integrity so members{" "}
-            <em>&quot;can rely upon and trust the information,&quot;</em> and
-            honor real accountability toward neighbors affected.
+            safeguard integrity:{" "}
+            <em>
+              &quot;The authority and all its stakeholders must be able to rely
+              upon and trust the information that it holds.&quot;
+            </em>{" "}
+            and honor real accountability toward neighbors affected.
           </li>
           <li>
             <strong>Scope honesty:</strong> While its editorial glossary notes

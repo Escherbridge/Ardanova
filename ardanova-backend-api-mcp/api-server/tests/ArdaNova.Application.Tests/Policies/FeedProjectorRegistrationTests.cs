@@ -101,6 +101,7 @@ public class FeedProjectorRegistrationTests
         var services = new ServiceCollection();
         services.AddLogging();
         services.AddInfrastructure(configuration, environment);
+        // Many composition tests build this same DI graph in one test run; see CompositionRootWarnings.
         services.SuppressManyServiceProvidersCreatedWarning();
         return services.BuildServiceProvider(new ServiceProviderOptions { ValidateScopes = true });
     }

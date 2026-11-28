@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { render, type RenderResult } from "@testing-library/react";
-import type { ReactNode } from "react";
+import type { ReactElement, ReactNode } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
 
 vi.mock("server-only", () => ({}));
@@ -19,6 +20,7 @@ const { default: NotePage } = await import("~/app/notes/[slug]/page");
 const { default: PatternsPage } = await import("~/app/patterns/page");
 const { default: PatternPage } = await import("~/app/patterns/[slug]/page");
 const { default: NewsPage } = await import("~/app/news/page");
+const { default: ContactPage } = await import("~/app/contact/page");
 const { siteGraph } = await import("~/lib/schema");
 const { notes, patterns } = await import("~/lib/writing");
 
@@ -57,6 +59,7 @@ describe("public pages", () => {
       { name: "/notes", text: visibleText(render(<NotesPage />)) },
       { name: "/patterns", text: visibleText(render(<PatternsPage />)) },
       { name: "/news", text: visibleText(render(<NewsPage />)) },
+      { name: "/contact", text: visibleText(render(<ContactPage />)) },
       { name: "json-ld", text: JSON.stringify(siteGraph()) },
     ];
 
@@ -93,5 +96,36 @@ describe("public pages", () => {
     });
 
     expect(hits).toEqual([]);
+  });
+
+  it("publishes the operator email and city on the contact page", () => {
+    const view = render(<ContactPage />);
+    const mail = view.container.querySelector("a[href^='mailto:']");
+    expect(view.container.textContent).toContain(
+      "Escherbridge, LLC, Boise, Idaho",
+    );
+    expect(mail?.textContent).toBe("contact@escherbridge.com");
+    expect(mail?.getAttribute("href")).toBe("mailto:contact@escherbridge.com");
+    expect(view.container.querySelector("form")).toBeNull();
+  });
+
+  it("emits the operator address as literal HTML between Cloudflare markers", () => {
+    const pages: { name: string; element: ReactElement }[] = [
+      { name: "/contact", element: <ContactPage /> },
+      { name: "/terms", element: <TermsPage /> },
+      { name: "/privacy", element: <PrivacyPage /> },
+    ];
+    const literal =
+      '<!--email_off--><a class="underline" href="mailto:contact@escherbridge.com">contact@escherbridge.com</a><!--email_on--><!--/email_off-->';
+
+    for (const page of pages) {
+      const html = renderToStaticMarkup(page.element);
+      const clientHtml = render(page.element).container.innerHTML;
+      expect(html, page.name).toContain(literal);
+      expect(clientHtml, page.name).toContain(literal);
+      expect(html, page.name).toContain("contact@escherbridge.com");
+      expect(html, page.name).not.toContain("/cdn-cgi/l/email-protection");
+      expect(html, page.name).not.toContain("__cf_email__");
+    }
   });
 });
