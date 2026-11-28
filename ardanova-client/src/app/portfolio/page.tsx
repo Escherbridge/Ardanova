@@ -22,6 +22,7 @@ import {
   payoutStageLabel,
   summarizePayoutRecords,
 } from "~/lib/commerce/portfolio-contract";
+import { CommercialCenter } from "~/components/portfolio/commercial-center";
 import { api } from "~/trpc/react";
 import { Holdings } from "~/components/portfolio/holdings";
 import { Badge } from "~/components/ui/badge";
@@ -441,6 +442,9 @@ export default function PortfolioPage() {
             </div>
           )}
         </section>
+        {session?.user?.id ? (
+          <CommercialCenter expectedSubject={session.user.id} />
+        ) : null}
       </div>
     </div>
   );

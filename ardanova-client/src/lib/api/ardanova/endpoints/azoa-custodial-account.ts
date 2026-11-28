@@ -5,11 +5,16 @@ import { type BaseApiClient, type ApiResponse } from "../../base-client";
 export type AzoaKycStatus =
   | "Unknown"
   | "Pending"
+  | "PendingVendorCredentials"
   | "Approved"
   | "Rejected"
   | "UnderReview";
 
 export interface AzoaCustodialAccountStatusDto {
+  ownership?: "custodial" | "claimed";
+  consent?: "granted" | "none";
+  consentScopes?: string[];
+  consentExpiresAt?: string | null;
   avatarId?: string | null;
   walletId?: string | null;
   walletAddress?: string | null;

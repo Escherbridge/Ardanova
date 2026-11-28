@@ -34,6 +34,51 @@ public class AzoaNodeTransportAdapterTests
     private static readonly Guid Recipient = Guid.Parse("aaaaaaaa-1111-2222-3333-444444444444");
 
     // ========================================================================
+    // The allocation door's kind - AzoaAllocationNodeAdapter
+    // ========================================================================
+
+    private const string AllocationResultJson =
+        "{\"userId\":\"aaaaaaaa-1111-2222-3333-444444444444\",\"walletId\":\"bbbbbbbb-1111-2222-3333-444444444444\"," +
+        "\"walletAddress\":\"ADDR\",\"walletProvisioned\":false,\"operationId\":\"cccccccc-1111-2222-3333-444444444444\"," +
+        "\"replayed\":false,\"idempotencyKey\":\"k-1\",\"grossAmount\":\"100\",\"nodeFeeAmount\":\"2\",\"netAmount\":\"98\"}";
+
+    private static AzoaAllocationNodeAdapter AllocationAdapter(RecordingHandler handler) =>
+        new(new AzoaNodeClient(HttpFor(handler), NullLogger<AzoaNodeClient>.Instance),
+            Options.Create(new AzoaSettings { ChainType = "Algorand" }));
+
+    [Fact]
+    public async Task Allocate_IssueUnits_SendsTheTenantKindPartitionAndReadsTheFee()
+    {
+        var handler = RespondingWith(AllocationResultJson);
+
+        var result = await AllocationAdapter(handler).AllocateAsync(
+            Recipient,
+            new AzoaAllocationCommand(AzoaAllocationType.IssueUnits, "100", "Reward", AssetId: "asset-1", Partition: "rewards"),
+            "k-1");
+
+        result.IsSuccess.Should().BeTrue();
+        result.Value!.NetAmount.Should().Be("98");
+        result.Value.NodeFeeAmount.Should().Be("2");
+        var sent = handler.Sent.Should().ContainSingle().Subject;
+        sent.IdempotencyKey.Should().Be("k-1");
+        using var body = JsonDocument.Parse(sent.Body);
+        body.RootElement.GetProperty("kind").GetInt32().Should().Be(2, "2 is IssueUnits on the node; 0 (Mint) is refused for tenant keys");
+        body.RootElement.GetProperty("partition").GetString().Should().Be("rewards");
+    }
+
+    [Fact]
+    public async Task Allocate_Mint_IsRefusedLocallyBeforeAnythingIsSent()
+    {
+        var handler = RespondingWith(AllocationResultJson);
+
+        var result = await AllocationAdapter(handler).AllocateAsync(
+            Recipient, new AzoaAllocationCommand(AzoaAllocationType.Mint, "100", "Reward"), "k-2");
+
+        result.IsSuccess.Should().BeFalse();
+        handler.Sent.Should().BeEmpty();
+    }
+
+    // ========================================================================
     // The value credential's route policy — AzoaNodeClient.PostAsync
     // ========================================================================
 

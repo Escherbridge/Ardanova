@@ -2564,6 +2564,8 @@ model TokenBalance {
 
 model PayoutRequest {
   id                         String              @id @default(cuid())
+  currencyCode               String              @default("ARDA")
+  currencyDecimals           Int                 @default(2)
   userId                     String
   sourceProjectTokenConfigId String?
   sourceTokenAmount          Int
@@ -2581,8 +2583,39 @@ model PayoutRequest {
   requestedAt                DateTime            @default(now())
   processedAt                DateTime?
   completedAt                DateTime?
+  requestKey                 String?
+  quoteId                    String?             @unique
+  exchangeAdmitBefore        DateTime?
+  exchangeCommandJson        String?             @db.Text
   user                       User                @relation("PayoutRequest_userId", fields: [userId], references: [id])
   sourceProjectTokenConfig   ProjectTokenConfig? @relation("PayoutRequest_sourceProjectTokenConfigId", fields: [sourceProjectTokenConfigId], references: [id])
+
+  @@unique([userId, requestKey])
+}
+
+model PayoutSaleQuote {
+  id                     String           @id
+  currencyCode           String           @default("ARDA")
+  currencyDecimals       Int              @default(2)
+  userId                 String
+  projectTokenConfigId   String
+  holderClass            TokenHolderClass
+  sourceUnitAmount       Int
+  platformMinorUnits     BigInt
+  usdReferenceMinorUnits BigInt
+  commandJson            String           @db.Text
+  createdAt              DateTime
+  expiresAt              DateTime
+}
+
+model PayoutSaleVoid {
+  id         String   @id
+  userId     String
+  requestKey String
+  quoteId    String
+  createdAt  DateTime
+
+  @@unique([userId, requestKey])
 }
 
 model PlatformTreasury {
@@ -3005,4 +3038,67 @@ model TaxonomyTerm {
   parentChildren TaxonomyTerm[] @relation("TaxonomyTerm_parentId")
 
   @@unique([kind, slug])
+}
+
+model CommercialInvoice {
+  id                 String    @id @default(cuid())
+  userId             String
+  projectId          String?
+  invoiceNumber      String    @unique
+  title              String
+  currencyCode       String    @default("USD")
+  subtotalMinorUnits BigInt
+  feeMinorUnits      BigInt
+  totalMinorUnits    BigInt
+  status             String    @default("open")
+  dueAt              DateTime?
+  signedPaymentLink  String?
+  lineItemsJson      String    @db.Text
+  createdAt          DateTime  @default(now())
+  paidAt             DateTime?
+  voidedAt           DateTime?
+
+  @@index([userId])
+  @@index([projectId])
+  @@index([userId, status])
+  @@index([createdAt])
+}
+
+model OwnershipReceiptRecord {
+  id                   String   @id @default(cuid())
+  userId               String
+  projectId            String?
+  projectTokenConfigId String?
+  holderClass          String   @default("MEMBER")
+  receiptNumber        String   @unique
+  allocationOrSaleId   String
+  unitsAmount          String
+  fiatMinorUnits       BigInt
+  currencyCode         String   @default("USD")
+  contentHash          String
+  azoaReceiptId        String?
+  verificationStatus   String   @default("recorded_pending_chain")
+  issuedAt             DateTime @default(now())
+
+  @@index([userId])
+  @@index([projectId])
+  @@index([allocationOrSaleId])
+  @@index([issuedAt])
+}
+
+model AccountDocumentRecord {
+  id           String    @id @default(cuid())
+  userId       String
+  documentType String
+  title        String
+  periodStart  DateTime?
+  periodEnd    DateTime?
+  summaryJson  String    @db.Text
+  contentHash  String
+  downloadUrl  String?
+  generatedAt  DateTime  @default(now())
+
+  @@index([userId])
+  @@index([userId, documentType])
+  @@index([generatedAt])
 }

@@ -132,7 +132,7 @@ function StepIndicator({ current }: { current: number }) {
   return (
     <ol
       className="border-border grid grid-cols-3 border"
-      aria-label="Funding progress"
+      aria-label="Sponsorship steps"
     >
       {STEP_LABELS.map((label, index) => {
         const number = index + 1;
@@ -194,13 +194,12 @@ function RequiredAcknowledgements({
         />
         <span>
           <span className="block text-sm font-semibold">
-            Project-unit availability
+            Holding period &amp; availability
           </span>
           <span className="text-muted-foreground mt-1 block text-xs leading-relaxed">
-            I understand any resulting project-unit position follows
-            the recorded gate and settlement state, and sits in a
-            hold before it&apos;s mine to move. This preview does not
-            make the position liquid or transferable.
+            I understand my project units settle once the sponsorship clears,
+            follow milestone progress, and sit in a brief holding period before
+            I can move them.
           </span>
         </span>
       </label>
@@ -213,13 +212,12 @@ function RequiredAcknowledgements({
         />
         <span>
           <span className="block text-sm font-semibold">
-            Protection is conditional
+            Conditional sponsor protection
           </span>
           <span className="text-muted-foreground mt-1 block text-xs leading-relaxed">
-            I understand protection eligibility and amount depend on the
-            recorded terms, gate state, configured treasury rate, and
-            payout processing. It is not a guaranteed full refund. A
-            protection record is not proof that funds were paid out.
+            I understand any protection payout depends on the project&apos;s
+            terms, milestone outcome, and treasury funding — it is not a
+            guaranteed full refund.
           </span>
         </span>
       </label>
@@ -385,7 +383,11 @@ export default function InvestPage() {
   useEffect(() => {
     if (!config?.id || !subjectId) return;
     setSavedRequest(
-      readSavedRequest(window.localStorage, sponsorshipRequestFlow(config.id), subjectId),
+      readSavedRequest(
+        window.localStorage,
+        sponsorshipRequestFlow(config.id),
+        subjectId,
+      ),
     );
   }, [config?.id, subjectId]);
 
@@ -438,7 +440,10 @@ export default function InvestPage() {
     currentArda !== null &&
     currentArda !== undefined &&
     currentArda > availableArda;
-  const availableDollars = platformUnitsToDollars(availableArda ?? 0, usdPerArda);
+  const availableDollars = platformUnitsToDollars(
+    availableArda ?? 0,
+    usdPerArda,
+  );
 
   const quantity =
     previewMatchesInput && previewArda && ardaPerUnit && ardaPerUnit > 0
@@ -448,11 +453,16 @@ export default function InvestPage() {
     quantity && quantity > 0 && ardaPerUnit
       ? Math.ceil(quantity * ardaPerUnit * 100) / 100
       : null;
-  const chargedDollars = 
-    chargedArda !== null ? platformUnitsToDollars(chargedArda, usdPerArda) : null;
+  const chargedDollars =
+    chargedArda !== null
+      ? platformUnitsToDollars(chargedArda, usdPerArda)
+      : null;
   const remainderDollars =
     previewDollars && chargedDollars !== null
-      ? Math.max(0, Math.round((previewDollars.value - chargedDollars) * 100) / 100)
+      ? Math.max(
+          0,
+          Math.round((previewDollars.value - chargedDollars) * 100) / 100,
+        )
       : 0;
   const supplyShare =
     quantity && quantity > 0 && config && config.totalSupply > 0
@@ -470,7 +480,10 @@ export default function InvestPage() {
   // An admitted dormant DRAFT keeps the quote locked when it was admitted, so the copy says both.
   const resumeArda = resumeRequest ? Number(resumeRequest.wire.amount) : null;
   const resumeQuantity =
-    resumeArda !== null && Number.isFinite(resumeArda) && ardaPerUnit && ardaPerUnit > 0
+    resumeArda !== null &&
+    Number.isFinite(resumeArda) &&
+    ardaPerUnit &&
+    ardaPerUnit > 0
       ? Math.floor(resumeArda / ardaPerUnit)
       : null;
 
@@ -517,7 +530,9 @@ export default function InvestPage() {
     const send: ActiveSend = {
       request,
       quote:
-        currentDraft?.amount === request.wire.amount ? lastQuoteRef.current : null,
+        currentDraft?.amount === request.wire.amount
+          ? lastQuoteRef.current
+          : null,
     };
     activeSendRef.current = send;
     setActiveSend(send);
@@ -565,8 +580,11 @@ export default function InvestPage() {
   const beginResume = () => {
     if (!config || !sessionReady || !subjectId) return;
     const saved =
-      readSavedRequest(window.localStorage, sponsorshipRequestFlow(config.id), subjectId) ??
-      savedRequest;
+      readSavedRequest(
+        window.localStorage,
+        sponsorshipRequestFlow(config.id),
+        subjectId,
+      ) ?? savedRequest;
     if (!saved) return;
     setResumeRequest(saved);
     setCheckLocked(false);
@@ -610,7 +628,9 @@ export default function InvestPage() {
       }
       showSponsorshipSettlement(settled);
       setKeyNotice(
-        settled.kind === "revealed" ? REQUEST_REVEALED_NOTICE : REQUEST_UNCHECKED_NOTICE,
+        settled.kind === "revealed"
+          ? REQUEST_REVEALED_NOTICE
+          : REQUEST_UNCHECKED_NOTICE,
       );
     } finally {
       setCancelling(false);
@@ -658,9 +678,8 @@ export default function InvestPage() {
             Funding terms unavailable
           </h1>
           <p className="text-muted-foreground mt-2 text-sm">
-            We could not verify this project&apos;s funding configuration against
-            the funding contract. Support is disabled until the data is
-            available and valid.
+            We couldn&apos;t load valid funding terms for this project right
+            now. Refresh or check back shortly.
           </p>
         </div>
         <Button asChild variant="outline">
@@ -674,19 +693,27 @@ export default function InvestPage() {
   }
 
   if (config.gateStatus !== "FUNDING") {
+    const roundStatusLabel =
+      config.gateStatus === "ACTIVE"
+        ? "Active milestone"
+        : config.gateStatus === "SUCCEEDED"
+          ? "Goal reached"
+          : config.gateStatus === "FAILED"
+            ? "Goal not met"
+            : "Closed";
+
     return (
       <div className="mx-auto flex min-h-[60vh] max-w-xl flex-col items-start justify-center gap-5 p-6">
         <Lock className="text-muted-foreground size-10" aria-hidden="true" />
         <div>
           <p className="text-muted-foreground font-mono text-xs font-bold tracking-widest uppercase">
-            Gate status · {config.gateStatus}
+            Round status · {roundStatusLabel}
           </p>
           <h1 className="mt-2 font-mono text-2xl font-bold">
             Funding is not open
           </h1>
           <p className="text-muted-foreground mt-2 text-sm">
-            This project is not accepting new sponsorships in its current
-            gate state.
+            This project isn&apos;t accepting new sponsorships right now.
           </p>
         </div>
         <Button asChild variant="outline">
@@ -785,10 +812,8 @@ export default function InvestPage() {
           Fund {projectTitle}
         </h1>
         <p className="text-muted-foreground mt-3 max-w-2xl text-sm sm:text-base">
-          Review an estimate, acknowledge the current terms, then support
-          this project with funds from your balance. This is a durable
-          sponsorship, not a hosted checkout — a browser redirect is never
-          proof of a settled stake.
+          Choose an amount, review your estimated project units, and sponsor
+          directly from your balance.
         </p>
       </header>
 
@@ -814,16 +839,14 @@ export default function InvestPage() {
             <Clock className="mt-0.5 h-5 w-5 shrink-0" />
             <div>
               <h2 className="font-mono text-sm font-black uppercase">
-                An unfinished sponsorship
+                Resume unfinished sponsorship
               </h2>
               <p className="text-muted-foreground mt-1 text-sm">
-                You started sponsoring this project with{" "}
+                You started a{" "}
                 {formatSponsorDollars(savedRequest.displayMinorUnits / 100)}{" "}
-                and never saw it finish. It may already be on its way, so it
-                can&apos;t simply be dropped. Try it again to send exactly the
-                same request - if it already went through, nothing is taken
-                twice. Or ask us to cancel it: it is cancelled only if nothing
-                was or can be taken under it.
+                sponsorship that didn&apos;t finish confirming. Retry to check
+                or complete that same request without a duplicate charge, or
+                cancel it if no funds moved.
               </p>
               {revealedSponsorship && (
                 <p className="mt-2 text-sm">
@@ -940,23 +963,31 @@ export default function InvestPage() {
                 </p>
               )}
 
-              {insufficientArda && currentDollars && availableDollars !== null && (
-                <div
-                  className="border-destructive bg-destructive/5 flex items-start justify-between gap-4 border p-3"
-                  role="alert"
-                >
-                  <p className="text-destructive text-sm">
-                    You have {formatSponsorDollars(availableDollars)} available,
-                    but this needs {formatSponsorDollars(currentDollars.value)}.
-                  </p>
-                  <Button asChild size="sm" variant="outline" className="shrink-0">
-                    <Link href="/portfolio/add-funds">
-                      <Plus className="size-4" />
-                      Add funds
-                    </Link>
-                  </Button>
-                </div>
-              )}
+              {insufficientArda &&
+                currentDollars &&
+                availableDollars !== null && (
+                  <div
+                    className="border-destructive bg-destructive/5 flex items-start justify-between gap-4 border p-3"
+                    role="alert"
+                  >
+                    <p className="text-destructive text-sm">
+                      You have {formatSponsorDollars(availableDollars)}{" "}
+                      available, but this needs{" "}
+                      {formatSponsorDollars(currentDollars.value)}.
+                    </p>
+                    <Button
+                      asChild
+                      size="sm"
+                      variant="outline"
+                      className="shrink-0"
+                    >
+                      <Link href="/portfolio/add-funds">
+                        <Plus className="size-4" />
+                        Add funds
+                      </Link>
+                    </Button>
+                  </div>
+                )}
             </CardContent>
           </Card>
 
@@ -989,8 +1020,8 @@ export default function InvestPage() {
                     Estimate unavailable
                   </p>
                   <p className="text-muted-foreground mt-1 text-xs">
-                    The pricing service did not return a valid preview.
-                    Support remains disabled.
+                    Couldn&apos;t calculate unit pricing right now. Try again in
+                    a moment.
                   </p>
                 </div>
               ) : priceUnavailable ? (
@@ -1019,16 +1050,17 @@ export default function InvestPage() {
                       {supplyShare === null
                         ? "Share percentage is not available."
                         : `${formatPct(supplyShare)} of this project's configured supply.`}{" "}
-                      This is not equity, governance power, a redemption
-                      right, or a guaranteed USD value.
+                      This is not equity, governance power, a redemption right,
+                      or a guaranteed USD value.
                     </p>
                   </details>
 
                   {remainderDollars > 0 && (
                     <p className="text-muted-foreground text-xs">
-                      Whole units only — {formatSponsorDollars(remainderDollars)}
-                      {" "}above the cost of {formatUnits(quantity, config.unitName)}
-                      {" "}stays in your balance.
+                      Whole units only —{" "}
+                      {formatSponsorDollars(remainderDollars)} above the cost of{" "}
+                      {formatUnits(quantity, config.unitName)} stays in your
+                      balance.
                     </p>
                   )}
                   {usdPerUnit !== undefined && (
@@ -1039,15 +1071,15 @@ export default function InvestPage() {
                 </div>
               ) : (
                 <p className="text-muted-foreground text-sm">
-                  That amount does not buy a whole unit of this project yet.
-                  Support remains disabled.
+                  Increase your amount slightly to cover at least 1{" "}
+                  {config.unitName} unit.
                 </p>
               )}
 
               <div className="border-primary text-muted-foreground border-l-4 pl-4 text-xs leading-relaxed">
                 <p>
-                  This estimate does not spend anything or create project units.
-                  Rates can change before settlement.
+                  Estimate only — nothing is charged until you confirm on the
+                  next step, and rates may update before settlement.
                 </p>
               </div>
             </CardContent>
@@ -1059,7 +1091,7 @@ export default function InvestPage() {
             disabled={!hasQuote || !previewMatchesInput || insufficientArda}
             onClick={handleNext}
           >
-            Review the funding intent
+            Continue to review
             <ArrowRight className="size-4" />
           </Button>
         </section>
@@ -1071,19 +1103,19 @@ export default function InvestPage() {
             <CardContent className="space-y-4 p-5 sm:p-6">
               <div>
                 <p className="text-muted-foreground font-mono text-xs font-bold tracking-widest uppercase">
-                  02 · Send that sponsorship again
+                  02 · Resume sponsorship
                 </p>
                 <h2 id="resume-heading" className="mt-2 text-2xl font-bold">
-                  The same request, sent again
+                  Confirm your pending request
                 </h2>
               </div>
               <p className="text-sm leading-relaxed">
-                This sends exactly the request you started before, for{" "}
-                {formatSponsorDollars(resumeRequest.displayMinorUnits / 100)}.
-                If it already went through, you&apos;ll see its result and
-                nothing is taken twice. If we recorded it but never sent it, it
-                completes at the price it was given when we recorded it. Only if
-                it never reached us is it priced now, at today&apos;s rate
+                This safely resends your{" "}
+                {formatSponsorDollars(resumeRequest.displayMinorUnits / 100)}{" "}
+                sponsorship. If it already cleared, you&apos;ll see the result
+                with no duplicate charge. If it already entered settlement, it
+                completes at its locked quote; otherwise it uses today&apos;s
+                rate
                 {resumeQuantity !== null && resumeQuantity > 0
                   ? `: about ${formatUnits(resumeQuantity, config.unitName)}`
                   : ""}
@@ -1099,9 +1131,6 @@ export default function InvestPage() {
 
           <Card className="border-foreground">
             <CardContent className="space-y-5 p-5 sm:p-6">
-              <p className="text-muted-foreground font-mono text-xs font-bold tracking-widest uppercase">
-                Required acknowledgements
-              </p>
               <RequiredAcknowledgements
                 checkLocked={checkLocked}
                 checkTrust={checkTrust}
@@ -1114,7 +1143,9 @@ export default function InvestPage() {
           <Button
             type="button"
             className="h-12 w-full font-mono font-bold tracking-wide uppercase"
-            disabled={!checkLocked || !checkTrust || checkout.isPending || !sessionReady}
+            disabled={
+              !checkLocked || !checkTrust || checkout.isPending || !sessionReady
+            }
             onClick={sendResumedSponsorship}
           >
             {sessionReady ? "Send it again" : "Checking your session…"}
@@ -1123,92 +1154,98 @@ export default function InvestPage() {
         </section>
       )}
 
-      {step === 2 && !resumeRequest && hasQuote && currentDollars && quantity && chargedArda !== null && (
-        <section className="space-y-5" aria-labelledby="review-heading">
-          <Card className="border-foreground">
-            <CardContent className="space-y-4 p-5 sm:p-6">
-              <div>
-                <p className="text-muted-foreground font-mono text-xs font-bold tracking-widest uppercase">
-                  02 · Review the intent
-                </p>
-                <h2 id="review-heading" className="mt-2 text-2xl font-bold">
-                  Funding intent summary
-                </h2>
-              </div>
+      {step === 2 &&
+        !resumeRequest &&
+        hasQuote &&
+        currentDollars &&
+        quantity &&
+        chargedArda !== null && (
+          <section className="space-y-5" aria-labelledby="review-heading">
+            <Card className="border-foreground">
+              <CardContent className="space-y-4 p-5 sm:p-6">
+                <div>
+                  <p className="text-muted-foreground font-mono text-xs font-bold tracking-widest uppercase">
+                    02 · Review sponsorship
+                  </p>
+                  <h2 id="review-heading" className="mt-2 text-2xl font-bold">
+                    Sponsorship summary
+                  </h2>
+                </div>
 
-              <ConversionChain
-                dollarAmount={chargedDollars ?? 0}
-                ardaAmount={chargedArda}
-                projectUnits={quantity}
-                unitName={config.unitName}
-              />
-
-              <details className="border-border border p-3 text-sm">
-                <summary className="cursor-pointer font-semibold">
-                  Show my share of the project
-                </summary>
-                <p className="text-muted-foreground mt-2 text-xs leading-relaxed">
-                  {supplyShare === null
-                    ? "Share percentage is not available."
-                    : `${formatPct(supplyShare)} of this project's configured supply.`}{" "}
-                  This is not equity, governance power, or a redemption
-                  right.
-                </p>
-              </details>
-
-              <p className="text-muted-foreground text-xs leading-relaxed">
-                Pressing Support creates an actor-owned, idempotent
-                sponsorship and starts moving exactly the amounts above.
-                Nothing here confirms settlement — the next screen reads your
-                actual sponsorship record.
-              </p>
-            </CardContent>
-          </Card>
-
-          <Card className="border-foreground">
-            <CardContent className="space-y-5 p-5 sm:p-6">
-              <RequiredAcknowledgements
-                checkLocked={checkLocked}
-                checkTrust={checkTrust}
-                onCheckLocked={setCheckLocked}
-                onCheckTrust={setCheckTrust}
-              />
-
-              <label className="border-border flex cursor-pointer items-start gap-3 border p-4">
-                <Checkbox
-                  checked={showName}
-                  onCheckedChange={(value) => setShowName(Boolean(value))}
-                  className="mt-0.5"
+                <ConversionChain
+                  dollarAmount={chargedDollars ?? 0}
+                  ardaAmount={chargedArda}
+                  projectUnits={quantity}
+                  unitName={config.unitName}
                 />
-                <span>
-                  <span className="block text-sm font-semibold">
-                    Show my name to other backers
-                  </span>
-                  <span className="text-muted-foreground mt-1 block text-xs leading-relaxed">
-                    Optional, and off by default — your support is counted
-                    either way. Leave it off and your pledge is only ever
-                    counted in the total.
-                  </span>
-                </span>
-              </label>
-            </CardContent>
-          </Card>
 
-          <Button
-            type="button"
-            className="h-12 w-full font-mono font-bold tracking-wide uppercase"
-            // Until the session resolves there is no subject to save a key under, and a press
-            // that silently does nothing reads as a broken button.
-            disabled={
-              !checkLocked || !checkTrust || checkout.isPending || !sessionReady
-            }
-            onClick={handleNext}
-          >
-            {sessionReady ? "Support this project" : "Checking your session…"}
-            <ArrowRight className="size-4" />
-          </Button>
-        </section>
-      )}
+                <details className="border-border border p-3 text-sm">
+                  <summary className="cursor-pointer font-semibold">
+                    Show my share of the project
+                  </summary>
+                  <p className="text-muted-foreground mt-2 text-xs leading-relaxed">
+                    {supplyShare === null
+                      ? "Share percentage is not available."
+                      : `${formatPct(supplyShare)} of this project's configured supply.`}{" "}
+                    This is not equity, governance power, or a redemption right.
+                  </p>
+                </details>
+
+                <p className="text-muted-foreground text-xs leading-relaxed">
+                  Confirming moves the funds above from your balance and records
+                  your sponsorship. You&apos;ll track final confirmation on the
+                  next screen.
+                </p>
+              </CardContent>
+            </Card>
+
+            <Card className="border-foreground">
+              <CardContent className="space-y-5 p-5 sm:p-6">
+                <RequiredAcknowledgements
+                  checkLocked={checkLocked}
+                  checkTrust={checkTrust}
+                  onCheckLocked={setCheckLocked}
+                  onCheckTrust={setCheckTrust}
+                />
+
+                <label className="border-border flex cursor-pointer items-start gap-3 border p-4">
+                  <Checkbox
+                    checked={showName}
+                    onCheckedChange={(value) => setShowName(Boolean(value))}
+                    className="mt-0.5"
+                  />
+                  <span>
+                    <span className="block text-sm font-semibold">
+                      Show my name to other backers
+                    </span>
+                    <span className="text-muted-foreground mt-1 block text-xs leading-relaxed">
+                      Optional, and off by default — your support is counted
+                      either way. Leave it off and your pledge is only ever
+                      counted in the total.
+                    </span>
+                  </span>
+                </label>
+              </CardContent>
+            </Card>
+
+            <Button
+              type="button"
+              className="h-12 w-full font-mono font-bold tracking-wide uppercase"
+              // Until the session resolves there is no subject to save a key under, and a press
+              // that silently does nothing reads as a broken button.
+              disabled={
+                !checkLocked ||
+                !checkTrust ||
+                checkout.isPending ||
+                !sessionReady
+              }
+              onClick={handleNext}
+            >
+              {sessionReady ? "Support this project" : "Checking your session…"}
+              <ArrowRight className="size-4" />
+            </Button>
+          </section>
+        )}
 
       {step === 3 && (
         <section aria-labelledby="checkout-heading">
@@ -1244,12 +1281,12 @@ export default function InvestPage() {
                   {checkout.isPending
                     ? "Moving your funds now"
                     : checkout.error
-                      ? "Sponsorship unavailable"
+                      ? "Sponsorship didn't complete"
                       : "Redirecting…"}
                 </h2>
                 <p className="text-muted-foreground mt-2 text-sm leading-relaxed">
                   {checkout.isPending
-                    ? "Your terms are locked in and the exchange is being completed now. No stake is confirmed yet."
+                    ? "Moving your funds and recording your project units now — confirmation will appear shortly."
                     : checkout.error
                       ? describeFundingError(checkout.error)
                       : "Your sponsorship was accepted. Taking you to its status now."}
@@ -1258,14 +1295,14 @@ export default function InvestPage() {
 
               <div className="border-border w-full border-y py-3 text-sm">
                 <div className="flex justify-between gap-4">
-                  <span className="text-muted-foreground">
-                    Amount spent
-                  </span>
+                  <span className="text-muted-foreground">Amount spent</span>
                   <span className="font-mono font-bold">
                     {activeSend?.quote?.dollarAmount != null
                       ? formatSponsorDollars(activeSend.quote.dollarAmount)
                       : activeSend
-                        ? formatSponsorDollars(activeSend.request.displayMinorUnits / 100)
+                        ? formatSponsorDollars(
+                            activeSend.request.displayMinorUnits / 100,
+                          )
                         : "Unavailable"}
                   </span>
                 </div>
@@ -1286,24 +1323,27 @@ export default function InvestPage() {
                   )}
                   {keyNotice && <p className="text-sm">{keyNotice}</p>}
                   <p className="text-muted-foreground text-xs leading-relaxed">
-                    Trying again sends exactly the same request under the same
-                    key, so the server replays this sponsorship rather than
-                    create a second one. Cancelling asks the server to close it,
-                    which it does only if nothing was or can be taken.
+                    Retrying safely checks or completes this exact sponsorship
+                    without creating a duplicate charge. Cancelling closes the
+                    request only if no funds moved.
                   </p>
                   <div className="grid gap-3 sm:grid-cols-2">
                     <Button
                       type="button"
                       variant="outline"
                       onClick={() => void cancelSavedRequest()}
-                      disabled={!sessionReady || cancelling || voidSponsorship.isPending}
+                      disabled={
+                        !sessionReady || cancelling || voidSponsorship.isPending
+                      }
                     >
                       {cancelling ? "Checking…" : "Cancel that request"}
                     </Button>
                     <Button
                       type="button"
                       onClick={beginResume}
-                      disabled={!sessionReady || cancelling || voidSponsorship.isPending}
+                      disabled={
+                        !sessionReady || cancelling || voidSponsorship.isPending
+                      }
                     >
                       Try again
                     </Button>
@@ -1315,8 +1355,8 @@ export default function InvestPage() {
                 <div className="w-full space-y-3">
                   <p className="text-muted-foreground text-xs leading-relaxed">
                     {released
-                      ? "The server confirmed that request is closed and nothing was or will be taken under it. You can start a new one."
-                      : "We couldn't confirm what happened to that request, so we won't say either way. Reload this page to check it again before starting a new one."}
+                      ? "Request cancelled — nothing was taken from your balance. You can start a new sponsorship."
+                      : "We couldn't confirm whether that request went through. Reload this page to check status before starting a new one."}
                   </p>
                   <Button
                     type="button"
@@ -1334,8 +1374,8 @@ export default function InvestPage() {
                   className="text-primary mt-0.5 size-4 shrink-0"
                   aria-hidden="true"
                 />
-                Final status comes from your actor-scoped sponsorship
-                record, never from this page&apos;s redirect.
+                Final confirmation always comes from your official sponsorship
+                record in your portfolio.
               </div>
             </CardContent>
           </Card>

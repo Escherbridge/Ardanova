@@ -170,10 +170,12 @@ public static class DependencyInjection
         // AZOA shared-node integration services (contract sections 4, 5, 6, and 9).
         // Each AZOA track registers its own service on its own line below.
         services.AddScoped<IAzoaCustodialAccountService, AzoaCustodialAccountService>();
+        services.AddScoped<IAzoaAccountHandoffService, AzoaAccountHandoffService>();
         services.AddScoped<IAzoaValueEligibilityService, AzoaValueEligibilityService>();
         services.AddScoped<IAzoaQuestAuthoringService, AzoaQuestAuthoringService>(); // azoa-quest-authoring
         services.AddScoped<IAzoaQuestSignalService, AzoaQuestSignalService>(); // azoa-quest-authoring
         services.AddScoped<IAzoaAllocationService, AzoaAllocationService>();   // treasury-reward-to-azoa-allocation
+        services.AddScoped<ICommercialDocumentsService, CommercialDocumentsService>(); // commercial-primitives-identomat-access-links
 
         // Nova AI (project refinement over the partner validator; IOgaiClient is registered by Infrastructure).
         services.AddSingleton(sp => new NovaSessionAllowance(sp.GetService<TimeProvider>() ?? TimeProvider.System));

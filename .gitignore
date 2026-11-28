@@ -95,3 +95,4 @@ TASKS-KENNY.md
 # Agent/QA working state and UX capture artifacts (code commits stay clean)
 .omc/
 .playwright-mcp/
+.agentgraph/

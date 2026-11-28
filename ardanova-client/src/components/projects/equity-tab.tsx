@@ -21,10 +21,10 @@ interface TokenPositionTabProps {
 }
 
 const gateLabel = {
-  FUNDING: "Funding",
-  ACTIVE: "Active",
-  SUCCEEDED: "Succeeded",
-  FAILED: "Failed",
+  FUNDING: "Funding open",
+  ACTIVE: "Active milestone",
+  SUCCEEDED: "Goal reached",
+  FAILED: "Goal not met",
 } as const;
 
 export default function EquityTab({ projectId }: TokenPositionTabProps) {
@@ -50,10 +50,11 @@ export default function EquityTab({ projectId }: TokenPositionTabProps) {
         <AlertCircle className="text-destructive mt-0.5 size-5 shrink-0" />
         <div>
           <p className="text-destructive font-mono text-sm font-bold uppercase">
-            Project stake configuration unavailable
+            Project unit setup unavailable
           </p>
           <p className="text-muted-foreground mt-1 text-xs">
-            No validated stake configuration is available for this project.
+            This project hasn&apos;t configured project units yet, or details
+            couldn&apos;t be loaded.
           </p>
         </div>
       </div>
@@ -101,7 +102,7 @@ function TokenPositionContent({ config }: { config: ProjectTokenConfigDto }) {
             >
               <Loader2 className="text-muted-foreground size-4 animate-spin" />
               <span className="text-muted-foreground text-xs">
-                Loading validated supply…
+                Loading unit supply…
               </span>
             </div>
           ) : supplyResult.success ? (
@@ -115,7 +116,7 @@ function TokenPositionContent({ config }: { config: ProjectTokenConfigDto }) {
             />
           ) : (
             <p className="text-muted-foreground text-xs" role="status">
-              Supply data is unavailable. No totals are inferred.
+              Unit supply couldn&apos;t be loaded right now.
             </p>
           )}
         </CardContent>
@@ -125,13 +126,13 @@ function TokenPositionContent({ config }: { config: ProjectTokenConfigDto }) {
         <CardHeader className="pb-2">
           <CardTitle className="flex items-center gap-2 font-mono text-base tracking-wide uppercase">
             <ShieldCheck className="size-4" aria-hidden="true" />
-            Gate status
+            Milestone progress
           </CardTitle>
         </CardHeader>
         <CardContent className="space-y-4">
           {gateQuery.isLoading ? (
             <p className="text-muted-foreground text-xs" role="status">
-              Loading gate evidence…
+              Loading milestone status…
             </p>
           ) : gate ? (
             <>
@@ -157,16 +158,14 @@ function TokenPositionContent({ config }: { config: ProjectTokenConfigDto }) {
                 </span>
               </div>
               <p className="text-muted-foreground text-xs leading-relaxed">
-                This is a read-only projection of the backend gate record. Gate
-                transitions, unit write-offs, and protection processing are
-                privileged administrative workflows and are not available from
-                this project view.
+                Reflects current milestone standing. Milestone transitions, unit
+                adjustments, and sponsor protections are handled through project
+                governance and settlement workflows.
               </p>
             </>
           ) : (
             <p className="text-muted-foreground text-xs" role="status">
-              Gate evidence is unavailable. No transition or payout state is
-              inferred.
+              Milestone status couldn&apos;t be loaded right now.
             </p>
           )}
         </CardContent>
@@ -175,7 +174,7 @@ function TokenPositionContent({ config }: { config: ProjectTokenConfigDto }) {
       <Card className="border-foreground">
         <CardHeader className="pb-2">
           <CardTitle className="font-mono text-base tracking-wide uppercase">
-            Recorded allocations
+            Unit allocations
           </CardTitle>
         </CardHeader>
         <CardContent className="p-0">
@@ -195,7 +194,7 @@ function TokenPositionContent({ config }: { config: ProjectTokenConfigDto }) {
             <AllocationSummary summary={allocationSummaryResult.data} />
           ) : (
             <p className="text-muted-foreground p-5 text-xs" role="status">
-              Allocation records are unavailable. No allocation is inferred.
+              Allocations couldn&apos;t be loaded right now.
             </p>
           )}
         </CardContent>

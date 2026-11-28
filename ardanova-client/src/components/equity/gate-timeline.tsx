@@ -19,20 +19,20 @@ interface Step {
 const steps: Step[] = [
   {
     id: "FUNDING",
-    label: "FUNDING",
-    description: "Funding gate",
+    label: "Funding",
+    description: "Raising toward goal",
     icon: <Clock className="size-4" aria-hidden="true" />,
   },
   {
     id: "ACTIVE",
-    label: "ACTIVE",
-    description: "Active project gate",
+    label: "Active",
+    description: "Building milestone",
     icon: <Zap className="size-4" aria-hidden="true" />,
   },
   {
     id: "SUCCEEDED",
-    label: "SUCCEEDED",
-    description: "Success gate cleared",
+    label: "Complete",
+    description: "Milestone achieved",
     icon: <Trophy className="size-4" aria-hidden="true" />,
   },
 ];
@@ -41,7 +41,7 @@ type StepState = "completed" | "current" | "upcoming" | "failed";
 
 function getStepState(stepId: string, gateStatus: GateStatus): StepState {
   if (gateStatus === "FAILED") {
-    return "upcoming";
+    return stepId === "FUNDING" ? "failed" : "upcoming";
   }
   const order: GateStatus[] = ["FUNDING", "ACTIVE", "SUCCEEDED"];
   const currentIdx = order.indexOf(gateStatus);
@@ -81,7 +81,7 @@ export default function GateTimeline({ gateStatus }: GateTimelineProps) {
   return (
     <div className="space-y-2">
       <span className="text-muted-foreground font-mono text-xs font-bold tracking-widest">
-        PROJECT TIMELINE
+        MILESTONE PROGRESS
       </span>
 
       <ol className="flex items-start gap-0">
@@ -149,13 +149,13 @@ export default function GateTimeline({ gateStatus }: GateTimelineProps) {
           <div className="flex items-center gap-2">
             <X className="text-destructive size-4" aria-hidden="true" />
             <span className="text-destructive font-mono text-xs font-bold tracking-wide">
-              PROJECT GATE FAILED
+              MILESTONE GOAL NOT MET
             </span>
           </div>
           <p className="text-muted-foreground mt-1 text-xs">
-            Failure is recorded. Unit write-offs, protection processing, and any
-            payout remain separate backend records; this status does not prove
-            that any funds were returned.
+            This round closed short of its goal. Any unit adjustments, sponsor
+            protections, or returned funds appear as separate entries in your
+            portfolio and payout records.
           </p>
         </div>
       )}

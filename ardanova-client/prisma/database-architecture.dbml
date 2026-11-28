@@ -2374,6 +2374,8 @@ Ref: TokenBalance.projectTokenConfigId > ProjectTokenConfig.id
 
 Table PayoutRequest {
   id varchar [not null, pk, default: `cuid()`]
+  currencyCode varchar [not null, default: 'ARDA', note: 'csharp-default: PayoutSaleDenomination.Code']
+  currencyDecimals int [not null, default: 2, note: 'csharp-default: PayoutSaleDenomination.Decimals']
   userId varchar [not null]
   sourceProjectTokenConfigId varchar
   sourceTokenAmount int [not null]
@@ -2391,9 +2393,44 @@ Table PayoutRequest {
   requestedAt datetime [not null, default: `now()`]
   processedAt datetime
   completedAt datetime
+  requestKey varchar
+  quoteId varchar [unique]
+  exchangeAdmitBefore datetime
+  exchangeCommandJson text
+
+  indexes {
+    (userId, requestKey) [unique]
+  }
+
 }
 Ref: PayoutRequest.userId > User.id
 Ref: PayoutRequest.sourceProjectTokenConfigId > ProjectTokenConfig.id
+
+Table PayoutSaleQuote {
+  id varchar [not null, pk]
+  currencyCode varchar [not null, default: 'ARDA', note: 'csharp-default: PayoutSaleDenomination.Code']
+  currencyDecimals int [not null, default: 2, note: 'csharp-default: PayoutSaleDenomination.Decimals']
+  userId varchar [not null]
+  projectTokenConfigId varchar [not null]
+  holderClass TokenHolderClass [not null]
+  sourceUnitAmount int [not null]
+  platformMinorUnits bigint [not null]
+  usdReferenceMinorUnits bigint [not null]
+  commandJson text [not null]
+  createdAt datetime [not null]
+  expiresAt datetime [not null]
+}
+
+Table PayoutSaleVoid {
+  id varchar [not null, pk]
+  userId varchar [not null]
+  requestKey varchar [not null]
+  quoteId varchar [not null]
+  createdAt datetime [not null]
+  indexes {
+    (userId, requestKey) [unique]
+  }
+}
 
 Table PlatformTreasury {
   id varchar [not null, pk, default: `cuid()`]
@@ -2971,3 +3008,77 @@ Table TaxonomyTerm {
   }
 }
 Ref: TaxonomyTerm.parentId > TaxonomyTerm.id
+
+// ============================================================================
+// 20. COMMERCIAL PRIMITIVES, OWNERSHIP RECEIPTS & ACCOUNT DOCUMENTS
+// ============================================================================
+
+Table CommercialInvoice {
+  id varchar [pk, default: `cuid()`]
+  userId varchar [not null]
+  projectId varchar [null]
+  invoiceNumber varchar [not null, unique]
+  title varchar [not null]
+  currencyCode varchar [not null, default: 'USD']
+  subtotalMinorUnits bigint [not null]
+  feeMinorUnits bigint [not null]
+  totalMinorUnits bigint [not null]
+  status varchar [not null, default: 'open']
+  dueAt datetime [null]
+  signedPaymentLink varchar [null]
+  lineItemsJson text [not null]
+  createdAt datetime [not null, default: `now()`]
+  paidAt datetime [null]
+  voidedAt datetime [null]
+
+  indexes {
+    userId
+    projectId
+    (userId, status)
+    createdAt
+  }
+}
+
+Table OwnershipReceiptRecord {
+  id varchar [pk, default: `cuid()`]
+  userId varchar [not null]
+  projectId varchar [null]
+  projectTokenConfigId varchar [null]
+  holderClass varchar [not null, default: 'MEMBER']
+  receiptNumber varchar [not null, unique]
+  allocationOrSaleId varchar [not null]
+  unitsAmount varchar [not null]
+  fiatMinorUnits bigint [not null]
+  currencyCode varchar [not null, default: 'USD']
+  contentHash varchar [not null]
+  azoaReceiptId varchar [null]
+  verificationStatus varchar [not null, default: 'recorded_pending_chain']
+  issuedAt datetime [not null, default: `now()`]
+
+  indexes {
+    userId
+    projectId
+    allocationOrSaleId
+    issuedAt
+  }
+}
+
+Table AccountDocumentRecord {
+  id varchar [pk, default: `cuid()`]
+  userId varchar [not null]
+  documentType varchar [not null]
+  title varchar [not null]
+  periodStart datetime [null]
+  periodEnd datetime [null]
+  summaryJson text [not null]
+  contentHash varchar [not null]
+  downloadUrl varchar [null]
+  generatedAt datetime [not null, default: `now()`]
+
+  indexes {
+    userId
+    (userId, documentType)
+    generatedAt
+  }
+}
+
