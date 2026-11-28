@@ -61,13 +61,25 @@ interface JsonSchemaContract {
   };
 }
 
+// CI checks out no submodules, so the schema is vendored beside this test; when the gitlink is present the two must match.
+const vendoredContractPath = path.resolve(
+  __dirname,
+  "commercial-primitives.v1.json",
+);
+const upstreamGitlinkPath = path.resolve(
+  process.cwd(),
+  "../contracts/azoa-upstream/contracts/commercial-primitives.v1.json",
+);
+
 function loadUpstreamContract(): JsonSchemaContract {
-  const contractPath = path.resolve(
-    process.cwd(),
-    "../contracts/azoa-upstream/contracts/commercial-primitives.v1.json",
-  );
+  if (fs.existsSync(upstreamGitlinkPath)) {
+    expect(
+      JSON.parse(fs.readFileSync(vendoredContractPath, "utf8")),
+      "the vendored schema drifted from the azoa-upstream gitlink; copy it over",
+    ).toEqual(JSON.parse(fs.readFileSync(upstreamGitlinkPath, "utf8")));
+  }
   return JSON.parse(
-    fs.readFileSync(contractPath, "utf8"),
+    fs.readFileSync(vendoredContractPath, "utf8"),
   ) as JsonSchemaContract;
 }
 
