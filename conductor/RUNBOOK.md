@@ -36,15 +36,10 @@ corrections; where it names a branch or a CI blocker, this section wins.
 
 ### Owner-only release gates (unchanged by this work; nothing here releases them)
 
-0. **BLOCKER for green CI on `main`: republish `azoa-sdk`.** Registry `azoa-sdk@0.6.0` (the pinned and locked
-   version) lacks the commercial exports `e66c220` imports (`AccessLinkRideAlongCard`,
-   `AccountDocumentsAndReportsPanel`, `InvoiceAndPaymentRequestPanel`, `OwnershipReceiptsPanel`,
-   `IdentomatVerificationRide`, `ACCESS_LINK_SCOPES`, `ACCOUNT_DOCUMENT_TYPES`, the `PendingVendorCredentials`
-   KYC status). The AZOA repo's `sdk/azoa-wallet` source has them under the same `0.6.0` number, so it was never
-   bumped. `npx tsc --noEmit` in `ardanova-client` fails with 10 errors (`commercial-center.tsx`, `screens.tsx`,
-   `shared-contract-parity.test.ts`, `transport.ts`), so `Validate Next.js client` will fail. Fix: owner publishes a
-   new SDK version (npm owner `jadeoni-az`), then bump `ardanova-client/package.json`, regenerate the lockfile on
-   Linux (section 2a) and re-run `scripts/verify-azoa-sdk-pin.mjs`. Do not push `main` before that.
+0. ~~Republish `azoa-sdk`~~ **CLOSED 2026-11-27.** `azoa-sdk@0.6.1` is published with the commercial exports; the client pins `^0.6.1`
+   and the lockfile was regenerated with the podman `node:20-alpine` procedure (4-line change, `verify-azoa-sdk-pin` and
+   `verify-lockfile-platform` pass). `tsc --noEmit` is clean and the full vitest suite passes (1079). Minted links now expire on a
+   whole second so the SDK ride-along `exp` (Unix seconds) round-trips into verification.
 1. Publish `main`, then close PR #9 and delete merged branches.
 2. Shared-node migration, release-image publication and deployed readiness
    (`tracks/mvp-readiness-loop_20261026/PAYMENT-RELEASE-RUNBOOK-2026-11-01.md`, decision ledger `PAY-D03`).

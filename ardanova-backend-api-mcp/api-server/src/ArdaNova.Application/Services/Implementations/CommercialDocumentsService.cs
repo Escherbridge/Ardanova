@@ -118,7 +118,10 @@ public sealed class CommercialDocumentsService : ICommercialDocumentsService
         var entries = _deferralLedger?.EvaluateAndRecordConfiguredGaps() ?? Array.Empty<ProviderDeferralEntryDto>();
         var ttlMinutes = Math.Clamp(request.ExpiresInMinutes ?? DefaultLinkExpiryMinutes, 1, MaxLinkExpiryMinutes);
         var createdAt = DateTime.UtcNow;
+        // Whole seconds: the SDK ride-along URL carries `exp` as Unix seconds, and the signature covers this instant, so a
+        // sub-second tick would make every round-tripped link fail verification.
         var expiresAt = createdAt.AddMinutes(ttlMinutes);
+        expiresAt = new DateTime(expiresAt.Ticks - (expiresAt.Ticks % TimeSpan.TicksPerSecond), DateTimeKind.Utc);
         var linkId = $"lnk_{Guid.NewGuid():N}"[..20];
         var rideAlongToken = ToBase64Url(RandomNumberGenerator.GetBytes(24));
         var signature = ComputeAccessLinkSignature(

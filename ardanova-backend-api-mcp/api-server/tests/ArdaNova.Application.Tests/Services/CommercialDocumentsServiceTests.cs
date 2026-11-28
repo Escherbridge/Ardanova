@@ -150,6 +150,22 @@ public class CommercialDocumentsServiceTests
     }
 
     [Fact]
+    public async Task MintSignedAccessLink_SurvivesTheSdkRideAlongRoundTripThroughUnixSeconds()
+    {
+        var (service, _, _, _, _, _, _) = CreateSut();
+        var link = (await service.MintSignedAccessLinkAsync(
+            "user_ride", new MintSignedAccessLinkRequest(CommercialAccessLinkScopes.Consent))).Value!;
+
+        // What the SDK's ride-along URL carries (`exp` in Unix seconds) and what a consumer sends back to verify.
+        var exp = new DateTimeOffset(link.ExpiresAt).ToUnixTimeSeconds();
+        var restored = DateTimeOffset.FromUnixTimeSeconds(exp).UtcDateTime;
+
+        service.VerifySignedAccessLink(
+            link.ExternalSubject, link.Scope, link.TargetResourceId, link.RideAlongToken, restored, link.Signature, link.ReturnUrl)
+            .Should().BeTrue();
+    }
+
+    [Fact]
     public async Task MintSignedAccessLink_WithUnnamedEnvironmentAndNoKey_FailsClosed()
     {
         // A deployment that never names its environment must not fall back to the key that is in the source.
