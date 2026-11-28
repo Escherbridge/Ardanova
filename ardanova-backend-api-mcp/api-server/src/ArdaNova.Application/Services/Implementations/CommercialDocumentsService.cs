@@ -6,6 +6,7 @@ using ArdaNova.Application.Common.Results;
 using ArdaNova.Application.DTOs;
 using ArdaNova.Application.Services.Interfaces;
 using ArdaNova.Domain.Models.Entities;
+using ArdaNova.Domain.Models.Enums;
 using Microsoft.Extensions.Configuration;
 
 namespace ArdaNova.Application.Services.Implementations;
@@ -21,6 +22,9 @@ public sealed class CommercialDocumentsService : ICommercialDocumentsService
     private const int DefaultLinkExpiryMinutes = 15;
     private const int MaxLinkExpiryMinutes = 120;
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
+
+    private static readonly IReadOnlySet<string> NonProductionEnvironments =
+        new HashSet<string>(["Development", "Test", "Testing"], StringComparer.OrdinalIgnoreCase);
 
     private static readonly IReadOnlySet<string> AllowedHolderClasses = new HashSet<string>(StringComparer.Ordinal)
     {
@@ -91,6 +95,16 @@ public sealed class CommercialDocumentsService : ICommercialDocumentsService
         if (!CommercialAccessLinkScopes.All.Contains(normalizedScope))
         {
             return Task.FromResult(Result<SignedAccessLinkDto>.Failure($"Unsupported access link scope '{request.Scope}'."));
+        }
+
+        if (!IsSafeTargetResourceId(request.TargetResourceId))
+        {
+            return Task.FromResult(Result<SignedAccessLinkDto>.Failure("Access link target is invalid."));
+        }
+
+        if (!IsSameOriginOrRelativeReturnUrl(request.ReturnUrl))
+        {
+            return Task.FromResult(Result<SignedAccessLinkDto>.Failure("Access link return address must stay on this site."));
         }
 
         if (!TryResolveSigningKey(out var signingKey, out var usingFallbackKey, out var keyError))
@@ -224,26 +238,7 @@ public sealed class CommercialDocumentsService : ICommercialDocumentsService
             cancellationToken);
 
         var signedAccessUrl = linkResult.IsSuccess ? linkResult.Value?.SignedUrl : null;
-        var sessionId = $"identomat_{(identomatDeferral is null ? "sess" : "def")}_{ShortHash($"{actorUserId}:{DateTime.UtcNow:yyyyMMdd}")[..12]}";
-
-        if (identomatDeferral is null)
-        {
-            var identomatBaseUrl = FirstNonEmpty("Azoa:Identomat:BaseUrl", "Identomat:BaseUrl", "IDENTOMAT_BASE_URL");
-            var verificationUrl = !string.IsNullOrWhiteSpace(identomatBaseUrl)
-                ? $"{identomatBaseUrl.TrimEnd('/')}/sessions/{Uri.EscapeDataString(sessionId)}"
-                : signedAccessUrl;
-
-            return Result<IdentomatSessionStatusDto>.Success(new IdentomatSessionStatusDto(
-                Provider: "Identomat",
-                Status: "Pending",
-                SessionId: sessionId,
-                VerificationUrl: verificationUrl,
-                SignedAccessUrl: signedAccessUrl,
-                DeferralLogged: false,
-                DeferredReason: null,
-                DeferralLoggedAt: null,
-                ExpiresAt: linkResult.Value?.ExpiresAt));
-        }
+        var sessionId = $"identomat_def_{ShortHash($"{actorUserId}:{DateTime.UtcNow:yyyyMMdd}")[..12]}";
 
         return Result<IdentomatSessionStatusDto>.Success(new IdentomatSessionStatusDto(
             Provider: "Identomat",
@@ -252,8 +247,10 @@ public sealed class CommercialDocumentsService : ICommercialDocumentsService
             VerificationUrl: null,
             SignedAccessUrl: signedAccessUrl,
             DeferralLogged: true,
-            DeferredReason: identomatDeferral.ReasonCode,
-            DeferralLoggedAt: identomatDeferral.LoggedAt,
+            // No Identomat client exists yet (KYC itself is AZOA-owned, contract 1.1): even with credentials set, never
+            // present a vendor session or URL that was not created at the vendor.
+            DeferredReason: identomatDeferral?.ReasonCode ?? AzoaDeferralReasons.IdentomatClientNotImplemented,
+            DeferralLoggedAt: identomatDeferral?.LoggedAt ?? DateTime.UtcNow,
             ExpiresAt: linkResult.Value?.ExpiresAt));
     }
 
@@ -548,46 +545,34 @@ public sealed class CommercialDocumentsService : ICommercialDocumentsService
 
         var trimmedActor = actorUserId.Trim();
         var targetRef = request.AllocationOrSaleId.Trim();
-        TokenAllocation? matchedAllocation = null;
-        if (_allocationRepository is not null)
+
+        // A receipt attests ownership, so every attested field comes from the member's own allocation or completed sale
+        // row. Units, class, project, chain proof and fiat value in the request are claims and are never copied in.
+        var facts = await ResolveReceiptFactsAsync(trimmedActor, targetRef, cancellationToken);
+        if (facts is null)
         {
-            matchedAllocation = await _allocationRepository.GetByIdAsync(targetRef, cancellationToken);
-            if (matchedAllocation is not null && !string.Equals(matchedAllocation.recipientUserId, trimmedActor, StringComparison.Ordinal))
-            {
-                return Result<OwnershipReceiptDocumentDto>.Failure("Access denied for allocation owned by another actor.");
-            }
+            // One answer for "absent" and "someone else's", so a record id cannot be probed across accounts.
+            return Result<OwnershipReceiptDocumentDto>.Failure("Allocation or completed sale not found for this account.");
         }
 
-        var fiatMinorUnits = request.FiatMinorUnits ?? 0;
-        if (fiatMinorUnits < 0)
-        {
-            return Result<OwnershipReceiptDocumentDto>.Failure("Fiat minor units cannot be negative.");
-        }
-
-        var holderClass = string.IsNullOrWhiteSpace(request.HolderClass)
-            ? matchedAllocation?.holderClass.ToString().ToUpperInvariant() ?? "MEMBER"
-            : request.HolderClass.Trim().ToUpperInvariant();
+        var fiatMinorUnits = facts.FiatMinorUnits;
+        var holderClass = facts.HolderClass;
         if (!AllowedHolderClasses.Contains(holderClass))
         {
-            return Result<OwnershipReceiptDocumentDto>.Failure($"Invalid holder class '{request.HolderClass}'.");
+            return Result<OwnershipReceiptDocumentDto>.Failure($"Holder class '{holderClass}' cannot be receipted.");
         }
 
-        var unitsFormatted = !string.IsNullOrWhiteSpace(request.UnitsFormatted)
-            ? request.UnitsFormatted.Trim()
-            : matchedAllocation is not null
-                ? matchedAllocation.tokenAmount.ToString(System.Globalization.CultureInfo.InvariantCulture)
-                : "0";
-
+        var unitsFormatted = facts.Units;
         var currency = NormalizeCurrency(request.CurrencyCode);
         var now = DateTime.UtcNow;
         var receiptId = $"rcpt_{Guid.NewGuid():N}";
         var receiptNumber = $"RCPT-{now:yyyyMMdd}-{Guid.NewGuid().ToString("N")[..6].ToUpperInvariant()}";
 
-        var projectId = request.ProjectId?.Trim() ?? matchedAllocation?.ProjectTokenConfig?.projectId;
-        var projectTokenConfigId = request.ProjectTokenConfigId?.Trim() ?? matchedAllocation?.projectTokenConfigId;
-        var chainTxHash = request.ChainTxHash?.Trim() ?? matchedAllocation?.distributionTxHash;
+        var projectId = facts.ProjectId;
+        var projectTokenConfigId = facts.ProjectTokenConfigId;
+        var chainTxHash = facts.ChainTxHash;
 
-        var verificationStatus = !string.IsNullOrWhiteSpace(chainTxHash) || !string.IsNullOrWhiteSpace(request.AzoaReceiptId)
+        var verificationStatus = !string.IsNullOrWhiteSpace(chainTxHash)
             ? OwnershipReceiptVerificationStatuses.Verified
             : OwnershipReceiptVerificationStatuses.RecordedPendingChain;
 
@@ -614,7 +599,7 @@ public sealed class CommercialDocumentsService : ICommercialDocumentsService
             fiatMinorUnits = fiatMinorUnits,
             currencyCode = currency,
             contentHash = contentHash,
-            azoaReceiptId = string.IsNullOrWhiteSpace(request.AzoaReceiptId) ? null : request.AzoaReceiptId.Trim(),
+            azoaReceiptId = null,
             verificationStatus = verificationStatus,
             issuedAt = now
         };
@@ -626,6 +611,46 @@ public sealed class CommercialDocumentsService : ICommercialDocumentsService
             entity,
             request.AssetSymbol ?? "UNIT",
             chainTxHash));
+    }
+
+    private sealed record ReceiptFacts(
+        string Units, string HolderClass, long FiatMinorUnits, string? ProjectId, string? ProjectTokenConfigId, string? ChainTxHash);
+
+    private async Task<ReceiptFacts?> ResolveReceiptFactsAsync(string actorUserId, string recordId, CancellationToken cancellationToken)
+    {
+        if (_allocationRepository is not null)
+        {
+            var allocation = await _allocationRepository.GetByIdAsync(recordId, cancellationToken);
+            if (allocation is not null && string.Equals(allocation.recipientUserId, actorUserId, StringComparison.Ordinal))
+            {
+                return new ReceiptFacts(
+                    allocation.tokenAmount.ToString(System.Globalization.CultureInfo.InvariantCulture),
+                    allocation.holderClass.ToString().ToUpperInvariant(),
+                    0,
+                    allocation.ProjectTokenConfig?.projectId,
+                    allocation.projectTokenConfigId,
+                    allocation.distributionTxHash);
+            }
+        }
+
+        if (_payoutRepository is not null)
+        {
+            var sale = await _payoutRepository.GetByIdAsync(recordId, cancellationToken);
+            if (sale is not null
+                && sale.status == PayoutStatus.COMPLETED
+                && string.Equals(sale.userId, actorUserId, StringComparison.Ordinal))
+            {
+                return new ReceiptFacts(
+                    sale.sourceTokenAmount.ToString(System.Globalization.CultureInfo.InvariantCulture),
+                    sale.holderClass.ToString().ToUpperInvariant(),
+                    sale.usdReferenceMinorUnits ?? 0,
+                    sale.SourceProjectTokenConfig?.projectId,
+                    sale.sourceProjectTokenConfigId,
+                    sale.conversionTxHash);
+            }
+        }
+
+        return null;
     }
 
     public async Task<Result<IReadOnlyList<OwnershipReceiptDocumentDto>>> ListOwnershipReceiptsAsync(
@@ -851,25 +876,58 @@ public sealed class CommercialDocumentsService : ICommercialDocumentsService
 
         if (!string.IsNullOrWhiteSpace(configuredKey))
         {
-            keyBytes = Encoding.UTF8.GetBytes(configuredKey);
+            keyBytes = DeriveLinkKey(Encoding.UTF8.GetBytes(configuredKey));
             usingFallback = false;
             error = null;
             return true;
         }
 
+        // Fail closed: the public fallback key is allowed only when the environment is NAMED as a non-production one.
+        // An unset name is how a real deployment looks, so it must not select a key that is in the source.
         var environmentName = FirstNonEmpty("ASPNETCORE_ENVIRONMENT", "DOTNET_ENVIRONMENT");
-        if (string.Equals(environmentName, "Production", StringComparison.OrdinalIgnoreCase))
+        if (!NonProductionEnvironments.Contains(environmentName ?? string.Empty))
         {
             keyBytes = Array.Empty<byte>();
             usingFallback = false;
-            error = "COMMERCIAL_LINK_SIGNING_KEY_REQUIRED: CommercialLinks:HmacKey must be configured in Production.";
+            error = "COMMERCIAL_LINK_SIGNING_KEY_REQUIRED: CommercialLinks:HmacKey must be configured outside Development and Test.";
             return false;
         }
 
-        keyBytes = SHA256.HashData(Encoding.UTF8.GetBytes("ArdaNova:NonProd:CommercialLinkFallbackKey:v1"));
+        keyBytes = DeriveLinkKey(Encoding.UTF8.GetBytes("ArdaNova:NonProd:CommercialLinkFallbackKey:v1"));
         usingFallback = true;
         error = null;
         return true;
+    }
+
+    // Domain separation: a link key is never the raw secret, so a shared ACTOR_ASSERTION_HMAC_KEY never signs link bytes directly.
+    private static byte[] DeriveLinkKey(byte[] secret)
+        => HMACSHA256.HashData(secret, Encoding.UTF8.GetBytes("ardanova:commercial-link:v1"));
+
+    private static bool IsSafeTargetResourceId(string? target)
+        => target is null || (target.Length <= 128 && target.All(c => !char.IsControl(c) && c != '|'));
+
+    private bool IsSameOriginOrRelativeReturnUrl(string? returnUrl)
+    {
+        if (string.IsNullOrWhiteSpace(returnUrl))
+        {
+            return true;
+        }
+
+        var candidate = returnUrl.Trim();
+        if (candidate.Length > 512 || candidate.Any(char.IsControl))
+        {
+            return false;
+        }
+
+        if (candidate.StartsWith('/'))
+        {
+            return !candidate.StartsWith("//", StringComparison.Ordinal) && !candidate.Contains('\\');
+        }
+
+        return Uri.TryCreate(candidate, UriKind.Absolute, out var target)
+            && Uri.TryCreate(ResolveAccessLinkBaseUrl(), UriKind.Absolute, out var origin)
+            && target.Scheme == origin.Scheme
+            && string.Equals(target.Authority, origin.Authority, StringComparison.OrdinalIgnoreCase);
     }
 
     private string ResolveAccessLinkBaseUrl()

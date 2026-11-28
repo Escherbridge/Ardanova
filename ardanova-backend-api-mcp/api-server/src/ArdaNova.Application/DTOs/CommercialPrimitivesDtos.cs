@@ -9,6 +9,7 @@ public static class AzoaDeferralReasons
 {
     public const string AzoaNodeTransportUnconfigured = "AZOA_NODE_TRANSPORT_UNCONFIGURED";
     public const string IdentomatVendorCredentialsPending = "IDENTOMAT_VENDOR_CREDENTIALS_PENDING";
+    public const string IdentomatClientNotImplemented = "IDENTOMAT_CLIENT_NOT_IMPLEMENTED";
     public const string LiveBankPayoutCredentialsPending = "LIVE_BANK_PAYOUT_CREDENTIALS_PENDING";
     public const string CommercialLinkSigningKeyFallback = "COMMERCIAL_LINK_SIGNING_KEY_FALLBACK";
 }

@@ -6,7 +6,7 @@ export default function PayoutsSettingsPage() {
     <main className="mx-auto max-w-2xl space-y-5 p-6">
       <h1 className="font-mono text-2xl font-semibold">Payouts &amp; links</h1>
       <p>
-        Manage cash-out availability, mint signed access links, and download
+        Manage cash-out availability, create signed access links, and download
         payout statements.
       </p>
       <p className="text-muted-foreground text-sm">

@@ -4,6 +4,67 @@ type: runbook
 
 # ArdaNova Runbook
 
+## Current state (2026-11-27) - read this first
+
+Everything below this section is older history (2026-09 to 2026-10) and is kept for its
+corrections; where it names a branch or a CI blocker, this section wins.
+
+- **Branch:** `main`. Local `main` = `origin/main` (`f8180e6`, Mapster replacing AutoMapper) merged with the
+  payment-integration closeout, the AZOA shared-contract / Identomat-deferral / access-link / receipt work
+  (`e66c220`) and the 2026-11-27 review fixes. **Not pushed by the engineering lane**: the reviewer and the
+  orchestrator publish `main`.
+- **Branch disposition:** every `codex/*`, `loop1-4/*`, `phase3/*`, `release/*`, `wip/*`, `worktree-agent-*`,
+  `flow-conductor` and `integrate/feed-phase2` branch has **zero commits that are not on `main`**
+  (`git log main..<branch>` empty or `git cherry` all `-`). They are merged and can be deleted by the owner.
+  Closed-unmerged: PR #12 (`cursor/serve-og-image-alias-ae16`, `/og-image.png` alias) - re-open if wanted.
+- **PR #9** (`codex/payment-integration-closeout-20261101`): obsolete once `main` is pushed; its tip
+  (`3352a20`) is an ancestor of `main`. Its two failing checks were (1) `Validate .NET API`: `AutoMapper 14.0.0`
+  high-severity advisory in the audit step, fixed on `origin/main` by #23 (Mapster); (2) `Validate Next.js client`:
+  `TS2322` in `src/lib/azoa-money/transport.ts` (`'not_sellable'` not in `MoneyRefusalCode`), fixed in `e66c220`.
+  Close it by hand after the push; do not merge it.
+- **Contract copies:** this repo's copy is now the **union** (LF endings): it keeps its newer value-key-rotation
+  rule and `Admit-Before` rule 5, gains AZOA's section 12.1.4 and the `Admit-Before` row of the 12.1.1 table, and
+  section 6 now matches the node (`IssueUnits` default, `Mint` refused for tenant keys, consent grant required,
+  fee breakdown in the result). **The orchestrator should copy it byte-identically to the AZOA repo.**
+- **Allocation kind:** `AzoaAllocationNodeAdapter` is registered (`Infrastructure/DependencyInjection.cs:147`) but
+  the only caller, `AzoaAllocationService`, sends `Transfer` only and refuses anything else. The client enum lacked
+  `IssueUnits` and defaulted the wire kind to retired `Mint`; fixed, and the adapter now refuses `Mint` locally.
+  `AzoaGoldenPathE2ETests` (live-node only) still sends `Mint` and needs an asset and partition to be updated.
+  The client also sends `Idempotency-Key` on handoff, which the node ignores (harmless).
+- **Local gotcha:** `ardanova-client/node_modules` was stale (zod 3.25, broken `next`), giving 109 phantom
+  `z.cuid()` TS errors (DEF-ARDA-05). `npm ci` from the lockfile fixes it.
+
+### Owner-only release gates (unchanged by this work; nothing here releases them)
+
+0. **BLOCKER for green CI on `main`: republish `azoa-sdk`.** Registry `azoa-sdk@0.6.0` (the pinned and locked
+   version) lacks the commercial exports `e66c220` imports (`AccessLinkRideAlongCard`,
+   `AccountDocumentsAndReportsPanel`, `InvoiceAndPaymentRequestPanel`, `OwnershipReceiptsPanel`,
+   `IdentomatVerificationRide`, `ACCESS_LINK_SCOPES`, `ACCOUNT_DOCUMENT_TYPES`, the `PendingVendorCredentials`
+   KYC status). The AZOA repo's `sdk/azoa-wallet` source has them under the same `0.6.0` number, so it was never
+   bumped. `npx tsc --noEmit` in `ardanova-client` fails with 10 errors (`commercial-center.tsx`, `screens.tsx`,
+   `shared-contract-parity.test.ts`, `transport.ts`), so `Validate Next.js client` will fail. Fix: owner publishes a
+   new SDK version (npm owner `jadeoni-az`), then bump `ardanova-client/package.json`, regenerate the lockfile on
+   Linux (section 2a) and re-run `scripts/verify-azoa-sdk-pin.mjs`. Do not push `main` before that.
+1. Publish `main`, then close PR #9 and delete merged branches.
+2. Shared-node migration, release-image publication and deployed readiness
+   (`tracks/mvp-readiness-loop_20261026/PAYMENT-RELEASE-RUNBOOK-2026-11-01.md`, decision ledger `PAY-D03`).
+3. Real-money activation: live provider credentials and explicit owner authorisation.
+4. Set `CommercialLinks:HmacKey` (and name the environment) in every deployed environment: signed access links now
+   refuse to mint without them (ARDA-COM-05). Minting is unavailable, not insecure, until set.
+5. Identomat vendor credentials and client (DEF-ARDA-06): KYC stays on the AZOA custodial path until then.
+6. Reconcile the two contract copies (above).
+
+### Review of the commercial work (2026-11-27)
+
+Fixed: receipts attested caller-supplied units/class/chain proof (ARDA-COM-04); access-link key fell back to a public
+key whenever the environment name was unset, reused the raw actor-assertion key and left `returnUrl` unvalidated
+(ARDA-COM-05); the Identomat endpoint invented a vendor session once keys were set (ARDA-COM-06).
+Left, recorded: stateless access links (DEF-ARDA-07), issuer-attested invoice `pay` (DEF-ARDA-08), allocation/sale-only
+receipts and a vestigial receipt form (DEF-ARDA-09). Money paths checked and sound: subject comes from the session
+(`money.ts` `subjectProcedure`, controllers use `ClaimTypes.NameIdentifier`), the client-priced sale endpoint is
+refused, node reads fail closed (typed NOT_FOUND only), ArdaNova terminates no payment webhook (the AZOA node does).
+
+
 **Written 2026-09-07. Revised 2026-09-08 (Wave 0 remediation).** State of the
 tree, the blockers that make "green locally" untrue in CI, and the corrections
 owed to earlier commit messages. Read this before believing any checkbox in

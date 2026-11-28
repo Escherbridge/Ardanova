@@ -27,13 +27,16 @@ internal sealed class AzoaResultEnvelope<T>
 
 public enum AzoaAllocationKind
 {
+    /// <summary>Retired for tenants (D47): the node answers 400. Kept so the numbering matches the node's.</summary>
     Mint = 0,
-    Transfer = 1
+    Transfer = 1,
+    /// <summary>Draws existing units from a named reserve partition; the tenant-facing default.</summary>
+    IssueUnits = 2
 }
 
 public sealed class AzoaAllocationRequest
 {
-    [JsonPropertyName("kind")] public AzoaAllocationKind Kind { get; set; } = AzoaAllocationKind.Mint;
+    [JsonPropertyName("kind")] public AzoaAllocationKind Kind { get; set; } = AzoaAllocationKind.IssueUnits;
     [JsonPropertyName("chainType")] public string ChainType { get; set; } = string.Empty;
 
     /// <summary>Already-decided amount as an opaque string. AZOA derives no economics (§1, §3).</summary>
@@ -45,6 +48,12 @@ public sealed class AzoaAllocationRequest
 
     /// <summary>Transfer only: the existing asset record to move.</summary>
     [JsonPropertyName("assetRecordId")] public Guid? AssetRecordId { get; set; }
+
+    /// <summary>IssueUnits only: the reserve partition the units are drawn from (1-64 of letters, digits, '-', '_').</summary>
+    [JsonPropertyName("partition")] public string? Partition { get; set; }
+
+    /// <summary>IssueUnits only: free-text reason, bounded by the node.</summary>
+    [JsonPropertyName("purpose")] public string? Purpose { get; set; }
 
     [JsonPropertyName("metadata")] public Dictionary<string, string> Metadata { get; set; } = new();
     [JsonPropertyName("memo")] public string? Memo { get; set; }
@@ -61,6 +70,15 @@ public sealed class AzoaAllocationResult
     /// <summary>True when the idempotency key replayed an existing op — no second value move (§6, §7).</summary>
     [JsonPropertyName("replayed")] public bool Replayed { get; set; }
     [JsonPropertyName("idempotencyKey")] public string IdempotencyKey { get; set; } = string.Empty;
+
+    /// <summary>The caller-authoritative amount before the node fee, in base units.</summary>
+    [JsonPropertyName("grossAmount")] public string? GrossAmount { get; set; }
+
+    /// <summary>The node fee retained from this allocation, in base units.</summary>
+    [JsonPropertyName("nodeFeeAmount")] public string? NodeFeeAmount { get; set; }
+
+    /// <summary>The amount that reached the recipient after the fee, in base units.</summary>
+    [JsonPropertyName("netAmount")] public string? NetAmount { get; set; }
 }
 
 // ── Wallet generate (caller-self-scoped; pre-KYC OK, §11.4) ────────────────────

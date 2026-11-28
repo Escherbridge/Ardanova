@@ -269,7 +269,7 @@ public sealed class AzoaDeferralLedger : IAzoaDeferralLedger
                 provider: "ArdaNovaCommercialLinks",
                 capability: "signed-access-link-hmac",
                 reasonCode: AzoaDeferralReasons.CommercialLinkSigningKeyFallback,
-                message: "CommercialLinks:HmacKey is unset; using non-production fallback HMAC key for signed access links.",
+                message: "CommercialLinks:HmacKey is unset; signed access links work only in Development/Test (fallback key) and are refused everywhere else.",
                 missingConfigurationKeys: new[] { "CommercialLinks:HmacKey" });
         }
         else

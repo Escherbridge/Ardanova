@@ -120,3 +120,4 @@ in-flight security-hardening pass.
 
 - [ ] **Track: ArdaNova Consumer Integration: Identomat Access Links, Ride-Along SDK Components & Commercial Primitives**
   *Link: [./tracks/commercial-primitives-identomat-access-links_20261115/](./tracks/commercial-primitives-identomat-access-links_20261115/)*
+  *State 2026-11-27: implemented and reviewed; receipt, access-link and Identomat-stub defects fixed (ARDA-COM-04..06); open items DEF-ARDA-06..09 in the track's `DEFERRED-ITEMS.md`; release gates in [RUNBOOK.md](RUNBOOK.md). Every loop1-4, codex and phase3 branch is merged into `main` (nothing unmerged).*

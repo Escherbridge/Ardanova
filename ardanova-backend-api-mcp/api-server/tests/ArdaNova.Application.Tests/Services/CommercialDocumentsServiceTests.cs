@@ -27,6 +27,9 @@ public class CommercialDocumentsServiceTests
         InMemoryRepository<PayoutRequest> Payouts)
         CreateSut(Dictionary<string, string?>? configValues = null)
     {
+        // Signed links refuse to run on an unnamed environment; tests that want the dev fallback key say so.
+        configValues ??= new Dictionary<string, string?>();
+        configValues.TryAdd("ASPNETCORE_ENVIRONMENT", "Development");
         var config = BuildConfig(configValues);
         var deferrals = new AzoaDeferralLedger(config, NullLogger<AzoaDeferralLedger>.Instance);
         var invoices = new InMemoryRepository<CommercialInvoice>();
@@ -123,6 +126,56 @@ public class CommercialDocumentsServiceTests
 
         result.IsSuccess.Should().BeFalse();
         result.Error.Should().Contain("COMMERCIAL_LINK_SIGNING_KEY_REQUIRED");
+    }
+
+    [Fact]
+    public async Task MintSignedAccessLink_WithUnnamedEnvironmentAndNoKey_FailsClosed()
+    {
+        // A deployment that never names its environment must not fall back to the key that is in the source.
+        var config = BuildConfig();
+        var service = new CommercialDocumentsService(
+            new InMemoryRepository<CommercialInvoice>(), new InMemoryRepository<OwnershipReceiptRecord>(),
+            new InMemoryRepository<AccountDocumentRecord>(), new InMemoryUnitOfWork(), config);
+
+        var result = await service.MintSignedAccessLinkAsync(
+            "user_unnamed", new MintSignedAccessLinkRequest(CommercialAccessLinkScopes.Consent));
+
+        result.IsSuccess.Should().BeFalse();
+        result.Error.Should().Contain("COMMERCIAL_LINK_SIGNING_KEY_REQUIRED");
+    }
+
+    [Theory]
+    [InlineData("https://evil.example/steal", null)]
+    [InlineData("//evil.example/steal", null)]
+    [InlineData(null, "inv_1|kyc")]
+    public async Task MintSignedAccessLink_RefusesOffSiteReturnAndDelimiterTargets(string? returnUrl, string? target)
+    {
+        var (service, _, _, _, _, _, _) = CreateSut(new Dictionary<string, string?>
+        {
+            ["CommercialLinks:BaseUrl"] = "https://portal.ardanova.test"
+        });
+
+        var result = await service.MintSignedAccessLinkAsync(
+            "user_abc",
+            new MintSignedAccessLinkRequest(CommercialAccessLinkScopes.Consent, target, returnUrl));
+
+        result.IsSuccess.Should().BeFalse();
+    }
+
+    [Fact]
+    public async Task StartOrGetIdentomatSession_WhenVendorCredentialsPresent_NeverInventsAVendorSession()
+    {
+        var (service, _, _, _, _, _, _) = CreateSut(new Dictionary<string, string?>
+        {
+            ["Azoa:Identomat:BaseUrl"] = "https://identomat.example.com",
+            ["Azoa:Identomat:ApiKey"] = "identomat-key-123"
+        });
+
+        var session = (await service.StartOrGetIdentomatSessionAsync("user_kyc_2")).Value!;
+
+        session.Status.Should().Be("PendingVendorCredentials");
+        session.VerificationUrl.Should().BeNull();
+        session.DeferredReason.Should().Be(AzoaDeferralReasons.IdentomatClientNotImplemented);
     }
 
     [Fact]
@@ -286,18 +339,28 @@ public class CommercialDocumentsServiceTests
             new IssueOwnershipReceiptRequest(AllocationOrSaleId: "alloc_1"));
         crossActor.IsSuccess.Should().BeFalse();
 
+        var invented = await service.IssueOwnershipReceiptAsync(
+            "holder_1",
+            new IssueOwnershipReceiptRequest(AllocationOrSaleId: "alloc_that_does_not_exist", UnitsFormatted: "1000000"));
+        invented.IsSuccess.Should().BeFalse();
+
         var issued = await service.IssueOwnershipReceiptAsync(
             "holder_1",
             new IssueOwnershipReceiptRequest(
                 AllocationOrSaleId: "alloc_1",
+                UnitsFormatted: "999999",
+                HolderClass: "FOUNDER",
+                ChainTxHash: "0xFORGED",
                 FiatMinorUnits: 125000,
                 AssetSymbol: "ARDA"));
 
         issued.IsSuccess.Should().BeTrue();
         var receipt = issued.Value!;
         receipt.ReceiptNumber.Should().StartWith("RCPT-");
+        // Attested fields come from the allocation row, never from the request.
         receipt.UnitsFormatted.Should().Be("250");
         receipt.HolderClass.Should().Be("CONTRIBUTOR");
+        receipt.ChainTxHash.Should().Be("0xCHAIN_TX_001");
         receipt.VerificationStatus.Should().Be(OwnershipReceiptVerificationStatuses.Verified);
         receipt.ContentHash.Should().StartWith("sha256:");
 
@@ -315,7 +378,17 @@ public class CommercialDocumentsServiceTests
     [Fact]
     public async Task GenerateAccountDocument_AggregatesActorSummaryAndMintsDownloadLink()
     {
-        var (service, _, _, _, _, _, _) = CreateSut();
+        var (service, _, _, _, _, _, payouts) = CreateSut();
+        await payouts.AddAsync(new PayoutRequest
+        {
+            id = "sale_77",
+            userId = "actor_doc",
+            sourceTokenAmount = 100,
+            usdReferenceMinorUnits = 8000,
+            status = PayoutStatus.COMPLETED,
+            holderClass = TokenHolderClass.CONTRIBUTOR,
+            requestedAt = DateTime.UtcNow
+        });
 
         var inv = await service.CreateInvoiceAsync(
             "actor_doc",
@@ -327,9 +400,7 @@ public class CommercialDocumentsServiceTests
         await service.IssueOwnershipReceiptAsync(
             "actor_doc",
             new IssueOwnershipReceiptRequest(
-                AllocationOrSaleId: "sale_77",
-                UnitsFormatted: "100",
-                FiatMinorUnits: 8000));
+                AllocationOrSaleId: "sale_77"));
 
         var docResult = await service.GenerateAccountDocumentAsync(
             "actor_doc",

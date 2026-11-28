@@ -35,11 +35,18 @@ public sealed class AzoaAllocationNodeAdapter : IAzoaAllocationNode
         string idempotencyKey,
         CancellationToken ct = default)
     {
+        // Mint is retired for tenant keys (D47) and the node answers 400; refuse it here, before anything leaves.
+        if (command.Kind == AzoaAllocationType.Mint)
+            return Result<AzoaAllocationOutcome>.ValidationError(
+                "Creating supply per allocation is retired; issue units from a reserve partition.");
+
         var wire = new AzoaAllocationRequest
         {
             Kind = command.Kind == AzoaAllocationType.Transfer
                 ? AzoaAllocationKind.Transfer
-                : AzoaAllocationKind.Mint,
+                : AzoaAllocationKind.IssueUnits,
+            Partition = command.Partition,
+            Purpose = command.Purpose,
             // ChainType default lives in node config, not the Application layer.
             ChainType = string.IsNullOrWhiteSpace(command.ChainType)
                 ? _settings.ChainType
@@ -70,7 +77,10 @@ public sealed class AzoaAllocationNodeAdapter : IAzoaAllocationNode
             WalletProvisioned: r.WalletProvisioned,
             OperationId: r.OperationId,
             Replayed: r.Replayed,
-            IdempotencyKey: r.IdempotencyKey));
+            IdempotencyKey: r.IdempotencyKey,
+            GrossAmount: r.GrossAmount,
+            NodeFeeAmount: r.NodeFeeAmount,
+            NetAmount: r.NetAmount));
     }
 
     /// <summary>Re-wrap a failed Result&lt;AzoaAllocationResult&gt; as Result&lt;AzoaAllocationOutcome&gt;, keeping the ResultType.</summary>

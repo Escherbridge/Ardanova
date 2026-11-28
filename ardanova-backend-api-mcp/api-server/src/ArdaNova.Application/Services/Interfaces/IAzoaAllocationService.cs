@@ -87,6 +87,7 @@ public enum AzoaAllocationType
 {
     Mint = 0,
     Transfer = 1,
+    IssueUnits = 2,
 }
 
 /// <summary>
@@ -104,7 +105,9 @@ public sealed record AzoaAllocationCommand(
     Guid? AssetRecordId = null,
     string? Memo = null,
     string? ChainType = null,
-    IReadOnlyDictionary<string, string>? Metadata = null);
+    IReadOnlyDictionary<string, string>? Metadata = null,
+    string? Partition = null,
+    string? Purpose = null);
 
 /// <summary>
 /// Application-owned allocation result returned by the node port. <c>Replayed</c>
@@ -118,4 +121,7 @@ public sealed record AzoaAllocationOutcome(
     bool WalletProvisioned,
     Guid OperationId,
     bool Replayed,
-    string IdempotencyKey);
+    string IdempotencyKey,
+    string? GrossAmount = null,
+    string? NodeFeeAmount = null,
+    string? NetAmount = null);
