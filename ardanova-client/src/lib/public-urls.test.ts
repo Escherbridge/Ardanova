@@ -56,6 +56,12 @@ describe("public sitemap URLs", () => {
     expect(urls).toContain(
       "https://ardanova.com/notes/two-records-one-agreement",
     );
+    expect(urls).toContain(
+      "https://ardanova.com/notes/why-a-quorum-needs-a-floor",
+    );
+    expect(urls).toContain(
+      "https://ardanova.com/notes/one-member-one-vote-in-the-code",
+    );
     expect(urls).toContain("https://ardanova.com/patterns");
     expect(urls).toContain(
       "https://ardanova.com/patterns/reconciling-two-ledgers-without-a-central-custodian",
