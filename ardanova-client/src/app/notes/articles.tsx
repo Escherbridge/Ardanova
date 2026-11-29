@@ -210,10 +210,9 @@ const bodies: Record<NoteSlug, () => ReactNode> = {
         grows brittle overnight.
       </p>
       <p>
-        Murray Bookchin and decades of social-ecology thinkers made an
-        observation that still hits builders between the eyes: the way human
-        beings treat the living world mirrors the way we organize power among
-        ourselves. Extract from workers and neighbors, concentrate decisions in
+        Social-ecology thinkers in the tradition of Murray Bookchin argue that
+        the way human beings treat the living world mirrors the way we organize
+        power among ourselves. Extract from workers and neighbors, concentrate decisions in
         an unaccountable tower, and every tool built on top reproduces that
         imbalance. Organize around mutual aid, skilled guilds, and federated
         commons—where small autonomous groups cooperate openly without handing
@@ -234,7 +233,8 @@ const bodies: Record<NoteSlug, () => ReactNode> = {
         That is why ArdaNova organizes work around shared problems, skilled
         guilds, and transparent covenants rather than top-down feeds. Local
         sponsors can back a specific watershed remediation, tool library, or
-        neighborhood micro-grid under clear terms. Craftsfolk and researchers
+        neighborhood micro-grid under clear terms. In ArdaNova&apos;s simulated
+        economy, any shares are bookkeeping, not legal ownership. Craftsfolk and researchers
         can contribute effort without surrendering autonomy to an opaque
         intermediary.
       </p>
@@ -242,8 +242,8 @@ const bodies: Record<NoteSlug, () => ReactNode> = {
         Protecting democracy from capital capture inside the commons
       </h2>
       <p>
-        Co-ops discovered more than a century ago why mixing financial shares
-        with governance voice destroys mutual aid. When whoever brings the
+        Cooperatives have long separated financial shares from governance voice
+        so that capital does not decide mutual aid. When whoever brings the
         largest check automatically wins every assembly vote, stewardship turns
         into absentee landlordism within a season.
       </p>
@@ -252,8 +252,9 @@ const bodies: Record<NoteSlug, () => ReactNode> = {
         <FollowLink href="/notes/separating-contribution-ledgers-from-governance-votes">
           shared economic value separate from democratic voice
         </FollowLink>{" "}
-        gives social ecology an institutional spine. Contributors and community
-        sponsors share transparently in agreed economic outcomes (Record A),
+        gives social ecology an institutional spine. In the simulated economy,
+        contributors and community sponsors record agreed economic outcomes
+        (Record A) as bookkeeping, not legal ownership,
         while collective decisions honor <em>one member, one voice</em> (Record
         B)—making sure the people living with the consequences stay at the
         steering wheel. Explore how federated groups reconcile shared
@@ -385,7 +386,7 @@ const bodies: Record<NoteSlug, () => ReactNode> = {
         Keeping autonomous groups aligned starts with everyday stewardship
         habits: tie contributions back to named agreements, publish corrections
         as open forward entries rather than quiet erasures, and pair split
-        bookkeeping with idempotent safeguards like those verified in{" "}
+        bookkeeping with idempotent safeguards like those described in{" "}
         <FollowLink href="https://azoa.ardanova.com/workflows">
           AZOA workflows
         </FollowLink>
@@ -440,8 +441,7 @@ const bodies: Record<NoteSlug, () => ReactNode> = {
         </li>
       </ul>
       <p>
-        Primary cooperatives codified this boundary more than a century ago:
-        equality of voice (<em>one member, one vote</em>) guarantees that
+        Primary cooperatives have long kept this boundary: equality of voice (<em>one member, one vote</em>) guarantees that
         community capital serves the mission rather than buying control of it.
         Read how this pattern works in{" "}
         <FollowLink href="/patterns/two-records-one-agreement">
@@ -479,7 +479,7 @@ const bodies: Record<NoteSlug, () => ReactNode> = {
         <FollowLink href="https://azoa.ardanova.com/workflows">AZOA</FollowLink>
         , workspace tallies stay strictly inside project bookkeeping—they never
         claim to transfer legal title automatically or override executed
-        agreements governed under Idaho law and reviewed by the people involved.
+        agreements.
       </p>
       <p>
         Naming that limit openly protects the commons. When{" "}
@@ -511,9 +511,9 @@ const bodies: Record<NoteSlug, () => ReactNode> = {
         democratic decisions—kept cleanly apart from financial balances.
       </p>
       <p>
-        Neither record replaces readable community agreements under real law (in
-        our hosted sandbox environment, under terms published by Escherbridge,
-        LLC in Boise, Idaho). Instead, separating shared value from shared voice
+        Neither record replaces readable community agreements under real law.
+        The site terms published by Escherbridge, LLC in Boise, Idaho are
+        governed by Idaho law. Instead, separating shared value from shared voice
         keeps power transparent across seasons—and ensures a community can even
         log an honest decision to pause or stop an effort when reality calls for
         a different path. Explore the architecture in{" "}

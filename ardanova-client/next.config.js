@@ -18,6 +18,12 @@ const config = {
   eslint: {
     ignoreDuringBuilds: true,
   },
+  // Legacy share-image path used by external cards; serves the existing brand image.
+  async rewrites() {
+    return [
+      { source: "/og-image.png", destination: "/og/ardanova-og-1200x630.png" },
+    ];
+  },
   async redirects() {
     return [
       {

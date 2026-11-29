@@ -24,7 +24,7 @@ export default function NewsPage() {
         ])}
       />
       <NotesShell
-        kicker="Updates · Solutionary Commons"
+        kicker="Updates"
         title="News"
         trail={[
           { href: "/", label: "Home" },
@@ -32,9 +32,8 @@ export default function NewsPage() {
         ]}
       >
         <p className="text-lg leading-relaxed">
-          Essays on cooperative ownership, solutionary thinking, and social
-          ecology are published directly on the shelves below rather than
-          wrapped in corporate press releases.
+          There are no announcements yet. Essays on cooperative ownership,
+          solutionary thinking, and social ecology are listed below.
         </p>
         <ul className="list-disc space-y-2 pl-5">
           <li>

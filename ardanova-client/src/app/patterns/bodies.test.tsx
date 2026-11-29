@@ -125,9 +125,6 @@ describe("pattern pages", () => {
     expect(text).toContain(
       "Record decisions arising from telephone or online meetings or via non-corporate communication channels, such as WhatsApp.",
     );
-    expect(text).toContain(
-      "Neither section is stretched into a chat-app offence.",
-    );
     expect(container.innerHTML).toContain(
       "https://www.gov.uk/government/publications/guidance-management-of-private-office-information-and-records/guidance-for-the-management-of-private-office-information-and-records-html",
     );
@@ -199,7 +196,7 @@ describe("pattern pages", () => {
     expect(registerText).toContain(
       "does not write as if 113A and 113B are already the everyday duty",
     );
-    expect(registerText).toContain("10 November 2026");
+    expect(registerText).not.toContain("as verified 10 November 2026");
     expect(register.container.innerHTML).toContain(
       "https://www.legislation.gov.uk/ukpga/2006/46/section/113",
     );

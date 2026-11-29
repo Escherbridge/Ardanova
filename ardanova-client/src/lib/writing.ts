@@ -168,7 +168,7 @@ export const notes = [
     seoTitle: "Why coalitions drift without shared memory",
     publishedAt: "2026-11-14",
     description:
-      "Community builds rarely break from bad intentions. They stall when groups keep separate accounts of promises, decisions, and terms. Author: Escherbridge.",
+      "Community builds rarely break from bad intentions. They stall when groups keep separate accounts of promises, decisions, and terms. Shared records prevent drift.",
     related: [
       {
         href: "/notes/social-ecology-and-shared-stewardship",

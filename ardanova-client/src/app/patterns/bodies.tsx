@@ -328,16 +328,16 @@ const bodies: Record<PatternSlug, () => ReactNode> = {
         </h2>
         <ul className="list-disc space-y-3 pl-5">
           <li>
-            <strong>Shared agreement &amp; causal entry IDs:</strong> Every
-            recorded contribution on either side names the explicit shared
-            agreement identifier plus a clear creator sequence key, preventing
-            clashes when offline field work syncs later.
+            <strong>Shared agreement &amp; entry IDs:</strong> Every recorded
+            contribution on either side names the same agreement and carries a
+            sequence number from whoever wrote it, so entries from offline field
+            work can be matched up later.
           </li>
           <li>
             <strong>Open periodic checkpoint summaries:</strong> At natural
             season or milestone boundaries, partner guilds exchange a compact
-            summary of entries logged, settled unit totals, and checksum
-            digests—so differences surface immediately where they began.
+            summary of entries logged and settled unit totals—so differences
+            surface where they began.
           </li>
           <li>
             <strong>Open exception resolution in Record B:</strong> When
@@ -350,17 +350,13 @@ const bodies: Record<PatternSlug, () => ReactNode> = {
       </section>
       <section className="space-y-3">
         <h2 className="text-xl font-bold tracking-[-0.015em]">
-          How Record A and safe workflow handoffs cooperate
+          A practice for any group, not a product feature
         </h2>
         <p>
-          Pairing ArdaNova&apos;s split stewardship model with idempotent
-          execution safeguards in{" "}
-          <TextLink href="https://azoa.ardanova.com/workflows">
-            AZOA workflow specifications
-          </TextLink>{" "}
-          keeps retried automated syncs from double-counting deliverables across
-          partner commons. Every community retains autonomy over its own domain
-          while honoring shared receipts.
+          These are habits any group can follow with a shared spreadsheet.
+          ArdaNova does not currently sync records between partner commons or
+          generate checksums for you. Every community retains autonomy over its
+          own domain while honoring shared receipts.
         </p>
       </section>
       <section className="space-y-3">
@@ -371,7 +367,7 @@ const bodies: Record<PatternSlug, () => ReactNode> = {
           A volunteer solar-repair guild logs twelve installation hours the same
           week neighborhood sponsors divide a shed build into two seasonal
           phases. Because both sides tie entries to one explicit agreement ID
-          and exchange Friday summaries, the unlinked entry shows up right away
+          and exchange weekly summaries, the unlinked entry shows up right away
           and resolves cleanly through an open amendment instead of breeding
           resentment next spring.
         </p>
@@ -429,8 +425,8 @@ const bodies: Record<PatternSlug, () => ReactNode> = {
           <li>
             <strong>Long-horizon memory (Companies Act contrast):</strong>{" "}
             Statutory company rules under sections 248 and 355 expect formal
-            board minutes and member resolutions to stay inspectable for at
-            least ten years—a sharp reminder that disappearing chat apps cannot
+            board minutes and member resolutions to be kept for at least ten
+            years—a sharp reminder that disappearing chat apps cannot
             substitute for collective memory. (National Archives FOIA section 46
             Code guidance from 15 July 2021 reinforces keeping shared memory
             intact under clear stewardship.)
@@ -588,9 +584,7 @@ const bodies: Record<PatternSlug, () => ReactNode> = {
             <strong>Default enforcement framing:</strong> Omitting or losing
             required minutes exposes corporate officers to summary default
             penalties framed at <em>level 3 on the standard scale</em> plus a
-            daily default fine up to <em>one-tenth of level 3</em>. (Those
-            statutory scale phrases remain exact without inventing currency
-            conversions.)
+            daily default fine up to <em>one-tenth of level 3</em>.
           </li>
         </ul>
       </section>
@@ -931,8 +925,7 @@ const bodies: Record<PatternSlug, () => ReactNode> = {
             </TextLink>{" "}
             (s.355), accountability doesn&apos;t create a &quot;decided over
             text message&quot; loophole—without ever turning chat apps into
-            monitored spaces. Neither section is stretched into a chat-app
-            offence.
+            monitored spaces.
           </li>
         </ul>
       </section>
@@ -1256,7 +1249,7 @@ const bodies: Record<PatternSlug, () => ReactNode> = {
             <em>
               &quot;Every company must keep a register of its members.&quot;
             </em>{" "}
-            Under the current in-force text as verified 10 November 2026,
+            Under the current in-force text,
             subsection (2) captures names, addresses, entry dates, and cessation
             dates (and subsection (3) covers holding particulars when relevant).
           </li>
