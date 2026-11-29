@@ -32,7 +32,7 @@ up: a quorum rule that resists capture, a minutes checklist, a clear "what we de
 - One member one vote is fixed in the ballot path; a ballot never carries a caller-supplied weight (GOV:79-80, :435).
 - Quorum is a share of eligible members rounded up, with a two-ballot floor so one member cannot manufacture a decision (GOV:83, :764-770).
 - Outcomes resolve from the tally (GOV:741-742).
-- Disclose: a `votingPower` column still exists on project members (MEMBER:34); the ballot path ignores it.
+- Disclose: a `votingPower` column still exists (MEMBER:34). Writes are refused (`ProjectServices.cs:1873`, `ProjectsController.cs:468`), so it is effectively always 0; tallies count ballot rows (GOV:730); API fields `VotingPower`/`TotalVotingPower` are ballot counts, not weights (GOV:586, :596).
 
 **Evidence vs hypothesis.** Evidence: governance code above; existing patterns aimed at this reader
 (WRITING: `records-of-resolutions`, `what-belongs-in-the-minutes`, `decision-logs`). Hypothesis: the

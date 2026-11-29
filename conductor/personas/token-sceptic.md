@@ -24,9 +24,10 @@ demutualisations, loyalty points, raffle tickets, Monopoly money, a members' bar
 especially the parts that need a lawyer.
 
 **Facts that matter (cite these).**
-- `Mode: Simulated` with no AZOA base URL; custodial accounts and funding checkout off (CFG).
-- Records do not create legal ownership, equity or payment rights (TERMS).
+- `Mode: Simulated` with no AZOA base URL; custodial accounts and funding checkout off in the repo default (CFG); confirm production values with the owner.
+- XP, levels, BRONZE-DIAMOND tiers and leaderboards exist and are shown (`ardanova-client/src/app/people/page.tsx:878-905`, `LeaderboardsController.cs`); they do not weight ballots (GOV:435).
+- Platform records "do not automatically create legal ownership, equity, or payment rights" (TERMS:49-50).
 - The product definition plans real ARDA and per-project tokens (`conductor/product.md`, "How value moves"). That is a plan; any piece about it is GATED on counsel.
-- `documentation/ARDA NOVA - Whitepaper.txt` calls memberships securities and promises profit shares. It contradicts the Terms; never quote or link it (REVIEW B-B1).
+- `documentation/ARDA NOVA - Whitepaper.txt` contradicts the Terms; never quote, link or paraphrase it (REVIEW B-B1).
 
 **Evidence vs hypothesis.** Evidence: config, terms, product doc. Hypothesis: the person.

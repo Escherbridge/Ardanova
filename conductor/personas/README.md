@@ -39,7 +39,8 @@ Line numbers are on `origin/main` at `ddccb72` (2026-11-28). Re-check before pub
 | RANK | `ardanova-backend-api-mcp/api-server/src/ArdaNova.Application/Feed/FeedRanking.cs` |
 | CLAIM | `ardanova-backend-api-mcp/api-server/src/ArdaNova.Application/Tasks/TaskClaimRule.cs` |
 | CFG | `ardanova-backend-api-mcp/api-server/src/ArdaNova.API/appsettings.json` (lines 26-41) |
-| TERMS | `ardanova-client/src/app/terms/page.tsx` (lines 45-50, "Records in a simulated economy") |
+| TERMS | `ardanova-client/src/app/terms/page.tsx` (section from line 45; "simulated" at 47; "do not automatically create..." at 49-50; "A record here is not a promise..." at 50-51) |
 | MEMBER | `ardanova-backend-api-mcp/api-server/src/ArdaNova.Domain/Models/Entities/ProjectMember.cs` |
 | WRITING | `ardanova-client/src/lib/writing.ts` (note and pattern slugs) |
-| REVIEW | editorial review `content-review-2026-11-29/azoa-ardanova.md`, Part B (outside this repo) |
+| REVIEW | IDs such as B-H5 refer to the 2026-11-29 content review held outside this repo (`content-review-2026-11-29/azoa-ardanova.md`, Part B) |
+| AUTH | `ardanova-client/src/server/auth/config.ts:328-333` (Google is the only provider) |

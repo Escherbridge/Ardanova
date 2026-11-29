@@ -20,8 +20,9 @@ like this" examples are labelled as illustrations. Named people and historical c
 
 ## 3. The economy is simulated, and the post says so
 Today `Azoa.Mode` is `Simulated`, `BaseUrl` is empty, custodial accounts and funding checkout are off
-(CFG). Any piece that mentions money, funding, sponsors, balances, ARDA or tokens says in its first
-screen: "ArdaNova's economy is a simulation; no real money moves" (or equivalent, matching TERMS).
+in the repo default (CFG; production values must be confirmed with the owner). Any piece that
+mentions money, funding, sponsors, balances, ARDA or tokens uses the Terms' own sentence on its first
+screen: "The economy on the deployed service is simulated." (TERMS:47).
 
 ## 4. Never securities language (counsel gate)
 Nothing may describe membership, credentials, tokens, ARDA, contributions or sponsorship as
@@ -44,9 +45,15 @@ repo default but are inert without a transport (REVIEW B-H5); verify production 
 before writing either word.
 
 ## 7. Honest disclosure of what is still counted
-When writing about privacy or ranking, disclose: `viewsCount` is still counted (FEED:243); ranking uses
-follows, guilds and interests inferred from your own engagements (FEED:256-259); sign-in uses Google;
-the `votingPower` column exists but does not affect ballots (MEMBER:34). Never "we track nothing".
+When writing about privacy, ranking, recognition or voting, disclose what applies:
+- The feed's quality signals exclude views, dwell and negative reactions (FEED:242), but `viewsCount` is still counted (FEED:243); ranking uses follows, guilds and interests inferred from your own engagements (FEED:256-259).
+- Sign-in is Google-only (AUTH).
+- XP, levels, BRONZE-DIAMOND tiers and leaderboards exist and are shown (`MembershipCredentialServices.cs:68`, `UserServices.cs:61`, `ardanova-client/src/app/people/page.tsx:878-905`, `LeaderboardsController.cs`); they never touch a ballot (GOV:79-80, :435). Never write "no points" or "no leaderboard".
+- The funding feed card shows a percentage only (FEED:58-62); project members see each backer's USD amount (name only if opted in), non-members see count and total (`ProjectTokensController.cs:339-375`).
+- `votingPower` exists (MEMBER:34) but writes are refused (`ProjectServices.cs:1873`, `ProjectsController.cs:468`); tallies count rows (GOV:730); `VotingPower`/`TotalVotingPower` in the API are ballot counts.
+- Some tasks carry a reward field and are not claimable in one tap (`TaskClaimRule.cs:35`); only a one-tap claimable help-wanted card is reward-free. Never describe task rewards.
+
+Never "we track nothing" or "nobody is paid".
 
 ## 8. No drafting residue
 No notes-to-self, "as verified on <date>", "remain exact without inventing...", internal codenames,
@@ -70,10 +77,12 @@ aphorisms, no "heroic" or "fiercely". One concrete screen, rule or number per pi
 - [ ] Persona and bridge named in the brief; bridge framed as allegory; "where it breaks" is in the text.
 - [ ] No invented people, groups, pilots, quotes or numbers; every outside claim sourced.
 - [ ] Money mentioned? Simulation line on the first screen.
-- [ ] Search the draft for: security, securities, share(s), equity, stake, profit, dividend, return, yield, invest, own(ership), payout, earn. Each hit removed or cleared by counsel.
+- [ ] Run a word-boundary search for money terms: `\b(securit(y|ies)|equity|stakes?|profits?|dividends?|yield|invest(ment|or|ing)?|payouts?)\b`, plus `\b(shares?|returns?|earn(s|ed|ing)?|own(s|er|ership)?)\b` only where they sit near money, tokens, ARDA, sponsors, rewards or contributions. A person triages every match; nothing is auto-cleared.
+- [ ] Cleared phrases (do not flag): the existing slug and title `ownership-without-surveillance`; "share a post" / "share this"; "shared project" / "shared resource"; "return to the list"; "owner" as a project-role name. Anything else in a money context is removed or cleared by counsel.
 - [ ] Whitepaper not quoted or linked.
 - [ ] Each product claim has a file citation in the brief; re-checked against current `main`.
-- [ ] No off/inert feature described as available (on-ramp, claim invites, cash-out, tiers, AI, sync).
+- [ ] No off/inert feature described as available (on-ramp, claim invites, cash-out, AI, sync). XP and tiers are live: disclose, do not deny.
+- [ ] Unsourced historical claims from a bridge (marked "source before use") have a source, or are cut.
 - [ ] Privacy/ranking claims carry the disclosures in rule 7.
 - [ ] No drafting residue in body, title, description, JSON-LD or `llms.txt`.
 - [ ] Every CTA and internal link clicked on the live site and works.

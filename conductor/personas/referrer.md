@@ -26,7 +26,7 @@ turning into crypto.
 **What would make them share a piece.** Short, true, no hype, and a call to action that works.
 
 **Facts that matter (cite these).**
-- Sign-up works via Google today; there is a contact fallback for people without Google (REVIEW B1, B-L4).
+- Sign-up is Google-only (AUTH); a contact fallback exists for people without Google (REVIEW B-L4).
 - Claim invites (AZOA account hand-off) are configured, not a feature to describe (CFG `ClaimInvites`; REVIEW B-H5).
 - A referral model exists (codes, PENDING/COMPLETED/EXPIRED/CANCELLED) with `xpRewarded` and `equityRewarded` fields (`ardanova-client/src/lib/zod/modelSchema/ReferralSchema.ts:15-17`), but `claimReward` refuses: "Referral rewards are paused..." (`ardanova-client/src/server/api/routers/referral.ts:111-124`). Never mention referral rewards; an "equity" reward for inviting people is securities-adjacent and is GATED on counsel and an owner decision.
 

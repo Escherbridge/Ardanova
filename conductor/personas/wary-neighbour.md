@@ -25,11 +25,11 @@ who know your business and neighbours who mind their own.
 parts included.
 
 **Facts that matter (cite these, all of them together).**
-- Ranking has no field for views, dwell time or negative reactions (FEED:242-243).
+- The feed's quality signals have no field for views, dwell time or negative reactions (FEED:242-243).
 - It does rank by affinity: project team or follow, guild link, followed author, and interests inferred from tags on the viewer's own last 200 engagements (FEED:256-259; RANK).
 - `viewsCount` is still counted by `PostService`; nothing ranks on it (FEED:243). Say so.
-- Funding cards carry a percentage only, never backer or amount (FEED:58-62).
-- Sign-in is Google-only for now (REVIEW B1).
+- The funding feed card carries a percentage only (FEED:58-62). Project members see an itemised backer list with USD amounts (names only if opted in); non-members see count and total (`ProjectTokensController.cs:339-375`).
+- Sign-in is Google-only (AUTH).
 - Never write "we track nothing".
 
 **Evidence vs hypothesis.** Evidence: code facts above. Hypothesis: the person.
