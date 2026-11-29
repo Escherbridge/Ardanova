@@ -479,8 +479,7 @@ const bodies: Record<NoteSlug, () => ReactNode> = {
         <FollowLink href="https://azoa.ardanova.com/workflows">AZOA</FollowLink>
         , workspace tallies stay strictly inside project bookkeeping—they never
         claim to transfer legal title automatically or override executed
-        agreements. Executed project agreements are governed by whatever law
-        the parties choose; only these site terms are governed by Idaho law.
+        agreements.
       </p>
       <p>
         Naming that limit openly protects the commons. When{" "}
@@ -514,8 +513,7 @@ const bodies: Record<NoteSlug, () => ReactNode> = {
       <p>
         Neither record replaces readable community agreements under real law.
         The site terms published by Escherbridge, LLC in Boise, Idaho are
-        governed by Idaho law; your own agreements are governed by whatever law
-        the parties choose. Instead, separating shared value from shared voice
+        governed by Idaho law. Instead, separating shared value from shared voice
         keeps power transparent across seasons—and ensures a community can even
         log an honest decision to pause or stop an effort when reality calls for
         a different path. Explore the architecture in{" "}
