@@ -201,10 +201,11 @@ export default async function Home() {
                       Solutionary Action · Shared Ownership · Social Ecology
                     </p>
                     <p className="mt-4 text-lg leading-relaxed md:text-xl">
-                      Not an endless feed. ArdaNova is where people who care
-                      about a real-world problem bring together collaborators,
-                      guilds, and community sponsors to fund it, build it,
-                      govern it together, and share in what it becomes.
+                      Not an endless scroll of outrage. ArdaNova is where
+                      people who care about a real-world problem bring together
+                      collaborators, guilds, and community sponsors to plan it,
+                      build it, govern it together, and agree terms for what is
+                      shared.
                     </p>
                     <p className="text-muted-foreground mt-4 text-base leading-relaxed">
                       The economy on the deployed service is simulated. A record

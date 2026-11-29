@@ -3,7 +3,7 @@
 export const HOME_TITLE = "Solutionary action and shared ownership — ArdaNova";
 
 export const HOME_DESCRIPTION =
-  "Not an endless feed. Collaborators, guilds, and sponsors investigate shared problems, build solutions, govern them, and share what they create on ArdaNova.";
+  "Not an endless scroll of outrage. Collaborators, guilds, and sponsors investigate shared problems, build solutions, and govern them together on ArdaNova.";
 
 export const NOTES_DESCRIPTION =
   "Essays by Escherbridge on solutionary thinking, social ecology, democratic governance, and shared ownership without surveillance. Dates are on each essay.";
@@ -12,7 +12,7 @@ export const PATTERNS_DESCRIPTION =
   "Fifteen guides for shared stewardship: separate value from voice, keep community memory, and hold agreements honest across guilds. Each guide cites its sources.";
 
 export const NEWS_DESCRIPTION =
-  "ArdaNova news stays empty until a public announcement exists. Essays and stewardship patterns are published on their own pages. Nothing is padded yet.";
+  "No announcements yet. ArdaNova essays on shared ownership and its 15 stewardship patterns are listed on their own pages, with an RSS feed for new essays.";
 
 export const TERMS_DESCRIPTION =
   "Terms for the ArdaNova workspace, operated by Escherbridge, LLC. The economy on the deployed service is simulated. A record is not a promise of payment.";
