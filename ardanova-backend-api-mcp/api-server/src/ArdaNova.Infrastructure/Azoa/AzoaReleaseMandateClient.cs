@@ -120,7 +120,7 @@ public sealed class AzoaReleaseMandateClient : IReleaseMandateNode
         var found = await FindMandatesAsync(records.Ids!, ct);
         if (found.Outcome is { } unreadable)
             return unreadable;
-        if (Classify(found.Views!, now, order.AcknowledgedMandateIds) is { } adopted)
+        if (Classify(found.Views!, now, order) is { } adopted)
             return adopted;
 
         var liability = await ReadLiabilityAsync(records.Ids!, ct);
@@ -132,7 +132,9 @@ public sealed class AzoaReleaseMandateClient : IReleaseMandateNode
         if (hold.State != AzoaHoldStates.Held || hold.Asset is null
             || !string.Equals(hold.BeneficiaryUserId?.ToString(), order.RecipientAvatarId, StringComparison.OrdinalIgnoreCase))
             return ReleaseMandateOutcome.NeedsReview(null, $"AZOA reports window {order.WorkerHoldId} as {hold.State} for another beneficiary or asset; not offering.", "HOLD_MISMATCH");
-        if (hold.QuantityBaseUnits != order.ExpectedQuantityBaseUnits)
+        // Numeric, in the units the hold was opened with (ProjectTokenService.BaseUnitsOf), not string against whole units.
+        if (!System.Numerics.BigInteger.TryParse(hold.QuantityBaseUnits, System.Globalization.NumberStyles.None,
+                System.Globalization.CultureInfo.InvariantCulture, out var heldUnits) || heldUnits != order.ExpectedQuantityBaseUnits)
             return ReleaseMandateOutcome.NeedsReview(null,
                 $"AZOA holds {hold.QuantityBaseUnits ?? "no quantity"} base units for window {order.WorkerHoldId} but the allocation is {order.ExpectedQuantityBaseUnits}; not offering.", "QUANTITY_MISMATCH");
 
@@ -153,7 +155,7 @@ public sealed class AzoaReleaseMandateClient : IReleaseMandateNode
         var accepted = await SendAsync<MandateViewWire>(HttpMethod.Post, AcceptPath, null, acceptBody, ct);
         if (accepted.IsFailure)
             return Failed(accepted, offer.Value.Id, order, "accept");
-        return Classify([accepted.Value!], now, order.AcknowledgedMandateIds)
+        return Classify([accepted.Value!], now, order)
             ?? ReleaseMandateOutcome.Ambiguous(offer.Value.Id, $"AZOA accepted with status {accepted.Value!.Status ?? "missing"}.");
     }
 
@@ -230,7 +232,7 @@ public sealed class AzoaReleaseMandateClient : IReleaseMandateNode
         // A failed or empty status read never settles anything: the Active row waits for the next poll.
         if (found.Outcome is not null)
             return ReleaseMandateOutcome.Ambiguous(null, found.Outcome.Reason ?? "Mandate list unreadable.");
-        if (Classify(found.Views!, now, order.AcknowledgedMandateIds) is { } outcome)
+        if (Classify(found.Views!, now, order) is { } outcome)
             return outcome;
         // Only a node-reported time-out (Expired, or Active past its expiry with no operation) lets the window ask again.
         return found.Views!.Count > 0
@@ -244,13 +246,15 @@ public sealed class AzoaReleaseMandateClient : IReleaseMandateNode
     /// never re-offered past unless an operator acknowledged that mandate id. An Active mandate past its expiry with no
     /// operation cannot execute and AZOA frees its hold on the next offer, so it is shown as expired. Null: offer.
     /// </summary>
-    private ReleaseMandateOutcome? Classify(IReadOnlyList<MandateViewWire> views, DateTimeOffset now, IReadOnlySet<string> acknowledged)
+    private ReleaseMandateOutcome? Classify(IReadOnlyList<MandateViewWire> views, DateTimeOffset now, ReleaseMandateOrder order)
     {
+        var acknowledged = order.AcknowledgedMandateIds;
         if (views.FirstOrDefault(view => view.Status == "Completed" && !string.IsNullOrWhiteSpace(view.OperationId)) is { } receipt)
             return new(ReleaseMandateOutcomeKind.Released, receipt.Id, receipt.OperationId, null);
         // A release that started and never finished is not polled forever; ArdaNova cannot revoke, so an operator resolves it on the node.
         if (views.FirstOrDefault(view => view.Status == "Active" && !string.IsNullOrWhiteSpace(view.OperationId)
-                && view.Terms?.NotBefore is { } started && now - started > TimeSpan.FromHours(_limits.OperationInFlightHours)) is { } stuck)
+                && view.Terms?.NotBefore is { } started
+                && now - Latest(started, order.ActiveSince) > TimeSpan.FromHours(_limits.OperationInFlightHours)) is { } stuck)
             return ReleaseMandateOutcome.NeedsReview(stuck.Id,
                 $"AZOA release operation {stuck.OperationId} for mandate {stuck.Id} has not completed {_limits.OperationInFlightHours} hours after the window. ArdaNova cannot revoke it; contact the operator to resolve it on the node.",
                 "OPERATION_STUCK");
@@ -265,6 +269,35 @@ public sealed class AzoaReleaseMandateClient : IReleaseMandateNode
             ? ReleaseMandateOutcome.Ambiguous(blocking.Id, $"AZOA mandate {blocking.Id} has status {blocking.Status ?? "missing"}, which this client does not treat as freeing the hold; not offering.", "MANDATE_STATUS_UNRECOGNISED")
             : null;
     }
+
+    /// <summary>The later of the window instant and when the mandate was first seen Active (not rewritten by polls).</summary>
+    private static DateTimeOffset Latest(DateTimeOffset windowInstant, DateTimeOffset? activeSince)
+        => activeSince is { } since && since > windowInstant ? since : windowInstant;
+
+    /// <inheritdoc />
+    public async Task<ReleaseMandateOutcome> ReconcileAsync(ReleaseMandateOrder order, DateTimeOffset now, ReleaseMandateCallBudget budget,
+        CancellationToken ct = default)
+    {
+        _budget.Value = budget;
+        if (!Guid.TryParse(_settings.TenantId, out var actor) || actor == Guid.Empty)
+            return ReleaseMandateOutcome.Ambiguous(null, "Azoa:TenantId is not configured.", AttemptsExhaustedCode);
+        var records = await RecordCandidatesAsync(order, actor, ct);
+        if (records.Outcome is not null)
+            return ReleaseMandateOutcome.Ambiguous(null, records.Outcome.Reason ?? "Reserve assets unreadable.", AttemptsExhaustedCode);
+        var found = await FindMandatesAsync(records.Ids!, ct);
+        if (found.Outcome is not null)
+            return ReleaseMandateOutcome.Ambiguous(null, found.Outcome.Reason ?? "Mandate list unreadable.", AttemptsExhaustedCode);
+        if (Classify(found.Views!, now, order) is { } adopted)
+            return adopted;
+        // Nothing live was listed. The request is spent once it has expired: no mandate can have come of it.
+        return order.Attempt.ExpiresAt is { } expiresAt && expiresAt <= now
+            ? ReleaseMandateOutcome.NeedsReview(null,
+                "No mandate was found on the node before the last request expired, and the attempt ceiling was reached. Check the node, then re-arm.", AttemptsExhaustedCode)
+            : ReleaseMandateOutcome.Ambiguous(null, "Attempt ceiling reached; reading the node for a mandate before the request expires.", AttemptsExhaustedCode);
+    }
+
+    /// <summary>The failure code a capped attempt carries.</summary>
+    public const string AttemptsExhaustedCode = "ATTEMPTS_EXHAUSTED";
 
     /// <summary>
     /// Expired (Services/Hold/AGENTS.md §mandate-expiry: Active to Expired clears the hold pointer), Active past expiry with no
@@ -651,7 +684,8 @@ public sealed class EfReleaseMandateStore(ArdaNovaDbContext context, IOptions<Az
         return new ReleaseMandateClaim(row.workerHoldState, claimed, new ReleaseMandateOrder(
             row.id, chain, row.workerHoldId, AsUtc(row.workerHoldReleasesAt.Value),
             wallet?.azoaAvatarId, wallet?.azoaWalletId, wallet?.azoaWalletAddress,
-            row.tokenAmount.ToString(System.Globalization.CultureInfo.InvariantCulture), snapshot, acknowledged.ToHashSet(StringComparer.Ordinal)));
+            ProjectTokenService.BaseUnitsOf(row.tokenAmount), row.holdSyncedAt is { } synced ? AsUtc(synced) : null, snapshot,
+            acknowledged.ToHashSet(StringComparer.Ordinal)));
     }
 
     /// <inheritdoc />

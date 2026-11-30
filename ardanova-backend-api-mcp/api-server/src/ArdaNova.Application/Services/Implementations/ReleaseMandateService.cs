@@ -24,6 +24,9 @@ public sealed class ReleaseMandateService : IReleaseMandateService
     /// <summary>Set when a window has been refused or unanswered for the attempt ceiling.</summary>
     public const string AttemptsExhausted = "ATTEMPTS_EXHAUSTED";
 
+    /// <summary>Backoff between read-only reconciliations once the attempt ceiling is reached.</summary>
+    public static readonly TimeSpan ReconcileBackoff = TimeSpan.FromHours(6);
+
     private readonly ReleaseMandateSwitch _switch;
     private readonly IReleaseMandateStore _store;
     private readonly IReleaseMandateNode? _node;
@@ -134,13 +137,23 @@ public sealed class ReleaseMandateService : IReleaseMandateService
 
             var attempt = claim.Order.Attempt;
             var polling = claim.ClaimedState == ReleaseMandateStates.Active;
-            Task RecordIntent(ReleaseMandateIntent intent, CancellationToken token) => _store.RecordIntentAsync(attempt.Id, attempt.LeaseToken, intent, token);
+            var intentRecorded = attempt.PayloadHash is not null;
+            async Task RecordIntent(ReleaseMandateIntent intent, CancellationToken token)
+            {
+                await _store.RecordIntentAsync(attempt.Id, attempt.LeaseToken, intent, token);
+                intentRecorded = true;
+            }
+            // At the ceiling with a request already recorded, the node may hold that mandate: read, never send.
+            var reconciling = !polling && attempt.AttemptCount >= _limits.MaximumAttempts && attempt.FailureCode == AttemptsExhausted
+                && attempt.PayloadHash is not null;
             ReleaseMandateOutcome outcome;
             try
             {
-                outcome = polling
-                    ? await _node.ReadAsync(claim.Order, Now(), RecordIntent, budget, ct)
-                    : await _node.EnsureMandateAsync(claim.Order, Now(), RecordIntent, budget, ct);
+                outcome = reconciling
+                    ? await _node.ReconcileAsync(claim.Order, Now(), budget, ct)
+                    : polling
+                        ? await _node.ReadAsync(claim.Order, Now(), RecordIntent, budget, ct)
+                        : await _node.EnsureMandateAsync(claim.Order, Now(), RecordIntent, budget, ct);
             }
             catch (ReleaseMandateLeaseLostException lost)
             {
@@ -149,13 +162,19 @@ public sealed class ReleaseMandateService : IReleaseMandateService
                 continue;
             }
 
-            if (!polling && attempt.AttemptCount >= _limits.MaximumAttempts
+            if (!polling && !reconciling && attempt.AttemptCount >= _limits.MaximumAttempts
                 && outcome.Kind is ReleaseMandateOutcomeKind.NotReady or ReleaseMandateOutcomeKind.Ambiguous)
-                outcome = ReleaseMandateOutcome.NeedsReview(outcome.MandateId,
-                    $"Gave up after {attempt.AttemptCount} attempts; last code {outcome.Code ?? "none"}: {outcome.Reason}", AttemptsExhausted);
+            {
+                // An unanswered request may have created a mandate: stop sending but keep reading the node (reconciling).
+                outcome = outcome.Kind == ReleaseMandateOutcomeKind.Ambiguous && intentRecorded
+                    ? ReleaseMandateOutcome.Ambiguous(outcome.MandateId,
+                        $"Stopped sending after {attempt.AttemptCount} attempts; a mandate may be live on the node, so it is read-only checked: {outcome.Reason}", AttemptsExhausted)
+                    : ReleaseMandateOutcome.NeedsReview(outcome.MandateId,
+                        $"Gave up after {attempt.AttemptCount} attempts; last code {outcome.Code ?? "none"}: {outcome.Reason}", AttemptsExhausted);
+            }
 
             var at = Now();
-            var next = at + ClaimLease;
+            var next = at + (outcome.Kind == ReleaseMandateOutcomeKind.Ambiguous && outcome.Code == AttemptsExhausted ? ReconcileBackoff : ClaimLease);
             async Task<bool> Complete(string? nextState, bool synced, ReleaseMandateAttemptResult result)
                 => await _store.CompleteAsync(id, attempt.Id, attempt.LeaseToken, claim.ClaimedState, nextState, at, synced, result, ct);
 

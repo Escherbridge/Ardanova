@@ -480,7 +480,7 @@ public sealed class ReleaseMandateFlowTests : IAsyncLifetime
     [PostgresFact]
     public async Task HoldQuantityThatIsNotTheAllocationsGoesToReviewWithNoOffer()
     {
-        _azoa.HoldQuantity = "11";
+        _azoa.HoldQuantity = "10"; // the whole-unit number: a genuine mismatch, not the base-unit amount
         await SweepAsync(Window.AddMinutes(1));
 
         _azoa.Offers.Should().BeEmpty();
@@ -542,6 +542,67 @@ public sealed class ReleaseMandateFlowTests : IAsyncLifetime
         attempt.failureCode.Should().Be("OPERATION_STUCK");
         attempt.lastFailureMessage.Should().Contain("contact the operator");
         (await StateAsync()).Should().Be(ReleaseMandateStates.NeedsReview);
+    }
+
+    [PostgresFact]
+    public async Task OperationOnALateAcceptedMandateIsNotStuckUntilALimitAfterItWasFirstSeenActive()
+    {
+        var at = Window.AddDays(3);
+        await SweepAsync(at);
+        _azoa.StartOperation("operation-late");
+
+        await SweepAsync(at + AfterLease);
+        (await AttemptsAsync()).Single().state.Should().Be(ReleaseMandateAttemptState.PENDING, "three days after the window is not three days in flight");
+
+        await SweepAsync(at + TimeSpan.FromHours(25));
+        (await AttemptsAsync()).Single().failureCode.Should().Be("OPERATION_STUCK");
+    }
+
+    [PostgresFact]
+    public async Task AcceptThatTimesOutAtTheCeilingStopsSendingButAdoptsTheMandateFoundCompletedOnTheNode()
+    {
+        var limits = new ReleaseMandateLimits(1, 1000, 24, TimeSpan.FromSeconds(1));
+        var at = Window.AddMinutes(1);
+        _azoa.TimeOutNextAccept = true;
+        await SweepAsync(at, Service(limits: limits));
+
+        var parked = (await AttemptsAsync()).Single();
+        parked.state.Should().Be(ReleaseMandateAttemptState.UNKNOWN, "the mandate may be live: not parked");
+        parked.failureCode.Should().Be("ATTEMPTS_EXHAUSTED");
+        parked.lastFailureMessage.Should().Contain("may be live on the node");
+        var posts = _azoa.Calls.Count(call => call.StartsWith("POST"));
+
+        _azoa.Complete("operation-found");
+        await SweepAsync(at.AddHours(1), Service(limits: limits));
+        _azoa.Calls.Count(call => call.StartsWith("POST")).Should().Be(posts, "a capped attempt reads and never sends");
+        (await AttemptsAsync()).Single().state.Should().Be(ReleaseMandateAttemptState.UNKNOWN, "reconciliation is backed off for hours");
+
+        await SweepAsync(at.AddHours(7), Service(limits: limits));
+
+        _azoa.Calls.Count(call => call.StartsWith("POST")).Should().Be(posts);
+        var adopted = (await AttemptsAsync()).Single();
+        adopted.state.Should().Be(ReleaseMandateAttemptState.RELEASED);
+        adopted.nodeReceiptReference.Should().Be("operation-found");
+        (await StateAsync()).Should().Be(ReleaseMandateStates.Released);
+    }
+
+    [PostgresFact]
+    public async Task CappedAttemptWithNoMandateOnTheNodeKeepsReadingThenReviewsOnlyOnceTheRequestExpired()
+    {
+        var limits = new ReleaseMandateLimits(1, 1000, 24, TimeSpan.FromSeconds(1));
+        var at = Window.AddMinutes(1);
+        _azoa.TimeOutWindows.Add(Window);
+        await SweepAsync(at, Service(limits: limits));
+        var posts = _azoa.Calls.Count(call => call.StartsWith("POST"));
+
+        await SweepAsync(at.AddHours(7), Service(limits: limits));
+        (await AttemptsAsync()).Single().state.Should().Be(ReleaseMandateAttemptState.UNKNOWN);
+
+        await SweepAsync(Window.AddDays(31), Service(limits: limits));
+        var reviewed = (await AttemptsAsync()).Single();
+        reviewed.state.Should().Be(ReleaseMandateAttemptState.NEEDS_REVIEW);
+        reviewed.failureCode.Should().Be("ATTEMPTS_EXHAUSTED");
+        _azoa.Calls.Count(call => call.StartsWith("POST")).Should().Be(posts, "nothing was ever sent after the ceiling");
     }
 
     [PostgresFact]
@@ -883,7 +944,8 @@ public sealed class ReleaseMandateFlowTests : IAsyncLifetime
         private readonly ConcurrentDictionary<string, FakeHold> _holds = new();
         public (HttpStatusCode Status, string Code)? AlwaysRefuseOffer, RefuseNextAccept;
         public Guid? BeneficiaryOverride;
-        public string HoldQuantity = "10";
+        // Holds are opened at tokenAmount x 10^6 (ProjectTokenService.BaseUnitsOf), so the 10-unit allocation is 10,000,000 base units.
+        public string HoldQuantity = "10000000";
         public bool TimeOutNextOffer, TimeOutNextAccept, CrashOnNextOffer, ExposeHoldTerms = true, LazyExpiry = true, BumpHoldVersionBeforeNextOffer;
         public (HttpStatusCode Status, string? Code, string Message)? RefuseNextOffer;
         public TimeSpan? AdvanceClockOnFirstOffer, AdvanceClockAfterOffer;

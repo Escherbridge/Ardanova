@@ -121,7 +121,8 @@ public sealed record ReleaseMandateOrder(
     string? RecipientAvatarId,
     string? RecipientWalletId,
     string? RecipientWalletAddress,
-    string ExpectedQuantityBaseUnits,
+    System.Numerics.BigInteger ExpectedQuantityBaseUnits,
+    DateTimeOffset? ActiveSince,
     ReleaseMandateAttemptSnapshot Attempt,
     IReadOnlySet<string> AcknowledgedMandateIds);
 
@@ -161,6 +162,13 @@ public interface IReleaseMandateNode
     /// </summary>
     Task<ReleaseMandateOutcome> EnsureMandateAsync(ReleaseMandateOrder order, DateTimeOffset now,
         Func<ReleaseMandateIntent, CancellationToken, Task> recordIntent, ReleaseMandateCallBudget budget, CancellationToken ct = default);
+
+    /// <summary>
+    /// Read-only: lists the window's mandates and adopts one found live or completed. Sends nothing. Used once the attempt
+    /// ceiling is reached with a request already recorded, because the node may hold that mandate.
+    /// </summary>
+    Task<ReleaseMandateOutcome> ReconcileAsync(ReleaseMandateOrder order, DateTimeOffset now, ReleaseMandateCallBudget budget,
+        CancellationToken ct = default);
 
     /// <summary>Reads the window's mandate for AZOA's receipt.</summary>
     Task<ReleaseMandateOutcome> ReadAsync(ReleaseMandateOrder order, DateTimeOffset now,
