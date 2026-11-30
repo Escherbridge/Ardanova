@@ -4,6 +4,16 @@ type: runbook
 
 # ArdaNova Runbook
 
+## Schema migrations on deploy (2026-11-30)
+
+- **Procedure:** the client image's entrypoint (`ardanova-client/scripts/start-with-migrations.sh`) runs
+  `prisma migrate deploy` before `node server.js`; a failed migration exits the container before it listens.
+  `GET /api/health` reports `schema: ready | pending | unknown`. Details and the backup step:
+  `ardanova-client/prisma/migrations/README.md` §Deploys.
+- **Incident 2026-11-30:** deploys had never run migrations, so the released DB lacked
+  `20261101000000_sale_admission_proof` and `20261115000000_commercial_primitives_and_receipts`; the backend threw
+  `42P01`/`42703` (e.g. `GET /api/Payouts/me`). Applied manually after a `pg_dump`; row counts unchanged, Prisma diff empty.
+
 ## Current state (2026-11-27) - read this first
 
 Everything below this section is older history (2026-09 to 2026-10) and is kept for its
