@@ -233,7 +233,7 @@ public sealed class CashOutIntentFlowTests : IAsyncLifetime
     public static TheoryData<Behaviour> AmbiguousAnswers => new()
     {
         Behaviour.Unavailable503, Behaviour.Conflict409NoCode, Behaviour.Unrecognised400, Behaviour.NoCode400,
-        Behaviour.Forbidden403, Behaviour.NotFound404, Behaviour.TimeoutAfterCreate,
+        Behaviour.Forbidden403, Behaviour.NotFound404, Behaviour.TimeoutAfterCreate, Behaviour.Unauthorized401,
     };
 
     [PostgresTheory]
@@ -249,6 +249,40 @@ public sealed class CashOutIntentFlowTests : IAsyncLifetime
         reply.Body.GetProperty("message").GetString().Should().NotContain("nothing was sent");
         var stored = Intents("user-1").Single();
         (stored.state, stored.failureCode, stored.resolvedAt).Should().Be((CashOutIntentState.PENDING, (string?)null, (DateTime?)null));
+    }
+
+    [PostgresFact]
+    public async Task ARecognisedGateRefusal_ClosesTheIntentAsRefused_TheMemberGetsTheTypedSentence_AndNothingIsRetried()
+    {
+        _node.Script.Enqueue(Behaviour.Forbidden403Gate);
+
+        var refused = Read(await Controller("user-1", On).Withdraw(new WithdrawRequestDto { RequestKey = "k1", AmountMinorUnits = 500 }, default));
+
+        refused.Status.Should().Be(403);
+        refused.Body.GetProperty("code").GetString().Should().Be("kyb_required");
+        refused.Body.GetProperty("message").GetString().Should().Be(CashOutIntentStore.GateRefusedMessage);
+        var stored = Intents("user-1").Single();
+        (stored.state, stored.failureCode).Should().Be((CashOutIntentState.FAILED, "KYB_REQUIRED"));
+
+        _clock.Advance(TimeSpan.FromMinutes(30));
+        var replay = Read(await Controller("user-1", On).Withdraw(new WithdrawRequestDto { RequestKey = "k1", AmountMinorUnits = 500 }, default));
+        await Controller("user-1", On).GetWithdrawals(default);
+
+        replay.Status.Should().Be(403);
+        _node.Posts.Should().ContainSingle("a closed intent is never re-sent");
+    }
+
+    [PostgresFact]
+    public async Task ABare401_MeansOurOwnCredentialWasRejected_TheIntentStaysOpen_AndTheMemberIsToldNotYetKnown()
+    {
+        _node.Script.Enqueue(Behaviour.Unauthorized401);
+
+        var reply = Read(await Controller("user-1", On).Withdraw(new WithdrawRequestDto { RequestKey = "k1", AmountMinorUnits = 500 }, default));
+
+        reply.Status.Should().Be(503, "never a 401 the member could act on");
+        reply.Body.GetProperty("code").GetString().Should().Be("unconfirmed");
+        reply.Body.GetProperty("message").GetString().Should().Contain("could not confirm whether").And.NotContain("nothing was sent");
+        Intents("user-1").Single().state.Should().Be(CashOutIntentState.PENDING);
     }
 
     [PostgresFact]
@@ -409,6 +443,7 @@ public sealed class CashOutIntentFlowTests : IAsyncLifetime
     public enum Behaviour
     {
         Normal, TimeoutAfterCreate, Unavailable503, Refuse400, Conflict409NoCode, Unrecognised400, NoCode400, Forbidden403, NotFound404,
+        Unauthorized401, Forbidden403Gate,
     }
 
     private sealed class TestClock : TimeProvider
@@ -505,6 +540,10 @@ public sealed class CashOutIntentFlowTests : IAsyncLifetime
                         return Error(HttpStatusCode.Forbidden, "SETUP_REQUIRED");
                     case Behaviour.NotFound404:
                         return Error(HttpStatusCode.NotFound, null);
+                    case Behaviour.Unauthorized401:
+                        return Error(HttpStatusCode.Unauthorized, null);
+                    case Behaviour.Forbidden403Gate:
+                        return Error(HttpStatusCode.Forbidden, "KYB_REQUIRED");
                 }
 
                 var row = Rows.FirstOrDefault(item => item.Avatar == avatar && item.Key == key);

@@ -598,8 +598,7 @@ public sealed class MoneyRefusalCodeTests
         var result = await controller.Withdraw(Cash("key-1"), CancellationToken.None);
 
         var body = AsBody(result.Should().BeAssignableTo<ObjectResult>().Subject);
-        body.Code.Should().Be(MoneyRefusalCodes.Refused);
-        body.UpstreamCode.Should().Be("BROKER_MODE_MISMATCH");
+        body.Code.Should().Be(MoneyRefusalCodes.Unconfirmed, "an unrecognised 403 may follow an admitted request");
     }
 
     [Fact]
@@ -687,9 +686,10 @@ public sealed class MoneyRefusalCodeTests
         status.ReadyToReceive.Should().BeFalse();
         var sent = await controller.Withdraw(new WithdrawRequestDto { RequestKey = "key-1", AmountMinorUnits = 500 }, CancellationToken.None);
 
+        // An uncoded 403 is not a recognised gate refusal: the request stays open and the member is told the outcome is not yet known.
         var response = sent.Should().BeAssignableTo<ObjectResult>().Subject;
-        response.StatusCode.Should().Be(403);
-        AsBody(response).Message.Should().Contain("Finish setting up where your money goes");
+        response.StatusCode.Should().Be(503);
+        AsBody(response).Message.Should().Contain("could not confirm whether this withdrawal was sent");
     }
 
     // -- helpers ------------------------------------------------------------------------------

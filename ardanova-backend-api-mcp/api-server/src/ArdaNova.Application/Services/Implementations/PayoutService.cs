@@ -757,10 +757,6 @@ namespace ArdaNova.Application.Services.Implementations
             if (answer.IsSuccess)
                 return Result<CashOutRecord>.Success(CashOutIntentStore.ViewOf(recorded, answer.Value));
 
-            // A typed gate refusal (setup, consent) keeps its kind and code so the caller can act; the intent still stays open.
-            if (answer.Type is ResultType.Forbidden or ResultType.Unauthorized)
-                return answer;
-
             // Not known: said as such (never "nothing was sent"); the intent stays open and its saved key replays it.
             return Result<CashOutRecord>.Failure(WithdrawalOutcomeUnknown).WithCode(answer.Code);
         }
@@ -772,6 +768,8 @@ namespace ArdaNova.Application.Services.Implementations
                 => Result<CashOutRecord>.Success(CashOutIntentStore.ViewOf(intent, null)),
             CashOutIntentState.VOIDED => Result<CashOutRecord>.Conflict("This request key was withdrawn. Nothing can start under it.")
                 .WithCode(UpstreamFailureCodes.RequestVoided),
+            CashOutIntentState.FAILED when intent.failureCode is not null && CashOutNodeAnswer.GateCodes.Contains(intent.failureCode)
+                => Result<CashOutRecord>.Forbidden(CashOutIntentStore.GateRefusedMessage).WithCode(intent.failureCode),
             CashOutIntentState.FAILED => Result<CashOutRecord>.BadRequest(CashOutIntentStore.ViewOf(intent, null).StatusMessage)
                 .WithCode(UpstreamFailureCodes.RequestDeclined),
             _ => Result<CashOutRecord>.Failure(CashOutIntentStore.NeedsReviewMessage),

@@ -38,8 +38,15 @@ public sealed record CashOutAdmission(CashOutAdmissionKind Kind, CashOutIntent I
 public enum CashOutAnswerKind { Admitted, Refused, Unconfirmed, Voided }
 
 /// <summary>What the node's answer to a cash-out call means for the intent; the only place that decision is made.</summary>
-public sealed record CashOutNodeAnswer(CashOutAnswerKind Kind, CashOutRecord? Record = null, string? Code = null)
+public sealed record CashOutNodeAnswer(CashOutAnswerKind Kind, CashOutRecord? Record = null, string? Code = null, ResultType? Type = null)
 {
+    /// <summary>Setup/consent/KYB refusals the node raises before it claims any key (AZOA OffRampService.cs:325-343 precede the claim at :382).</summary>
+    public static readonly IReadOnlySet<string> GateCodes = new HashSet<string>
+    {
+        UpstreamFailureCodes.ConsentRequired, UpstreamFailureCodes.KybRequired, UpstreamFailureCodes.AccountHolderRequired,
+        UpstreamFailureCodes.CounselApprovalRequired,
+    };
+
     /// <summary>Definite only on a 400/422 with INVALID_REQUEST or REQUEST_DECLINED, or a 409 REQUEST_VOIDED; anything else is not known.</summary>
     public static CashOutNodeAnswer From(Result<CashOutRecord> result)
     {
@@ -50,8 +57,9 @@ public sealed record CashOutNodeAnswer(CashOutAnswerKind Kind, CashOutRecord? Re
         var definite = code is not null && (
             (result.Type is ResultType.BadRequest or ResultType.ValidationError
                 && code is UpstreamFailureCodes.InvalidRequest or UpstreamFailureCodes.RequestDeclined)
-            || (result.Type is ResultType.Conflict && code == UpstreamFailureCodes.RequestVoided));
-        return new(definite ? CashOutAnswerKind.Refused : CashOutAnswerKind.Unconfirmed, null, code);
+            || (result.Type is ResultType.Conflict && code == UpstreamFailureCodes.RequestVoided)
+            || (result.Type is ResultType.Forbidden && GateCodes.Contains(code)));
+        return new(definite ? CashOutAnswerKind.Refused : CashOutAnswerKind.Unconfirmed, null, code, result.Type);
     }
 }
 
@@ -240,6 +248,12 @@ public sealed class CashOutIntentStore(
                 row.resolvedAt = now;
                 break;
             default:
+                if (answer.Type == ResultType.Unauthorized)
+                {
+                    // ArdaNova's own credential was rejected: operators act on it, the member is only told "not yet known".
+                    logger.LogError("AZOA rejected ArdaNova's credential on cash-out intent {IntentId} (user {UserId}); the intent stays open.", row.id, row.userId);
+                }
+
                 // Not known: stays open. Only a request the node never answered ages into review.
                 if (row.state == CashOutIntentState.PENDING
                     && row.failureCode is null
@@ -270,6 +284,7 @@ public sealed class CashOutIntentStore(
     public const string ReturnedMessage = "This cash-out did not go through and your balance was restored.";
     public const string VoidedMessage = "This request was cancelled, so nothing was sent.";
     public const string SubmittedMessage = "Your cash-out was accepted and is on its way.";
+    public const string GateRefusedMessage = "Your account is not ready to receive money yet, so nothing was sent. Finish setting up where your money goes and try again.";
     public const string PaidMessage = "Sent to your bank.";
     public const string ReversedMessage = "Your bank sent this payment back. Support is looking into it.";
     public const string InFlightMessage = "You already have a cash-out in progress. Wait for it to finish before starting another.";
@@ -295,6 +310,7 @@ public sealed class CashOutIntentStore(
             CashOutIntentState.REVERSED => ("Reversed", ReversedMessage),
             CashOutIntentState.VOIDED => ("Voided", VoidedMessage),
             _ when intent.failureCode == CashOutIntentCodes.NodeReturned => ("Returned", ReturnedMessage),
+            _ when intent.failureCode is not null && CashOutNodeAnswer.GateCodes.Contains(intent.failureCode) => ("Refused", GateRefusedMessage),
             _ => ("Refused", RefusedMessage),
         };
         return new CashOutRecord(
