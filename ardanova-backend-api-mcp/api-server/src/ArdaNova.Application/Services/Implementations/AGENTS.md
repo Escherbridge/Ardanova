@@ -802,45 +802,90 @@ The signature proves who minted a link, not that using it is safe. A consumer mu
 
 ## Release mandates
 
-`ReleaseMandateService` asks AZOA (`api/hold-release-mandates`, contract A16) to release each matured,
-gate-liquid worker window. It is off unless `Azoa:EnableReleaseMandates=true`. The state lives in
-`TokenAllocation.workerHoldState`, and `updatedAt` serves as both the claim lease and the backoff.
-The node port is `Infrastructure/Azoa/AzoaReleaseMandateClient.cs`.
+`ReleaseMandateService` asks AZOA (`api/hold-release-mandates`, contract A16, live at AZOA main `a4c25b4e`) to
+release each matured, gate-liquid worker window. It is off unless `Azoa:EnableReleaseMandates=true` (env
+`Azoa__EnableReleaseMandates`); a missing value is off. `Capability`, `SweepAsync` and `RearmAsync` all read the one
+switch, so the flag and the enforcement cannot disagree. The node port and the store are in
+`Infrastructure/Azoa/AzoaReleaseMandateClient.cs`. There is no controller and no member route: the hosted sweep is
+the only caller, and `RearmAsync` is for an operator in a DI scope.
 
-- **Claim before call.** The row is claimed under a row lock and re-checked. Each claim is stamped with the clock
-  at the moment it is taken, not when the sweep started. The 15-minute lease is longer than the worst case for one
-  row (16 calls x 30 s).
-- **A 400 is not a refusal.** AZOA answers 400 for transient causes too: a busy hold, changed terms, a quote or
-  credential failure. If the response carries none of the recognised codes (`TERMS_CHANGED`, `HOLD_BUSY`,
-  `QUOTE_UNAVAILABLE`, `AUTHORITY_MISSING`), the row retries after one lease. Only `IMMUTABLE_CONFLICT`, or an
-  AZOA mandate that is `Revoked`/`Cancelled` in this period or `Active` but past its expiry, moves the row to
-  `ReleaseMandateNeedsReview`. A timeout, 5xx or 429 leaves it `Pending` with the same request.
-- **Revoked and Cancelled are decisions.** AZOA sets `Revoked` when the owner revokes a mandate. It sets
-  `Cancelled` when a refund or a move into another hold supersedes the mandate, or when a completion displaces
-  it. Either status, from ANY period, moves the row to NeedsReview, and no new offer is ever made past it.
-  AZOA has no `Expired` status today: an expired mandate stays `Active` and keeps the hold blocked, so that
-  case also goes to NeedsReview. If AZOA ever reports `Expired` (a time-out), the next period may offer again.
-- **Re-arm.** `IReleaseMandateService.RearmAsync(allocationId)` moves NeedsReview back to Held. There is no public
-  route: an operator calls it from a DI scope (an admin job or a one-off console). It cannot acknowledge a
-  revoked or cancelled mandate, because there is nowhere to record the acknowledgement. Passing
-  `acknowledgedMandateIds` is refused, and a revoked window returns to review on the next sweep. Lifting that
-  needs an `acknowledgedMandateIds` record on `ReleaseMandateAttempt`.
-- **Mandate ids belong to AZOA.** Before offering, the client adopts any mandate that AZOA's owner list
-  (`GET api/hold-release-mandates`, up to 10 pages) shows for the window's hold record. It never predicts the id.
-- **Expiry periods.** `ExpiryFor(notBefore, now, days)` counts periods of `ExpiryDays` from the window instant. It
-  skips any period with less than one day left, and the request id includes the period number. A retry in the
-  same period therefore sends identical bytes. A later period sends a new request, and only when AZOA lists no
-  live mandate for the hold. AZOA also allows only one active mandate per hold. An old window is never offered
-  already expired.
-- **Gaps for the schema slice.** `ReleaseMandateAttempt` (`attemptCount`, `nextAttemptAt`, `leaseUntil`, receipt
-  reference) would replace `updatedAt` as lease and backoff, and would let `NotReady` stop after a bounded number
-  of attempts. Today it retries every lease, with no limit.
+State is two-layered. `ReleaseMandateAttempt` (one row per window, `windowKey` unique) is the durable record of the
+request and its outcome. `TokenAllocation.workerHoldState` stays the mirror other code reads.
 
-**Must hold BEFORE the switch is turned on:**
+### Intent first
 
-1. Liquidity must require the node's release. `UnitWindow.HasElapsed` (`TokenBalanceService.cs:56-62`) treats
-   units as liquid once the date passes, whatever `workerHoldState` says. A member could then sell or cash out
-   units AZOA still holds. Owner: slice `hold-and-mirror-integrity`.
-2. AZOA must expose `version` and `definitionHash` on the hold liability read, and confirm it checks the
-   recipient wallet against the beneficiary. Until then every attempt ends `AZOA_LIABILITY_TERMS_UNAVAILABLE`
-   and nothing is offered.
+1. **Claim** (`EfReleaseMandateStore.TryClaimAsync`): under `SELECT ... FOR UPDATE` on the allocation, re-check
+   maturity and gate, then insert or lease the attempt row (`PENDING`, `leaseUntil`, `attemptCount++`). A new row
+   gets its `requestKey` here. The attempt row, not `updatedAt`, now holds lease and backoff.
+2. **Intent** (`RecordIntentAsync`): after the node reads (mandate list, liability) and before the offer is sent,
+   the exact request is committed: `requestKey`, `expiresAt`, `requestPayloadHash`. It throws if the attempt is no
+   longer a leased `PENDING` one, so nothing is sent without a recorded intent.
+3. **Call**: offer, then accept.
+4. **Outcome** (`CompleteAsync`): mirror and attempt move together, in one transaction, and only from the state the
+   claim left.
+
+A crash between 2 and 3 leaves a `PENDING` row with the key and hash. The retry resends the same request id when
+the rebuilt terms hash equals the stored one (`DecideRequest`). `requestPayloadHash` is taken with the request id
+zeroed, so it is the hash of the terms. `expiresAt` is fixed at the first attempt and reused while it has a day left.
+
+### What AZOA does with a request id (checked against the node)
+
+The mandate id is `HoldReleaseMandateIdentity.Id(actor, tenant, requestId)` (`Helpers/HoldReleaseMandateIdentity.cs:10`),
+so the scope is the calling key's user and tenant plus the request id. On an offer, a known id replays the original
+OFFER (not a mandate) only if the canonical hash of the whole request matches; otherwise `IMMUTABLE_CONFLICT`
+(`HoldReleaseMandateService.cs:25-32`). The replay is answered before the hold is read, so it works after the hold
+changed. Accept replays the original MANDATE when the request hash matches (`cs:74-79`). So a retry must send
+identical bytes (including `holdVersion`); if the hold moved, bytes differ and a new request id is the only way.
+A refused offer is not stored, so its request id is free to reuse; a refusal at accept leaves the offer stored.
+
+### Codes (by code and status family, never prose)
+
+Definite means 400, 422 or 409 WITH a recognised code, as `MoneyRefusal` does. Anything else is unknown.
+
+| Code (status) | Recorded | Next attempt |
+| --- | --- | --- |
+| `HOLD_BUSY` (409), `AUTHORITY_MISSING`, `COSTS_EXCEED_MAXIMUM` (400) | `REFUSED` | same request, after backoff |
+| `TERMS_CHANGED` (409), `QUOTE_EXPIRED`, `MANDATE_EXPIRED`, `WINDOW_NOT_OPEN` (400) | `REFUSED` | re-read, new request id |
+| `IMMUTABLE_CONFLICT` (409) | `REFUSED`, then `NEEDS_REVIEW` if it repeats | new request id once |
+| `HOLD_NOT_RELEASABLE`, `RECIPIENT_MISMATCH` (400) | `NEEDS_REVIEW` | none; operator |
+| `QUOTE_UNAVAILABLE` (503) | `UNKNOWN` | same request (a 5xx is not definite) |
+| timeout, 5xx, network, 400 without a code, unknown code | `UNKNOWN` | list mandates first, then same request |
+
+`UNKNOWN` never counts as released or refused. A `QUOTE_EXPIRED` at accept needs a new id because the same id replays
+the same, expired, quote. So a replay after the quote lapsed costs one wasted round (offer replays, accept says
+`QUOTE_EXPIRED`), then the rebuild succeeds.
+
+### Mandate states
+
+Only `Completed` with an operation id is a receipt (`RELEASED`, `nodeReceiptReference`). An accepted `Active`
+mandate is `PENDING` with `mandateId` set and is polled each lease; AZOA's own worker executes it.
+`Revoked` or `Cancelled` from any period is `NEEDS_REVIEW` unless an operator acknowledged that mandate id.
+`Expired`, and `Active` with `expiresAt <= now` and no operation, are expired for display and decisions: such a
+mandate cannot execute, and AZOA frees the hold on the next list or offer (`§mandate-expiry`). The owner list is
+read per hold with `?holdRecordId=` (limit 100).
+
+### Revoke is not ours
+
+AZOA's revoke needs a direct owner credential with no tenant (`SurrealHoldReleaseMandateStore.Management.cs:53`,
+`Services/Hold/AGENTS.md §mandate-expiry`). ArdaNova's key is tenant-bound: it can offer and accept, never revoke,
+and a revoke would not free a hold whose release transfer is already claimed. There is no revoke path. Where a
+member or admin would need one, the text is "contact the operator".
+
+### Re-arm and acknowledgements
+
+`RearmAsync(allocationId, acknowledgedMandateIds, acknowledgedByUserId)` returns `NEEDS_REVIEW` to the queue. It
+writes `ReleaseMandateAcknowledgement` rows (mandate id, who, when), which `Classify` then skips, resets the attempt
+(`failureCode = REARMED`, forcing a new request id) and puts the mirror back to `Held`. It refuses when the switch is
+off, when ids come without a known user, and when the window is not in review.
+
+### Not built, and why
+
+- **Member acknowledgement of release terms.** `ReleaseMandateAcknowledgement` holds an operator's acknowledgement of
+  a revoked mandate id: `mandateId` is NOT NULL and unique, and there is no `version` or `definitionHash` column. A
+  terms acknowledgement happens before a mandate exists, so it has nowhere to live, and the guard "refuse when the
+  hold's current `definitionHash` differs from the acknowledged one" cannot be stored. Needs a schema slice (a
+  terms-acknowledgement table or columns: user, allocation, hold record id, version, definition hash) and a member
+  route.
+- **Bounded retries.** `REFUSED` retries every lease without limit; `attemptCount` is there to cap it.
+- **Liquidity.** `UnitWindow.HasElapsed` (`TokenBalanceService.cs:56-62`) still treats matured units as liquid whatever
+  `workerHoldState` says. Owner: slice `hold-and-mirror-integrity`. Must hold before the switch is turned on.

@@ -1,6 +1,7 @@
 namespace ArdaNova.Application.Services.Implementations;
 
 using ArdaNova.Application.Services.Interfaces;
+using ArdaNova.Domain.Models.Enums;
 using Microsoft.Extensions.Logging;
 
 /// <summary>
@@ -64,13 +65,14 @@ public sealed class ReleaseMandateService : IReleaseMandateService
 
     /// <inheritdoc />
     public async Task<ReleaseMandateRearm> RearmAsync(string allocationId, IReadOnlyCollection<string>? acknowledgedMandateIds = null,
-        CancellationToken ct = default)
+        string? acknowledgedByUserId = null, CancellationToken ct = default)
     {
-        if (acknowledgedMandateIds is { Count: > 0 })
-            return new(false, ReleaseMandateRearm.AcknowledgementNeedsSchema);
-        return await _store.TransitionAsync(allocationId, ReleaseMandateStates.NeedsReview, AzoaHoldStates.Held, _clock.GetUtcNow(), synced: false, ct)
-            ? new(true, null)
-            : new(false, "The window is not in review.");
+        if (!_switch.Enabled)
+            return new(false, ReleaseMandateRearm.SwitchedOff);
+        var acknowledged = acknowledgedMandateIds ?? [];
+        if (acknowledged.Count > 0 && string.IsNullOrWhiteSpace(acknowledgedByUserId))
+            return new(false, ReleaseMandateRearm.AcknowledgerRequired);
+        return await _store.RearmAsync(allocationId, acknowledged, acknowledgedByUserId, _clock.GetUtcNow(), ct);
     }
 
     /// <inheritdoc />
@@ -95,7 +97,7 @@ public sealed class ReleaseMandateService : IReleaseMandateService
         // Keyset paging: each page continues after the last row seen, so nothing at the head starves the rest.
         while (work.Count < _maximumPerRun)
         {
-            var page = await _store.ListCandidatesAsync(now, ClaimLease, cursor, Math.Min(_pageSize, _maximumPerRun - work.Count), ct);
+            var page = await _store.ListCandidatesAsync(now, cursor, Math.Min(_pageSize, _maximumPerRun - work.Count), ct);
             work.AddRange(page.Select(candidate => candidate.AllocationId));
             if (page.Count < _pageSize)
                 break;
@@ -112,37 +114,48 @@ public sealed class ReleaseMandateService : IReleaseMandateService
             claimed++;
 
             var polling = claim.ClaimedState == ReleaseMandateStates.Active;
+            Task RecordIntent(ReleaseMandateIntent intent, CancellationToken token) => _store.RecordIntentAsync(claim.Order.Attempt.Id, intent, token);
             var outcome = polling
-                ? await _node.ReadAsync(claim.Order, Now(), ct)
-                : await _node.EnsureMandateAsync(claim.Order, Now(), ct);
+                ? await _node.ReadAsync(claim.Order, Now(), RecordIntent, ct)
+                : await _node.EnsureMandateAsync(claim.Order, Now(), RecordIntent, ct);
+            var at = Now();
+            var next = at + ClaimLease;
 
             switch (outcome.Kind)
             {
                 case ReleaseMandateOutcomeKind.Released:
-                    if (await _store.TransitionAsync(id, claim.ClaimedState, ReleaseMandateStates.Released, Now(), synced: true, ct))
+                    if (await _store.CompleteAsync(id, claim.ClaimedState, ReleaseMandateStates.Released, at, synced: true,
+                            new(ReleaseMandateAttemptState.RELEASED, outcome.MandateId, outcome.OperationId, null, null, null), ct))
                         released++;
                     break;
-                case ReleaseMandateOutcomeKind.Active when !polling:
-                    if (await _store.TransitionAsync(id, claim.ClaimedState, ReleaseMandateStates.Active, Now(), synced: true, ct))
+                case ReleaseMandateOutcomeKind.Active:
+                    // Accepted and waiting on AZOA's own worker: PENDING with a mandate id, polled each lease.
+                    var accepted = await _store.CompleteAsync(id, claim.ClaimedState, ReleaseMandateStates.Active, at, synced: !polling,
+                        new(ReleaseMandateAttemptState.PENDING, outcome.MandateId, null, null, null, next), ct);
+                    if (accepted && !polling)
                         activated++;
                     break;
                 case ReleaseMandateOutcomeKind.NeedsReview:
-                    _logger.LogWarning("Release mandate for allocation {AllocationId} window {HoldId} needs review (mandate {MandateId}): {Reason}",
-                        id, claim.Order.WorkerHoldId, outcome.MandateId, outcome.Reason);
-                    if (await _store.TransitionAsync(id, claim.ClaimedState, ReleaseMandateStates.NeedsReview, Now(), synced: true, ct))
+                    _logger.LogWarning("Release mandate for allocation {AllocationId} window {HoldId} needs review (mandate {MandateId}, code {Code}): {Reason}",
+                        id, claim.Order.WorkerHoldId, outcome.MandateId, outcome.Code, outcome.Reason);
+                    if (await _store.CompleteAsync(id, claim.ClaimedState, ReleaseMandateStates.NeedsReview, at, synced: true,
+                            new(ReleaseMandateAttemptState.NEEDS_REVIEW, outcome.MandateId, null, outcome.Code, outcome.Reason, null), ct))
                         review++;
                     break;
                 case ReleaseMandateOutcomeKind.NotReady:
-                    // No mandate came of this attempt: hand the state back; updatedAt backs the row off one lease.
-                    _logger.LogWarning("Release mandate for allocation {AllocationId} window {HoldId} not ready; retrying after backoff: {Reason}",
-                        id, claim.Order.WorkerHoldId, outcome.Reason);
-                    await _store.TransitionAsync(id, claim.ClaimedState, claim.PreviousState, Now(), synced: false, ct);
+                    // Definite: no mandate came of this attempt. Hand the mirror back; the attempt row backs off one lease.
+                    _logger.LogWarning("Release mandate for allocation {AllocationId} window {HoldId} refused (code {Code}); retrying after backoff: {Reason}",
+                        id, claim.Order.WorkerHoldId, outcome.Code, outcome.Reason);
+                    await _store.CompleteAsync(id, claim.ClaimedState, claim.PreviousState, at, synced: false,
+                        new(ReleaseMandateAttemptState.REFUSED, null, null, outcome.Code, outcome.Reason, next), ct);
                     notReady++;
                     break;
                 case ReleaseMandateOutcomeKind.Ambiguous:
-                    // Stays claimed; after the lease the next sweep adopts or resends the same request.
-                    _logger.LogWarning("Release mandate for allocation {AllocationId} outcome unknown; will retry: {Reason}",
-                        id, outcome.Reason);
+                    // Unknown whether AZOA acted: stays claimed as UNKNOWN; the next attempt lists mandates, then resends the same request.
+                    _logger.LogWarning("Release mandate for allocation {AllocationId} window {HoldId} outcome unknown (code {Code}); will retry: {Reason}",
+                        id, claim.Order.WorkerHoldId, outcome.Code, outcome.Reason);
+                    await _store.CompleteAsync(id, claim.ClaimedState, claim.ClaimedState, at, synced: false,
+                        new(ReleaseMandateAttemptState.UNKNOWN, outcome.MandateId, null, outcome.Code, outcome.Reason, next), ct);
                     ambiguous++;
                     break;
             }
