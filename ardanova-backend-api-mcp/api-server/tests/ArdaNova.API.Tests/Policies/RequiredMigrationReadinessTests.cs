@@ -5,14 +5,16 @@ using ArdaNova.Application.Tests.Support;
 using ArdaNova.Infrastructure.Data;
 using FluentAssertions;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.Extensions.Logging;
 using Npgsql;
 
-/// <summary>/ready's required-migration gate against Prisma's real ledger table on Postgres.</summary>
+/// <summary>The required-migration startup gate and /ready check against Prisma's real ledger table on Postgres.</summary>
 [Trait("Category", "Database")]
 public sealed class RequiredMigrationReadinessTests : IAsyncLifetime
 {
     private string? _database;
     private string? _connectionString;
+    private readonly RecordingLogger _logger = new();
 
     public async Task InitializeAsync()
     {
@@ -30,37 +32,100 @@ public sealed class RequiredMigrationReadinessTests : IAsyncLifetime
     }
 
     [PostgresFact]
-    public async Task ReadyOnlyWhenTheRequiredMigrationFinishedAndWasNotRolledBack()
+    public async Task Startup_MigrationAbsent_RefusesToStartAndNamesTheMigration()
     {
-        (await CheckAsync()).Should().BeFalse("a database with no Prisma ledger is not ready");
+        await CreateLedgerAsync();
+        await SqlAsync("INSERT INTO _prisma_migrations (id, checksum, finished_at, migration_name) VALUES ('1', 'x', now(), '20261115000000_commercial_primitives_and_receipts')");
 
-        // Prisma's own ledger shape (prisma migrate deploy creates it).
-        await SqlAsync("""
-            CREATE TABLE _prisma_migrations (
-                id VARCHAR(36) PRIMARY KEY, checksum VARCHAR(64) NOT NULL, finished_at TIMESTAMPTZ,
-                migration_name VARCHAR(255) NOT NULL, logs TEXT, rolled_back_at TIMESTAMPTZ,
-                started_at TIMESTAMPTZ NOT NULL DEFAULT now(), applied_steps_count INTEGER NOT NULL DEFAULT 0);
-            INSERT INTO _prisma_migrations (id, checksum, finished_at, migration_name)
-              VALUES ('1', 'x', now(), '20261115000000_commercial_primitives_and_receipts');
-            """);
-        (await CheckAsync()).Should().BeFalse("only older migrations are applied");
+        var started = await StartAsync(_connectionString!);
 
+        started.Should().BeFalse();
+        _logger.Critical.Should().ContainSingle()
+            .Which.Should().Contain(RequiredMigrationReadiness.RequiredMigration).And.Contain("not applied");
+    }
+
+    [PostgresFact]
+    public async Task Startup_NoLedgerTable_RefusesToStart()
+    {
+        (await StartAsync(_connectionString!)).Should().BeFalse("a database Prisma never migrated has no ledger");
+        _logger.Critical.Should().ContainSingle().Which.Should().Contain("not applied");
+    }
+
+    [PostgresFact]
+    public async Task Startup_MigrationApplied_Starts()
+    {
+        await CreateLedgerAsync();
+        await SqlAsync($"INSERT INTO _prisma_migrations (id, checksum, finished_at, migration_name) VALUES ('1', 'x', now(), '{RequiredMigrationReadiness.RequiredMigration}')");
+
+        (await StartAsync(_connectionString!)).Should().BeTrue();
+        _logger.Critical.Should().BeEmpty();
+    }
+
+    [PostgresFact]
+    public async Task Startup_DatabaseBrieflyUnreachable_RetriesThenStarts()
+    {
+        await CreateLedgerAsync();
+        await SqlAsync($"INSERT INTO _prisma_migrations (id, checksum, finished_at, migration_name) VALUES ('1', 'x', now(), '{RequiredMigrationReadiness.RequiredMigration}')");
+        // Nothing listens on port 1: the first two probes fail to connect, then the database is "up".
+        var unreachable = new NpgsqlConnectionStringBuilder(_connectionString) { Port = 1, Timeout = 2 }.ConnectionString;
+        var calls = 0;
+
+        var started = await RequiredMigrationReadiness.EnsureAppliedAtStartupAsync(
+            cancellationToken => ProbeAsync(++calls <= 2 ? unreachable : _connectionString!, cancellationToken),
+            _logger, attempts: 5, delay: TimeSpan.FromMilliseconds(10), CancellationToken.None);
+
+        started.Should().BeTrue();
+        calls.Should().Be(3);
+        _logger.Critical.Should().BeEmpty("an unreachable database is retried, never reported as a missing migration");
+    }
+
+    [PostgresFact]
+    public async Task Startup_DatabaseNeverReachable_RefusesAfterBoundedRetries()
+    {
+        var unreachable = new NpgsqlConnectionStringBuilder(_connectionString) { Port = 1, Timeout = 2 }.ConnectionString;
+
+        (await StartAsync(unreachable, attempts: 3)).Should().BeFalse();
+        _logger.Critical.Should().ContainSingle().Which.Should().Contain("unreachable after 3 attempts");
+    }
+
+    [PostgresFact]
+    public async Task Ready_OnlyWhenFinishedAndNotRolledBack()
+    {
+        await CreateLedgerAsync();
         await SqlAsync($"INSERT INTO _prisma_migrations (id, checksum, finished_at, migration_name) VALUES ('2', 'x', NULL, '{RequiredMigrationReadiness.RequiredMigration}')");
-        (await CheckAsync()).Should().BeFalse("a started-but-failed migration is not applied");
+        (await ReadyAsync()).Should().BeFalse("a started-but-failed migration is not applied");
 
         await SqlAsync("UPDATE _prisma_migrations SET finished_at = now(), rolled_back_at = now() WHERE id = '2'");
-        (await CheckAsync()).Should().BeFalse("a rolled-back migration is not applied");
+        (await ReadyAsync()).Should().BeFalse("a rolled-back migration is not applied");
 
         await SqlAsync($"INSERT INTO _prisma_migrations (id, checksum, finished_at, migration_name) VALUES ('3', 'x', now(), '{RequiredMigrationReadiness.RequiredMigration}')");
-        (await CheckAsync()).Should().BeTrue();
+        (await ReadyAsync()).Should().BeTrue();
     }
 
-    private async Task<bool> CheckAsync()
+    private Task<bool> StartAsync(string connectionString, int attempts = 2)
+        => RequiredMigrationReadiness.EnsureAppliedAtStartupAsync(
+            cancellationToken => ProbeAsync(connectionString, cancellationToken),
+            _logger, attempts, TimeSpan.FromMilliseconds(10), CancellationToken.None);
+
+    private static async Task<RequiredMigrationState> ProbeAsync(string connectionString, CancellationToken cancellationToken)
     {
-        var options = new DbContextOptionsBuilder<ArdaNovaDbContext>().UseNpgsql(_connectionString).Options;
-        await using var context = new ArdaNovaDbContext(options);
+        await using var context = new ArdaNovaDbContext(new DbContextOptionsBuilder<ArdaNovaDbContext>().UseNpgsql(connectionString).Options);
+        return await RequiredMigrationReadiness.ProbeAsync(context, cancellationToken);
+    }
+
+    private async Task<bool> ReadyAsync()
+    {
+        await using var context = new ArdaNovaDbContext(new DbContextOptionsBuilder<ArdaNovaDbContext>().UseNpgsql(_connectionString).Options);
         return await RequiredMigrationReadiness.CheckAsync(context, CancellationToken.None);
     }
+
+    /// <summary>Prisma's own ledger shape (prisma migrate deploy creates it).</summary>
+    private Task CreateLedgerAsync() => SqlAsync("""
+        CREATE TABLE _prisma_migrations (
+            id VARCHAR(36) PRIMARY KEY, checksum VARCHAR(64) NOT NULL, finished_at TIMESTAMPTZ,
+            migration_name VARCHAR(255) NOT NULL, logs TEXT, rolled_back_at TIMESTAMPTZ,
+            started_at TIMESTAMPTZ NOT NULL DEFAULT now(), applied_steps_count INTEGER NOT NULL DEFAULT 0)
+        """);
 
     private async Task SqlAsync(string sql)
     {
@@ -76,5 +141,21 @@ public sealed class RequiredMigrationReadinessTests : IAsyncLifetime
         await connection.OpenAsync();
         await using var command = new NpgsqlCommand(sql, connection);
         await command.ExecuteNonQueryAsync();
+    }
+
+    /// <summary>Keeps the formatted text of every Critical entry.</summary>
+    private sealed class RecordingLogger : ILogger
+    {
+        public List<string> Critical { get; } = [];
+
+        public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
+
+        public bool IsEnabled(LogLevel logLevel) => true;
+
+        public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter)
+        {
+            if (logLevel == LogLevel.Critical)
+                Critical.Add(formatter(state, exception));
+        }
     }
 }

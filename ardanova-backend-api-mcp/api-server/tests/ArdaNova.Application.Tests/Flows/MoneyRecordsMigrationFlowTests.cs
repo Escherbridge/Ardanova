@@ -173,6 +173,7 @@ public sealed class MoneyRecordsMigrationFlowTests : IAsyncLifetime
         {
             await new Repository<ReleaseMandateAttempt>(context).AddAsync(NewMandate("mandate-1", "window-1", "mandate-key-1", "release-receipt-1", at));
             await new Repository<AccountHandoffAttempt>(context).AddAsync(NewHandoff("handoff-1", "request-1", at));
+            await new Repository<ReleaseMandateAcknowledgement>(context).AddAsync(NewAcknowledgement("ack-m1", "mandate-node-1", at));
             await new Repository<CashOutIntent>(context).AddAsync(NewCashOut("co-r1", "withdraw-r1", "cashout-receipt-1", at));
             await new UnitOfWorkOverContext(context).SaveChangesAsync();
         }
@@ -182,6 +183,11 @@ public sealed class MoneyRecordsMigrationFlowTests : IAsyncLifetime
             var mandate = await new Repository<ReleaseMandateAttempt>(context).GetByIdAsync("mandate-1");
             mandate!.state.Should().Be(ReleaseMandateAttemptState.UNKNOWN);
             mandate.leaseUntil.Should().Be(at.AddMinutes(5));
+            mandate.expiresAt.Should().Be(at.AddHours(1), "fixed at the first attempt");
+            mandate.requestPayloadHash.Should().Be("hash-mandate-1");
+            var acknowledgement = await new Repository<ReleaseMandateAcknowledgement>(context).GetByIdAsync("ack-m1");
+            acknowledgement!.acknowledgedAt.Should().Be(at);
+            acknowledgement.acknowledgedByUserId.Should().Be(UserId);
             var handoff = await new Repository<AccountHandoffAttempt>(context)
                 .FindOneAsync(h => h.userId == UserId && h.requestId == "request-1");
             handoff!.state.Should().Be(AccountHandoffAttemptState.REQUESTED);
@@ -194,17 +200,27 @@ public sealed class MoneyRecordsMigrationFlowTests : IAsyncLifetime
             .Should().Be("ReleaseMandateAttempt_requestKey_key");
         (await UniqueViolationAsync(NewMandate("mandate-4", "window-4", "mandate-key-4", "release-receipt-1", at)))
             .Should().Be("ReleaseMandateAttempt_nodeReceiptReference_key");
+        (await UniqueViolationAsync(NewMandate("mandate-5", "window-5", "mandate-key-5", null, at, mandateId: "mandate-node-mandate-1")))
+            .Should().Be("ReleaseMandateAttempt_mandateId_key");
+        (await UniqueViolationAsync(NewAcknowledgement("ack-m2", "mandate-node-1", at)))
+            .Should().Be("ReleaseMandateAcknowledgement_mandateId_key");
         (await UniqueViolationAsync(NewHandoff("handoff-2", "request-1", at)))
             .Should().Be("AccountHandoffAttempt_requestId_key");
         (await UniqueViolationAsync(NewCashOut("co-r2", "withdraw-r2", "cashout-receipt-1", at)))
             .Should().Be("CashOutIntent_reversalReceiptReference_key");
     }
 
-    private static ReleaseMandateAttempt NewMandate(string id, string window, string key, string? receipt, DateTime at) => new()
+    private static ReleaseMandateAttempt NewMandate(string id, string window, string key, string? receipt, DateTime at, string? mandateId = null) => new()
     {
         id = id, tokenAllocationId = "allocation-1", holdId = "worker-hold-1", windowKey = window, requestKey = key,
         state = ReleaseMandateAttemptState.UNKNOWN, attemptCount = 1, leaseUntil = at.AddMinutes(5),
-        nodeReceiptReference = receipt, createdAt = at, updatedAt = at,
+        nodeReceiptReference = receipt, mandateId = mandateId ?? "mandate-node-" + id, expiresAt = at.AddHours(1),
+        requestPayloadHash = "hash-" + id, createdAt = at, updatedAt = at,
+    };
+
+    private static ReleaseMandateAcknowledgement NewAcknowledgement(string id, string mandateId, DateTime at) => new()
+    {
+        id = id, tokenAllocationId = "allocation-1", mandateId = mandateId, acknowledgedByUserId = UserId, acknowledgedAt = at,
     };
 
     private static AccountHandoffAttempt NewHandoff(string id, string requestId, DateTime at) => new()
@@ -251,6 +267,7 @@ public sealed class MoneyRecordsMigrationFlowTests : IAsyncLifetime
                  + (SELECT count(*) FROM "PlatformTreasuryTransaction" WHERE "requestKey" IS NOT NULL OR "platformAmountBaseUnits" IS NOT NULL)
                  + (SELECT count(*) FROM "PlatformTreasury" WHERE "lastReconcileAttemptAt" IS NOT NULL OR "lastReconcileOutcome" IS NOT NULL)
                  + (SELECT count(*) FROM "EconomicOutbox" WHERE "valueKeyFingerprint" IS NOT NULL OR status <> 'COMPLETED')
+                 + (SELECT count(*) FROM "EconomicSettlement" WHERE "valueKeyFingerprint" IS NOT NULL OR "sendStartedAt" IS NOT NULL)
             """)).Should().Be("0", "existing rows get NULL, never a backfilled value");
         (await ScalarAsync("""SELECT count(*) FROM "PlatformTreasuryTransaction" WHERE "amountMinorUnits" IN (900, 100)"""))
             .Should().Be("2");

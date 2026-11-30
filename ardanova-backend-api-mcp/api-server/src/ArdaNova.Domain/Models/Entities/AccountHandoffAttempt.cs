@@ -28,6 +28,12 @@ public partial class AccountHandoffAttempt
 
     public DateTime? expiresAt { get; set; }
 
+    public string? previousAttemptId { get; set; }
+
+    public DateTime? lastCheckedAt { get; set; }
+
+    public DateTime? resolvedAt { get; set; }
+
     [Required]
     public DateTime createdAt { get; set; }
 

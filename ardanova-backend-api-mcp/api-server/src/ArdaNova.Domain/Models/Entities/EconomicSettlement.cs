@@ -78,6 +78,11 @@ public partial class EconomicSettlement
 
     public string? failureDetail { get; set; }
 
+    [MaxLength(12)]
+    public string? valueKeyFingerprint { get; set; }
+
+    public DateTime? sendStartedAt { get; set; }
+
     [Required]
     public int version { get; set; }
 

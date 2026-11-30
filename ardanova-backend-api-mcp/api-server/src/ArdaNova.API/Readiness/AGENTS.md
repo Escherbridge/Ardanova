@@ -37,9 +37,19 @@ interval.
 
 The client container applies Prisma migrations; the backend deploys separately and its EF model
 selects every mapped column. A backend image whose model maps columns from a migration the database
-has not applied fails every query on those tables with `42703`. `RequiredMigrationReadiness` makes
-`/ready` answer 503 until `_prisma_migrations` shows `RequiredMigration` finished and not rolled back,
-so a health-gated deploy keeps the old backend serving. Detailed callers see
-`checks.requiredMigration.{ready,name,reason}`.
+has not applied fails every query on those tables with `42703`.
+
+`RequiredMigrationReadiness` is that guard, in two places:
+
+- **Startup gate (the gate).** Right after `Build()`, `Program.cs` asks `_prisma_migrations` whether
+  `RequiredMigration` is finished and not rolled back. Absent (or no ledger table at all): a
+  critical log naming the migration and exit code 1 before the server listens, so the container
+  never answers the `/health` healthcheck and Railway keeps the previous backend. An unreachable
+  database is retried (10 attempts, 3 s apart) and is never reported as a missing migration; only
+  after the retries does it exit. Skipped in `Test`/`Testing` environments (test hosts do not run
+  `Program.cs` today; this keeps it that way if one ever does).
+- **`/ready`.** Answers 503 with `checks.requiredMigration.{ready,name,reason}` while it is absent.
+
+`/health` (liveness) never queries the ledger; it is reachable only once the gate has passed.
 
 Bump `RequiredMigration` in the same change that maps a new migration's columns in the EF model.

@@ -415,13 +415,20 @@ deadline, and nothing reads it until `reversal-channel`.
 call. `windowKey` (unique) means one mandate per window; `requestKey` (unique) is the only key the node
 sees, so a retry resumes rather than repeats. `UNKNOWN` means sent with no definite answer, distinct
 from `RELEASED` and `REFUSED`. `leaseUntil` is the worker lease, `nextAttemptAt` the backoff, and
-`nodeReceiptReference` (unique) the node's receipt.
+`nodeReceiptReference` (unique) the node's receipt. `mandateId` (unique) is the node's mandate id,
+adopted after the call. `expiresAt` and `requestPayloadHash` are fixed at the first attempt, so
+every retry sends identical bytes; `NEEDS_REVIEW` stops automatic retries for an operator.
+
+`ReleaseMandateAcknowledgement` records a revoked or cancelled `mandateId` (unique) an operator
+acknowledged, and who, before a new release offer is allowed for that allocation.
 
 ## Account handoff attempts
 
 `AccountHandoffAttempt` is one custodial-account handoff attempt per row, keyed by the per-attempt
 `requestId` (unique) sent to the node; a declined or expired attempt is followed by a new row, so a
-handoff can restart (G-20). The member's latest attempt is the newest row by `(userId, createdAt)`.
+handoff can restart (G-20). The member's latest attempt is the newest row by `(userId, createdAt)`; `previousAttemptId` names
+the attempt it restarts (by id, no foreign key), and `lastCheckedAt` / `resolvedAt` track the last
+node read and when it reached a final state.
 A table rather than columns on `User`: it keeps the history of attempts, makes `requestId` unique on
 its own, and leaves the hot `User` row (which EF selects everywhere) unchanged.
 
@@ -429,3 +436,5 @@ its own, and leaves the hot `User` row (which EF selects everywhere) unchanged.
 
 `EconomicOutbox.valueKeyFingerprint` (12 chars) records which AZOA value key a dispatch used, so a key
 rotation with an open settlement can be detected (G-10). Null on rows dispatched before it existed.
+`EconomicSettlement` carries the same `valueKeyFingerprint` plus `sendStartedAt`, because the dispatch
+claim (outbox) and the node send are separate transactions.

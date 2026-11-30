@@ -115,6 +115,27 @@ builder.Services.AddSwaggerGen(c =>
 
 var app = builder.Build();
 
+// Required-migration gate (Readiness/AGENTS.md §Required migration): exit before serving, so a health-gated deploy keeps the previous backend.
+if (!RequiredMigrationReadiness.SkippedEnvironments.Contains(app.Environment.EnvironmentName))
+{
+    var migrationApplied = await RequiredMigrationReadiness.EnsureAppliedAtStartupAsync(
+        async cancellationToken =>
+        {
+            await using var scope = app.Services.CreateAsyncScope();
+            var startupDbContext = scope.ServiceProvider.GetRequiredService<ArdaNovaDbContext>();
+            return await RequiredMigrationReadiness.ProbeAsync(startupDbContext, cancellationToken);
+        },
+        app.Logger,
+        attempts: 10,
+        delay: TimeSpan.FromSeconds(3),
+        CancellationToken.None);
+    if (!migrationApplied)
+    {
+        Environment.ExitCode = 1;
+        return;
+    }
+}
+
 // The container's own AlgorandProviderCapabilities is the authoritative provider fact, so this
 // re-resolution is what /health and /ready report -- and re-running the Production refusal here
 // means a drift between the pre-build mapping and the registered capabilities fails closed.

@@ -11,6 +11,7 @@ namespace ArdaNova.Domain.Models.Entities;
 [Index(nameof(windowKey), IsUnique = true)]
 [Index(nameof(requestKey), IsUnique = true)]
 [Index(nameof(nodeReceiptReference), IsUnique = true)]
+[Index(nameof(mandateId), IsUnique = true)]
 [Table("ReleaseMandateAttempt")]
 public partial class ReleaseMandateAttempt
 {
@@ -43,7 +44,16 @@ public partial class ReleaseMandateAttempt
 
     public string? nodeReceiptReference { get; set; }
 
+    public string? mandateId { get; set; }
+
+    public DateTime? expiresAt { get; set; }
+
+    public string? requestPayloadHash { get; set; }
+
     public string? failureCode { get; set; }
+
+    [Column(TypeName = "text")]
+    public string? lastFailureMessage { get; set; }
 
     [Required]
     public DateTime createdAt { get; set; }

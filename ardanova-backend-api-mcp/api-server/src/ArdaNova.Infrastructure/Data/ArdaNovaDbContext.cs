@@ -174,6 +174,8 @@ public class ArdaNovaDbContext : DbContext
     public DbSet<HoldOpenIntent> HoldOpenIntents => Set<HoldOpenIntent>();
     public DbSet<ReleaseMandateAttempt> ReleaseMandateAttempts => Set<ReleaseMandateAttempt>();
     public DbSet<AccountHandoffAttempt> AccountHandoffAttempts => Set<AccountHandoffAttempt>();
+    public DbSet<ReleaseMandateAcknowledgement> ReleaseMandateAcknowledgements => Set<ReleaseMandateAcknowledgement>();
+
 
 
 
@@ -239,7 +241,7 @@ public class ArdaNovaDbContext : DbContext
 
         // Money records (Domain/Models/Entities/AGENTS.md, "Money records"): every timestamp is UTC in timestamp(3).
         foreach (var moneyRecord in new[] { typeof(CashOutIntent), typeof(DisclosureVersion), typeof(DisclosureAcknowledgement), typeof(HoldOpenIntent),
-                     typeof(ReleaseMandateAttempt), typeof(AccountHandoffAttempt) })
+                     typeof(ReleaseMandateAttempt), typeof(AccountHandoffAttempt), typeof(ReleaseMandateAcknowledgement) })
         {
             foreach (var property in modelBuilder.Entity(moneyRecord).Metadata.GetProperties()
                          .Where(property => property.ClrType == typeof(DateTime) || property.ClrType == typeof(DateTime?)))

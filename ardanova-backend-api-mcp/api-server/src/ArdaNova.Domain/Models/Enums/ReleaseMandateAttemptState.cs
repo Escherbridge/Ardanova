@@ -6,5 +6,6 @@ public enum ReleaseMandateAttemptState
     PENDING,
     UNKNOWN,
     RELEASED,
-    REFUSED
+    REFUSED,
+    NEEDS_REVIEW
 }
