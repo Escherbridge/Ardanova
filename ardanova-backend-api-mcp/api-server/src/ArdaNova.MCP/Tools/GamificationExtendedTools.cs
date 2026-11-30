@@ -24,26 +24,6 @@ public class UserStreakTools
         var result = await _streakService.GetByUserIdAsync(userId, ct);
         return result.IsSuccess ? result.Value : null;
     }
-
-    [McpServerTool(Name = "streak_record_activity")]
-    [Description("Records daily activity for a user and updates their streak")]
-    public async Task<UserStreakDto?> RecordActivity(
-        [Description("The user ID")] string userId,
-        CancellationToken ct = default)
-    {
-        var result = await _streakService.RecordActivityAsync(userId, ct);
-        return result.IsSuccess ? result.Value : null;
-    }
-
-    [McpServerTool(Name = "streak_reset")]
-    [Description("Resets a user's streak to zero")]
-    public async Task<UserStreakDto?> ResetStreak(
-        [Description("The user ID")] string userId,
-        CancellationToken ct = default)
-    {
-        var result = await _streakService.ResetStreakAsync(userId, ct);
-        return result.IsSuccess ? result.Value : null;
-    }
 }
 
 [McpServerToolType]
@@ -83,16 +63,6 @@ public class ReferralTools
         CancellationToken ct = default)
     {
         var result = await _referralService.GetByCodeAsync(code, ct);
-        return result.IsSuccess ? result.Value : null;
-    }
-
-    [McpServerTool(Name = "referral_complete")]
-    [Description("Marks a referral as completed")]
-    public async Task<ReferralDto?> CompleteReferral(
-        [Description("The referral ID")] string id,
-        CancellationToken ct = default)
-    {
-        var result = await _referralService.CompleteAsync(id, ct);
         return result.IsSuccess ? result.Value : null;
     }
 

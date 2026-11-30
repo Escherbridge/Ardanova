@@ -3,7 +3,6 @@ namespace ArdaNova.MCP.Tools;
 using System.ComponentModel;
 using ArdaNova.Application.DTOs;
 using ArdaNova.Application.Services.Interfaces;
-using ArdaNova.Domain.Models.Enums;
 using ModelContextProtocol.Server;
 
 [McpServerToolType]
@@ -43,30 +42,6 @@ public class ActivityTools
         CancellationToken ct = default)
     {
         var result = await _activityService.GetByProjectIdAsync(projectId, ct);
-        return result.IsSuccess ? result.Value : null;
-    }
-
-    [McpServerTool(Name = "activity_create")]
-    [Description("Creates a new activity record")]
-    public async Task<ActivityDto?> CreateActivity(
-        [Description("The user who performed the action")] string userId,
-        [Description("The type of activity")] ActivityType type,
-        [Description("The entity type (e.g., 'Project', 'Task')")] string entityType,
-        [Description("The entity ID")] string entityId,
-        [Description("Description of the action")] string action,
-        [Description("Optional project ID")] string? projectId = null,
-        CancellationToken ct = default)
-    {
-        var dto = new CreateActivityDto
-        {
-            UserId = userId,
-            Type = type,
-            EntityType = entityType,
-            EntityId = entityId,
-            Action = action,
-            ProjectId = projectId
-        };
-        var result = await _activityService.CreateAsync(dto, ct);
         return result.IsSuccess ? result.Value : null;
     }
 }

@@ -19,7 +19,8 @@ platform state or financial credentials itself.
   `exchange`, `escrow`, and `governance` (delegation) domains list write tools
   (`escrow_create`, `escrow_release`, `delegation_create`, `swap_create`, …) that have no
   corresponding `*Tools.cs` file in `ArdaNova.MCP/Tools/` — those were intentionally removed
-  server-side for lacking a verified principal. Treat those registry entries as aspirational, not
+  server-side for lacking a verified principal. Its `activity_create` and `notification_create`
+  entries are stale for the same reason: the server now exposes only `*_get_*` / `*_check` tools. Treat those registry entries as aspirational, not
   current capability, until the backend reintroduces them with real authorization.
 
 ## CrewAI vs LangGraph split
