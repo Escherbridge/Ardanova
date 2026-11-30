@@ -15,7 +15,7 @@ public class WalletTools
         _walletService = walletService;
     }
 
-    [McpServerTool(Name = "wallet_get_by_id")]
+    [McpServerTool(Name = "wallet_get_by_id", ReadOnly = true)]
     [Description("Retrieves a wallet by its unique identifier")]
     public async Task<WalletDto?> GetWalletById(
         [Description("The unique identifier of the wallet")] string id,
@@ -25,33 +25,13 @@ public class WalletTools
         return result.IsSuccess ? result.Value : null;
     }
 
-    [McpServerTool(Name = "wallet_get_by_user_id")]
-    [Description("Retrieves all wallets for a user")]
-    public async Task<IReadOnlyList<WalletDto>?> GetWalletsByUserId(
-        [Description("The user ID")] string userId,
-        CancellationToken ct = default)
-    {
-        var result = await _walletService.GetByUserIdAsync(userId, ct);
-        return result.IsSuccess ? result.Value : null;
-    }
-
-    [McpServerTool(Name = "wallet_get_by_address")]
+    [McpServerTool(Name = "wallet_get_by_address", ReadOnly = true)]
     [Description("Retrieves a wallet by its blockchain address")]
     public async Task<WalletDto?> GetWalletByAddress(
         [Description("The blockchain wallet address")] string address,
         CancellationToken ct = default)
     {
         var result = await _walletService.GetByAddressAsync(address, ct);
-        return result.IsSuccess ? result.Value : null;
-    }
-
-    [McpServerTool(Name = "wallet_get_primary")]
-    [Description("Retrieves the primary wallet for a user")]
-    public async Task<WalletDto?> GetPrimaryWallet(
-        [Description("The user ID")] string userId,
-        CancellationToken ct = default)
-    {
-        var result = await _walletService.GetPrimaryWalletAsync(userId, ct);
         return result.IsSuccess ? result.Value : null;
     }
 }

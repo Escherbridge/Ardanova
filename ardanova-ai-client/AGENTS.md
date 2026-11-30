@@ -15,19 +15,17 @@ platform state or financial credentials itself.
   `ardanova-backend-api-mcp/api-server/src/ArdaNova.MCP/Tools/AGENTS.md`), so MCP tools are
   discovery-only. Value-, role-, credential-, and governance-mutating actions are out of scope for
   anything this service can call — not a missing feature, a deliberate boundary.
-- `MCP_TOOL_REGISTRY` in `src/core/tools/mcp_tool.py` is **stale against that boundary**: its
-  `exchange`, `escrow`, and `governance` (delegation) domains list write tools
-  (`escrow_create`, `escrow_release`, `delegation_create`, `swap_create`, …) that have no
-  corresponding `*Tools.cs` file in `ArdaNova.MCP/Tools/` — those were intentionally removed
-  server-side for lacking a verified principal. Treat those registry entries as aspirational, not
-  current capability, until the backend reintroduces them with real authorization.
+- `MCP_TOOL_REGISTRY` in `src/core/tools/mcp_tool.py` lists exactly the 30 read-only tools the host
+  exposes. The source of truth is the allow-list in `ArdaNova.MCP.Tests/McpToolAuthorityTests.cs`;
+  write, escrow, swap, pool and delegation tools were removed server-side for lacking a verified
+  principal and must not be re-added here until the backend reintroduces them.
 
 ## CrewAI vs LangGraph split
 
 - **CrewAI** (`src/crews/`, built via `core/agent_builder.py` + `core/crew_builder.py`) answers one
   bounded question with a small team of role-played agents running sequential tasks — "what's a
   good title/problem/solution for this idea," "what's a realistic funding goal."
-- **LangGraph** (`src/workflows/`) is the layer above that decides *which* crew(s) run, in what
+- **LangGraph** (`src/workflows/`) is the layer above that decides _which_ crew(s) run, in what
   order, and on what condition (deck-or-not, simple-vs-complex analysis). A crew never calls
   another crew directly; routing and branching live exclusively in the graph.
 

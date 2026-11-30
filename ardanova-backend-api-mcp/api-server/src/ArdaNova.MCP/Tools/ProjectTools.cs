@@ -23,7 +23,7 @@ public class ProjectTools
         _projects = projects;
     }
 
-    [McpServerTool(Name = "project_get_by_id")]
+    [McpServerTool(Name = "project_get_by_id", ReadOnly = true)]
     [Description("Retrieves a published project by its unique identifier")]
     public async Task<ProjectDto?> GetProjectById(
         [Description("The unique identifier of the project")] string id,
@@ -33,7 +33,7 @@ public class ProjectTools
         return result.IsSuccess ? result.Value : null;
     }
 
-    [McpServerTool(Name = "project_get_by_slug")]
+    [McpServerTool(Name = "project_get_by_slug", ReadOnly = true)]
     [Description("Retrieves a published project by its URL slug")]
     public async Task<ProjectDto?> GetProjectBySlug(
         [Description("The URL-friendly slug of the project")] string slug,
@@ -43,7 +43,7 @@ public class ProjectTools
         return result.IsSuccess ? result.Value : null;
     }
 
-    [McpServerTool(Name = "project_get_all")]
+    [McpServerTool(Name = "project_get_all", ReadOnly = true)]
     [Description("Retrieves all published projects")]
     public async Task<IReadOnlyList<ProjectDto>?> GetAllProjects(CancellationToken ct = default)
     {
@@ -51,7 +51,7 @@ public class ProjectTools
         return result.IsSuccess ? result.Value : null;
     }
 
-    [McpServerTool(Name = "project_get_paged")]
+    [McpServerTool(Name = "project_get_paged", ReadOnly = true)]
     [Description("Retrieves published projects with pagination")]
     public async Task<object?> GetPagedProjects(
         [Description("Page number (1-based)")] int page = 1,
@@ -62,7 +62,7 @@ public class ProjectTools
         return result.IsSuccess ? result.Value : null;
     }
 
-    [McpServerTool(Name = "project_get_by_user")]
+    [McpServerTool(Name = "project_get_by_user", ReadOnly = true)]
     [Description("Retrieves the published projects of a specific user")]
     public async Task<IReadOnlyList<ProjectDto>?> GetProjectsByUser(
         [Description("The unique identifier of the user")] string userId,
@@ -72,7 +72,7 @@ public class ProjectTools
         return result.IsSuccess ? result.Value : null;
     }
 
-    [McpServerTool(Name = "project_get_by_category")]
+    [McpServerTool(Name = "project_get_by_category", ReadOnly = true)]
     [Description("Retrieves published projects that match a given category")]
     public async Task<IReadOnlyList<ProjectDto>?> GetProjectsByCategory(
         [Description("The project category to search for")] string category,
@@ -82,7 +82,7 @@ public class ProjectTools
         return result.IsSuccess ? result.Value : null;
     }
 
-    [McpServerTool(Name = "project_get_featured")]
+    [McpServerTool(Name = "project_get_featured", ReadOnly = true)]
     [Description("Retrieves all featured published projects")]
     public async Task<IReadOnlyList<ProjectDto>?> GetFeaturedProjects(CancellationToken ct = default)
     {

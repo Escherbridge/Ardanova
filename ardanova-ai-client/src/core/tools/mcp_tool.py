@@ -74,76 +74,53 @@ class MCPTool(BaseTool):
             return f"Error calling MCP tool '{self.mcp_tool_name}': {e}"
 
 
-# Registry of known MCP tools organized by domain.
-# Maps domain -> list of (tool_name, description) tuples.
+# Registry of the MCP tools the .NET host exposes, organized by domain: (tool_name, description).
+# Source of truth is the allow-list in ArdaNova.MCP.Tests/McpToolAuthorityTests.cs; every tool is read-only.
 MCP_TOOL_REGISTRY: dict[str, list[tuple[str, str]]] = {
     "project": [
-        ("project_get_by_id", "Get a project by its ID"),
-        ("project_get_by_slug", "Get a project by its URL slug"),
-        ("project_get_all", "List all projects"),
-        ("project_get_paged", "Get paginated list of projects"),
-        ("project_get_by_user", "Get projects created by a specific user"),
-        ("project_get_by_category", "Get projects filtered by category"),
-        ("project_get_featured", "Get featured projects"),
-    ],
-    "project_write": [
-        ("project_create", "Create a new project with title, description, problem statement, solution, categories"),
-        ("project_update", "Update an existing project's fields"),
-        ("project_publish", "Publish a draft project"),
-        ("project_add_milestone", "Add a milestone to a project with title, description, and target date"),
-        ("project_add_resource", "Add a resource to a project with name, description, quantity, estimated cost"),
-        ("project_add_member", "Add a member to a project with a specified role"),
+        ("project_get_by_id", "Get a published project by its ID"),
+        ("project_get_by_slug", "Get a published project by its URL slug"),
+        ("project_get_all", "List all published projects"),
+        ("project_get_paged", "Get paginated list of published projects"),
+        ("project_get_by_user", "Get published projects created by a specific user"),
+        ("project_get_by_category", "Get published projects filtered by category"),
+        ("project_get_featured", "Get featured published projects"),
     ],
     "user": [
-        ("user_get_by_id", "Get a user by their ID"),
-        ("user_get_by_email", "Get a user by their email address"),
-        ("user_get_paged", "Get paginated list of users"),
+        ("user_get_by_id", "Get a user's public profile by ID"),
+        ("user_get_paged", "Get paginated public profiles (page size capped at 50)"),
     ],
     "guild": [
         ("guild_get_by_id", "Get a guild by its ID"),
         ("guild_get_by_slug", "Get a guild by its URL slug"),
         ("guild_get_paged", "Get paginated list of guilds"),
-        ("guild_get_by_owner", "Get guilds owned by a specific user"),
+        ("guild_get_by_owner", "Get the guild owned by a specific user"),
         ("guild_get_verified", "Get verified guilds"),
     ],
     "activity": [
         ("activity_get_by_id", "Get an activity by its ID"),
         ("activity_get_by_user_id", "Get activities for a specific user"),
         ("activity_get_by_project_id", "Get activities for a specific project"),
-        ("activity_create", "Record a new activity"),
     ],
     "notification": [
         ("notification_get_by_id", "Get a notification by its ID"),
-        ("notification_get_by_user_id", "Get notifications for a user"),
-        ("notification_get_unread", "Get unread notifications for a user"),
-        ("notification_create", "Create a new notification"),
+        ("notification_get_summary", "Get total and unread notification counts for a user"),
     ],
-    "exchange": [
-        ("swap_get_by_id", "Get a token swap by its ID"),
-        ("swap_create", "Create a new token swap"),
-        ("pool_get_all", "Get all liquidity pools"),
-        ("pool_get_active", "Get active liquidity pools"),
-    ],
-    "escrow": [
-        ("escrow_get_by_id", "Get a task escrow by its ID"),
-        ("escrow_get_by_task_id", "Get escrows for a specific task"),
-        ("escrow_create", "Create a new task escrow"),
-        ("escrow_release", "Release funds from escrow"),
+    "membership": [
+        ("membership_credential_get_by_id", "Get a membership credential by its ID"),
+        ("membership_credential_get_by_project", "Get membership credentials for a project"),
+        ("membership_credential_get_active_by_project", "Get active membership credentials for a project"),
+        ("membership_credential_get_by_user", "Get membership credentials for a user"),
+        ("membership_credential_check", "Check a user's credential for a project"),
     ],
     "wallet": [
         ("wallet_get_by_id", "Get a wallet by its ID"),
-        ("wallet_get_by_user_id", "Get wallets for a specific user"),
-        ("wallet_get_primary", "Get a user's primary wallet"),
-    ],
-    "governance": [
-        ("delegation_get_by_id", "Get a delegation by its ID"),
-        ("delegation_get_active_by_project", "Get active delegations for a project"),
-        ("delegation_get_total_power", "Get total voting power for a project"),
-        ("delegation_create", "Create a new delegation"),
+        ("wallet_get_by_address", "Get a wallet by its address"),
     ],
     "gamification": [
         ("streak_get_by_user_id", "Get a user's activity streak"),
         ("referral_get_by_id", "Get a referral by its ID"),
+        ("referral_get_by_code", "Get a referral by its code"),
         ("referral_get_by_referrer", "Get referrals made by a user"),
     ],
 }

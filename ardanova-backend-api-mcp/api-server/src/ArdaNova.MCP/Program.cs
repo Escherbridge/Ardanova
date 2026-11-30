@@ -26,10 +26,7 @@ builder.Services.AddApplication();
 builder.Services.AddInfrastructure(builder.Configuration, builder.Environment.EnvironmentName);
 
 // Add MCP server with tools
-builder.Services
-    .AddMcpServer()
-    .WithStdioServerTransport()
-    .WithToolsFromAssembly(typeof(UserTools).Assembly);
+builder.Services.AddArdaNovaMcpServer(mcp => mcp.WithStdioServerTransport());
 
 // Register tool types for DI
 builder.Services.AddScoped<UserTools>();
