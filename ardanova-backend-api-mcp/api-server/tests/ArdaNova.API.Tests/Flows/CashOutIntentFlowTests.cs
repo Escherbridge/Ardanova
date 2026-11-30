@@ -273,6 +273,25 @@ public sealed class CashOutIntentFlowTests : IAsyncLifetime
     }
 
     [PostgresFact]
+    public async Task AGateRefusalOnAReplay_NeverClosesTheIntent_SoACashOutTheNodeAlreadyHoldsCannotBePaidTwice()
+    {
+        _node.Script.Enqueue(Behaviour.TimeoutAfterCreate);
+        _node.Script.Enqueue(Behaviour.Forbidden403Gate);
+        await Controller("user-1", On).Withdraw(new WithdrawRequestDto { RequestKey = "k1", AmountMinorUnits = 500 }, default);
+
+        var replay = Read(await Controller("user-1", On).Withdraw(new WithdrawRequestDto { RequestKey = "k1", AmountMinorUnits = 500 }, default));
+        var second = Read(await Controller("user-1", On).Withdraw(new WithdrawRequestDto { RequestKey = "k2", AmountMinorUnits = 500 }, default));
+
+        replay.Status.Should().Be(403);
+        replay.Body.GetProperty("message").GetString().Should().Be(CashOutIntentStore.GateOpenMessage).And.NotContain("nothing was sent");
+        Intents("user-1").Single().state.Should().Be(CashOutIntentState.PENDING);
+        second.Status.Should().Be(400);
+        second.Body.GetProperty("message").GetString().Should().Be(CashOutIntentStore.InFlightMessage);
+        _node.Rows.Should().ContainSingle("the node holds exactly one cash-out");
+        _node.Posts.Should().HaveCount(2, "the second request never reached the node");
+    }
+
+    [PostgresFact]
     public async Task ABare401_MeansOurOwnCredentialWasRejected_TheIntentStaysOpen_AndTheMemberIsToldNotYetKnown()
     {
         _node.Script.Enqueue(Behaviour.Unauthorized401);

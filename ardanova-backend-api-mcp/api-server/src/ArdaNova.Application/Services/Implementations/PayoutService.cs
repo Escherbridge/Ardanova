@@ -740,19 +740,23 @@ namespace ArdaNova.Application.Services.Implementations
                         .WithCode(UpstreamFailureCodes.RequestDeclined);
             }
 
-            return await ContinueAsync(admission.Intent, avatar.AvatarId, ct);
+            return await ContinueAsync(admission.Intent, avatar.AvatarId, ct, firstSend: admission.Kind == CashOutAdmissionKind.Created);
         }
 
         /// <summary>The node is contacted only for an open intent; every other state answers from the stored record.</summary>
-        private async Task<Result<CashOutRecord>> ContinueAsync(CashOutIntent intent, Guid avatarId, CancellationToken ct)
+        private async Task<Result<CashOutRecord>> ContinueAsync(CashOutIntent intent, Guid avatarId, CancellationToken ct, bool firstSend = false)
         {
             if (!CashOutIntentStore.IsOpen(intent) || CashOutIntentStore.NeedsReview(intent))
                 return StoredAnswer(intent);
 
             var answer = await _cashOutNode!.RequestAsync(avatarId, intent.requestKey, intent.amountMinorUnits, ct);
-            var recorded = await _cashOutIntents!.RecordAsync(intent.id, CashOutNodeAnswer.From(answer), ct);
+            var recorded = await _cashOutIntents!.RecordAsync(intent.id, CashOutNodeAnswer.From(answer), ct, firstSend);
             if (!CashOutIntentStore.IsOpen(recorded) || CashOutIntentStore.NeedsReview(recorded))
                 return StoredAnswer(recorded);
+
+            // A gate refusal on a replay: the typed code stays so the member can act, but the request is still open, never "nothing sent".
+            if (answer.Type == ResultType.Forbidden && answer.Code is { } gate && CashOutNodeAnswer.GateCodes.Contains(gate.ToUpperInvariant()))
+                return Result<CashOutRecord>.Forbidden(CashOutIntentStore.GateOpenMessage).WithCode(gate);
 
             if (answer.IsSuccess)
                 return Result<CashOutRecord>.Success(CashOutIntentStore.ViewOf(recorded, answer.Value));

@@ -139,7 +139,7 @@ public sealed class CashOutIntentStore(
     }
 
     /// <summary>Applies a node answer to the intent under the member lock; a row that already left its open states is returned untouched.</summary>
-    public async Task<CashOutIntent> RecordAsync(string intentId, CashOutNodeAnswer answer, CancellationToken ct)
+    public async Task<CashOutIntent> RecordAsync(string intentId, CashOutNodeAnswer answer, CancellationToken ct, bool firstSend = false)
     {
         unitOfWork.ClearTrackedChanges();
         var owner = await intents.FindOneAsync(row => row.id == intentId, ct)
@@ -152,7 +152,12 @@ public sealed class CashOutIntentStore(
             var row = await intents.FindOneAsync(item => item.id == intentId, ct);
             if (row is not null && IsOpen(row))
             {
-                Apply(row, answer, clock.GetUtcNow().UtcDateTime);
+                // A gate refusal proves "nothing sent" only for the first send of an intent no earlier call could have touched:
+                // the node checks its gates BEFORE it looks the key up (AZOA OffRampService.cs:325-343 vs the claim at :382), so on a
+                // replay it would hide an original that landed. lastCheckedAt is null until some answer was recorded.
+                var gateOnReplay = answer.Kind == CashOutAnswerKind.Refused && answer.Type == ResultType.Forbidden
+                    && !(firstSend && row.lastCheckedAt is null);
+                Apply(row, gateOnReplay ? answer with { Kind = CashOutAnswerKind.Unconfirmed } : answer, clock.GetUtcNow().UtcDateTime);
                 await unitOfWork.SaveChangesAsync(ct);
             }
 
@@ -248,10 +253,10 @@ public sealed class CashOutIntentStore(
                 row.resolvedAt = now;
                 break;
             default:
-                if (answer.Type == ResultType.Unauthorized)
+                if (answer.Type is ResultType.Unauthorized or ResultType.Forbidden)
                 {
-                    // ArdaNova's own credential was rejected: operators act on it, the member is only told "not yet known".
-                    logger.LogError("AZOA rejected ArdaNova's credential on cash-out intent {IntentId} (user {UserId}); the intent stays open.", row.id, row.userId);
+                    // An unrecognised 401/403 (the client folds a rejected credential into Forbidden) goes to operators; the member is only told "not yet known".
+                    logger.LogError("AZOA refused cash-out intent {IntentId} (user {UserId}) with an unrecognised 401/403; the intent stays open for review.", row.id, row.userId);
                 }
 
                 // Not known: stays open. Only a request the node never answered ages into review.
@@ -285,6 +290,7 @@ public sealed class CashOutIntentStore(
     public const string VoidedMessage = "This request was cancelled, so nothing was sent.";
     public const string SubmittedMessage = "Your cash-out was accepted and is on its way.";
     public const string GateRefusedMessage = "Your account is not ready to receive money yet, so nothing was sent. Finish setting up where your money goes and try again.";
+    public const string GateOpenMessage = "Your account is not ready to receive money right now. Your request stays saved; finish setting up and check again before starting another.";
     public const string PaidMessage = "Sent to your bank.";
     public const string ReversedMessage = "Your bank sent this payment back. Support is looking into it.";
     public const string InFlightMessage = "You already have a cash-out in progress. Wait for it to finish before starting another.";
