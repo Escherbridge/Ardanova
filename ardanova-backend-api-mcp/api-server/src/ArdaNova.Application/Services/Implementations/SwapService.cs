@@ -122,7 +122,7 @@ public class SwapService : ISwapService
         // The worker's own window is part of the balance and must not be movable. The ceiling is
         // what is free AFTER it, never the number the balance row happens to show.
         var restriction = await UnitWindow.ReadAsync(
-            _allocationRepo, userId, sourceConfigId, DateTimeOffset.UtcNow, ct);
+            _allocationRepo, userId, sourceConfigId, DateTimeOffset.UtcNow, ct, TokenHolderClass.CONTRIBUTOR);
 
         var movableUnits = sourceBalance.balance - sourceBalance.lockedBalance - restriction.RestrictedUnits;
         if (movableUnits < sourceTokenAmount)

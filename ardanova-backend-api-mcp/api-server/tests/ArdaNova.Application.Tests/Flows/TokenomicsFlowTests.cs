@@ -85,7 +85,8 @@ namespace ArdaNova.Application.Tests.Flows
                 _balanceRepoMock.Object,
                 _configRepoMock.Object,
                 _unitOfWorkMock.Object,
-                _mapper);
+                _mapper,
+                _allocationRepoMock.Object);
 
             _treasuryService = new TreasuryService(
                 _treasuryRepoMock.Object,

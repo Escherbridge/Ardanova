@@ -105,7 +105,7 @@ namespace ArdaNova.Application.Services.Implementations
 
             foreach (var allocation in allocationsList)
             {
-                allocation.isLiquid = UnitWindow.IsAwardLiquid(allocation, config.gateStatus, now);
+                allocation.isLiquid = UnitWindow.IsAwardSpendable(allocation, config.gateStatus, now);
                 allocation.updatedAt = DateTime.UtcNow;
                 await _tokenAllocationRepository.UpdateAsync(allocation, ct);
             }
@@ -175,7 +175,7 @@ namespace ArdaNova.Application.Services.Implementations
 
             foreach (var allocation in allocationsList)
             {
-                allocation.isLiquid = UnitWindow.IsAwardLiquid(allocation, config.gateStatus, now);
+                allocation.isLiquid = UnitWindow.IsAwardSpendable(allocation, config.gateStatus, now);
                 allocation.updatedAt = DateTime.UtcNow;
                 await _tokenAllocationRepository.UpdateAsync(allocation, ct);
             }
@@ -287,7 +287,7 @@ namespace ArdaNova.Application.Services.Implementations
             }
 
             var restriction = UnitWindow.Restrict(
-                awards.Where(award => award.recipientUserId == holding.userId), now);
+                awards.Where(award => award.recipientUserId == holding.userId && award.holderClass == holderClass), now);
 
             return restriction.RestrictedUnits < holding.balance;
         }

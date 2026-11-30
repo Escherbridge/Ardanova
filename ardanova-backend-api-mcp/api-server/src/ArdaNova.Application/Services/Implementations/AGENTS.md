@@ -926,3 +926,35 @@ it needs an admin-only route that records the actor and the reason.
    defaults do not fit.
 4. An admin-only re-arm route recording actor and reason.
 5. The switch shown in the admin switches view (`AdminMoneySwitches`).
+
+## Held awards and spendability
+
+A worker award is held on the node (`workerHoldId` set) until a release mandate moves it into the member's own wallet. The ArdaNova
+`TokenBalance` row is credited at approval, so it counts held units. `UnitWindow.IsAwardRestricted` (`TokenBalanceService.cs`) is the ONE rule
+that subtracts them: an award with a hold id is restricted unless its window has matured AND `workerHoldState` is `Released`.
+
+- **Why `Released` counts as spendable.** After a release the units are in the member's wallet and nothing is outstanding on the node; the balance
+  row counted them once and the sale seam spends them from that wallet, so there is no second movement to double. Every other state, null
+  included, is restricted (deny by default): `Held`/`Pending`/`Releasing` (still on the node), `ReleasedIntoHold` (continued again, not
+  settled), `Refunded` (not the member's), `ReleaseMandate*` (release requested, not done), unknown strings.
+- **Never changed:** `UnitWindow.HasElapsed` and `IsAwardLiquid` still mean "the window has matured", which the release-mandate sweep reads to
+  decide a window is due. Spendability is `IsAwardSpendable`; the stamped `TokenAllocation.isLiquid` uses it.
+- **Enforcement** is `TokenBalanceService.LockAsync` (reservation, called inside the sale admission transaction under the per-user admission lock)
+  and `DebitAsync`; both re-read the awards at the point of the write and refuse with `units_held`. The sale and swap seams also subtract
+  `RestrictedUnits` from the same read, so a displayed amount and a refusal cannot disagree.
+- **Display:** `TokenBalanceDto.RestrictedUnits` and `PendingReleaseUnits` (matured, awaiting release; no future date is published for them).
+- `TokenBalanceService` takes the allocation reader as a required argument: an absent reader would read as "nothing held".
+- **Holder class.** `UnitWindow.ReadAsync` filters held awards by the balance row's class, so held CONTRIBUTOR units do not restrict INVESTOR units.
+  A row with no class (legacy) reads every class, so held awards of unknown class stay restricted.
+- **`DebitAsync` has no held-units guard.** Its only caller is sale settlement (`PayoutService.cs:863`), which runs `UnlockAsync` then `DebitAsync`
+  AFTER the node has paid; refusing there would leave the member paid with units still on the row. `LockAsync` under the admission lock is the gate.
+  Any future debit without a prior lock must add its own guard (or reserve through `LockAsync` first).
+- **Refunded** held units stay restricted but are not "awaiting release". They still sit on the balance row: a refund debit is owed work.
+- **Revoked/burned awards** are still counted as restricted: `RevokeAllocationAsync` (`ProjectTokenService.cs:~1597`) changes status and supply counters
+  but does not touch the balance row. Burn only zeroes FOUNDER rows, which carry no worker hold.
+- **Owed:** legacy `RequestPayoutAsync` (`PayoutService.cs:~334-355`) locks with no transaction and no admission lock (lost-update race, predates this);
+  balance rows are never reconciled against node wallets.
+- **Ordering with PR #56:** this must be live before #56's release-mandate switch is turned on, and #56 must write `Released` only once the node confirms
+  the units reached the wallet, never at mandate time.
+- **Deploy check:** no sale should be admitted-but-unsettled at deploy. Query `"PayoutRequest"` for `status IN ('PENDING','PROCESSING')` with a
+  `sourceProjectTokenConfigId`, and `"TokenBalance"` for `lockedBalance > 0`; both should be empty.

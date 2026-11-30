@@ -5,6 +5,7 @@ using ArdaNova.Application.Common.Interfaces;
 using ArdaNova.Application.Common.Results;
 using ArdaNova.Application.DTOs;
 using ArdaNova.Application.Services.Implementations;
+using ArdaNova.Application.Tests.Policies;
 using ArdaNova.Application.Services.Interfaces;
 using ArdaNova.Domain.Models.Entities;
 using ArdaNova.Domain.Models.Enums;
@@ -40,7 +41,8 @@ public class TokenBalanceServiceTests
             _tokenBalanceRepo.Object,
             _projectTokenConfigRepo.Object,
             _unitOfWork.Object,
-            _mapper.Object
+            _mapper.Object,
+            WorkerWindowFixtures.NoAwards()
         );
     }
 
@@ -50,6 +52,7 @@ public class TokenBalanceServiceTests
         _projectTokenConfigRepo.Object,
         _unitOfWork.Object,
         _mapper.Object,
+        WorkerWindowFixtures.NoAwards(),
         _holdings.Object,
         _userRepo.Object,
         _treasuryRepo.Object);

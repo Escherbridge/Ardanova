@@ -19,6 +19,10 @@ export interface TokenBalanceDto {
    * `TokenBalanceDto.RestrictedUntil`, computed from the holder's own awards.
    */
   restrictedUntil: string | null;
+  /** Units ArdaNova will not let the member spend yet (held on the node). Mirrors `RestrictedUnits`. */
+  restrictedUnits?: number;
+  /** Of `restrictedUnits`, units whose window ended but the node has not released them. */
+  pendingReleaseUnits?: number;
 }
 
 /** Compatibility alias; the API uses TokenBalanceDto for every holding. */

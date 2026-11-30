@@ -598,7 +598,7 @@ namespace ArdaNova.Application.Services.Implementations
                 if (config is null)
                     continue;
 
-                var restriction = await ReadRestrictionAsync(userId, configId, ct);
+                var restriction = await ReadRestrictionAsync(userId, configId, row.holderClass, ct);
                 var free = Math.Max(0L, row.balance - row.lockedBalance - restriction.RestrictedUnits);
 
                 // Every sellability rule below is keyed on the holder class. A row that carries
@@ -1008,7 +1008,7 @@ namespace ArdaNova.Application.Services.Implementations
             // the balance row happens to show. The window is read BEFORE the liquidity gate so that
             // a holding the gate would allow but the window still holds is refused with its DATE
             // rather than with a sentence about the project.
-            var restriction = await ReadRestrictionAsync(userId, projectTokenConfigId, ct);
+            var restriction = await ReadRestrictionAsync(userId, projectTokenConfigId, holderClass, ct);
 
             var liquidity = await _tokenBalanceService.IsBalanceLiquidAsync(
                 userId, projectTokenConfigId, holderClass, ct);
@@ -1159,7 +1159,7 @@ namespace ArdaNova.Application.Services.Implementations
         /// here is how one of them comes to disagree with the date a person was given.
         /// </remarks>
         private async Task<UnitWindowRestriction> ReadRestrictionAsync(
-            string userId, string projectTokenConfigId, CancellationToken ct)
+            string userId, string projectTokenConfigId, TokenHolderClass? holderClass, CancellationToken ct)
             => _allocationRepository is null
                 ? UnitWindowRestriction.Free
                 : await UnitWindow.ReadAsync(
@@ -1167,7 +1167,8 @@ namespace ArdaNova.Application.Services.Implementations
                     userId,
                     projectTokenConfigId,
                     _timeProvider.GetUtcNow(),
-                    ct);
+                    ct,
+                    holderClass);
 
         /// <summary>Units free to sell: held, minus what is committed, minus what is restricted.</summary>
         private async Task<Result<long>> ReadSellableUnitCountAsync(
