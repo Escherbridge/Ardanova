@@ -54,6 +54,11 @@ vi.mock("~/server/db", () => ({
   })(),
 }));
 
+// Hermetic: the enum is inlined so the test never needs a generated Prisma client.
+vi.mock("@prisma/client", () => ({
+  Prisma: { TransactionIsolationLevel: { Serializable: "Serializable" } },
+}));
+
 vi.mock("~/env", () => ({
   env: {
     GOOGLE_CLIENT_ID: "test-google-client-id",
@@ -496,6 +501,9 @@ describe("authConfig", () => {
 
       expect(result).toBe(true);
       expect(mockTransaction).toHaveBeenCalledOnce();
+      expect(mockTransaction.mock.calls[0]?.[1]).toEqual({
+        isolationLevel: "Serializable",
+      });
       expect(mockAccountCreate).toHaveBeenCalledWith({
         data: {
           userId: "legacy-user",
