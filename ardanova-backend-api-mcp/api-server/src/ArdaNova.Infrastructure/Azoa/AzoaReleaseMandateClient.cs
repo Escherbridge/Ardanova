@@ -103,7 +103,7 @@ public sealed class AzoaReleaseMandateClient : IReleaseMandateNode
         var found = await FindMandatesAsync(records.Ids!, ct);
         if (found.Outcome is { } unreadable)
             return unreadable;
-        if (Classify(found.Views!, now, expiresAt) is { } adopted)
+        if (Classify(found.Views!, now) is { } adopted)
             return adopted;
 
         var liability = await ReadLiabilityAsync(records.Ids!, ct);
@@ -159,7 +159,7 @@ public sealed class AzoaReleaseMandateClient : IReleaseMandateNode
         var accepted = await SendAsync<MandateViewWire>(HttpMethod.Post, AcceptPath, null, acceptBody, ct);
         if (accepted.IsFailure)
             return Failed(accepted, offer.Value.Id, order, "accept");
-        return Classify([accepted.Value!], now, expiresAt)
+        return Classify([accepted.Value!], now)
             ?? ReleaseMandateOutcome.Ambiguous(offer.Value.Id, $"AZOA accepted with status {accepted.Value!.Status ?? "missing"}.");
     }
 
@@ -175,26 +175,30 @@ public sealed class AzoaReleaseMandateClient : IReleaseMandateNode
         // A failed or empty status read never settles anything: the Active row waits for the next poll.
         if (found.Outcome is not null)
             return ReleaseMandateOutcome.Ambiguous(null, found.Outcome.Reason ?? "Mandate list unreadable.");
-        return Classify(found.Views!, now, currentExpiry: null)
-            ?? ReleaseMandateOutcome.Ambiguous(null, "AZOA lists no mandate for this window.");
+        if (Classify(found.Views!, now) is { } outcome)
+            return outcome;
+        // Only a node-reported time-out (Expired) lets the window ask again, as a new period's request.
+        return found.Views!.Count > 0 && found.Views.All(view => view.Status == "Expired")
+            ? await EnsureMandateAsync(order, now, ct)
+            : ReleaseMandateOutcome.Ambiguous(null, "AZOA lists no mandate for this window.");
     }
 
     /// <summary>
     /// The node's answer for a window, from every mandate it lists for the window's hold:
-    /// a receipt wins, then a live mandate; an expired-but-Active one (it still blocks the hold) and a
-    /// terminal one from THIS period need an operator. Null means nothing to adopt: offer.
+    /// a receipt wins, then a live mandate. A Revoked/Cancelled one from ANY period is a decision, never
+    /// re-offered past; an expired-but-Active one still blocks the hold. Only a node-reported Expired status
+    /// (a time-out) lets a later period offer again. Null means nothing to adopt: offer.
     /// </summary>
-    private static ReleaseMandateOutcome? Classify(IReadOnlyList<MandateViewWire> views, DateTimeOffset now, DateTimeOffset? currentExpiry)
+    private static ReleaseMandateOutcome? Classify(IReadOnlyList<MandateViewWire> views, DateTimeOffset now)
     {
         if (views.FirstOrDefault(view => view.Status == "Completed" && !string.IsNullOrWhiteSpace(view.OperationId)) is { } receipt)
             return new(ReleaseMandateOutcomeKind.Released, receipt.Id, receipt.OperationId, null);
         if (views.FirstOrDefault(view => view.Status == "Active" && view.Terms?.ExpiresAt > now) is { } live)
             return new(ReleaseMandateOutcomeKind.Active, live.Id, live.OperationId, null);
+        if (views.FirstOrDefault(view => view.Status is "Revoked" or "Cancelled") is { } ended)
+            return ReleaseMandateOutcome.NeedsReview(ended.Id, $"AZOA mandate {ended.Id} is {ended.Status}; a release is never re-requested past a revocation: {Truncate(ended.Detail)}");
         if (views.FirstOrDefault(view => view.Status == "Active") is { } expired)
-            return ReleaseMandateOutcome.NeedsReview(expired.Id, "AZOA mandate expired while still Active and blocks the hold; revoke it on AZOA, then re-arm.");
-        if (views.FirstOrDefault(view => view.Status is "Revoked" or "Cancelled"
-                && (currentExpiry is null || view.Terms?.ExpiresAt == currentExpiry)) is { } ended)
-            return ReleaseMandateOutcome.NeedsReview(ended.Id, $"AZOA mandate is {ended.Status}: {Truncate(ended.Detail)}");
+            return ReleaseMandateOutcome.NeedsReview(expired.Id, "AZOA mandate expired while still Active and blocks the hold; it must be resolved on AZOA.");
         return views.FirstOrDefault(view => view.Status == "Completed") is { } bare
             ? ReleaseMandateOutcome.Ambiguous(bare.Id, "AZOA mandate Completed without an operation id is not a receipt.")
             : null;

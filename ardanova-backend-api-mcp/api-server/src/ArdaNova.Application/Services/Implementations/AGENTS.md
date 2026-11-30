@@ -815,9 +815,16 @@ The node port is `Infrastructure/Azoa/AzoaReleaseMandateClient.cs`.
   `QUOTE_UNAVAILABLE`, `AUTHORITY_MISSING`), the row retries after one lease. Only `IMMUTABLE_CONFLICT`, or an
   AZOA mandate that is `Revoked`/`Cancelled` in this period or `Active` but past its expiry, moves the row to
   `ReleaseMandateNeedsReview`. A timeout, 5xx or 429 leaves it `Pending` with the same request.
-- **Re-arm.** `IReleaseMandateService.RearmAsync(allocationId)` moves NeedsReview back to Held. There is no
-  public route: an operator calls it from a DI scope (an admin job or a one-off console). If the mandate expired
-  while still Active, revoke it on AZOA first, because it still blocks the hold.
+- **Revoked and Cancelled are decisions.** AZOA sets `Revoked` when the owner revokes a mandate. It sets
+  `Cancelled` when a refund or a move into another hold supersedes the mandate, or when a completion displaces
+  it. Either status, from ANY period, moves the row to NeedsReview, and no new offer is ever made past it.
+  AZOA has no `Expired` status today: an expired mandate stays `Active` and keeps the hold blocked, so that
+  case also goes to NeedsReview. If AZOA ever reports `Expired` (a time-out), the next period may offer again.
+- **Re-arm.** `IReleaseMandateService.RearmAsync(allocationId)` moves NeedsReview back to Held. There is no public
+  route: an operator calls it from a DI scope (an admin job or a one-off console). It cannot acknowledge a
+  revoked or cancelled mandate, because there is nowhere to record the acknowledgement. Passing
+  `acknowledgedMandateIds` is refused, and a revoked window returns to review on the next sweep. Lifting that
+  needs an `acknowledgedMandateIds` record on `ReleaseMandateAttempt`.
 - **Mandate ids belong to AZOA.** Before offering, the client adopts any mandate that AZOA's owner list
   (`GET api/hold-release-mandates`, up to 10 pages) shows for the window's hold record. It never predicts the id.
 - **Expiry periods.** `ExpiryFor(notBefore, now, days)` counts periods of `ExpiryDays` from the window instant. It

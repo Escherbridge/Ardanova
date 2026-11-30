@@ -63,8 +63,15 @@ public sealed class ReleaseMandateService : IReleaseMandateService
         !_switch.Enabled ? $"{ReleaseMandateSwitch.Key} is off." : _node is null ? TransportMissing : null);
 
     /// <inheritdoc />
-    public async Task<bool> RearmAsync(string allocationId, CancellationToken ct = default)
-        => await _store.TransitionAsync(allocationId, ReleaseMandateStates.NeedsReview, AzoaHoldStates.Held, _clock.GetUtcNow(), synced: false, ct);
+    public async Task<ReleaseMandateRearm> RearmAsync(string allocationId, IReadOnlyCollection<string>? acknowledgedMandateIds = null,
+        CancellationToken ct = default)
+    {
+        if (acknowledgedMandateIds is { Count: > 0 })
+            return new(false, ReleaseMandateRearm.AcknowledgementNeedsSchema);
+        return await _store.TransitionAsync(allocationId, ReleaseMandateStates.NeedsReview, AzoaHoldStates.Held, _clock.GetUtcNow(), synced: false, ct)
+            ? new(true, null)
+            : new(false, "The window is not in review.");
+    }
 
     /// <inheritdoc />
     public async Task<ReleaseMandateSweep> SweepAsync(DateTimeOffset now, CancellationToken ct = default)

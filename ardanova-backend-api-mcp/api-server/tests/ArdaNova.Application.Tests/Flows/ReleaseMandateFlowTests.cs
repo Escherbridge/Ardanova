@@ -176,27 +176,50 @@ public sealed class ReleaseMandateFlowTests : IAsyncLifetime
     }
 
     [PostgresFact]
-    public async Task TerminalMandateNeedsReviewAndIsReArmable()
+    public async Task MandateRevokedInAnEarlierPeriodIsNeverReOffered()
     {
         var at = Window.AddMinutes(1);
         await Service().SweepAsync(at);
         _azoa.SetStatus("Revoked");
 
-        await Service().SweepAsync(at + AfterLease);
+        await Service().SweepAsync(Window.AddDays(31));
         (await StateAsync()).Should().Be(ReleaseMandateStates.NeedsReview);
-        var callsInReview = _azoa.Calls.Count;
-        await Service().SweepAsync(at.AddDays(1));
-        _azoa.Calls.Should().HaveCount(callsInReview, "a row in review is not retried until re-armed");
 
-        (await Service().RearmAsync("alloc-1")).Should().BeTrue();
-        (await StateAsync()).Should().Be(AzoaHoldStates.Held);
+        (await Service().RearmAsync("alloc-1", [_azoa.Mandates.Keys.Single()]))
+            .Should().Be(new ReleaseMandateRearm(false, ReleaseMandateRearm.AcknowledgementNeedsSchema));
+        (await Service().RearmAsync("alloc-1")).Rearmed.Should().BeTrue();
 
-        // The next expiry period offers a fresh request; AZOA's revoked mandate belongs to the old one.
-        var nextPeriod = Window.AddDays(31);
-        await Service().SweepAsync(nextPeriod);
+        // A later period, a re-armed row, and still no new request past the revocation.
+        await Service().SweepAsync(Window.AddDays(61));
+        _azoa.Offers.Should().ContainSingle();
+        (await StateAsync()).Should().Be(ReleaseMandateStates.NeedsReview);
+    }
+
+    [PostgresFact]
+    public async Task CancelledMandateInTheCurrentPeriodNeedsReview()
+    {
+        var at = Window.AddMinutes(1);
+        await Service().SweepAsync(at);
+        _azoa.SetStatus("Cancelled");
+
+        await Service().SweepAsync(at + AfterLease);
+
+        (await StateAsync()).Should().Be(ReleaseMandateStates.NeedsReview);
+        _azoa.Offers.Should().ContainSingle();
+    }
+
+    [PostgresFact]
+    public async Task ExpiredMandateIsReOfferedInTheNextPeriod()
+    {
+        await Service().SweepAsync(Window.AddMinutes(1));
+        _azoa.SetStatus("Expired");
+
+        await Service().SweepAsync(Window.AddDays(31));
+
         _azoa.Offers.Should().HaveCount(2);
         JsonDocument.Parse(_azoa.Offers[1]).RootElement.GetProperty("requestId").GetGuid()
             .Should().NotBe(JsonDocument.Parse(_azoa.Offers[0]).RootElement.GetProperty("requestId").GetGuid());
+        _azoa.Mandates.Values.Count(mandate => mandate.Status == "Active").Should().Be(1);
         (await StateAsync()).Should().Be(ReleaseMandateStates.Active);
     }
 

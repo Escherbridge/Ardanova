@@ -11,8 +11,20 @@ public interface IReleaseMandateService
     /// <summary>One bounded pass over worker windows: claim, call AZOA, record its answer. Off = no reads, no calls.</summary>
     Task<ReleaseMandateSweep> SweepAsync(DateTimeOffset now, CancellationToken ct = default);
 
-    /// <summary>Operator re-arm: moves a NeedsReview window back to Held so the next sweep retries it. No public route.</summary>
-    Task<bool> RearmAsync(string allocationId, CancellationToken ct = default);
+    /// <summary>
+    /// Operator re-arm: moves a NeedsReview window back to Held so the next sweep looks again. No public route.
+    /// It cannot acknowledge a Revoked/Cancelled mandate (nowhere to record it), so such a window stops again.
+    /// </summary>
+    Task<ReleaseMandateRearm> RearmAsync(string allocationId, IReadOnlyCollection<string>? acknowledgedMandateIds = null,
+        CancellationToken ct = default);
+}
+
+/// <summary>Re-arm answer: done, or refused with the reason.</summary>
+public sealed record ReleaseMandateRearm(bool Rearmed, string? Refusal)
+{
+    public const string AcknowledgementNeedsSchema =
+        "Acknowledging a revoked or cancelled mandate needs the release-attempt table to record the acknowledgement; "
+        + "until it exists a revoked window stays in review.";
 }
 
 /// <summary>The release-mandate switch, read once at boot. Anything but a literal true is off.</summary>
