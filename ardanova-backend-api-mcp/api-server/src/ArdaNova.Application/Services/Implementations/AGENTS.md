@@ -815,14 +815,27 @@ request and its outcome. `TokenAllocation.workerHoldState` stays the mirror othe
 ### Intent first
 
 1. **Claim** (`EfReleaseMandateStore.TryClaimAsync`): under `SELECT ... FOR UPDATE` on the allocation, re-check
-   maturity and gate, then insert or lease the attempt row (`PENDING`, `leaseUntil`, `attemptCount++`). A new row
-   gets its `requestKey` here. The attempt row, not `updatedAt`, now holds lease and backoff.
+   maturity and gate, then insert or lease the attempt row (`PENDING`, `attemptCount++` for an offer, not for a poll).
+   A new row gets its `requestKey` here. The attempt row, not `updatedAt`, holds lease and backoff.
 2. **Intent** (`RecordIntentAsync`): after the node reads (mandate list, liability) and before the offer is sent,
-   the exact request is committed: `requestKey`, `expiresAt`, `requestPayloadHash`. It throws if the attempt is no
-   longer a leased `PENDING` one, so nothing is sent without a recorded intent.
+   the exact request is committed: `requestKey`, `expiresAt`, `requestPayloadHash`.
 3. **Call**: offer, then accept.
 4. **Outcome** (`CompleteAsync`): mirror and attempt move together, in one transaction, and only from the state the
-   claim left.
+   claim left; written to that one attempt id.
+
+**The lease is a fence.** `leaseUntil` is stamped with the DATABASE clock (`clock_timestamp()`), and its value is the
+fencing token the claim returns (`ReleaseMandateAttemptSnapshot.LeaseToken`; the schema has no separate token column,
+and a lease value is unique per claim because a takeover only happens after expiry). Intent and completion both require
+`leaseUntil = token AND leaseUntil > clock_timestamp()` in SQL. A stale worker's intent throws
+`ReleaseMandateLeaseLostException` (the sweep abandons the row and sends nothing); its completion returns false and
+writes nothing. A new claim also refuses a lease still live on the database clock.
+
+**Ceilings** (`ReleaseMandateLimits`, config `Azoa:ReleaseMandates:{MaximumAttempts=20, MaximumNodeCallsPerSweep=60,
+OperationInFlightHours=24}`): after `MaximumAttempts` offers a `REFUSED` or `UNKNOWN` row becomes `NEEDS_REVIEW` with
+code `ATTEMPTS_EXHAUSTED`. The sweep counts outbound node calls and starts no new row once the ceiling is reached
+(a row in progress finishes, so the overshoot is at most one row); unreached rows are untouched. `HOLD_MISMATCH`,
+`LIABILITY_TERMS_UNAVAILABLE` and `QUANTITY_MISMATCH` (node quantity differs from `TokenAllocation.tokenAmount`,
+which is in base units) are permanent: straight to `NEEDS_REVIEW`.
 
 A crash between 2 and 3 leaves a `PENDING` row with the key and hash. The retry resends the same request id when
 the rebuilt terms hash equals the stored one (`DecideRequest`). `requestPayloadHash` is taken with the request id
@@ -851,6 +864,7 @@ Definite means 400, 422 or 409 WITH a recognised code, as `MoneyRefusal` does. A
 | `QUOTE_UNAVAILABLE` (503) | `UNKNOWN` | same request (a 5xx is not definite) |
 | timeout, 5xx, network, 400 without a code, unknown code | `UNKNOWN` | list mandates first, then same request |
 
+`COSTS_EXCEED_MAXIMUM` retries until the attempt cap, then needs review (the configured cost caps must change).
 `UNKNOWN` never counts as released or refused. A `QUOTE_EXPIRED` at accept needs a new id because the same id replays
 the same, expired, quote. So a replay after the quote lapsed costs one wasted round (offer replays, accept says
 `QUOTE_EXPIRED`), then the rebuild succeeds.
@@ -862,7 +876,9 @@ mandate is `PENDING` with `mandateId` set and is polled each lease; AZOA's own w
 `Revoked` or `Cancelled` from any period is `NEEDS_REVIEW` unless an operator acknowledged that mandate id.
 `Expired`, and `Active` with `expiresAt <= now` and no operation, are expired for display and decisions: such a
 mandate cannot execute, and AZOA frees the hold on the next list or offer (`§mandate-expiry`). The owner list is
-read per hold with `?holdRecordId=` (limit 100).
+read per hold with `?holdRecordId=` (limit 100). An `Active` mandate WITH an operation is polled, but not forever: more
+than `OperationInFlightHours` after its window instant (an operation cannot have started earlier; the schema has no
+"first seen" column) it becomes `NEEDS_REVIEW` with code `OPERATION_STUCK` and the message "contact the operator".
 
 ### Revoke is not ours
 
@@ -873,10 +889,13 @@ member or admin would need one, the text is "contact the operator".
 
 ### Re-arm and acknowledgements
 
-`RearmAsync(allocationId, acknowledgedMandateIds, acknowledgedByUserId)` returns `NEEDS_REVIEW` to the queue. It
-writes `ReleaseMandateAcknowledgement` rows (mandate id, who, when), which `Classify` then skips, resets the attempt
-(`failureCode = REARMED`, forcing a new request id) and puts the mirror back to `Held`. It refuses when the switch is
-off, when ids come without a known user, and when the window is not in review.
+`RearmAsync(allocationId, acknowledgedMandateIds, acknowledgedByUserId, reason)` returns `NEEDS_REVIEW` to the queue.
+It writes `ReleaseMandateAcknowledgement` rows (mandate id, who, when, the reason in `note`), which `Classify` then
+skips, resets only the current window's `NEEDS_REVIEW` attempt (`failureCode = REARMED`, forcing a new request id) and
+puts the mirror back to `Held`. It refuses when the switch is off, when no mandate ids are given (a re-arm never resets
+a window by default, so a `RECIPIENT_MISMATCH` row cannot be reset by accident), without a known user or a reason, when
+an id is already acknowledged under another allocation, and when the window is not in review. It has no route. Exposing
+it needs an admin-only route that records the actor and the reason.
 
 ### Not built, and why
 
@@ -886,6 +905,15 @@ off, when ids come without a known user, and when the window is not in review.
   hold's current `definitionHash` differs from the acknowledged one" cannot be stored. Needs a schema slice (a
   terms-acknowledgement table or columns: user, allocation, hold record id, version, definition hash) and a member
   route.
-- **Bounded retries.** `REFUSED` retries every lease without limit; `attemptCount` is there to cap it.
 - **Liquidity.** `UnitWindow.HasElapsed` (`TokenBalanceService.cs:56-62`) still treats matured units as liquid whatever
-  `workerHoldState` says. Owner: slice `hold-and-mirror-integrity`. Must hold before the switch is turned on.
+  `workerHoldState` says. Owner: slice `hold-and-mirror-integrity`.
+
+### Before the switch is turned on
+
+1. The balance fix so a held-but-matured award is not spendable in ArdaNova (separate lane, `TokenBalanceService`).
+2. Member acknowledgement of release terms: needs a schema change and an owner decision (see above).
+3. Configuration: `Azoa:ReleaseMandates:NativeCurrency`, `NativeDecimals`, and non-zero cost caps
+   (`MaximumNetworkFeeBaseUnits` and the others default to 0, which refuses any fee), plus the ceilings above if the
+   defaults do not fit.
+4. An admin-only re-arm route recording actor and reason.
+5. The switch shown in the admin switches view (`AdminMoneySwitches`).

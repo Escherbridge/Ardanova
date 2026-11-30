@@ -5,8 +5,8 @@ using ArdaNova.Domain.Models.Enums;
 using Microsoft.Extensions.Logging;
 
 /// <summary>
-/// Claim-then-call sweep over matured worker windows. Durable claim before every call, a stable
-/// request per (window, expiry period), and nothing recorded as released without AZOA's receipt.
+/// Claim-then-call sweep over matured worker windows. Durable claim before every call, a fenced lease, a stored
+/// request per attempt, and nothing recorded as released without AZOA's receipt.
 /// See Services/Implementations/AGENTS.md §Release mandates.
 /// </summary>
 public sealed class ReleaseMandateService : IReleaseMandateService
@@ -21,6 +21,9 @@ public sealed class ReleaseMandateService : IReleaseMandateService
     private const int DefaultMaximumPerRun = 200;
     private const string TransportMissing = "No AZOA release-mandate transport is registered (value key or base URL missing).";
 
+    /// <summary>Set when a window has been refused or unanswered for the attempt ceiling.</summary>
+    public const string AttemptsExhausted = "ATTEMPTS_EXHAUSTED";
+
     private readonly ReleaseMandateSwitch _switch;
     private readonly IReleaseMandateStore _store;
     private readonly IReleaseMandateNode? _node;
@@ -28,17 +31,19 @@ public sealed class ReleaseMandateService : IReleaseMandateService
     private readonly TimeProvider _clock;
     private readonly int _pageSize;
     private readonly int _maximumPerRun;
+    private readonly ReleaseMandateLimits _limits;
 
     public ReleaseMandateService(
         ReleaseMandateSwitch releaseSwitch,
         IReleaseMandateStore store,
         IEnumerable<IReleaseMandateNode> nodes,
-        ILogger<ReleaseMandateService> logger)
-        : this(releaseSwitch, store, nodes, logger, TimeProvider.System, DefaultPageSize, DefaultMaximumPerRun)
+        ILogger<ReleaseMandateService> logger,
+        ReleaseMandateLimits limits)
+        : this(releaseSwitch, store, nodes, logger, TimeProvider.System, DefaultPageSize, DefaultMaximumPerRun, limits)
     {
     }
 
-    /// <summary>Clock, page size and per-run bound are explicit so tests can drive them.</summary>
+    /// <summary>Clock, page size, per-run bound and limits are explicit so tests can drive them.</summary>
     public ReleaseMandateService(
         ReleaseMandateSwitch releaseSwitch,
         IReleaseMandateStore store,
@@ -46,7 +51,8 @@ public sealed class ReleaseMandateService : IReleaseMandateService
         ILogger<ReleaseMandateService> logger,
         TimeProvider clock,
         int pageSize,
-        int maximumPerRun)
+        int maximumPerRun,
+        ReleaseMandateLimits limits)
     {
         _switch = releaseSwitch ?? throw new ArgumentNullException(nameof(releaseSwitch));
         _store = store;
@@ -55,6 +61,7 @@ public sealed class ReleaseMandateService : IReleaseMandateService
         _clock = clock;
         _pageSize = pageSize;
         _maximumPerRun = maximumPerRun;
+        _limits = limits ?? throw new ArgumentNullException(nameof(limits));
     }
 
     /// <inheritdoc />
@@ -65,14 +72,18 @@ public sealed class ReleaseMandateService : IReleaseMandateService
 
     /// <inheritdoc />
     public async Task<ReleaseMandateRearm> RearmAsync(string allocationId, IReadOnlyCollection<string>? acknowledgedMandateIds = null,
-        string? acknowledgedByUserId = null, CancellationToken ct = default)
+        string? acknowledgedByUserId = null, string? reason = null, CancellationToken ct = default)
     {
         if (!_switch.Enabled)
             return new(false, ReleaseMandateRearm.SwitchedOff);
-        var acknowledged = acknowledgedMandateIds ?? [];
-        if (acknowledged.Count > 0 && string.IsNullOrWhiteSpace(acknowledgedByUserId))
+        var acknowledged = acknowledgedMandateIds?.Where(id => !string.IsNullOrWhiteSpace(id)).ToList() ?? [];
+        if (acknowledged.Count == 0)
+            return new(false, ReleaseMandateRearm.MandateIdsRequired);
+        if (string.IsNullOrWhiteSpace(acknowledgedByUserId))
             return new(false, ReleaseMandateRearm.AcknowledgerRequired);
-        return await _store.RearmAsync(allocationId, acknowledged, acknowledgedByUserId, _clock.GetUtcNow(), ct);
+        if (string.IsNullOrWhiteSpace(reason))
+            return new(false, ReleaseMandateRearm.ReasonRequired);
+        return await _store.RearmAsync(allocationId, acknowledged, acknowledgedByUserId, reason.Trim(), _clock.GetUtcNow(), ct);
     }
 
     /// <inheritdoc />
@@ -104,58 +115,84 @@ public sealed class ReleaseMandateService : IReleaseMandateService
             cursor = page[^1];
         }
 
+        var budget = new ReleaseMandateCallBudget(_limits.MaximumNodeCallsPerSweep);
         int claimed = 0, activated = 0, released = 0, review = 0, ambiguous = 0, notReady = 0;
         foreach (var id in work)
         {
             ct.ThrowIfCancellationRequested();
-            var claim = await _store.TryClaimAsync(id, Now(), ClaimLease, ct);
+            // Budget gate: a row is claimed (and so touched) only while node calls remain; the rest wait for the next sweep.
+            if (budget.Exhausted)
+            {
+                _logger.LogWarning("Release mandate sweep stopped at its node-call budget ({Spent} calls); remaining windows wait for the next sweep.", budget.Spent);
+                break;
+            }
+
+            var claim = await _store.TryClaimAsync(id, Now(), _limits.LeaseOverride ?? ClaimLease, ct);
             if (claim is null)
                 continue;
             claimed++;
 
+            var attempt = claim.Order.Attempt;
             var polling = claim.ClaimedState == ReleaseMandateStates.Active;
-            Task RecordIntent(ReleaseMandateIntent intent, CancellationToken token) => _store.RecordIntentAsync(claim.Order.Attempt.Id, intent, token);
-            var outcome = polling
-                ? await _node.ReadAsync(claim.Order, Now(), RecordIntent, ct)
-                : await _node.EnsureMandateAsync(claim.Order, Now(), RecordIntent, ct);
+            Task RecordIntent(ReleaseMandateIntent intent, CancellationToken token) => _store.RecordIntentAsync(attempt.Id, attempt.LeaseToken, intent, token);
+            ReleaseMandateOutcome outcome;
+            try
+            {
+                outcome = polling
+                    ? await _node.ReadAsync(claim.Order, Now(), RecordIntent, budget, ct)
+                    : await _node.EnsureMandateAsync(claim.Order, Now(), RecordIntent, budget, ct);
+            }
+            catch (ReleaseMandateLeaseLostException lost)
+            {
+                // Another worker owns the row now; this one sent nothing and records nothing.
+                _logger.LogWarning(lost, "Release mandate for allocation {AllocationId} abandoned: the lease was lost.", id);
+                continue;
+            }
+
+            if (!polling && attempt.AttemptCount >= _limits.MaximumAttempts
+                && outcome.Kind is ReleaseMandateOutcomeKind.NotReady or ReleaseMandateOutcomeKind.Ambiguous)
+                outcome = ReleaseMandateOutcome.NeedsReview(outcome.MandateId,
+                    $"Gave up after {attempt.AttemptCount} attempts; last code {outcome.Code ?? "none"}: {outcome.Reason}", AttemptsExhausted);
+
             var at = Now();
             var next = at + ClaimLease;
+            async Task<bool> Complete(string? nextState, bool synced, ReleaseMandateAttemptResult result)
+                => await _store.CompleteAsync(id, attempt.Id, attempt.LeaseToken, claim.ClaimedState, nextState, at, synced, result, ct);
 
             switch (outcome.Kind)
             {
                 case ReleaseMandateOutcomeKind.Released:
-                    if (await _store.CompleteAsync(id, claim.ClaimedState, ReleaseMandateStates.Released, at, synced: true,
-                            new(ReleaseMandateAttemptState.RELEASED, outcome.MandateId, outcome.OperationId, null, null, null), ct))
+                    if (await Complete(ReleaseMandateStates.Released, true,
+                            new(ReleaseMandateAttemptState.RELEASED, outcome.MandateId, outcome.OperationId, null, null, null)))
                         released++;
                     break;
                 case ReleaseMandateOutcomeKind.Active:
                     // Accepted and waiting on AZOA's own worker: PENDING with a mandate id, polled each lease.
-                    var accepted = await _store.CompleteAsync(id, claim.ClaimedState, ReleaseMandateStates.Active, at, synced: !polling,
-                        new(ReleaseMandateAttemptState.PENDING, outcome.MandateId, null, null, null, next), ct);
-                    if (accepted && !polling)
+                    if (await Complete(ReleaseMandateStates.Active, !polling,
+                            new(ReleaseMandateAttemptState.PENDING, outcome.MandateId, null, null, null, next)) && !polling)
                         activated++;
                     break;
                 case ReleaseMandateOutcomeKind.NeedsReview:
                     _logger.LogWarning("Release mandate for allocation {AllocationId} window {HoldId} needs review (mandate {MandateId}, code {Code}): {Reason}",
                         id, claim.Order.WorkerHoldId, outcome.MandateId, outcome.Code, outcome.Reason);
-                    if (await _store.CompleteAsync(id, claim.ClaimedState, ReleaseMandateStates.NeedsReview, at, synced: true,
-                            new(ReleaseMandateAttemptState.NEEDS_REVIEW, outcome.MandateId, null, outcome.Code, outcome.Reason, null), ct))
+                    if (await Complete(ReleaseMandateStates.NeedsReview, true,
+                            new(ReleaseMandateAttemptState.NEEDS_REVIEW, outcome.MandateId, null, outcome.Code, outcome.Reason, null)))
                         review++;
                     break;
                 case ReleaseMandateOutcomeKind.NotReady:
                     // Definite: no mandate came of this attempt. Hand the mirror back; the attempt row backs off one lease.
                     _logger.LogWarning("Release mandate for allocation {AllocationId} window {HoldId} refused (code {Code}); retrying after backoff: {Reason}",
                         id, claim.Order.WorkerHoldId, outcome.Code, outcome.Reason);
-                    await _store.CompleteAsync(id, claim.ClaimedState, claim.PreviousState, at, synced: false,
-                        new(ReleaseMandateAttemptState.REFUSED, null, null, outcome.Code, outcome.Reason, next), ct);
+                    await Complete(claim.PreviousState, false,
+                        new(ReleaseMandateAttemptState.REFUSED, null, null, outcome.Code, outcome.Reason, next));
                     notReady++;
                     break;
                 case ReleaseMandateOutcomeKind.Ambiguous:
                     // Unknown whether AZOA acted: stays claimed as UNKNOWN; the next attempt lists mandates, then resends the same request.
                     _logger.LogWarning("Release mandate for allocation {AllocationId} window {HoldId} outcome unknown (code {Code}); will retry: {Reason}",
                         id, claim.Order.WorkerHoldId, outcome.Code, outcome.Reason);
-                    await _store.CompleteAsync(id, claim.ClaimedState, claim.ClaimedState, at, synced: false,
-                        new(ReleaseMandateAttemptState.UNKNOWN, outcome.MandateId, null, outcome.Code, outcome.Reason, next), ct);
+                    await Complete(claim.ClaimedState, false,
+                        new(ReleaseMandateAttemptState.UNKNOWN, outcome.MandateId, null, outcome.Code, outcome.Reason, next));
                     ambiguous++;
                     break;
             }

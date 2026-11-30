@@ -139,6 +139,7 @@ public sealed class ReleaseMandateFlowTests : IAsyncLifetime
         var at = Window.AddMinutes(1);
         _azoa.CrashOnNextOffer = true;
         await FluentActions.Awaiting(() => SweepAsync(at)).Should().ThrowAsync<ProcessCrash>();
+        await Task.Delay(1500);
 
         var crashed = (await AttemptsAsync()).Single();
         crashed.state.Should().Be(ReleaseMandateAttemptState.PENDING);
@@ -304,7 +305,7 @@ public sealed class ReleaseMandateFlowTests : IAsyncLifetime
     }
 
     [PostgresFact]
-    public async Task RevokedMandateStopsTheWindowUntilAnOperatorAcknowledgesItByName()
+    public async Task RevokedMandateStopsTheWindowUntilAnOperatorAcknowledgesItByNameWithAReason()
     {
         var at = Window.AddMinutes(1);
         await SweepAsync(at);
@@ -315,26 +316,47 @@ public sealed class ReleaseMandateFlowTests : IAsyncLifetime
         (await StateAsync()).Should().Be(ReleaseMandateStates.NeedsReview);
 
         var service = Service();
-        (await service.RearmAsync("alloc-1", [revoked])).Should().Be(new ReleaseMandateRearm(false, ReleaseMandateRearm.AcknowledgerRequired));
-        (await service.RearmAsync("alloc-1", [revoked], "nobody")).Refusal.Should().Be(ReleaseMandateRearm.AcknowledgerRequired);
+        (await service.RearmAsync("alloc-1", [], "operator", "why")).Refusal.Should().Be(ReleaseMandateRearm.MandateIdsRequired);
+        (await service.RearmAsync("alloc-1", [revoked], null, "why")).Refusal.Should().Be(ReleaseMandateRearm.AcknowledgerRequired);
+        (await service.RearmAsync("alloc-1", [revoked], "nobody", "why")).Refusal.Should().Be(ReleaseMandateRearm.AcknowledgerRequired);
+        (await service.RearmAsync("alloc-1", [revoked], "operator", "  ")).Refusal.Should().Be(ReleaseMandateRearm.ReasonRequired);
         (await StateAsync()).Should().Be(ReleaseMandateStates.NeedsReview);
 
-        (await service.RearmAsync("alloc-1")).Rearmed.Should().BeTrue("a plain re-arm only returns the window to Held");
-        await SweepAsync(at + AfterLease + AfterLease);
-        (await StateAsync()).Should().Be(ReleaseMandateStates.NeedsReview, "the revocation is still unacknowledged");
-        _azoa.Offers.Should().ContainSingle();
-
-        (await service.RearmAsync("alloc-1", [revoked], "operator")).Rearmed.Should().BeTrue();
+        (await service.RearmAsync("alloc-1", [revoked], "operator", "Owner revoked it on purpose; offering again")).Rearmed.Should().BeTrue();
         await using (var db = NewContext())
         {
             var acknowledgement = await db.ReleaseMandateAcknowledgements.SingleAsync();
-            (acknowledgement.mandateId, acknowledgement.tokenAllocationId, acknowledgement.acknowledgedByUserId).Should().Be((revoked, "alloc-1", "operator"));
+            (acknowledgement.mandateId, acknowledgement.tokenAllocationId, acknowledgement.acknowledgedByUserId, acknowledgement.note)
+                .Should().Be((revoked, "alloc-1", "operator", "Owner revoked it on purpose; offering again"));
         }
 
         await SweepAsync(at + AfterLease * 3);
         _azoa.Offers.Should().HaveCount(2);
         (await AttemptsAsync()).Single().requestKey.Should().NotBe(JsonDocument.Parse(_azoa.Offers[0]).RootElement.GetProperty("requestId").GetGuid().ToString("N"));
         (await StateAsync()).Should().Be(ReleaseMandateStates.Active);
+    }
+
+    [PostgresFact]
+    public async Task RearmNeverResetsAWindowByDefaultAndRefusesAnIdAcknowledgedElsewhere()
+    {
+        await AddAsync(Allocation("alloc-2", Window));
+        await using (var db = NewContext())
+        {
+            await db.Users.Where(user => user.id == "worker").ExecuteUpdateAsync(set => set.SetProperty(user => user.azoaWalletAddress, "SOMEONEELSESWALLET"));
+            db.ReleaseMandateAcknowledgements.Add(new ReleaseMandateAcknowledgement
+            {
+                id = "ack-elsewhere", tokenAllocationId = "alloc-2", mandateId = "shared", acknowledgedByUserId = "operator", acknowledgedAt = DateTime.UtcNow,
+            });
+            await db.SaveChangesAsync();
+        }
+
+        await SweepAsync(Window.AddMinutes(1));
+        (await StateAsync()).Should().Be(ReleaseMandateStates.NeedsReview, "the wallet mismatch stops the window");
+
+        var service = Service();
+        (await service.RearmAsync("alloc-1", null, "operator", "retry")).Refusal.Should().Be(ReleaseMandateRearm.MandateIdsRequired);
+        (await service.RearmAsync("alloc-1", ["shared"], "operator", "retry")).Refusal.Should().Be(ReleaseMandateRearm.AcknowledgedElsewhere);
+        (await StateAsync()).Should().Be(ReleaseMandateStates.NeedsReview);
     }
 
     [PostgresFact]
@@ -433,15 +455,178 @@ public sealed class ReleaseMandateFlowTests : IAsyncLifetime
     }
 
     [PostgresFact]
-    public async Task NodeWithoutLiabilityTermsSendsNoOfferAndRecordsARefusal()
+    public async Task NodeWithoutLiabilityTermsIsPermanentSoItGoesToReviewWithNoOffer()
     {
         _azoa.ExposeHoldTerms = false;
         var sweep = await SweepAsync(Window.AddMinutes(1));
 
-        sweep.NotReady.Should().Be(1);
+        sweep.NeedsReview.Should().Be(1);
         _azoa.Offers.Should().BeEmpty();
         (await AttemptsAsync()).Single().failureCode.Should().Be("LIABILITY_TERMS_UNAVAILABLE");
-        (await StateAsync()).Should().Be(AzoaHoldStates.Held);
+        (await StateAsync()).Should().Be(ReleaseMandateStates.NeedsReview);
+    }
+
+    [PostgresFact]
+    public async Task HoldForAnotherBeneficiaryIsPermanentSoItGoesToReviewWithNoOffer()
+    {
+        _azoa.BeneficiaryOverride = Guid.NewGuid();
+        await SweepAsync(Window.AddMinutes(1));
+
+        _azoa.Offers.Should().BeEmpty();
+        (await AttemptsAsync()).Single().failureCode.Should().Be("HOLD_MISMATCH");
+        (await StateAsync()).Should().Be(ReleaseMandateStates.NeedsReview);
+    }
+
+    [PostgresFact]
+    public async Task HoldQuantityThatIsNotTheAllocationsGoesToReviewWithNoOffer()
+    {
+        _azoa.HoldQuantity = "11";
+        await SweepAsync(Window.AddMinutes(1));
+
+        _azoa.Offers.Should().BeEmpty();
+        (await AttemptsAsync()).Single().failureCode.Should().Be("QUANTITY_MISMATCH");
+        (await StateAsync()).Should().Be(ReleaseMandateStates.NeedsReview);
+    }
+
+    [PostgresFact]
+    public async Task RefusalsStopAtTheAttemptCapAndMakeNoFurtherCall()
+    {
+        _azoa.AlwaysRefuseOffer = (HttpStatusCode.Conflict, "HOLD_BUSY");
+        var limits = new ReleaseMandateLimits(3, 1000, 24);
+        var at = Window.AddMinutes(1);
+        for (var round = 0; round < 3; round++)
+            await SweepAsync(at + AfterLease * round, Service(limits: limits));
+
+        var attempt = (await AttemptsAsync()).Single();
+        attempt.state.Should().Be(ReleaseMandateAttemptState.NEEDS_REVIEW);
+        attempt.failureCode.Should().Be("ATTEMPTS_EXHAUSTED");
+        attempt.attemptCount.Should().Be(3);
+        (await StateAsync()).Should().Be(ReleaseMandateStates.NeedsReview);
+
+        await SweepAsync(at + AfterLease * 6, Service(limits: limits));
+        _azoa.Offers.Should().HaveCount(3, "past the cap nothing is sent");
+    }
+
+    [PostgresFact]
+    public async Task SweepStopsAtItsNodeCallBudgetAndLeavesTheRestUntouched()
+    {
+        await AddAsync(Allocation("alloc-2", Window.AddDays(1)));
+        await AddAsync(Allocation("alloc-3", Window.AddDays(2)));
+        var at = Window.AddDays(3);
+
+        var first = await SweepAsync(at, Service(limits: new ReleaseMandateLimits(20, 4, 24)));
+
+        first.Claimed.Should().Be(1, "one row spends the whole budget");
+        (await AttemptsAsync("alloc-2")).Should().BeEmpty();
+        (await AttemptsAsync("alloc-3")).Should().BeEmpty();
+        (await StateAsync("alloc-2")).Should().Be(AzoaHoldStates.Held);
+
+        await SweepAsync(at + AfterLease, Service());
+        (await StateAsync("alloc-2")).Should().Be(ReleaseMandateStates.Active);
+        (await StateAsync("alloc-3")).Should().Be(ReleaseMandateStates.Active);
+    }
+
+    [PostgresFact]
+    public async Task StartedReleaseThatNeverFinishesGoesToReviewAfterTheLimitWithAnOperatorMessage()
+    {
+        var at = Window.AddMinutes(1);
+        await SweepAsync(at);
+        _azoa.StartOperation("operation-stuck");
+
+        await SweepAsync(Window.AddHours(2));
+        (await AttemptsAsync()).Single().state.Should().Be(ReleaseMandateAttemptState.PENDING, "still inside the limit");
+
+        await SweepAsync(Window.AddHours(25));
+        var attempt = (await AttemptsAsync()).Single();
+        attempt.state.Should().Be(ReleaseMandateAttemptState.NEEDS_REVIEW);
+        attempt.failureCode.Should().Be("OPERATION_STUCK");
+        attempt.lastFailureMessage.Should().Contain("contact the operator");
+        (await StateAsync()).Should().Be(ReleaseMandateStates.NeedsReview);
+    }
+
+    [PostgresFact]
+    public async Task OnlyTheCurrentWindowsAttemptIsEverCompletedOrRearmed()
+    {
+        await using (var db = NewContext())
+        {
+            db.ReleaseMandateAttempts.Add(new ReleaseMandateAttempt
+            {
+                id = "older", tokenAllocationId = "alloc-1", holdId = "older-window", windowKey = "older-window-key", requestKey = "older-key",
+                state = ReleaseMandateAttemptState.RELEASED, attemptCount = 1, mandateId = "older-mandate", nodeReceiptReference = "older-operation",
+                createdAt = DateTime.UtcNow, updatedAt = DateTime.UtcNow,
+            });
+            await db.SaveChangesAsync();
+        }
+
+        var at = Window.AddMinutes(1);
+        await SweepAsync(at);
+        var mandate = _azoa.Mandates.Keys.Single();
+        _azoa.SetStatus("Revoked");
+        await SweepAsync(at + AfterLease);
+        (await Service().RearmAsync("alloc-1", [mandate], "operator", "Owner revoked on the node")).Rearmed.Should().BeTrue();
+
+        await using var check = NewContext();
+        var older = await check.ReleaseMandateAttempts.AsNoTracking().SingleAsync(row => row.id == "older");
+        (older.state, older.mandateId, older.requestKey, older.failureCode).Should().Be((ReleaseMandateAttemptState.RELEASED, "older-mandate", "older-key", (string?)null));
+        (await check.ReleaseMandateAttempts.AsNoTracking().SingleAsync(row => row.id != "older")).failureCode.Should().Be("REARMED");
+    }
+
+    [PostgresFact]
+    public async Task ExpiredMandateAtAcceptIsRebuiltUnderANewRequestIdEvenWithIdenticalTerms()
+    {
+        var at = Window.AddMinutes(1);
+        _azoa.RefuseNextAccept = (HttpStatusCode.BadRequest, "MANDATE_EXPIRED");
+        await SweepAsync(at);
+        var refused = (await AttemptsAsync()).Single();
+        refused.failureCode.Should().Be("MANDATE_EXPIRED");
+
+        await SweepAsync(at + AfterLease);
+
+        (await AttemptsAsync()).Single().requestKey.Should().NotBe(refused.requestKey);
+        _azoa.Mandates.Should().ContainSingle();
+    }
+
+    [PostgresFact]
+    public async Task AWorkerWhoseLeaseWasTakenOverCanNeitherRecordIntentNorComplete()
+    {
+        var store = new EfReleaseMandateStore(NewContext(), Options.Create(new AzoaSettings { ChainType = "Algorand" }));
+        var at = Window.AddMinutes(1);
+        var workerA = await store.TryClaimAsync("alloc-1", at, TimeSpan.FromSeconds(1));
+        workerA.Should().NotBeNull();
+        await Task.Delay(1600);
+
+        var other = new EfReleaseMandateStore(NewContext(), Options.Create(new AzoaSettings { ChainType = "Algorand" }));
+        var workerB = await other.TryClaimAsync("alloc-1", at.AddHours(1), ReleaseMandateService.ClaimLease);
+        workerB.Should().NotBeNull("the first lease ran out");
+        var intentB = new ReleaseMandateIntent(Guid.NewGuid().ToString("N"), at.AddDays(30), "hash-b");
+        await other.RecordIntentAsync(workerB!.Order.Attempt.Id, workerB.Order.Attempt.LeaseToken, intentB);
+
+        var stale = workerA!.Order.Attempt;
+        await FluentActions.Awaiting(() => store.RecordIntentAsync(stale.Id, stale.LeaseToken,
+                new ReleaseMandateIntent(Guid.NewGuid().ToString("N"), at.AddDays(30), "hash-a")))
+            .Should().ThrowAsync<ReleaseMandateLeaseLostException>();
+        (await store.CompleteAsync("alloc-1", stale.Id, stale.LeaseToken, ReleaseMandateStates.Pending, ReleaseMandateStates.Released, at, true,
+            new(ReleaseMandateAttemptState.RELEASED, "m", "op", null, null, null))).Should().BeFalse();
+
+        var row = (await AttemptsAsync()).Single();
+        (row.requestKey, row.requestPayloadHash, row.state).Should().Be((intentB.RequestKey, "hash-b", ReleaseMandateAttemptState.PENDING));
+        (await StateAsync()).Should().Be(ReleaseMandateStates.Pending);
+    }
+
+    [PostgresFact]
+    public async Task AnExpiredLeaseAloneRefusesIntentAndCompletion()
+    {
+        var store = new EfReleaseMandateStore(NewContext(), Options.Create(new AzoaSettings { ChainType = "Algorand" }));
+        var claim = await store.TryClaimAsync("alloc-1", Window.AddMinutes(1), TimeSpan.FromSeconds(1));
+        await Task.Delay(1600);
+
+        var attempt = claim!.Order.Attempt;
+        await FluentActions.Awaiting(() => store.RecordIntentAsync(attempt.Id, attempt.LeaseToken,
+                new ReleaseMandateIntent(Guid.NewGuid().ToString("N"), Window.AddDays(30), "hash")))
+            .Should().ThrowAsync<ReleaseMandateLeaseLostException>();
+        (await store.CompleteAsync("alloc-1", attempt.Id, attempt.LeaseToken, ReleaseMandateStates.Pending, ReleaseMandateStates.NeedsReview,
+            Window, true, new(ReleaseMandateAttemptState.NEEDS_REVIEW, null, null, "X", null, null))).Should().BeFalse();
+        (await AttemptsAsync()).Single().requestPayloadHash.Should().BeNull();
     }
 
     [PostgresFact]
@@ -588,15 +773,16 @@ public sealed class ReleaseMandateFlowTests : IAsyncLifetime
     }
 
     private ReleaseMandateService Service(ReleaseMandateSwitch? releaseSwitch = null, ArdaNovaDbContext? context = null,
-        int pageSize = 50, int maximumPerRun = 200)
+        int pageSize = 50, int maximumPerRun = 200, ReleaseMandateLimits? limits = null)
     {
+        limits ??= new ReleaseMandateLimits(20, 1000, 24, TimeSpan.FromSeconds(1));
         var settings = Options.Create(new AzoaSettings { TenantId = Tenant.ToString(), ChainType = "Algorand" });
         var http = new HttpClient(_azoa) { BaseAddress = new Uri("https://azoa.test") };
         var terms = new ReleaseMandateTerms("ALGO", 6, "2000", "0", "0", 30);
-        var client = new AzoaReleaseMandateClient(http, NullLogger<AzoaReleaseMandateClient>.Instance, settings, terms);
+        var client = new AzoaReleaseMandateClient(http, NullLogger<AzoaReleaseMandateClient>.Instance, settings, terms, limits);
         return new ReleaseMandateService(releaseSwitch ?? new ReleaseMandateSwitch(true),
             new EfReleaseMandateStore(context ?? NewContext(), settings), [client], NullLogger<ReleaseMandateService>.Instance,
-            _clock, pageSize, maximumPerRun);
+            _clock, pageSize, maximumPerRun, limits);
     }
 
     private async Task<string?> StateAsync(string id = "alloc-1")
@@ -695,6 +881,9 @@ public sealed class ReleaseMandateFlowTests : IAsyncLifetime
         public readonly ConcurrentDictionary<string, FakeMandate> Mandates = new();
         private readonly ConcurrentDictionary<Guid, FakeOffer> _offers = new();
         private readonly ConcurrentDictionary<string, FakeHold> _holds = new();
+        public (HttpStatusCode Status, string Code)? AlwaysRefuseOffer, RefuseNextAccept;
+        public Guid? BeneficiaryOverride;
+        public string HoldQuantity = "10";
         public bool TimeOutNextOffer, TimeOutNextAccept, CrashOnNextOffer, ExposeHoldTerms = true, LazyExpiry = true, BumpHoldVersionBeforeNextOffer;
         public (HttpStatusCode Status, string? Code, string Message)? RefuseNextOffer;
         public TimeSpan? AdvanceClockOnFirstOffer, AdvanceClockAfterOffer;
@@ -709,6 +898,11 @@ public sealed class ReleaseMandateFlowTests : IAsyncLifetime
                 mandate.OperationId = operationId;
                 _holds[mandate.RecordId].ActiveMandateId = null;
             }
+        }
+
+        public void StartOperation(string operationId)
+        {
+            foreach (var (_, mandate) in Mandates) mandate.OperationId = operationId;
         }
 
         public void SetStatus(string status)
@@ -733,8 +927,8 @@ public sealed class ReleaseMandateFlowTests : IAsyncLifetime
                 return Ok(new
                 {
                     holdRecordId = path[path.LastIndexOf('/')..].TrimStart('/'),
-                    holdId = "window", asset = Asset, quantityBaseUnits = "10", state = "Held",
-                    beneficiaryUserId = WorkerAvatar, activeReleaseMandateId = hold.ActiveMandateId,
+                    holdId = "window", asset = Asset, quantityBaseUnits = HoldQuantity, state = "Held",
+                    beneficiaryUserId = BeneficiaryOverride ?? WorkerAvatar, activeReleaseMandateId = hold.ActiveMandateId,
                     releaseNotBefore = (DateTimeOffset?)null,
                     version = ExposeHoldTerms ? hold.Version : (long?)null,
                     definitionHash = ExposeHoldTerms ? DefinitionHash : null,
@@ -770,6 +964,7 @@ public sealed class ReleaseMandateFlowTests : IAsyncLifetime
             var notBefore = terms.GetProperty("notBefore").GetDateTimeOffset();
             if (CrashOnNextOffer) { CrashOnNextOffer = false; lock (Offers) Offers.RemoveAt(Offers.Count - 1); throw new ProcessCrash(); }
             if (AdvanceClockOnFirstOffer is { } advance) { AdvanceClockOnFirstOffer = null; clock.Advance(advance); }
+            if (AlwaysRefuseOffer is { } always) return Refuse(always.Status, always.Code, "Refused.");
             if (RefuseNextOffer is { } refusal) { RefuseNextOffer = null; return Refuse(refusal.Status, refusal.Code, refusal.Message); }
             if (TimeOutWindows.Contains(notBefore)) throw new TaskCanceledException("timeout");
             var requestId = root.GetProperty("requestId").GetGuid();
@@ -817,6 +1012,7 @@ public sealed class ReleaseMandateFlowTests : IAsyncLifetime
             var offer = _offers.Values.SingleOrDefault(item => item.Id == id);
             if (offer is null) return Refuse("NOT_FOUND", "The original disclosure was not found.");
             if (offer.RequestHash != requestHash) return Refuse("TERMS_CHANGED", "The disclosure hash does not match the saved offer.");
+            if (RefuseNextAccept is { } refusal) { RefuseNextAccept = null; return Refuse(refusal.Status, refusal.Code, "Refused."); }
             var terms = JsonDocument.Parse(offer.Body).RootElement.GetProperty("terms");
             var recordId = terms.GetProperty("holdRecordId").GetString()!;
             var expiresAt = terms.GetProperty("expiresAt").GetDateTimeOffset();

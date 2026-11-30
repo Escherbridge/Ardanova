@@ -17,12 +17,15 @@ public interface IReleaseMandateService
     /// Acknowledged revoked/cancelled mandate ids are recorded with who acknowledged them; only then may the window offer again.
     /// </summary>
     Task<ReleaseMandateRearm> RearmAsync(string allocationId, IReadOnlyCollection<string>? acknowledgedMandateIds = null,
-        string? acknowledgedByUserId = null, CancellationToken ct = default);
+        string? acknowledgedByUserId = null, string? reason = null, CancellationToken ct = default);
 }
 
 /// <summary>Re-arm answer: done, or refused with the reason.</summary>
 public sealed record ReleaseMandateRearm(bool Rearmed, string? Refusal)
 {
+    public const string ReasonRequired = "A re-arm needs a reason, recorded with the acknowledgement.";
+    public const string MandateIdsRequired = "A re-arm needs the revoked or cancelled mandate ids it acknowledges; it never resets a window by default.";
+    public const string AcknowledgedElsewhere = "A mandate id is already acknowledged under another allocation.";
     public const string AcknowledgerRequired = "Acknowledging a revoked or cancelled mandate needs the user who acknowledged it.";
     public const string SwitchedOff = "Release mandates are switched off.";
     public const string NotInReview = "The window is not in review.";
@@ -71,12 +74,43 @@ public static class ReleaseMandateStates
     public const string Released = "Released";
 }
 
+/// <summary>Per-sweep ceilings on retries, outbound node calls and how long a started release may run.</summary>
+public sealed record ReleaseMandateLimits(int MaximumAttempts, int MaximumNodeCallsPerSweep, int OperationInFlightHours, TimeSpan? LeaseOverride = null)
+{
+    public const string Section = "Azoa:ReleaseMandates";
+
+    /// <summary>Conservative defaults: 20 attempts per window, 60 node calls per sweep, 24 hours for a started release.</summary>
+    public static readonly ReleaseMandateLimits Default = new(20, 60, 24);
+
+    public static ReleaseMandateLimits FromConfiguration(IConfiguration configuration)
+    {
+        ArgumentNullException.ThrowIfNull(configuration);
+        int Read(string key, int fallback) => int.TryParse(configuration[$"{Section}:{key}"], out var value) && value > 0 ? value : fallback;
+        return new(Read("MaximumAttempts", Default.MaximumAttempts), Read("MaximumNodeCallsPerSweep", Default.MaximumNodeCallsPerSweep),
+            Read("OperationInFlightHours", Default.OperationInFlightHours));
+    }
+}
+
+/// <summary>Counts outbound node calls in one sweep; the sweep starts no new row once the ceiling is reached.</summary>
+public sealed class ReleaseMandateCallBudget(int ceiling)
+{
+    private int _spent;
+    public int Spent => Volatile.Read(ref _spent);
+    public bool Exhausted => Spent >= ceiling;
+    public void Spend() => Interlocked.Increment(ref _spent);
+}
+
+/// <summary>The attempt's lease ran out and another worker took over; this worker must send and record nothing more.</summary>
+public sealed class ReleaseMandateLeaseLostException(string attemptId)
+    : Exception($"The lease on release mandate attempt {attemptId} is no longer held; nothing was sent.");
+
 /// <summary>The request the node call will carry, persisted BEFORE the call so a retry resends the same request id.</summary>
 public sealed record ReleaseMandateIntent(string RequestKey, DateTimeOffset ExpiresAt, string PayloadHash);
 
 /// <summary>The durable attempt row as a claim saw it.</summary>
 public sealed record ReleaseMandateAttemptSnapshot(
-    string Id, string RequestKey, int AttemptCount, DateTimeOffset? ExpiresAt, string? PayloadHash, string? FailureCode, string? MandateId);
+    string Id, string RequestKey, int AttemptCount, DateTimeOffset? ExpiresAt, string? PayloadHash, string? FailureCode, string? MandateId,
+    DateTime LeaseToken);
 
 /// <summary>One worker window a claim handed to the node port. Built only from the locked row.</summary>
 public sealed record ReleaseMandateOrder(
@@ -87,6 +121,7 @@ public sealed record ReleaseMandateOrder(
     string? RecipientAvatarId,
     string? RecipientWalletId,
     string? RecipientWalletAddress,
+    string ExpectedQuantityBaseUnits,
     ReleaseMandateAttemptSnapshot Attempt,
     IReadOnlySet<string> AcknowledgedMandateIds);
 
@@ -125,11 +160,11 @@ public interface IReleaseMandateNode
     /// commit the request before the offer is sent.
     /// </summary>
     Task<ReleaseMandateOutcome> EnsureMandateAsync(ReleaseMandateOrder order, DateTimeOffset now,
-        Func<ReleaseMandateIntent, CancellationToken, Task> recordIntent, CancellationToken ct = default);
+        Func<ReleaseMandateIntent, CancellationToken, Task> recordIntent, ReleaseMandateCallBudget budget, CancellationToken ct = default);
 
     /// <summary>Reads the window's mandate for AZOA's receipt.</summary>
     Task<ReleaseMandateOutcome> ReadAsync(ReleaseMandateOrder order, DateTimeOffset now,
-        Func<ReleaseMandateIntent, CancellationToken, Task> recordIntent, CancellationToken ct = default);
+        Func<ReleaseMandateIntent, CancellationToken, Task> recordIntent, ReleaseMandateCallBudget budget, CancellationToken ct = default);
 }
 
 /// <summary>What one attempt ended as, written with the mirror transition in one transaction.</summary>
@@ -149,16 +184,22 @@ public interface IReleaseMandateStore
     /// <summary>Locks the row, re-checks maturity and state, and writes the attempt intent (PENDING, lease). Null when not claimable.</summary>
     Task<ReleaseMandateClaim?> TryClaimAsync(string allocationId, DateTimeOffset now, TimeSpan lease, CancellationToken ct = default);
 
-    /// <summary>Commits the exact request an attempt is about to send. Always precedes the offer call.</summary>
-    Task RecordIntentAsync(string attemptId, ReleaseMandateIntent intent, CancellationToken ct = default);
+    /// <summary>
+    /// Commits the exact request an attempt is about to send. Always precedes the offer call. Fenced: throws
+    /// <see cref="ReleaseMandateLeaseLostException"/> unless the caller still holds the lease it claimed, judged on the database clock.
+    /// </summary>
+    Task RecordIntentAsync(string attemptId, DateTime leaseToken, ReleaseMandateIntent intent, CancellationToken ct = default);
 
-    /// <summary>Locks the row and moves the mirror from <paramref name="expectedState"/> only, writing the attempt result. False when the row moved on.</summary>
-    Task<bool> CompleteAsync(string allocationId, string expectedState, string? nextState, DateTimeOffset now, bool synced,
-        ReleaseMandateAttemptResult result, CancellationToken ct = default);
+    /// <summary>
+    /// Locks the row and moves the mirror from <paramref name="expectedState"/> only, writing the result to that one attempt.
+    /// False when the lease was lost or the row moved on; nothing is written then.
+    /// </summary>
+    Task<bool> CompleteAsync(string allocationId, string attemptId, DateTime leaseToken, string expectedState, string? nextState,
+        DateTimeOffset now, bool synced, ReleaseMandateAttemptResult result, CancellationToken ct = default);
 
-    /// <summary>Operator re-arm under the row lock: records acknowledgements, resets the attempt, returns the mirror to Held.</summary>
+    /// <summary>Operator re-arm under the row lock: records acknowledgements, resets the current window's attempt, returns the mirror to Held.</summary>
     Task<ReleaseMandateRearm> RearmAsync(string allocationId, IReadOnlyCollection<string> acknowledgedMandateIds,
-        string? acknowledgedByUserId, DateTimeOffset now, CancellationToken ct = default);
+        string acknowledgedByUserId, string reason, DateTimeOffset now, CancellationToken ct = default);
 }
 
 /// <summary>A held claim: the state it was taken from, the state it now holds, and the order it carries.</summary>

@@ -71,17 +71,23 @@ public sealed class AzoaReleaseMandateClient : IReleaseMandateNode
     private readonly ILogger<AzoaReleaseMandateClient> _logger;
     private readonly AzoaSettings _settings;
     private readonly ReleaseMandateTerms _terms;
+    private readonly ReleaseMandateLimits _limits;
+
+    /// <summary>The sweep's node-call budget for the call chain in flight; flows with the async context.</summary>
+    private readonly AsyncLocal<ReleaseMandateCallBudget?> _budget = new();
 
     public AzoaReleaseMandateClient(
         HttpClient http,
         ILogger<AzoaReleaseMandateClient> logger,
         IOptions<AzoaSettings> settings,
-        ReleaseMandateTerms terms)
+        ReleaseMandateTerms terms,
+        ReleaseMandateLimits limits)
     {
         _http = http;
         _logger = logger;
         _settings = settings.Value;
         _terms = terms;
+        _limits = limits;
     }
 
     /// <summary>
@@ -99,8 +105,9 @@ public sealed class AzoaReleaseMandateClient : IReleaseMandateNode
 
     /// <inheritdoc />
     public async Task<ReleaseMandateOutcome> EnsureMandateAsync(ReleaseMandateOrder order, DateTimeOffset now,
-        Func<ReleaseMandateIntent, CancellationToken, Task> recordIntent, CancellationToken ct = default)
+        Func<ReleaseMandateIntent, CancellationToken, Task> recordIntent, ReleaseMandateCallBudget budget, CancellationToken ct = default)
     {
+        _budget.Value = budget;
         if (DescribeUnready(order) is { } unready)
             return ReleaseMandateOutcome.NotReady(unready, "LOCAL_NOT_READY");
         var actor = Guid.Parse(_settings.TenantId);
@@ -121,10 +128,13 @@ public sealed class AzoaReleaseMandateClient : IReleaseMandateNode
             return stop;
         var (recordId, hold) = (liability.RecordId!, liability.Hold!);
         if (hold.Version is null || string.IsNullOrWhiteSpace(hold.DefinitionHash))
-            return ReleaseMandateOutcome.NotReady(LiabilityTermsUnavailable, "LIABILITY_TERMS_UNAVAILABLE");
+            return ReleaseMandateOutcome.NeedsReview(null, LiabilityTermsUnavailable, "LIABILITY_TERMS_UNAVAILABLE");
         if (hold.State != AzoaHoldStates.Held || hold.Asset is null
             || !string.Equals(hold.BeneficiaryUserId?.ToString(), order.RecipientAvatarId, StringComparison.OrdinalIgnoreCase))
-            return ReleaseMandateOutcome.NotReady($"AZOA reports window {order.WorkerHoldId} as {hold.State} for another beneficiary or asset; not offering.", "HOLD_MISMATCH");
+            return ReleaseMandateOutcome.NeedsReview(null, $"AZOA reports window {order.WorkerHoldId} as {hold.State} for another beneficiary or asset; not offering.", "HOLD_MISMATCH");
+        if (hold.QuantityBaseUnits != order.ExpectedQuantityBaseUnits)
+            return ReleaseMandateOutcome.NeedsReview(null,
+                $"AZOA holds {hold.QuantityBaseUnits ?? "no quantity"} base units for window {order.WorkerHoldId} but the allocation is {order.ExpectedQuantityBaseUnits}; not offering.", "QUANTITY_MISMATCH");
 
         var (requestKey, expiresAt) = DecideRequest(order.Attempt, now, order.NotBefore, _terms.ExpiryDays, hold, recordId, order, out var payloadHash);
         var offerBody = JsonSerializer.Serialize(BuildOffer(order, hold, recordId, Guid.Parse(requestKey), expiresAt), Wire);
@@ -208,8 +218,9 @@ public sealed class AzoaReleaseMandateClient : IReleaseMandateNode
 
     /// <inheritdoc />
     public async Task<ReleaseMandateOutcome> ReadAsync(ReleaseMandateOrder order, DateTimeOffset now,
-        Func<ReleaseMandateIntent, CancellationToken, Task> recordIntent, CancellationToken ct = default)
+        Func<ReleaseMandateIntent, CancellationToken, Task> recordIntent, ReleaseMandateCallBudget budget, CancellationToken ct = default)
     {
+        _budget.Value = budget;
         if (!Guid.TryParse(_settings.TenantId, out var actor) || actor == Guid.Empty)
             return ReleaseMandateOutcome.Ambiguous(null, "Azoa:TenantId is not configured.");
         var records = await RecordCandidatesAsync(order, actor, ct);
@@ -223,7 +234,7 @@ public sealed class AzoaReleaseMandateClient : IReleaseMandateNode
             return outcome;
         // Only a node-reported time-out (Expired, or Active past its expiry with no operation) lets the window ask again.
         return found.Views!.Count > 0
-            ? await EnsureMandateAsync(order, now, recordIntent, ct)
+            ? await EnsureMandateAsync(order, now, recordIntent, budget, ct)
             : ReleaseMandateOutcome.Ambiguous(null, "AZOA lists no mandate for this window.");
     }
 
@@ -233,10 +244,16 @@ public sealed class AzoaReleaseMandateClient : IReleaseMandateNode
     /// never re-offered past unless an operator acknowledged that mandate id. An Active mandate past its expiry with no
     /// operation cannot execute and AZOA frees its hold on the next offer, so it is shown as expired. Null: offer.
     /// </summary>
-    private static ReleaseMandateOutcome? Classify(IReadOnlyList<MandateViewWire> views, DateTimeOffset now, IReadOnlySet<string> acknowledged)
+    private ReleaseMandateOutcome? Classify(IReadOnlyList<MandateViewWire> views, DateTimeOffset now, IReadOnlySet<string> acknowledged)
     {
         if (views.FirstOrDefault(view => view.Status == "Completed" && !string.IsNullOrWhiteSpace(view.OperationId)) is { } receipt)
             return new(ReleaseMandateOutcomeKind.Released, receipt.Id, receipt.OperationId, null);
+        // A release that started and never finished is not polled forever; ArdaNova cannot revoke, so an operator resolves it on the node.
+        if (views.FirstOrDefault(view => view.Status == "Active" && !string.IsNullOrWhiteSpace(view.OperationId)
+                && view.Terms?.NotBefore is { } started && now - started > TimeSpan.FromHours(_limits.OperationInFlightHours)) is { } stuck)
+            return ReleaseMandateOutcome.NeedsReview(stuck.Id,
+                $"AZOA release operation {stuck.OperationId} for mandate {stuck.Id} has not completed {_limits.OperationInFlightHours} hours after the window. ArdaNova cannot revoke it; contact the operator to resolve it on the node.",
+                "OPERATION_STUCK");
         if (views.FirstOrDefault(view => view.Status == "Active" && (!string.IsNullOrWhiteSpace(view.OperationId) || view.Terms?.ExpiresAt > now)) is { } live)
             return new(ReleaseMandateOutcomeKind.Active, live.Id, live.OperationId, null);
         if (views.FirstOrDefault(view => view.Status is "Revoked" or "Cancelled" && (view.Id is null || !acknowledged.Contains(view.Id))) is { } ended)
@@ -369,6 +386,7 @@ public sealed class AzoaReleaseMandateClient : IReleaseMandateNode
         var message = new HttpRequestMessage(method, path + query);
         if (body is not null)
             message.Content = new StringContent(body, Encoding.UTF8, "application/json");
+        _budget.Value?.Spend();
         return await AzoaNodeClient.SendAsync<T>(_http, _logger, message, ct);
     }
 
@@ -590,8 +608,12 @@ public sealed class EfReleaseMandateStore(ArdaNovaDbContext context, IOptions<Az
         var windowKey = WindowKeyFor(chain, row.workerHoldId, row.workerHoldReleasesAt.Value);
         var attempt = await context.ReleaseMandateAttempts.SingleOrDefaultAsync(item => item.windowKey == windowKey, ct);
         // The attempt row decides, under the lock: finished, in review, still leased or backing off all refuse the claim.
-        if (attempt is not null
-            && (!OpenStates.Contains(attempt.state) || attempt.leaseUntil > at || attempt.nextAttemptAt > at))
+        if (attempt is not null && (!OpenStates.Contains(attempt.state) || attempt.nextAttemptAt > at))
+            return null;
+        // A live lease is judged on the database clock, the same clock that stamped it and that fences intent and completion.
+        if (attempt is not null && await context.Database.SqlQuery<int>($@"
+                SELECT count(*)::int AS ""Value"" FROM ""ReleaseMandateAttempt""
+                WHERE ""id"" = {attempt.id} AND ""leaseUntil"" > (clock_timestamp() AT TIME ZONE 'utc')").SingleAsync(ct) == 1)
             return null;
 
         if (attempt is null)
@@ -606,10 +628,16 @@ public sealed class EfReleaseMandateStore(ArdaNovaDbContext context, IOptions<Az
         }
 
         attempt.state = ReleaseMandateAttemptState.PENDING;
-        attempt.attemptCount++;
-        attempt.leaseUntil = at + lease;
+        // Polling an accepted mandate is not a new attempt; only offers count toward the cap.
+        if (claimed != ReleaseMandateStates.Active)
+            attempt.attemptCount++;
         attempt.updatedAt = at;
         await context.SaveChangesAsync(ct);
+        // The lease is stamped and judged on the DATABASE clock; its value is the fencing token.
+        await context.Database.ExecuteSqlInterpolatedAsync(
+            $"UPDATE \"ReleaseMandateAttempt\" SET \"leaseUntil\" = (clock_timestamp() AT TIME ZONE 'utc') + {lease.TotalSeconds} * interval '1 second' WHERE \"id\" = {attempt.id}", ct);
+        var token = await context.Database.SqlQuery<DateTime>(
+            $"SELECT \"leaseUntil\" AS \"Value\" FROM \"ReleaseMandateAttempt\" WHERE \"id\" = {attempt.id}").SingleAsync(ct);
         await context.TokenAllocations.Where(item => item.id == allocationId)
             .ExecuteUpdateAsync(set => set.SetProperty(item => item.workerHoldState, claimed).SetProperty(item => item.updatedAt, at), ct);
         await transaction.CommitAsync(ct);
@@ -619,37 +647,47 @@ public sealed class EfReleaseMandateStore(ArdaNovaDbContext context, IOptions<Az
         var acknowledged = await context.ReleaseMandateAcknowledgements.AsNoTracking()
             .Where(item => item.tokenAllocationId == allocationId).Select(item => item.mandateId).ToListAsync(ct);
         var snapshot = new ReleaseMandateAttemptSnapshot(attempt.id, attempt.requestKey, attempt.attemptCount,
-            attempt.expiresAt is { } expires ? AsUtc(expires) : null, attempt.requestPayloadHash, attempt.failureCode, attempt.mandateId);
+            attempt.expiresAt is { } expires ? AsUtc(expires) : null, attempt.requestPayloadHash, attempt.failureCode, attempt.mandateId, token);
         return new ReleaseMandateClaim(row.workerHoldState, claimed, new ReleaseMandateOrder(
             row.id, chain, row.workerHoldId, AsUtc(row.workerHoldReleasesAt.Value),
-            wallet?.azoaAvatarId, wallet?.azoaWalletId, wallet?.azoaWalletAddress, snapshot, acknowledged.ToHashSet(StringComparer.Ordinal)));
+            wallet?.azoaAvatarId, wallet?.azoaWalletId, wallet?.azoaWalletAddress,
+            row.tokenAmount.ToString(System.Globalization.CultureInfo.InvariantCulture), snapshot, acknowledged.ToHashSet(StringComparer.Ordinal)));
     }
 
     /// <inheritdoc />
-    public async Task RecordIntentAsync(string attemptId, ReleaseMandateIntent intent, CancellationToken ct = default)
+    public async Task RecordIntentAsync(string attemptId, DateTime leaseToken, ReleaseMandateIntent intent, CancellationToken ct = default)
     {
+        // Parameters travel as UTC timestamptz and are cast to the column's UTC wall time with AT TIME ZONE.
         var at = DateTime.UtcNow;
-        // A new key drops a mandate id that belonged to the old one. Only a still-leased PENDING attempt may write.
-        var changed = await context.ReleaseMandateAttempts.Where(item => item.id == attemptId && item.state == ReleaseMandateAttemptState.PENDING && item.leaseUntil != null)
-            .ExecuteUpdateAsync(set => set
-                .SetProperty(item => item.mandateId, item => item.requestKey == intent.RequestKey ? item.mandateId : null)
-                .SetProperty(item => item.requestKey, intent.RequestKey)
-                .SetProperty(item => item.expiresAt, intent.ExpiresAt.UtcDateTime)
-                .SetProperty(item => item.requestPayloadHash, intent.PayloadHash)
-                .SetProperty(item => item.updatedAt, at), ct);
+        var expires = intent.ExpiresAt.UtcDateTime;
+        var token = DateTime.SpecifyKind(leaseToken, DateTimeKind.Utc);
+        // Fence: only the worker holding the exact lease it claimed, still unexpired on the database clock, may write the request.
+        // A new key drops a mandate id that belonged to the old one.
+        var changed = await context.Database.ExecuteSqlInterpolatedAsync($@"
+            UPDATE ""ReleaseMandateAttempt""
+            SET ""mandateId"" = CASE WHEN ""requestKey"" = {intent.RequestKey} THEN ""mandateId"" ELSE NULL END,
+                ""requestKey"" = {intent.RequestKey}, ""expiresAt"" = ({expires} AT TIME ZONE 'utc'), ""requestPayloadHash"" = {intent.PayloadHash}, ""updatedAt"" = ({at} AT TIME ZONE 'utc')
+            WHERE ""id"" = {attemptId} AND ""state"" = 'PENDING' AND ""leaseUntil"" = ({token} AT TIME ZONE 'utc')
+              AND ""leaseUntil"" > (clock_timestamp() AT TIME ZONE 'utc')", ct);
         if (changed != 1)
-            throw new InvalidOperationException($"Release mandate attempt {attemptId} is no longer claimed; the request was not sent.");
+            throw new ReleaseMandateLeaseLostException(attemptId);
     }
 
     /// <inheritdoc />
-    public async Task<bool> CompleteAsync(string allocationId, string expectedState, string? nextState, DateTimeOffset now, bool synced,
-        ReleaseMandateAttemptResult result, CancellationToken ct = default)
+    public async Task<bool> CompleteAsync(string allocationId, string attemptId, DateTime leaseToken, string expectedState, string? nextState,
+        DateTimeOffset now, bool synced, ReleaseMandateAttemptResult result, CancellationToken ct = default)
     {
         var at = now.UtcDateTime;
         var message = result.Message is { Length: > MaximumMessageLength } ? result.Message[..MaximumMessageLength] : result.Message;
         var next = result.NextAttemptAt?.UtcDateTime;
+        var token = DateTime.SpecifyKind(leaseToken, DateTimeKind.Utc);
         await using var transaction = await context.Database.BeginTransactionAsync(ct);
         await LockAsync(allocationId, ct);
+        var holding = await context.Database.SqlQuery<int>($@"
+            SELECT count(*)::int AS ""Value"" FROM ""ReleaseMandateAttempt""
+            WHERE ""id"" = {attemptId} AND ""leaseUntil"" = ({token} AT TIME ZONE 'utc') AND ""leaseUntil"" > (clock_timestamp() AT TIME ZONE 'utc')").SingleAsync(ct);
+        if (holding != 1)
+            return false;
         var changed = synced
             ? await context.TokenAllocations.Where(item => item.id == allocationId && item.workerHoldState == expectedState)
                 .ExecuteUpdateAsync(set => set.SetProperty(item => item.workerHoldState, nextState)
@@ -659,7 +697,7 @@ public sealed class EfReleaseMandateStore(ArdaNovaDbContext context, IOptions<Az
                     .SetProperty(item => item.updatedAt, at), ct);
         if (changed != 1)
             return false;
-        await context.ReleaseMandateAttempts.Where(item => item.tokenAllocationId == allocationId)
+        await context.ReleaseMandateAttempts.Where(item => item.id == attemptId)
             .ExecuteUpdateAsync(set => set
                 .SetProperty(item => item.state, result.State)
                 .SetProperty(item => item.mandateId, item => result.MandateId ?? item.mandateId)
@@ -675,34 +713,36 @@ public sealed class EfReleaseMandateStore(ArdaNovaDbContext context, IOptions<Az
 
     /// <inheritdoc />
     public async Task<ReleaseMandateRearm> RearmAsync(string allocationId, IReadOnlyCollection<string> acknowledgedMandateIds,
-        string? acknowledgedByUserId, DateTimeOffset now, CancellationToken ct = default)
+        string acknowledgedByUserId, string reason, DateTimeOffset now, CancellationToken ct = default)
     {
         var at = now.UtcDateTime;
         await using var transaction = await context.Database.BeginTransactionAsync(ct);
         await LockAsync(allocationId, ct);
-        var state = await context.TokenAllocations.AsNoTracking().Where(item => item.id == allocationId)
-            .Select(item => item.workerHoldState).SingleOrDefaultAsync(ct);
-        if (state != ReleaseMandateStates.NeedsReview)
+        var row = await context.TokenAllocations.AsNoTracking().Where(item => item.id == allocationId)
+            .Select(item => new { item.workerHoldState, item.workerHoldId }).SingleOrDefaultAsync(ct);
+        if (row?.workerHoldState != ReleaseMandateStates.NeedsReview)
             return new(false, ReleaseMandateRearm.NotInReview);
+        if (!await context.Users.AnyAsync(user => user.id == acknowledgedByUserId, ct))
+            return new(false, ReleaseMandateRearm.AcknowledgerRequired);
 
         var ids = acknowledgedMandateIds.Where(id => !string.IsNullOrWhiteSpace(id)).Distinct(StringComparer.Ordinal).ToList();
-        if (ids.Count > 0)
-        {
-            if (!await context.Users.AnyAsync(user => user.id == acknowledgedByUserId, ct))
-                return new(false, ReleaseMandateRearm.AcknowledgerRequired);
-            var known = await context.ReleaseMandateAcknowledgements.Where(item => ids.Contains(item.mandateId))
-                .Select(item => item.mandateId).ToListAsync(ct);
-            foreach (var id in ids.Except(known))
-                context.ReleaseMandateAcknowledgements.Add(new ReleaseMandateAcknowledgement
-                {
-                    id = Guid.NewGuid().ToString("N"), tokenAllocationId = allocationId, mandateId = id,
-                    acknowledgedByUserId = acknowledgedByUserId!, acknowledgedAt = at,
-                });
-            await context.SaveChangesAsync(ct);
-        }
+        var known = await context.ReleaseMandateAcknowledgements.AsNoTracking().Where(item => ids.Contains(item.mandateId))
+            .Select(item => new { item.mandateId, item.tokenAllocationId }).ToListAsync(ct);
+        // An id acknowledged under another allocation is a mistake to surface, not skip.
+        if (known.Any(item => item.tokenAllocationId != allocationId))
+            return new(false, ReleaseMandateRearm.AcknowledgedElsewhere);
+        foreach (var id in ids.Except(known.Select(item => item.mandateId)))
+            context.ReleaseMandateAcknowledgements.Add(new ReleaseMandateAcknowledgement
+            {
+                id = Guid.NewGuid().ToString("N"), tokenAllocationId = allocationId, mandateId = id,
+                acknowledgedByUserId = acknowledgedByUserId, acknowledgedAt = at, note = reason,
+            });
+        await context.SaveChangesAsync(ct);
 
-        // The old request is spent: the next attempt builds a new one, and the revoked mandate id lives on in the acknowledgements.
-        await context.ReleaseMandateAttempts.Where(item => item.tokenAllocationId == allocationId)
+        // Only this allocation's current window, and only while it is in review: an older window's RELEASED row is never touched.
+        var holdId = row.workerHoldId;
+        await context.ReleaseMandateAttempts
+            .Where(item => item.tokenAllocationId == allocationId && item.holdId == holdId && item.state == ReleaseMandateAttemptState.NEEDS_REVIEW)
             .ExecuteUpdateAsync(set => set
                 .SetProperty(item => item.state, ReleaseMandateAttemptState.REFUSED)
                 .SetProperty(item => item.failureCode, AzoaReleaseMandateClient.Rearmed)
@@ -758,6 +798,7 @@ public static class AzoaReleaseMandateRegistration
         var releaseSwitch = ReleaseMandateSwitch.FromConfiguration(configuration);
         services.AddSingleton(releaseSwitch);
         services.AddSingleton(ReleaseMandateTerms.FromConfiguration(configuration));
+        services.AddSingleton(ReleaseMandateLimits.FromConfiguration(configuration));
         services.AddScoped<IReleaseMandateStore, EfReleaseMandateStore>();
 
         var settings = configuration.GetSection(AzoaSettings.SectionName).Get<AzoaSettings>() ?? new AzoaSettings();
