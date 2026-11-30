@@ -142,6 +142,7 @@ public sealed class AdminLedgerGuardFlowTests : IAsyncLifetime
         var result = await graph.Treasury().Reconcile(default);
 
         StatusOf(result).Should().Be(409);
+        ReasonOf(result).Should().Be("drift");
         (await TreasurySnapshotAsync()).LastReconciledAt.Should().BeNull("drift must not read as a confirmed ledger");
         _node.AssetsRead.Should().OnlyContain(asset => asset == PlatformAsset);
     }
@@ -165,8 +166,10 @@ public sealed class AdminLedgerGuardFlowTests : IAsyncLifetime
         _node = new FakeNode();
         await using var graph = Graph();
 
-        StatusOf(await graph.Treasury().Reconcile(default)).Should().Be(503);
+        var result = await graph.Treasury().Reconcile(default);
 
+        StatusOf(result).Should().Be(503);
+        ReasonOf(result).Should().Be("node_unavailable");
         (await TreasurySnapshotAsync()).LastReconciledAt.Should().BeNull();
     }
 
@@ -192,6 +195,7 @@ public sealed class AdminLedgerGuardFlowTests : IAsyncLifetime
         var result = await graph.Treasury().Reconcile(default);
 
         StatusOf(result).Should().Be(503);
+        ReasonOf(result).Should().Be("cannot_verify");
         ((ObjectResult)result).Value!.ToString().Should().Contain("cannot verify");
         (await TreasurySnapshotAsync()).LastReconciledAt.Should().BeNull();
     }
@@ -332,7 +336,322 @@ public sealed class AdminLedgerGuardFlowTests : IAsyncLifetime
         (await verify.Users.SingleAsync(u => u.id == Bound)).azoaAvatarId.Should().BeNull();
     }
 
+    [PostgresTheory]
+    [InlineData("only-in-window", false)]
+    [InlineData("mixed-held-and-released", true)]
+    public async Task Reconcile_WithFundsInsideAHoldWindow_CannotVerify_AndDoesNotStamp(string why, bool alsoReleased)
+    {
+        // The node's balance semantics for held funds are unknown, so a hold window must never read as drift or as ok.
+        await SeedFundingAsync("key-held", receiptCents: 10_000, platformBaseUnits: 1_000_000,
+            releaseNotBefore: DateTime.UtcNow.AddDays(3), holdReference: "hold-1");
+        if (alsoReleased)
+            await SeedFundingAsync("key-released", receiptCents: 5_000, platformBaseUnits: 500_000,
+                releaseNotBefore: DateTime.UtcNow.AddDays(-3), holdReference: "hold-2");
+        _node = new FakeNode { [PlatformAsset] = 1_500_000 };
+        await using var graph = Graph();
+
+        var result = await graph.Treasury().Reconcile(default);
+
+        StatusOf(result).Should().Be(503, why);
+        ReasonOf(result).Should().Be("cannot_verify");
+        (await TreasurySnapshotAsync()).LastReconciledAt.Should().BeNull();
+    }
+
+    [PostgresFact]
+    public async Task Reconcile_WhenTheHoldWindowHasPassed_ComparesAndStamps()
+    {
+        await SeedFundingAsync("key-released", receiptCents: 10_000, platformBaseUnits: 1_000_000,
+            releaseNotBefore: DateTime.UtcNow.AddDays(-3), holdReference: "hold-2");
+        _node = new FakeNode { [PlatformAsset] = 1_000_000 };
+        await using var graph = Graph();
+
+        StatusOf(await graph.Treasury().Reconcile(default)).Should().Be(200);
+
+        (await TreasurySnapshotAsync()).LastReconciledAt.Should().NotBeNull();
+    }
+
+    [PostgresTheory]
+    [InlineData("another-project")]
+    [InlineData("not-settled")]
+    public async Task Reconcile_WhenTheReceiptKeyMatchesTheWrongIntent_CannotVerify(string kind)
+    {
+        // The matching intent belongs to another project, or never settled: it cannot attest this project's money.
+        await SeedFundingAsync(
+            "key-1", receiptCents: 10_000, platformBaseUnits: 1_000_000,
+            intentProjectId: kind == "another-project" ? "project-other" : ProjectId,
+            intentStatus: kind == "not-settled" ? FundingIntentStatus.HOLDING : FundingIntentStatus.SETTLED);
+        _node = new FakeNode { [PlatformAsset] = 1_000_000 };
+        await using var graph = Graph();
+
+        var result = await graph.Treasury().Reconcile(default);
+
+        StatusOf(result).Should().Be(503);
+        ReasonOf(result).Should().Be("cannot_verify");
+        (await TreasurySnapshotAsync()).LastReconciledAt.Should().BeNull();
+    }
+
+    // -- Service-level ledger switch ---------------------------------------------------------------
+
+    [PostgresFact]
+    public async Task TreasuryService_WithTheSwitchAbsent_RefusesTheLedgerWrites_ForAnyCaller()
+    {
+        await using var graph = Graph();
+        var service = graph.Resolve<ITreasuryService>();
+        var before = await TreasurySnapshotAsync();
+
+        (await service.ProcessFundingInflowAsync(500, ProjectId)).Type.Should().Be(ResultType.Forbidden);
+        (await service.ApplyIndexFundReturnAsync()).Type.Should().Be(ResultType.Forbidden);
+        (await service.RebalanceIfNeededAsync(1_000_000)).Type.Should().Be(ResultType.Forbidden);
+
+        (await TreasurySnapshotAsync()).Should().Be(before);
+    }
+
+    // -- Trust protection per investment -----------------------------------------------------------
+
+    [PostgresFact]
+    public async Task TrustProtection_WithTwoInvestmentsByOneUser_QueuesTwoPayouts_AndARerunQueuesNone()
+    {
+        await using (var context = NewContext())
+        {
+            context.Set<ProjectInvestment>().Add(new ProjectInvestment
+            {
+                id = "investment-2",
+                projectTokenConfigId = ConfigId,
+                userId = Backer,
+                usdAmount = 40,
+                tokenAmount = 4,
+                investedAt = DateTime.UtcNow,
+                protectionEligible = true,
+            });
+            // An unrelated zero-token INVESTOR payout must not suppress either investment's payout.
+            context.Set<PayoutRequest>().Add(new PayoutRequest
+            {
+                id = "unrelated",
+                userId = Backer,
+                sourceProjectTokenConfigId = ConfigId,
+                sourceTokenAmount = 0,
+                holderClass = TokenHolderClass.INVESTOR,
+                status = PayoutStatus.COMPLETED,
+                usdAmount = 1,
+                requestedAt = DateTime.UtcNow,
+            });
+            await context.SaveChangesAsync();
+        }
+        await using var graph = Graph(("Treasury:EnableTrustProtection", "true"));
+        var tokens = graph.Resolve<IProjectTokenService>();
+
+        (await tokens.ProcessInvestorTrustProtectionAsync(ConfigId)).IsSuccess.Should().BeTrue();
+        (await tokens.ProcessInvestorTrustProtectionAsync(ConfigId)).IsSuccess.Should().BeTrue();
+
+        await using var verify = NewContext();
+        var queued = await verify.Set<PayoutRequest>().Where(p => p.requestKey != null).ToListAsync();
+        queued.Select(p => p.requestKey).Should().BeEquivalentTo(
+            new[] { "trust-protection:" + InvestmentId, "trust-protection:investment-2" });
+        queued.Sum(p => p.usdAmount).Should().Be(70);
+    }
+
+    // -- Unbind: every kind of open value ------------------------------------------------------------
+
+    [PostgresTheory]
+    [InlineData("settlement-submitted")]
+    [InlineData("hold-not-released")]
+    [InlineData("payout-pending")]
+    [InlineData("funding-intent-holding")]
+    [InlineData("funding-intent-draft")]
+    [InlineData("funding-intent-settled-inside-hold-window")]
+    [InlineData("task-escrow-funded")]
+    [InlineData("task-escrow-disputed")]
+    [InlineData("live-sale-quote")]
+    public async Task Unbind_WithAnyKindOfOpenValue_IsRefused_AndTheBindingIsUntouched(string kind)
+    {
+        await SeedValueAsync(kind);
+        await using var graph = Graph();
+
+        var result = await graph.Unbind().Unbind(Bound, new UnbindAzoaAccountRequest("node rebuilt"), default);
+
+        StatusOf(result).Should().Be(409, kind);
+        await using var verify = NewContext();
+        (await verify.Users.SingleAsync(u => u.id == Bound)).azoaAvatarId.Should().Be("avatar-1");
+    }
+
+    [PostgresFact]
+    public async Task Unbind_WhenEveryKindOfValueIsTerminal_ClearsTheBinding()
+    {
+        foreach (var kind in new[]
+                 {
+                     "settlement-confirmed", "hold-released", "payout-completed", "funding-intent-settled-past-window",
+                     "funding-intent-cancelled", "task-escrow-released", "expired-sale-quote",
+                 })
+            await SeedValueAsync(kind);
+        await using var graph = Graph();
+
+        StatusOf(await graph.Unbind().Unbind(Bound, new UnbindAzoaAccountRequest("node rebuilt"), default)).Should().Be(200);
+
+        await using var verify = NewContext();
+        (await verify.Users.SingleAsync(u => u.id == Bound)).azoaAvatarId.Should().BeNull();
+    }
+
+    [PostgresFact]
+    public async Task Unbind_RacingAnInFlightSettlement_WaitsForIt_ThenRefuses()
+    {
+        // The settlement's FK insert holds FOR KEY SHARE on the user row, which the unbind's FOR UPDATE must wait for.
+        await using var writer = NewContext();
+        await using var transaction = await writer.Database.BeginTransactionAsync();
+        writer.Set<EconomicSettlement>().Add(Settlement("settlement-racing", EconomicSettlementStatus.AUTHORIZED));
+        await writer.SaveChangesAsync();
+
+        await using var graph = Graph();
+        var unbind = Task.Run(async () =>
+            await graph.Unbind().Unbind(Bound, new UnbindAzoaAccountRequest("node rebuilt"), default));
+
+        await Task.Delay(1500);
+        unbind.IsCompleted.Should().BeFalse("the unbind must wait for the uncommitted settlement, not read around it");
+        await transaction.CommitAsync();
+
+        StatusOf(await unbind.WaitAsync(TimeSpan.FromSeconds(30))).Should().Be(409);
+        await using var verify = NewContext();
+        (await verify.Users.SingleAsync(u => u.id == Bound)).azoaAvatarId.Should().Be("avatar-1");
+        (await verify.Set<EconomicSettlement>().CountAsync(s => s.id == "settlement-racing")).Should().Be(1);
+    }
+
     // -- Harness -----------------------------------------------------------------------------------
+
+    private static string? ReasonOf(IActionResult result)
+    {
+        var json = System.Text.Json.JsonSerializer.Serialize(((ObjectResult)result).Value);
+        using var document = System.Text.Json.JsonDocument.Parse(json);
+        return document.RootElement.TryGetProperty("reason", out var reason) ? reason.GetString() : null;
+    }
+
+    private async Task SeedValueAsync(string kind)
+    {
+        await using var context = NewContext();
+        var now = DateTime.UtcNow;
+        switch (kind)
+        {
+            case "settlement-submitted":
+                context.Set<EconomicSettlement>().Add(Settlement("s-" + kind, EconomicSettlementStatus.SUBMITTED));
+                break;
+            case "settlement-confirmed":
+                context.Set<EconomicSettlement>().Add(Settlement("s-" + kind, EconomicSettlementStatus.CONFIRMED));
+                break;
+            case "hold-not-released":
+            case "hold-released":
+                context.Set<TokenAllocation>().Add(new TokenAllocation
+                {
+                    id = "a-" + kind,
+                    projectTokenConfigId = ConfigId,
+                    recipientUserId = Bound,
+                    holdId = "hold-" + kind,
+                    holdState = kind == "hold-released" ? "Released" : "Held",
+                    status = AllocationStatus.DISTRIBUTED,
+                    holderClass = TokenHolderClass.CONTRIBUTOR,
+                    createdAt = now,
+                    updatedAt = now,
+                });
+                break;
+            case "payout-pending":
+            case "payout-completed":
+                context.Set<PayoutRequest>().Add(new PayoutRequest
+                {
+                    id = "p-" + kind,
+                    userId = Bound,
+                    status = kind == "payout-pending" ? PayoutStatus.PENDING : PayoutStatus.COMPLETED,
+                    usdAmount = 10,
+                    requestedAt = now,
+                });
+                break;
+            case "funding-intent-holding":
+                context.Set<FundingIntent>().Add(Intent(kind, FundingIntentStatus.HOLDING, null));
+                break;
+            case "funding-intent-draft":
+                context.Set<FundingIntent>().Add(Intent(kind, FundingIntentStatus.DRAFT, null));
+                break;
+            case "funding-intent-settled-inside-hold-window":
+                context.Set<FundingIntent>().Add(Intent(kind, FundingIntentStatus.SETTLED, now.AddDays(2)));
+                break;
+            case "funding-intent-settled-past-window":
+                context.Set<FundingIntent>().Add(Intent(kind, FundingIntentStatus.SETTLED, now.AddDays(-2)));
+                break;
+            case "funding-intent-cancelled":
+                context.Set<FundingIntent>().Add(Intent(kind, FundingIntentStatus.CANCELLED, null));
+                break;
+            case "task-escrow-funded":
+            case "task-escrow-disputed":
+            case "task-escrow-released":
+                context.Set<ProjectTask>().Add(new ProjectTask
+                {
+                    id = "t-" + kind,
+                    projectId = ProjectId,
+                    title = kind,
+                    status = ArdaNova.Domain.Models.Enums.TaskStatus.TODO,
+                    priority = TaskPriority.MEDIUM,
+                    taskType = TaskType.FEATURE,
+                    createdAt = now,
+                    updatedAt = now,
+                });
+                context.Set<ProjectShare>().Add(new ProjectShare
+                {
+                    id = "share-" + kind,
+                    projectId = ProjectId,
+                    name = "Share",
+                    symbol = "SHR",
+                    allocation = "{}",
+                    createdAt = now,
+                    updatedAt = now,
+                });
+                context.Set<TaskEscrow>().Add(new TaskEscrow
+                {
+                    id = "e-" + kind,
+                    taskId = "t-" + kind,
+                    funderId = Bound,
+                    shareId = "share-" + kind,
+                    amount = 10,
+                    status = kind switch
+                    {
+                        "task-escrow-funded" => EscrowStatus.FUNDED,
+                        "task-escrow-disputed" => EscrowStatus.DISPUTED,
+                        _ => EscrowStatus.RELEASED,
+                    },
+                    createdAt = now,
+                });
+                break;
+            case "live-sale-quote":
+            case "expired-sale-quote":
+                context.Set<PayoutSaleQuote>().Add(new PayoutSaleQuote
+                {
+                    id = "q-" + kind,
+                    userId = Bound,
+                    projectTokenConfigId = ConfigId,
+                    holderClass = TokenHolderClass.CONTRIBUTOR,
+                    commandJson = "{}",
+                    createdAt = now.AddHours(-2),
+                    expiresAt = kind == "live-sale-quote" ? now.AddHours(1) : now.AddHours(-1),
+                });
+                break;
+            default:
+                throw new ArgumentOutOfRangeException(nameof(kind), kind, null);
+        }
+
+        await context.SaveChangesAsync();
+    }
+
+    private static FundingIntent Intent(string id, FundingIntentStatus status, DateTime? releaseNotBefore) => new()
+    {
+        id = "fi-" + id,
+        semanticKey = "semantic-" + id,
+        idempotencyKey = "idem-" + id,
+        status = status,
+        funderUserId = Bound,
+        projectId = ProjectId,
+        projectTokenConfigId = ConfigId,
+        releaseNotBefore = releaseNotBefore,
+        eligibilitySnapshot = "{}",
+        termsSnapshot = "{}",
+        declaredRateDeclaredAt = DateTime.UtcNow,
+        createdAt = DateTime.UtcNow,
+        updatedAt = DateTime.UtcNow,
+    };
 
     private sealed record TreasurySnapshot(double Index, double Liquid, double Ops, double Inflows, int TransactionCount, DateTime? LastReconciledAt);
 
@@ -415,7 +734,14 @@ public sealed class AdminLedgerGuardFlowTests : IAsyncLifetime
         }
     }
 
-    private async Task SeedFundingAsync(string key, long receiptCents, long platformBaseUnits)
+    private async Task SeedFundingAsync(
+        string key,
+        long receiptCents,
+        long platformBaseUnits,
+        DateTime? releaseNotBefore = null,
+        string? holdReference = null,
+        string? intentProjectId = null,
+        FundingIntentStatus intentStatus = FundingIntentStatus.SETTLED)
     {
         await using var context = NewContext();
         context.Set<PlatformTreasuryTransaction>().Add(new PlatformTreasuryTransaction
@@ -433,9 +759,11 @@ public sealed class AdminLedgerGuardFlowTests : IAsyncLifetime
             id = "intent-" + key,
             semanticKey = "semantic-" + key,
             idempotencyKey = "idem-" + key,
-            status = FundingIntentStatus.SETTLED,
+            status = intentStatus,
             funderUserId = Backer,
-            projectId = ProjectId,
+            projectId = intentProjectId ?? ProjectId,
+            releaseNotBefore = releaseNotBefore,
+            holdReference = holdReference,
             projectTokenConfigId = ConfigId,
             exchangeIdempotencyKey = key,
             platformAmountBaseUnits = platformBaseUnits,
@@ -503,6 +831,21 @@ public sealed class AdminLedgerGuardFlowTests : IAsyncLifetime
             title = "Barn raising",
             slug = ProjectId,
             description = "A community project.",
+            problemStatement = "Something is missing.",
+            solution = "Build it together.",
+            categories = "CONSTRUCTION",
+            status = ProjectStatus.PUBLISHED,
+            createdById = Founder,
+            createdAt = at,
+            updatedAt = at,
+            publishedAt = at,
+        });
+        context.Projects.Add(new Project
+        {
+            id = "project-other",
+            title = "Other",
+            slug = "project-other",
+            description = "Another project.",
             problemStatement = "Something is missing.",
             solution = "Build it together.",
             categories = "CONSTRUCTION",

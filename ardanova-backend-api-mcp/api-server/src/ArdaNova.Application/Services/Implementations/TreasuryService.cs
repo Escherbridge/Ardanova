@@ -7,6 +7,7 @@ using ArdaNova.Application.Services.Interfaces;
 using ArdaNova.Domain.Models.Entities;
 using ArdaNova.Domain.Models.Enums;
 using MapsterMapper;
+using Microsoft.Extensions.Configuration;
 
 namespace ArdaNova.Application.Services.Implementations;
 
@@ -199,6 +200,14 @@ public interface IProjectBuyBackReadModel
 /// that reconciled nothing must never report success.
 /// </para>
 /// </remarks>
+/// <summary>Machine-readable reasons a reconcile did not stamp; the controller surfaces them as <c>reason</c>.</summary>
+public static class ReconcileReasons
+{
+    public const string Drift = "drift";
+    public const string CannotVerify = "cannot_verify";
+    public const string NodeUnavailable = "node_unavailable";
+}
+
 public class TreasuryService : ITreasuryService, IProjectBuyBackReadModel
 {
     private readonly IRepository<PlatformTreasury> _treasuryRepository;
@@ -208,6 +217,7 @@ public class TreasuryService : ITreasuryService, IProjectBuyBackReadModel
     private readonly IAzoaProjectTreasuryReadModel? _projectTreasuryReadModel;
     private readonly IRepository<ProjectTokenConfig>? _projectTokenConfigRepository;
     private readonly IRepository<FundingIntent>? _fundingIntentRepository;
+    private readonly bool _manualLedgerEnabled;
     private readonly IProjectUnitRateSource? _projectUnitRateSource;
     private readonly IProjectVisibility? _projectVisibility;
     private readonly IHierarchyAuthorizationService? _hierarchyAuthorization;
@@ -233,9 +243,11 @@ public class TreasuryService : ITreasuryService, IProjectBuyBackReadModel
         IProjectUnitRateSource? projectUnitRateSource = null,
         IProjectVisibility? projectVisibility = null,
         IHierarchyAuthorizationService? hierarchyAuthorization = null,
-        IRepository<FundingIntent>? fundingIntentRepository = null)
+        IRepository<FundingIntent>? fundingIntentRepository = null,
+        IConfiguration? configuration = null)
     {
         _fundingIntentRepository = fundingIntentRepository;
+        _manualLedgerEnabled = AdminMoneySwitches.IsOn(configuration, AdminMoneySwitches.ManualLedgerKey);
         _treasuryRepository = treasuryRepository;
         _transactionRepository = transactionRepository;
         _unitOfWork = unitOfWork;
@@ -252,6 +264,9 @@ public class TreasuryService : ITreasuryService, IProjectBuyBackReadModel
         string? projectId,
         CancellationToken ct = default)
     {
+        if (!_manualLedgerEnabled)
+            return Result<bool>.Forbidden(AdminMoneySwitches.ManualLedgerRefusal);
+
         if (usdAmount <= 0)
         {
             return Result<bool>.Failure("Funding amount must be positive");
@@ -340,6 +355,9 @@ public class TreasuryService : ITreasuryService, IProjectBuyBackReadModel
 
     public async Task<Result<bool>> ApplyIndexFundReturnAsync(CancellationToken ct = default)
     {
+        if (!_manualLedgerEnabled)
+            return Result<bool>.Forbidden(AdminMoneySwitches.ManualLedgerRefusal);
+
         var treasury = await GetOrCreateTreasuryAsync(ct);
 
         if (treasury.indexFundBalance == 0)
@@ -404,6 +422,9 @@ public class TreasuryService : ITreasuryService, IProjectBuyBackReadModel
 
     public async Task<Result<double>> RebalanceIfNeededAsync(double requiredLiquid, CancellationToken ct = default)
     {
+        if (!_manualLedgerEnabled)
+            return Result<double>.Forbidden(AdminMoneySwitches.ManualLedgerRefusal);
+
         var treasury = await GetOrCreateTreasuryAsync(ct);
 
         var liquidBalance = (decimal)treasury.liquidReserveBalance;
@@ -468,7 +489,8 @@ public class TreasuryService : ITreasuryService, IProjectBuyBackReadModel
             return Result<bool>.Failure(
                 "Treasury reconciliation is unavailable: no node treasury read is wired, and a "
                 + "reconciliation against ArdaNova's own rows proves nothing. "
-                + TreasuryPolicyView.NoChainReadConfigured);
+                + TreasuryPolicyView.NoChainReadConfigured)
+                .WithCode(ReconcileReasons.NodeUnavailable);
         }
 
         var treasury = await GetOrCreateTreasuryAsync(ct);
@@ -478,7 +500,8 @@ public class TreasuryService : ITreasuryService, IProjectBuyBackReadModel
         {
             return Result<bool>.Failure(
                 "Treasury reconciliation cannot verify: the platform asset is not declared, so the node balance "
-                + "has no like-for-like figure to be compared with. No reconciliation is recorded.");
+                + "has no like-for-like figure to be compared with. No reconciliation is recorded.")
+                .WithCode(ReconcileReasons.CannotVerify);
         }
 
         var configs = await _projectTokenConfigRepository.FindAsync(
@@ -490,7 +513,8 @@ public class TreasuryService : ITreasuryService, IProjectBuyBackReadModel
         {
             return Result<bool>.Failure(
                 "Treasury reconciliation found no project treasuries wired to the node to check; "
-                + "no reconciliation is recorded.");
+                + "no reconciliation is recorded.")
+                .WithCode(ReconcileReasons.CannotVerify);
         }
 
         var drifted = new List<string>();
@@ -523,21 +547,25 @@ public class TreasuryService : ITreasuryService, IProjectBuyBackReadModel
         {
             return Result<bool>.Failure(
                 $"{AdminMoneySwitches.ReconcileUnavailable} Could not read {unreadable.Count} project treasuries on the node; "
-                + "no reconciliation is recorded.");
+                + "no reconciliation is recorded.")
+                .WithCode(ReconcileReasons.NodeUnavailable);
         }
 
         if (unverifiable.Count > 0)
         {
             return Result<bool>.Failure(
                 $"Treasury reconciliation cannot verify {unverifiable.Count} project treasuries: their receipts do not "
-                + "carry the platform-unit amounts (or include outflows with none). No reconciliation is recorded.");
+                + "carry the platform-unit amounts, include outflows with none, or have funds inside a hold window "
+                + "(the node's balance semantics for held funds are unknown). No reconciliation is recorded.")
+                .WithCode(ReconcileReasons.CannotVerify);
         }
 
         // Drift is reported, never stamped: lastReconciliationAt means "the books were confirmed".
         if (drifted.Count > 0)
         {
             return Result<bool>.Conflict(
-                $"Treasury reconciliation found {drifted.Count} projects whose receipts disagree with the node.");
+                $"Treasury reconciliation found {drifted.Count} projects whose receipts disagree with the node.")
+                .WithCode(ReconcileReasons.Drift);
         }
 
         treasury.lastReconciliationAt = DateTime.UtcNow;
@@ -569,12 +597,24 @@ public class TreasuryService : ITreasuryService, IProjectBuyBackReadModel
         if (keys.Count == 0)
             return 0;
 
+        // Only this project's SETTLED intents may attest its receipts; any other match leaves a key unmatched.
         var intents = await _fundingIntentRepository!.FindAsync(
-            intent => intent.exchangeIdempotencyKey != null && keys.Contains(intent.exchangeIdempotencyKey), ct);
+            intent => intent.projectId == projectId
+                && intent.status == FundingIntentStatus.SETTLED
+                && intent.exchangeIdempotencyKey != null
+                && keys.Contains(intent.exchangeIdempotencyKey), ct);
 
-        return intents.Select(intent => intent.exchangeIdempotencyKey).Distinct().Count() == keys.Count
-            ? intents.Sum(intent => intent.platformAmountBaseUnits)
-            : null;
+        if (intents.Select(intent => intent.exchangeIdempotencyKey).Distinct().Count() != keys.Count)
+            return null;
+
+        // Whether the node balance counts funds held for a sponsorship is not knowable from this code (the client is
+        // a stub that always refuses), so funds inside - or of unknown - hold window make the project unverifiable.
+        var now = DateTime.UtcNow;
+        if (intents.Any(intent => intent.releaseNotBefore > now
+                || (intent.releaseNotBefore == null && !string.IsNullOrWhiteSpace(intent.holdReference))))
+            return null;
+
+        return intents.Sum(intent => intent.platformAmountBaseUnits);
     }
 
     public async Task<Result<TreasuryStatusDto>> GetStatusAsync(CancellationToken ct = default)

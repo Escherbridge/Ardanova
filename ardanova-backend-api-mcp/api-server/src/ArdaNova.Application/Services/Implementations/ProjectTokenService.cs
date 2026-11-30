@@ -1768,15 +1768,11 @@ public class ProjectTokenService : IProjectTokenService, IProjectTokenProvisioni
             // Calculate protectionAmount = usdAmount * trustProtectionRate
             var protectionAmount = investment.usdAmount * treasury.trustProtectionRate;
 
-            // A re-run must not queue a second payout for a pledge whose first is still unpaid.
+            // One payout per investment: (userId, requestKey) is unique in the database, so a re-run - or a
+            // concurrent one - cannot queue a second, and an unrelated payout can never match this key.
+            var requestKey = $"trust-protection:{investment.id}";
             var alreadyQueued = await _payoutRepo.ExistsAsync(
-                p => p.sourceProjectTokenConfigId == projectTokenConfigId
-                    && p.userId == investment.userId
-                    && p.sourceTokenAmount == 0
-                    && p.holderClass == TokenHolderClass.INVESTOR
-                    && p.status != PayoutStatus.CANCELLED
-                    && p.status != PayoutStatus.FAILED,
-                ct);
+                p => p.userId == investment.userId && p.requestKey == requestKey, ct);
             if (alreadyQueued)
                 continue;
 
@@ -1791,6 +1787,7 @@ public class ProjectTokenService : IProjectTokenService, IProjectTokenProvisioni
                 status = PayoutStatus.PENDING,
                 holderClass = TokenHolderClass.INVESTOR,
                 gateStatusAtRequest = config.gateStatus,
+                requestKey = requestKey,
                 requestedAt = DateTime.UtcNow
             };
 

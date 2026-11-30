@@ -36,8 +36,10 @@ public class TreasuryServiceTests
             _treasuryRepo.Object,
             _transactionRepo.Object,
             _unitOfWork.Object,
-            _mapper.Object
-        );
+            _mapper.Object,
+            configuration: new Microsoft.Extensions.Configuration.ConfigurationBuilder()
+                .AddInMemoryCollection(new Dictionary<string, string?> { ["Treasury:EnableManualLedger"] = "true" })
+                .Build());
     }
 
     /// <summary>The service with the node read-model wired.</summary>

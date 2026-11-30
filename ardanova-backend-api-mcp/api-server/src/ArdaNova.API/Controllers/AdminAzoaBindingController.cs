@@ -8,8 +8,10 @@ using ArdaNova.Application.Common.Results;
 using ArdaNova.Application.Services.Implementations;
 using ArdaNova.Domain.Models.Entities;
 using ArdaNova.Domain.Models.Enums;
+using ArdaNova.Infrastructure.Data;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 
 /// <summary>
@@ -32,6 +34,11 @@ public sealed class AdminAzoaBindingController : ControllerBase
     private readonly IRepository<EconomicSettlement> _settlements;
     private readonly IRepository<TokenAllocation> _allocations;
     private readonly IRepository<PayoutRequest> _payouts;
+    private readonly IRepository<FundingIntent> _fundingIntents;
+    private readonly IRepository<TaskEscrow> _escrows;
+    private readonly IRepository<PayoutSaleQuote> _saleQuotes;
+    private readonly IRepository<PayoutSaleVoid> _saleVoids;
+    private readonly ArdaNovaDbContext? _context;
     private readonly IUnitOfWork _unitOfWork;
     private readonly ILogger<AdminAzoaBindingController> _logger;
 
@@ -40,9 +47,19 @@ public sealed class AdminAzoaBindingController : ControllerBase
         IRepository<EconomicSettlement> settlements,
         IRepository<TokenAllocation> allocations,
         IRepository<PayoutRequest> payouts,
+        IRepository<FundingIntent> fundingIntents,
+        IRepository<TaskEscrow> escrows,
+        IRepository<PayoutSaleQuote> saleQuotes,
+        IRepository<PayoutSaleVoid> saleVoids,
         IUnitOfWork unitOfWork,
-        ILogger<AdminAzoaBindingController> logger)
+        ILogger<AdminAzoaBindingController> logger,
+        ArdaNovaDbContext? context = null)
     {
+        _fundingIntents = fundingIntents;
+        _escrows = escrows;
+        _saleQuotes = saleQuotes;
+        _saleVoids = saleVoids;
+        _context = context;
         _users = users;
         _settlements = settlements;
         _allocations = allocations;
@@ -89,26 +106,43 @@ public sealed class AdminAzoaBindingController : ControllerBase
             && string.IsNullOrWhiteSpace(user.azoaWalletAddress))
             return Result<AzoaBindingUnboundResponse>.Conflict("This user has no AZOA binding to unbind.");
 
-        if (await HasOpenValueAsync(user.id, ct))
-            return Result<AzoaBindingUnboundResponse>.Conflict(AdminMoneySwitches.UnbindOpenValueRefusal);
-
         var previous = ToResponse(user);
         var operatorActorId = ActorId;
 
-        user.azoaAvatarId = null;
-        user.azoaWalletId = null;
-        user.azoaWalletAddress = null;
+        // One transaction: the user row lock (FOR UPDATE) makes the open-value check and the write atomic against
+        // any writer that references the user (an FK insert takes FOR KEY SHARE on it and so waits or is seen).
+        await _unitOfWork.BeginTransactionAsync(ct);
+        try
+        {
+            await LockUserAsync(user, ct);
 
-        // AZOA's identity binding backing this grade is gone; mirrors the demotion
-        // AzoaCustodialAccountService.ProjectVerificationLevel applies for any non-approved status.
-        if (user.verificationLevel == VerificationLevel.PRO)
-            user.verificationLevel = user.emailVerified.HasValue
-                ? VerificationLevel.VERIFIED
-                : VerificationLevel.ANONYMOUS;
-        user.updatedAt = DateTime.UtcNow;
+            if (await HasOpenValueAsync(user.id, ct))
+            {
+                await _unitOfWork.RollbackTransactionAsync(CancellationToken.None);
+                return Result<AzoaBindingUnboundResponse>.Conflict(AdminMoneySwitches.UnbindOpenValueRefusal);
+            }
 
-        await _users.UpdateAsync(user, ct);
-        await _unitOfWork.SaveChangesAsync(ct);
+            user.azoaAvatarId = null;
+            user.azoaWalletId = null;
+            user.azoaWalletAddress = null;
+
+            // AZOA's identity binding backing this grade is gone; mirrors the demotion
+            // AzoaCustodialAccountService.ProjectVerificationLevel applies for any non-approved status.
+            if (user.verificationLevel == VerificationLevel.PRO)
+                user.verificationLevel = user.emailVerified.HasValue
+                    ? VerificationLevel.VERIFIED
+                    : VerificationLevel.ANONYMOUS;
+            user.updatedAt = DateTime.UtcNow;
+
+            await _users.UpdateAsync(user, ct);
+            await _unitOfWork.SaveChangesAsync(ct);
+            await _unitOfWork.CommitTransactionAsync(ct);
+        }
+        catch
+        {
+            await _unitOfWork.RollbackTransactionAsync(CancellationToken.None);
+            throw;
+        }
 
         _logger.LogWarning(
             "AZOA binding unbound for user {UserId} by operator {OperatorActorId}. Reason: {Reason}. " +
@@ -133,9 +167,29 @@ public sealed class AdminAzoaBindingController : ControllerBase
             UnboundAt: user.updatedAt));
     }
 
-    /// <summary>True while the user is party to an in-flight settlement, a live hold or an unpaid payout.</summary>
+    /// <summary>SELECT ... FOR UPDATE on the user row, then reload it so the check reads what is committed. No-op without a context (unit tests).</summary>
+    private async Task LockUserAsync(User user, CancellationToken ct)
+    {
+        if (_context is null)
+            return;
+
+        await _context.Database.ExecuteSqlInterpolatedAsync(
+            $"SELECT 1 FROM \"User\" WHERE \"id\" = {user.id} FOR UPDATE", ct);
+        await _context.Entry(user).ReloadAsync(ct);
+    }
+
+    /// <summary>
+    /// True while the user is party to anything a stale binding would strand. Each kind and why it is open:
+    /// EconomicSettlement AUTHORIZED..AWAITING_RECONCILIATION (value in flight, DRAFT excluded: nothing committed);
+    /// TokenAllocation holds not yet Released/Refunded/ReleasedIntoHold; PayoutRequest PENDING/PROCESSING (parked);
+    /// FundingIntent DRAFT/SETTLEMENT_PENDING/HOLDING (no terminal outcome yet) or SETTLED with releaseNotBefore in
+    /// the future (the node still holds the sponsorship); TaskEscrow FUNDED/DISPUTED (funds locked, RELEASED/REFUNDED
+    /// are terminal); PayoutSaleQuote unexpired with no sale or void against it (a live quote can still be taken).
+    /// AzoaDeferralLedger "deferrals" are in-memory provider configuration gaps, not per-user value, so not checked.
+    /// </summary>
     private async Task<bool> HasOpenValueAsync(string userId, CancellationToken ct)
     {
+        var now = DateTime.UtcNow;
         var openSettlementStatuses = new[]
         {
             EconomicSettlementStatus.AUTHORIZED,
@@ -161,9 +215,35 @@ public sealed class AdminAzoaBindingController : ControllerBase
                              && a.workerHoldState != AzoaHoldStates.ReleasedIntoHold)), ct))
             return true;
 
-        return await _payouts.ExistsAsync(
-            p => p.userId == userId
-                 && (p.status == PayoutStatus.PENDING || p.status == PayoutStatus.PROCESSING), ct);
+        if (await _payouts.ExistsAsync(
+                p => p.userId == userId
+                     && (p.status == PayoutStatus.PENDING || p.status == PayoutStatus.PROCESSING), ct))
+            return true;
+
+        if (await _fundingIntents.ExistsAsync(
+                i => i.funderUserId == userId
+                     && (i.status == FundingIntentStatus.DRAFT
+                         || i.status == FundingIntentStatus.SETTLEMENT_PENDING
+                         || i.status == FundingIntentStatus.HOLDING
+                         || (i.status == FundingIntentStatus.SETTLED
+                             && i.releaseNotBefore != null && i.releaseNotBefore > now)), ct))
+            return true;
+
+        if (await _escrows.ExistsAsync(
+                e => e.funderId == userId
+                     && (e.status == EscrowStatus.FUNDED || e.status == EscrowStatus.DISPUTED), ct))
+            return true;
+
+        var liveQuotes = await _saleQuotes.FindAsync(q => q.userId == userId && q.expiresAt > now, ct);
+        foreach (var quote in liveQuotes)
+        {
+            var taken = await _payouts.ExistsAsync(p => p.quoteId == quote.id, ct);
+            var voided = await _saleVoids.ExistsAsync(v => v.quoteId == quote.id, ct);
+            if (!taken && !voided)
+                return true;
+        }
+
+        return false;
     }
 
     /// <summary>Resolves an operator-supplied identifier as a User id first, then an email.</summary>
