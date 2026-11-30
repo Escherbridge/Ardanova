@@ -20,7 +20,10 @@ export async function listShippedMigrations(
 ): Promise<string[]> {
   const entries = await readdir(migrationsDirectory, { withFileTypes: true });
   return entries
-    .filter((entry) => entry.isDirectory() && migrationDirectoryPattern.test(entry.name))
+    .filter(
+      (entry) =>
+        entry.isDirectory() && migrationDirectoryPattern.test(entry.name),
+    )
     .map((entry) => entry.name);
 }
 
@@ -37,7 +40,9 @@ export function createSchemaStatusProbe(sources: SchemaStatusSources) {
       sources.listAppliedMigrations(),
     ]);
     const appliedNames = new Set(applied);
-    return shipped.every((name) => appliedNames.has(name)) ? "ready" : "pending";
+    return shipped.every((name) => appliedNames.has(name))
+      ? "ready"
+      : "pending";
   }
 
   return async function getSchemaStatus(): Promise<SchemaStatus> {
@@ -46,7 +51,10 @@ export function createSchemaStatusProbe(sources: SchemaStatusSources) {
     const timeout = new Promise<SchemaStatus>((resolve) => {
       timer = setTimeout(() => resolve("unknown"), timeoutMs);
     });
-    const status = await Promise.race([compute().catch(() => "unknown" as const), timeout]);
+    const status = await Promise.race([
+      compute().catch(() => "unknown" as const),
+      timeout,
+    ]);
     clearTimeout(timer);
     cached = { status, at: now() };
     return status;

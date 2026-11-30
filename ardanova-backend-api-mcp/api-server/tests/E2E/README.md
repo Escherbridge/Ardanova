@@ -16,14 +16,14 @@ The test uses `[E2EFact]`, which makes xUnit report it as **Skipped** (with the 
 
 Once `AZOA_E2E=1`, nothing is skipped: a missing variable below, or an unreachable node, **fails** the test.
 
-| Variable | Meaning |
-| --- | --- |
-| `AZOA_E2E` | `1` opts in |
-| `AZOA_E2E_API_KEY` | value key (`nft:mint`, `token:create:sign`) |
+| Variable                   | Meaning                                                                     |
+| -------------------------- | --------------------------------------------------------------------------- |
+| `AZOA_E2E`                 | `1` opts in                                                                 |
+| `AZOA_E2E_API_KEY`         | value key (`nft:mint`, `token:create:sign`)                                 |
 | `AZOA_E2E_CUSTODY_API_KEY` | custody key (`tenant:provision`, `wallet:manage`, `kyc:read`, `kyc:submit`) |
-| `AZOA_E2E_ASSET_ID` | reserve asset the units are drawn from |
-| `AZOA_E2E_PARTITION` | reserve partition; default `rewards` |
-| `AZOA_E2E_BASE_URL` | node URL; default `http://localhost:5000` |
+| `AZOA_E2E_ASSET_ID`        | reserve asset the units are drawn from                                      |
+| `AZOA_E2E_PARTITION`       | reserve partition; default `rewards`                                        |
+| `AZOA_E2E_BASE_URL`        | node URL; default `http://localhost:5000`                                   |
 
 Both keys are issued by the node operator for a tenant on a test node. Never point this at a live economy.
 

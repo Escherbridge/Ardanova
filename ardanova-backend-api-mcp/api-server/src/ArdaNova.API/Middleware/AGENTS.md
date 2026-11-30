@@ -64,7 +64,7 @@ Status mapping:
   it acts for;
 - anything else that fails a policy, or a controller `Forbid()`: 403.
 
-The handler recognises the actor policy by requirement *type*, so the policy
+The handler recognises the actor policy by requirement _type_, so the policy
 must keep using `ActorAssertionRequirement`. Rewriting it as `RequireAssertion`
 or `RequireClaim` silently turns every missing-actor 401 into a 403 (this
 happened once: the handler looked for a `ClaimsAuthorizationRequirement` that

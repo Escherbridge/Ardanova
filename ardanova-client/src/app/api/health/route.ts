@@ -1,6 +1,9 @@
 import { NextResponse } from "next/server";
 
-import { createSchemaStatusProbe, listShippedMigrations } from "~/lib/health/schema-status";
+import {
+  createSchemaStatusProbe,
+  listShippedMigrations,
+} from "~/lib/health/schema-status";
 import { db } from "~/server/db";
 
 export const dynamic = "force-dynamic";

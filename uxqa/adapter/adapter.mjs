@@ -1,68 +1,78 @@
 // ArdaNova session adapter: guard | seed <personas.json> <out.json> | link <handle>
 // Contract + refusal rules: ux-qa-research reference/session-adapters.md; see uxqa/study.md.
-import fs from 'node:fs';
-import path from 'node:path';
-import { spawnSync } from 'node:child_process';
+import fs from "node:fs";
+import path from "node:path";
+import { spawnSync } from "node:child_process";
 
-const BASE = 'https://ardanova-client-production.up.railway.app';
-const GUARD_FIELD = 'deploymentKey';
-const GUARD_VALUE = 'qa-ardanova-a876ca12';
+const BASE = "https://ardanova-client-production.up.railway.app";
+const GUARD_FIELD = "deploymentKey";
+const GUARD_VALUE = "qa-ardanova-a876ca12";
 const HANDLE_RULE = /^qa-[a-z0-9-]+$/;
 
 // Railway coordinates (read-only CLI usage only: `railway ssh` into the one
 // service this study is allowed to touch). See uxqa/RUNBOOK.md for provenance.
-const RAILWAY_PROJECT = 'a876ca12-bbf8-4c84-bce7-2c4268f3296c';
-const RAILWAY_ENVIRONMENT = '3443bd75-e5e6-4bf9-9795-a7f2ae809b14';
-const RAILWAY_SERVICE = '9e73d11b-07aa-41e9-bc3a-38b92c480d94';
+const RAILWAY_PROJECT = "a876ca12-bbf8-4c84-bce7-2c4268f3296c";
+const RAILWAY_ENVIRONMENT = "3443bd75-e5e6-4bf9-9795-a7f2ae809b14";
+const RAILWAY_SERVICE = "9e73d11b-07aa-41e9-bc3a-38b92c480d94";
 // The Railway environment is literally named "production" (the study target is
 // the released env used for QA, per uxqa/study.md) - this is the in-container
 // half of the two-guard check; DEPLOYMENT_KEY is the other half.
-const EXPECTED_RAILWAY_ENV_NAME = 'production';
+const EXPECTED_RAILWAY_ENV_NAME = "production";
 
 // Auth.js v5 config (ardanova-client/src/server/auth/config.ts): session.strategy
 // "jwt", cookie name below. The `salt` Auth.js uses for key derivation is the
 // cookie name itself (v5 requirement - see @auth/core/jwt.js `getDerivedEncryptionKey`).
-const SESSION_COOKIE_NAME = '__Secure-authjs.session-token';
-const SESSION_COOKIE_DOMAIN = 'ardanova-client-production.up.railway.app';
+const SESSION_COOKIE_NAME = "__Secure-authjs.session-token";
+const SESSION_COOKIE_DOMAIN = "ardanova-client-production.up.railway.app";
 const SESSION_MAX_AGE_SECONDS = 7 * 24 * 60 * 60;
 
 async function checkGuard() {
-	let body;
-	try {
-		const res = await fetch(BASE + '/api/health', { signal: AbortSignal.timeout(20_000) });
-		body = await res.json();
-	} catch (e) {
-		return { ok: false, reason: `health unreadable (${String(e.message || e).slice(0, 60)})` };
-	}
-	if (body?.[GUARD_FIELD] !== GUARD_VALUE) {
-		return { ok: false, reason: `${GUARD_FIELD}=${JSON.stringify(body?.[GUARD_FIELD] ?? null)} (expected the QA marker; is the post-azoa-sdk client deployed?)` };
-	}
-	return { ok: true, body };
+  let body;
+  try {
+    const res = await fetch(BASE + "/api/health", {
+      signal: AbortSignal.timeout(20_000),
+    });
+    body = await res.json();
+  } catch (e) {
+    return {
+      ok: false,
+      reason: `health unreadable (${String(e.message || e).slice(0, 60)})`,
+    };
+  }
+  if (body?.[GUARD_FIELD] !== GUARD_VALUE) {
+    return {
+      ok: false,
+      reason: `${GUARD_FIELD}=${JSON.stringify(body?.[GUARD_FIELD] ?? null)} (expected the QA marker; is the post-azoa-sdk client deployed?)`,
+    };
+  }
+  return { ok: true, body };
 }
 
 async function guard() {
-	const result = await checkGuard();
-	if (!result.ok) {
-		console.log(`REFUSED ${result.reason}`);
-		process.exitCode = 2;
-		return;
-	}
-	console.log(`OK ${GUARD_FIELD}=${GUARD_VALUE} commit=${result.body.commit ?? 'unknown'}`);
+  const result = await checkGuard();
+  if (!result.ok) {
+    console.log(`REFUSED ${result.reason}`);
+    process.exitCode = 2;
+    return;
+  }
+  console.log(
+    `OK ${GUARD_FIELD}=${GUARD_VALUE} commit=${result.body.commit ?? "unknown"}`,
+  );
 }
 
 // Pushes `scriptText` over stdin to a /tmp file inside the Ardanova-Client
 // container and runs it with node, then removes it. Secrets never touch argv;
 // only this process's in-memory stdout buffer sees the result (never echoed).
 function runInContainer(scriptText, remoteName, timeoutMs) {
-	const remoteCmd = `cat > /tmp/${remoteName} && node /tmp/${remoteName}; rc=$?; rm -f /tmp/${remoteName}; exit $rc`;
-	const cmdLine = `railway ssh --project "${RAILWAY_PROJECT}" --environment "${RAILWAY_ENVIRONMENT}" --service "${RAILWAY_SERVICE}" -- sh -c "${remoteCmd.replace(/"/g, '\\"')}"`;
-	return spawnSync(cmdLine, {
-		shell: true,
-		input: scriptText,
-		encoding: 'utf8',
-		timeout: timeoutMs,
-		maxBuffer: 10 * 1024 * 1024,
-	});
+  const remoteCmd = `cat > /tmp/${remoteName} && node /tmp/${remoteName}; rc=$?; rm -f /tmp/${remoteName}; exit $rc`;
+  const cmdLine = `railway ssh --project "${RAILWAY_PROJECT}" --environment "${RAILWAY_ENVIRONMENT}" --service "${RAILWAY_SERVICE}" -- sh -c "${remoteCmd.replace(/"/g, '\\"')}"`;
+  return spawnSync(cmdLine, {
+    shell: true,
+    input: scriptText,
+    encoding: "utf8",
+    timeout: timeoutMs,
+    maxBuffer: 10 * 1024 * 1024,
+  });
 }
 
 // Builds the in-container CommonJS script: re-checks the guard from inside,
@@ -72,7 +82,7 @@ function runInContainer(scriptText, remoteName, timeoutMs) {
 // re-implements @auth/core/jwt.js `encode()` exactly - verified by round-trip
 // through the real `decode()` before shipping, see report).
 function buildSeedScript(personas) {
-	return `'use strict';
+  return `'use strict';
 const { PrismaClient } = require('/app/node_modules/@prisma/client');
 const crypto = require('node:crypto');
 
@@ -172,129 +182,145 @@ const prisma = new PrismaClient();
 }
 
 function extractLine(stdout, prefix) {
-	if (!stdout) return null;
-	for (const line of stdout.split('\n')) {
-		if (line.startsWith(prefix)) return line.slice(prefix.length);
-	}
-	return null;
+  if (!stdout) return null;
+  for (const line of stdout.split("\n")) {
+    if (line.startsWith(prefix)) return line.slice(prefix.length);
+  }
+  return null;
 }
 
 async function seed(personasPath, outPath) {
-	const guardResult = await checkGuard();
-	if (!guardResult.ok) {
-		console.log(`REFUSED ${guardResult.reason}`);
-		process.exitCode = 2;
-		return;
-	}
+  const guardResult = await checkGuard();
+  if (!guardResult.ok) {
+    console.log(`REFUSED ${guardResult.reason}`);
+    process.exitCode = 2;
+    return;
+  }
 
-	// The plugin writes {personas:[...], lanes:[...]} (pass.generic.js, both template
-	// adapters); a bare array (hand-written smoke files) stays accepted.
-	const personasSpec = JSON.parse(fs.readFileSync(personasPath, 'utf8'));
-	const personas = Array.isArray(personasSpec) ? personasSpec : personasSpec.personas;
-	if (!Array.isArray(personas)) {
-		console.log('REFUSED personas file has no personas array');
-		process.exitCode = 2;
-		return;
-	}
-	const bad = personas.filter((p) => !HANDLE_RULE.test(p.handle));
-	if (bad.length) {
-		console.log(`REFUSED non-persona handles: ${bad.map((p) => p.handle).join(', ')}`);
-		process.exitCode = 2;
-		return;
-	}
-	if (personas.length === 0) {
-		console.log('REFUSED empty personas file');
-		process.exitCode = 2;
-		return;
-	}
+  // The plugin writes {personas:[...], lanes:[...]} (pass.generic.js, both template
+  // adapters); a bare array (hand-written smoke files) stays accepted.
+  const personasSpec = JSON.parse(fs.readFileSync(personasPath, "utf8"));
+  const personas = Array.isArray(personasSpec)
+    ? personasSpec
+    : personasSpec.personas;
+  if (!Array.isArray(personas)) {
+    console.log("REFUSED personas file has no personas array");
+    process.exitCode = 2;
+    return;
+  }
+  const bad = personas.filter((p) => !HANDLE_RULE.test(p.handle));
+  if (bad.length) {
+    console.log(
+      `REFUSED non-persona handles: ${bad.map((p) => p.handle).join(", ")}`,
+    );
+    process.exitCode = 2;
+    return;
+  }
+  if (personas.length === 0) {
+    console.log("REFUSED empty personas file");
+    process.exitCode = 2;
+    return;
+  }
 
-	const remoteName = `uxqa-seed-${process.pid}-${Date.now()}.cjs`;
-	const script = buildSeedScript(personas);
-	const timeoutMs = Math.max(60_000, personas.length * 5_000);
-	const res = runInContainer(script, remoteName, timeoutMs);
+  const remoteName = `uxqa-seed-${process.pid}-${Date.now()}.cjs`;
+  const script = buildSeedScript(personas);
+  const timeoutMs = Math.max(60_000, personas.length * 5_000);
+  const res = runInContainer(script, remoteName, timeoutMs);
 
-	if (res.error) {
-		console.log(`REFUSED railway ssh failed to run (${res.error.code ?? res.error.message})`);
-		process.exitCode = 1;
-		return;
-	}
+  if (res.error) {
+    console.log(
+      `REFUSED railway ssh failed to run (${res.error.code ?? res.error.message})`,
+    );
+    process.exitCode = 1;
+    return;
+  }
 
-	const refused = extractLine(res.stdout, 'REFUSED ');
-	if (refused !== null) {
-		console.log(`REFUSED ${refused}`);
-		process.exitCode = 2;
-		return;
-	}
-	const errored = extractLine(res.stdout, 'ERROR ');
-	if (errored !== null) {
-		console.log(`REFUSED in-container seed error: ${errored}`);
-		process.exitCode = 1;
-		return;
-	}
+  const refused = extractLine(res.stdout, "REFUSED ");
+  if (refused !== null) {
+    console.log(`REFUSED ${refused}`);
+    process.exitCode = 2;
+    return;
+  }
+  const errored = extractLine(res.stdout, "ERROR ");
+  if (errored !== null) {
+    console.log(`REFUSED in-container seed error: ${errored}`);
+    process.exitCode = 1;
+    return;
+  }
 
-	const sessionsLine = extractLine(res.stdout, 'SESSIONS ');
-	if (sessionsLine === null || res.status !== 0) {
-		console.log('REFUSED in-container seed produced no SESSIONS line (unexpected failure)');
-		process.exitCode = 1;
-		return;
-	}
+  const sessionsLine = extractLine(res.stdout, "SESSIONS ");
+  if (sessionsLine === null || res.status !== 0) {
+    console.log(
+      "REFUSED in-container seed produced no SESSIONS line (unexpected failure)",
+    );
+    process.exitCode = 1;
+    return;
+  }
 
-	let minted;
-	try {
-		minted = JSON.parse(sessionsLine);
-	} catch {
-		console.log('REFUSED in-container seed produced an unparsable SESSIONS line');
-		process.exitCode = 1;
-		return;
-	}
+  let minted;
+  try {
+    minted = JSON.parse(sessionsLine);
+  } catch {
+    console.log(
+      "REFUSED in-container seed produced an unparsable SESSIONS line",
+    );
+    process.exitCode = 1;
+    return;
+  }
 
-	const sessionsOut = minted.map(({ handle, value }) => ({
-		handle,
-		cookies: [
-			{
-				name: SESSION_COOKIE_NAME,
-				value,
-				domain: SESSION_COOKIE_DOMAIN,
-				path: '/',
-				secure: true,
-				httpOnly: true,
-			},
-		],
-	}));
+  const sessionsOut = minted.map(({ handle, value }) => ({
+    handle,
+    cookies: [
+      {
+        name: SESSION_COOKIE_NAME,
+        value,
+        domain: SESSION_COOKIE_DOMAIN,
+        path: "/",
+        secure: true,
+        httpOnly: true,
+      },
+    ],
+  }));
 
-	// Sessions are live credentials: owner-only dir and file (no-op on NTFS, real on POSIX).
-	fs.mkdirSync(path.dirname(outPath), { recursive: true, mode: 0o700 });
-	fs.writeFileSync(outPath, JSON.stringify(sessionsOut, null, 2), { mode: 0o600 });
-	try { fs.chmodSync(outPath, 0o600); } catch { /* pre-existing looser file on exotic fs */ }
-	console.log(`SEEDED ${sessionsOut.length}`);
+  // Sessions are live credentials: owner-only dir and file (no-op on NTFS, real on POSIX).
+  fs.mkdirSync(path.dirname(outPath), { recursive: true, mode: 0o700 });
+  fs.writeFileSync(outPath, JSON.stringify(sessionsOut, null, 2), {
+    mode: 0o600,
+  });
+  try {
+    fs.chmodSync(outPath, 0o600);
+  } catch {
+    /* pre-existing looser file on exotic fs */
+  }
+  console.log(`SEEDED ${sessionsOut.length}`);
 }
 
 async function link(handle) {
-	if (!HANDLE_RULE.test(handle ?? '')) {
-		console.log('REFUSED bad handle');
-		process.exitCode = 2;
-		return;
-	}
-	// Auth.js v5 here is JWT-strategy + cookie-only; there is no app route that
-	// accepts an externally-minted token/code via URL and sets the session
-	// cookie for a human browser (checked: no impersonation/magic-link route in
-	// ardanova-client/src). Minting a cookie value is not a usable "link" - a
-	// human cannot attach an HttpOnly cookie by visiting a URL. Per the
-	// adapter's refusal contract, this needs new app support we're not allowed
-	// to add (uxqa/** only; no ardanova-client/src changes).
-	console.log('REFUSED link requires app support');
-	process.exitCode = 2;
+  if (!HANDLE_RULE.test(handle ?? "")) {
+    console.log("REFUSED bad handle");
+    process.exitCode = 2;
+    return;
+  }
+  // Auth.js v5 here is JWT-strategy + cookie-only; there is no app route that
+  // accepts an externally-minted token/code via URL and sets the session
+  // cookie for a human browser (checked: no impersonation/magic-link route in
+  // ardanova-client/src). Minting a cookie value is not a usable "link" - a
+  // human cannot attach an HttpOnly cookie by visiting a URL. Per the
+  // adapter's refusal contract, this needs new app support we're not allowed
+  // to add (uxqa/** only; no ardanova-client/src changes).
+  console.log("REFUSED link requires app support");
+  process.exitCode = 2;
 }
 
 async function main() {
-	const [, , cmd, a, b] = process.argv;
-	if (cmd === 'guard') await guard();
-	else if (cmd === 'seed') await seed(a, b);
-	else if (cmd === 'link') await link(a);
-	else {
-		console.log('REFUSED unknown command');
-		process.exitCode = 2;
-	}
+  const [, , cmd, a, b] = process.argv;
+  if (cmd === "guard") await guard();
+  else if (cmd === "seed") await seed(a, b);
+  else if (cmd === "link") await link(a);
+  else {
+    console.log("REFUSED unknown command");
+    process.exitCode = 2;
+  }
 }
 
 await main();

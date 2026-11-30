@@ -7,6 +7,7 @@
 > **Schema Source of Truth:** `ardanova-client/prisma/database-architecture.dbml`
 
 ## How to Use This Checklist
+
 - **P0 (Critical):** Must pass before any release. Blocking issues.
 - **P1 (High):** Must pass before production release.
 - **P2 (Medium):** Should pass. Can be deferred for hotfix.
@@ -15,6 +16,7 @@
 - Add notes in-line for failures or observations
 
 ## Test Environment Setup
+
 - [ ] Google OAuth credentials configured
 - [ ] PostgreSQL database running and migrated using the dbml file and the prisma + csharp generators
 - [ ] .NET 8 backend API running with valid API key
@@ -26,6 +28,7 @@
 ---
 
 ## Table of Contents
+
 1. [Authentication & User Core](#1-authentication--user-core)
 2. [Project Management](#2-project-management-full-lifecycle)
 3. [Agile Hierarchy](#3-agile-hierarchy)
@@ -49,6 +52,7 @@
 ## 13. Real-time & WebSocket
 
 ### 13.1 SSE Connection Establishment (Browser → Next.js)
+
 - [ ] **[P0]** Navigate to authenticated page → SSE connection automatically established to `/api/realtime` → Expected: EventSource connection successful, ready state = 1 (OPEN)
 - [ ] **[P0]** Check browser network tab during page load → Expected: `/api/realtime` request with `Accept: text/event-stream` header visible
 - [ ] **[P0]** SSE connection established with valid session → Expected: Connection stream begins, no authentication errors
@@ -58,6 +62,7 @@
 - [ ] **[P2]** Check browser console for connection logs → Expected: "SSE connected" or similar status message logged
 
 ### 13.2 SSE Reconnection & Error Handling
+
 - [ ] **[P0]** Temporarily disable network (airplane mode) → re-enable → Expected: SSE automatically reconnects within 5-10 seconds, events resume
 - [ ] **[P0]** Server-side SSE endpoint crashes/restarts → Expected: Browser EventSource detects disconnection and auto-reconnects
 - [ ] **[P1]** Connection drops mid-session → Expected: `onerror` handler fires, status changes to CONNECTING (0), then reconnects
@@ -68,6 +73,7 @@
 - [ ] **[P3]** Check for duplicate subscriptions after reconnection → Expected: Previous subscriptions cleaned up, no duplicate events
 
 ### 13.3 SSE Event Types & Parsing
+
 - [ ] **[P0]** Receive `notification` event via SSE → Expected: Event parsed correctly with `event: notification` and JSON data payload
 - [ ] **[P0]** Check notification payload structure → Expected: Contains `{ type, userId, title, content, timestamp }` fields
 - [ ] **[P1]** Receive `message` event (new chat message) → Expected: Event type = `message`, data contains conversationId, senderId, content
@@ -81,6 +87,7 @@
 - [ ] **[P3]** Server sends `retry: 5000` directive → Expected: Browser uses 5000ms as reconnection timeout override
 
 ### 13.4 SignalR Hub Connection (Next.js Server → .NET Backend)
+
 - [ ] **[P0]** Next.js server starts up → SignalR connection to .NET backend established → Expected: Connection ID logged, status = Connected
 - [ ] **[P0]** Check Next.js logs for SignalR connection success → Expected: "Connected to SignalR hub at ws://..." message visible
 - [ ] **[P0]** SignalR connection uses WebSocket transport → Expected: Network shows WebSocket upgrade (HTTP 101 Switching Protocols)
@@ -93,6 +100,7 @@
 - [ ] **[P3]** Enable detailed SignalR logging → Expected: Hub method invocations, group joins, and message sends logged at DEBUG level
 
 ### 13.5 SignalR Group Subscriptions
+
 - [ ] **[P0]** User logs in → Next.js subscribes to `user:{userId}` group → Expected: Group subscription successful, user receives personal events
 - [ ] **[P0]** User views project detail → Subscribe to `project:{projectId}` group → Expected: Group subscription acknowledged by backend
 - [ ] **[P0]** User joins guild → Subscribe to `guild:{guildId}` group → Expected: Guild real-time events start flowing to client
@@ -108,6 +116,7 @@
 - [ ] **[P3]** Server sends event to empty group (no members) → Expected: Event discarded gracefully, no errors logged
 
 ### 13.6 Real-time Notification Delivery (NotificationHubHandler)
+
 - [ ] **[P0]** Create notification for user → Expected: Event published to InMemoryEventBus → NotificationHubHandler invokes SendToUser → SSE delivers notification to browser
 - [ ] **[P0]** User receives notification in browser → Expected: Notification appears in UI notification dropdown/toast without page refresh
 - [ ] **[P0]** Notification includes all required fields → Expected: userId, type, title, content, createdAt, isRead = false
@@ -121,6 +130,7 @@
 - [ ] **[P3]** Notification delivery latency → Expected: < 500ms from creation to browser display under normal conditions
 
 ### 13.7 Real-time Project Events (ProjectEventHubHandler)
+
 - [ ] **[P0]** Project status changed (PLANNING → ACTIVE) → Expected: Real-time event sent to `project:{id}` group, UI updates project status badge
 - [ ] **[P0]** New member added to project → Expected: Event sent to project group, team member list updates in real-time
 - [ ] **[P0]** Member removed from project → Expected: Removed user's UI shows access revoked, team list updates for remaining members
@@ -138,6 +148,7 @@
 - [ ] **[P3]** Project event includes detailed change diff → Expected: Event payload contains `before` and `after` states or change summary
 
 ### 13.8 Real-time Activity Events (ActivityHubHandler)
+
 - [ ] **[P0]** User creates post → Expected: Activity event sent to followers' feeds, new post appears in real-time
 - [ ] **[P0]** User likes a post → Expected: Like count increments in real-time for all viewers of that post
 - [ ] **[P0]** User comments on post → Expected: Comment appears in post's comment section without refresh
@@ -150,6 +161,7 @@
 - [ ] **[P3]** Activity deduplication → Expected: Same activity event not sent multiple times to same user
 
 ### 13.9 Real-time User Events (UserEventHubHandler)
+
 - [ ] **[P0]** User goes online → Expected: User status event sent to friends/followers, status indicator changes to green/online
 - [ ] **[P0]** User goes offline → Expected: Status event sent, indicator changes to gray/offline, lastSeen timestamp updated
 - [ ] **[P1]** User updates profile (name, avatar, bio) → Expected: Real-time event sent to user's connections, profile updates visible
@@ -161,6 +173,7 @@
 - [ ] **[P3]** User timezone changes → Expected: All timestamp displays update to reflect new timezone
 
 ### 13.10 Chat Real-time: Message Broadcast
+
 - [ ] **[P0]** User sends chat message → Expected: Message instantly appears in sender's UI (optimistic update) and broadcast to `conversation:{id}` group
 - [ ] **[P0]** Other conversation participants receive message → Expected: New message appears in chat window within < 1 second
 - [ ] **[P0]** Message includes all fields: id, conversationId, senderId, content, createdAt, status → Expected: All fields populated correctly
@@ -176,6 +189,7 @@
 - [ ] **[P3]** Message order guaranteed → Expected: Messages displayed in send order even if delivery times vary slightly
 
 ### 13.11 Chat Real-time: Typing Indicator
+
 - [ ] **[P0]** User starts typing in chat → Expected: "... is typing" indicator appears for other participants within 1 second
 - [ ] **[P0]** User stops typing (no keypress for 3 seconds) → Expected: Typing indicator disappears
 - [ ] **[P1]** User sends message while typing indicator active → Expected: Indicator immediately disappears, replaced by message
@@ -187,6 +201,7 @@
 - [ ] **[P3]** Typing indicator throttled (max 1 event per 2 seconds per user) → Expected: Rapid typing doesn't spam events
 
 ### 13.12 Chat Real-time: Read Receipts
+
 - [ ] **[P0]** User opens conversation → All unread messages marked as read → Expected: Read receipt events sent to conversation group
 - [ ] **[P0]** Message sender sees read receipt → Expected: Message status changes to "READ" with timestamp, checkmark icon updates
 - [ ] **[P1]** Read receipt includes readBy userId and readAt timestamp → Expected: Sender can see who read the message and when
@@ -199,6 +214,7 @@
 - [ ] **[P3]** Read receipt delivery confirmation → Expected: Sender receives acknowledgment that read receipt was delivered
 
 ### 13.13 Chat Real-time: Message Delivery Confirmation
+
 - [ ] **[P0]** User sends message → Expected: Client receives delivery confirmation event, message status changes from SENDING → SENT
 - [ ] **[P0]** Message persisted to database → Expected: Delivery confirmation sent with permanent message ID
 - [ ] **[P1]** Delivery confirmation includes messageId and timestamp → Expected: Client can match confirmation to optimistic UI update
@@ -209,6 +225,7 @@
 - [ ] **[P3]** Delivery confirmation timeout → Expected: If no confirmation within 10 seconds, client flags warning
 
 ### 13.14 Chat Real-time: Message Status Updates
+
 - [ ] **[P0]** Message lifecycle: SENDING → SENT → DELIVERED → READ → Expected: Each status transition triggered by appropriate event
 - [ ] **[P0]** Client UI reflects current message status → Expected: Icon/text updates (clock → single checkmark → double checkmark → blue checkmark)
 - [ ] **[P1]** Status update events sent to sender only (not all participants) → Expected: Recipient doesn't see sender's delivery status, only their own read status
@@ -220,6 +237,7 @@
 - [ ] **[P3]** Retry failed message → Expected: Status resets to SENDING, re-attempts delivery
 
 ### 13.15 Event Bus Flow: Service → InMemoryEventBus → Handlers → SignalR → SSE
+
 - [ ] **[P0]** Domain service publishes event to InMemoryEventBus → Expected: Event received by registered handlers within milliseconds
 - [ ] **[P0]** NotificationCreatedEvent published → NotificationHubHandler receives event → Expected: Handler invokes SignalR hub method
 - [ ] **[P0]** SignalR hub method sends event to subscribed group → Expected: Event transmitted over WebSocket to Next.js server
@@ -234,6 +252,7 @@
 - [ ] **[P3]** Event bus metrics tracked → Expected: Event publish count, handler execution time, failure count visible in monitoring
 
 ### 13.16 Multiple Browser Tabs Handling
+
 - [ ] **[P0]** Open application in 2 tabs → Both tabs establish separate SSE connections → Expected: Both tabs receive real-time events independently
 - [ ] **[P0]** Receive notification in Tab 1 → Mark as read → Expected: Tab 2 also shows notification as read (via real-time sync)
 - [ ] **[P1]** Send message in Tab 1 → Expected: Tab 2 shows message appear in conversation in real-time
@@ -246,6 +265,7 @@
 - [ ] **[P3]** 5+ tabs open simultaneously → Expected: All tabs remain responsive, no performance degradation
 
 ### 13.17 Connection State Management
+
 - [ ] **[P0]** Application maintains connection state: CONNECTED, DISCONNECTED, RECONNECTING → Expected: UI reflects current state (indicator icon, banner)
 - [ ] **[P0]** State transitions logged to console → Expected: "Connection state changed: CONNECTED" messages visible
 - [ ] **[P1]** UI shows "Connecting..." on initial load → Expected: Loading state until SSE connection established
@@ -257,6 +277,7 @@
 - [ ] **[P3]** Connection state change triggers analytics event → Expected: Disconnection frequency tracked for reliability monitoring
 
 ### 13.18 Event Deduplication
+
 - [ ] **[P0]** Same event sent twice (due to network retry) → Expected: Client detects duplicate via event ID, processes only once
 - [ ] **[P1]** Event ID included in all SSE events → Expected: Each event has unique ID or combination of type+entityId+timestamp
 - [ ] **[P1]** Client maintains recent event cache (last 100 events) → Expected: Duplicate check against cache before processing
@@ -266,6 +287,7 @@
 - [ ] **[P3]** Deduplication across multiple tabs → Expected: Each tab independently deduplicates, no cross-tab coordination required
 
 ### 13.19 Latency & Ordering Guarantees
+
 - [ ] **[P0]** Event latency measured end-to-end → Expected: P95 latency < 1 second, P99 < 2 seconds under normal load
 - [ ] **[P0]** Events arrive in order for same entity (e.g., message A sent before B) → Expected: Browser receives and displays in correct order
 - [ ] **[P1]** High server load (100+ concurrent events) → Expected: Events still delivered within 2-3 seconds
@@ -280,17 +302,19 @@
 ## 14. Cross-Cutting Concerns
 
 ### 14.1 API Key Authentication (.NET Middleware)
+
 - [ ] **[P0]** Request to .NET API without X-Api-Key header → Expected: 401 Unauthorized response, request rejected
 - [ ] **[P0]** Request with valid X-Api-Key header → Expected: Request accepted, proceeds to controller action
 - [ ] **[P0]** Request with invalid/expired X-Api-Key → Expected: 401 Unauthorized, error message "Invalid API key"
 - [ ] **[P1]** X-Api-Key validation middleware executes before controller → Expected: Unauthorized requests never reach business logic
 - [ ] **[P1]** API key stored securely in configuration (not hardcoded) → Expected: Key loaded from environment variable or secrets manager
 - [ ] **[P1]** API key rotation process tested → Expected: Old key rejected, new key accepted after rotation
-- [ ] **[P2]** Request logs sanitize API key → Expected: Full API key not logged in plain text, only masked version (e.g., "abc***xyz")
+- [ ] **[P2]** Request logs sanitize API key → Expected: Full API key not logged in plain text, only masked version (e.g., "abc\*\*\*xyz")
 - [ ] **[P2]** API key validation case-sensitive → Expected: "ABC123" ≠ "abc123"
 - [ ] **[P3]** Rate limiting per API key → Expected: Single API key cannot exceed 1000 requests/minute
 
 ### 14.2 tRPC Protected vs Public Procedures
+
 - [ ] **[P0]** Call protectedProcedure without session → Expected: 401 UNAUTHORIZED error, request rejected
 - [ ] **[P0]** Call protectedProcedure with valid session → Expected: Request proceeds, userId available in context
 - [ ] **[P0]** Call publicProcedure without session → Expected: Request succeeds, no authentication required
@@ -302,6 +326,7 @@
 - [ ] **[P3]** Public procedure with optional authenticated behavior → Expected: Different response if user is logged in vs anonymous
 
 ### 14.3 Ownership Verification Patterns
+
 - [ ] **[P0]** User tries to update another user's project (createdById mismatch) → Expected: 403 Forbidden error
 - [ ] **[P0]** User tries to delete resource they don't own → Expected: 403 Forbidden, "You do not have permission to delete this resource"
 - [ ] **[P1]** Ownership check via `createdById === session.user.id` → Expected: Only creator can edit/delete
@@ -314,6 +339,7 @@
 - [ ] **[P3]** Admin override for ownership checks → Expected: Platform admin can access all resources regardless of ownership
 
 ### 14.4 Role-Based Access Control
+
 - [ ] **[P0]** Admin user accesses admin-only endpoint → Expected: Success, admin panel data returned
 - [ ] **[P0]** Regular user tries to access admin endpoint → Expected: 403 Forbidden
 - [ ] **[P1]** Guild role hierarchy: OWNER > ADMIN > MODERATOR > MEMBER → Expected: Higher roles can perform lower role actions
@@ -331,6 +357,7 @@
 - [ ] **[P3]** Role-based UI element visibility → Expected: Admin buttons hidden for non-admins
 
 ### 14.5 File Uploads: S3 Integration
+
 - [ ] **[P0]** Upload image file (PNG, JPG) → Expected: File uploaded to S3 bucket, public URL returned
 - [ ] **[P0]** S3 bucket path follows convention: `{bucket}/{userId}/{entityType}/{filename}` → Expected: Files organized correctly
 - [ ] **[P1]** Upload file to production S3 bucket → Expected: File accessible via HTTPS URL, no CORS errors
@@ -343,6 +370,7 @@
 - [ ] **[P3]** S3 upload progress tracking → Expected: Client can monitor upload percentage
 
 ### 14.6 File Uploads: Local Storage Fallback
+
 - [ ] **[P0]** S3 unavailable → Upload falls back to local storage → Expected: File saved to `/uploads/` directory, local URL returned
 - [ ] **[P1]** Local storage path: `/uploads/{userId}/{entityType}/{filename}` → Expected: Files organized in local filesystem
 - [ ] **[P1]** Local file served via static file middleware → Expected: File accessible at `http://localhost:3000/uploads/...`
@@ -352,6 +380,7 @@
 - [ ] **[P3]** Migration from local to S3 → Expected: Script available to migrate existing local files to S3
 
 ### 14.7 File Uploads: MIME Type Validation
+
 - [ ] **[P0]** Upload image file (image/png, image/jpeg, image/gif) → Expected: Accepted, AttachmentType = IMAGE
 - [ ] **[P0]** Upload video file (video/mp4, video/mpeg) → Expected: Accepted, AttachmentType = VIDEO
 - [ ] **[P0]** Upload audio file (audio/mpeg, audio/wav) → Expected: Accepted, AttachmentType = AUDIO
@@ -366,6 +395,7 @@
 - [ ] **[P3]** MIME type validation error message specifies allowed types → Expected: "Only images, videos, and documents are allowed"
 
 ### 14.8 File Uploads: File Size Limits
+
 - [ ] **[P0]** Upload file under 5MB (default limit) → Expected: Upload succeeds
 - [ ] **[P0]** Upload file over 5MB → Expected: Rejected with error "File size exceeds maximum limit of 5MB"
 - [ ] **[P1]** File size limit configurable per file type (images: 5MB, videos: 50MB, documents: 10MB) → Expected: Limits enforced per type
@@ -377,6 +407,7 @@
 - [ ] **[P3]** File size limit displayed in upload UI → Expected: "Maximum file size: 5MB" shown to user
 
 ### 14.9 File Uploads: Attachment Creation & Linking
+
 - [ ] **[P0]** Upload file and link to entity (Project, Task, Post, Message) → Expected: Attachment record created with correct entityType and entityId
 - [ ] **[P0]** Attachment record includes: url, fileName, fileSize, mimeType, uploadedById, attachmentType → Expected: All fields populated
 - [ ] **[P1]** Query attachments for entity → Expected: GET /attachments?entityId=X&entityType=PROJECT returns all attachments
@@ -388,6 +419,7 @@
 - [ ] **[P3]** Attachment thumbnail generation for images → Expected: Thumbnail URL created, used in previews
 
 ### 14.10 Pagination: General Pattern
+
 - [ ] **[P0]** Request list with `page=1, limit=10` → Expected: First 10 results returned
 - [ ] **[P0]** Request list with `page=2, limit=10` → Expected: Results 11-20 returned
 - [ ] **[P0]** Pagination metadata included in response: `{ data: [...], total: 100, page: 1, limit: 10, totalPages: 10 }` → Expected: Metadata accurate
@@ -400,6 +432,7 @@
 - [ ] **[P2]** Pagination combined with sorting → Expected: Results sorted, then paginated
 
 ### 14.11 Pagination: Specific Endpoints
+
 - [ ] **[P0]** GET /projects?page=1&limit=10 → Expected: Paginated project list returned
 - [ ] **[P0]** GET /guilds?page=1&limit=10 → Expected: Paginated guild list returned
 - [ ] **[P0]** GET /opportunities?page=1&limit=10 → Expected: Paginated opportunities list returned
@@ -414,6 +447,7 @@
 - [ ] **[P3]** GET /users/:id/followers?page=1&limit=20 → Expected: Paginated follower list
 
 ### 14.12 Search Functionality: Users
+
 - [ ] **[P0]** Search users by name: `/users/search?q=alice` → Expected: Users with "alice" in firstName or lastName returned
 - [ ] **[P0]** Search users by skill: `/users/search?skills=react` → Expected: Users with "react" in skills array returned
 - [ ] **[P1]** Search users by userType: `/users/search?type=CREATOR` → Expected: Only CREATOR users returned
@@ -425,6 +459,7 @@
 - [ ] **[P3]** Search results ordered by relevance or reputation → Expected: Most relevant/highest rep users first
 
 ### 14.13 Search Functionality: Projects
+
 - [ ] **[P0]** Search projects by title: `/projects/search?q=mobile` → Expected: Projects with "mobile" in title returned
 - [ ] **[P0]** Search projects by category: `/projects/search?category=WEB3` → Expected: Only WEB3 projects returned
 - [ ] **[P0]** Search projects by status: `/projects/search?status=ACTIVE` → Expected: Only ACTIVE projects returned
@@ -436,6 +471,7 @@
 - [ ] **[P3]** Search autocomplete suggestions → Expected: Suggested project titles as user types
 
 ### 14.14 Search Functionality: Opportunities
+
 - [ ] **[P0]** Search opportunities by type: `/opportunities/search?type=FULL_TIME` → Expected: Only FULL_TIME opportunities returned
 - [ ] **[P0]** Search opportunities by skills: `/opportunities/search?skills=python` → Expected: Opportunities requiring python skill returned
 - [ ] **[P0]** Search opportunities by experienceLevel: `/opportunities/search?experienceLevel=INTERMEDIATE` → Expected: Only INTERMEDIATE level opportunities returned
@@ -446,6 +482,7 @@
 - [ ] **[P3]** Search opportunities by remote availability → Expected: Remote opportunities flagged/filtered
 
 ### 14.15 Search Functionality: Guilds & Events
+
 - [ ] **[P1]** Search guilds by name: `/guilds/search?q=blockchain` → Expected: Guilds with "blockchain" in name returned
 - [ ] **[P1]** Search guilds by category → Expected: Guilds of specified category returned
 - [ ] **[P1]** Search events by title → Expected: Events with matching title returned
@@ -455,6 +492,7 @@
 - [ ] **[P3]** Search events by host/organizer → Expected: Events hosted by specific user/guild returned
 
 ### 14.16 Filtering & Sorting
+
 - [ ] **[P0]** Filter by status (ACTIVE, COMPLETED, etc.) across entities → Expected: Filters applied correctly
 - [ ] **[P0]** Filter by type (PROJECT, OPPORTUNITY, EVENT, etc.) → Expected: Type-specific results returned
 - [ ] **[P0]** Filter by category (AI, WEB3, SUSTAINABILITY, etc.) → Expected: Category filter works
@@ -469,6 +507,7 @@
 - [ ] **[P3]** Default sort order when none specified → Expected: Newest first or defined default
 
 ### 14.17 Error Handling: Result<T> Pattern (Backend)
+
 - [ ] **[P0]** Successful operation returns `Result<T>.Success(data)` → Expected: HTTP 200 with data payload
 - [ ] **[P0]** Failed operation returns `Result<T>.Failure(error)` → Expected: HTTP error code (400, 404, 500) with error message
 - [ ] **[P1]** Validation error returns 400 Bad Request → Expected: Error details included in response body
@@ -481,6 +520,7 @@
 - [ ] **[P3]** Success response includes success flag: `{ success: true, data: {...} }` → Expected: Consistent success format
 
 ### 14.18 Error Handling: Global Exception Middleware
+
 - [ ] **[P0]** Unhandled exception in controller → Global exception handler catches it → Expected: 500 error returned, stack trace logged
 - [ ] **[P0]** Database connection error → Expected: 500 error, "Database unavailable" message, no sensitive DB details exposed
 - [ ] **[P1]** Exception details logged to application logs → Expected: Full stack trace in logs, sanitized error to client
@@ -491,6 +531,7 @@
 - [ ] **[P3]** Exception monitoring/alerting integration (e.g., Sentry) → Expected: Critical errors trigger alerts
 
 ### 14.19 Error Handling: tRPC Errors
+
 - [ ] **[P0]** tRPC procedure throws error → Expected: Error serialized and returned to client with error code
 - [ ] **[P0]** Client receives tRPC error with code: UNAUTHORIZED, BAD_REQUEST, NOT_FOUND, etc. → Expected: Client can handle error by code
 - [ ] **[P1]** tRPC input validation error (Zod schema failure) → Expected: BAD_REQUEST error with field-specific messages
@@ -500,6 +541,7 @@
 - [ ] **[P3]** tRPC onError hook logs errors globally → Expected: All tRPC errors logged centrally
 
 ### 14.20 Error Handling: Client-Side Display
+
 - [ ] **[P0]** API error received → UI displays error toast/banner → Expected: User notified of error
 - [ ] **[P0]** Error message user-friendly (not raw stack trace) → Expected: "Failed to load projects. Please try again."
 - [ ] **[P1]** Validation errors displayed per field → Expected: Form fields show specific error messages
@@ -510,9 +552,10 @@
 - [ ] **[P3]** Error fallback UI for critical failures → Expected: Graceful degradation, app doesn't crash
 
 ### 14.21 CORS Configuration
+
 - [ ] **[P0]** Frontend (localhost:3000) can call backend API (localhost:5000) → Expected: CORS headers allow cross-origin requests
 - [ ] **[P0]** CORS preflight (OPTIONS request) returns 200 OK → Expected: Preflight succeeds, actual request proceeds
-- [ ] **[P1]** CORS allows specific origins (not wildcard * in production) → Expected: Only trusted domains allowed
+- [ ] **[P1]** CORS allows specific origins (not wildcard \* in production) → Expected: Only trusted domains allowed
 - [ ] **[P1]** CORS allows necessary methods: GET, POST, PUT, DELETE, PATCH → Expected: All CRUD methods allowed
 - [ ] **[P1]** CORS allows necessary headers: Authorization, Content-Type, X-Api-Key → Expected: Required headers allowed
 - [ ] **[P2]** CORS allows credentials (cookies, auth headers) → Expected: `Access-Control-Allow-Credentials: true`
@@ -520,6 +563,7 @@
 - [ ] **[P3]** CORS configuration environment-specific → Expected: Localhost allowed in dev, production domain in prod
 
 ### 14.22 Slug Generation & Uniqueness
+
 - [ ] **[P0]** Create project with title "My Awesome Project" → Expected: Slug generated as "my-awesome-project"
 - [ ] **[P0]** Slug contains only lowercase letters, numbers, hyphens → Expected: Special characters removed/replaced
 - [ ] **[P0]** Create second project with same title → Expected: Slug auto-incremented: "my-awesome-project-1"
@@ -532,6 +576,7 @@
 - [ ] **[P3]** Slug collision detection before save → Expected: Check for existing slug, auto-increment if needed
 
 ### 14.23 Timestamp Handling
+
 - [ ] **[P0]** Entity created → createdAt auto-populated with current UTC timestamp → Expected: createdAt not null
 - [ ] **[P0]** Entity updated → updatedAt auto-populated with current UTC timestamp → Expected: updatedAt reflects latest change
 - [ ] **[P1]** createdAt never changes after creation → Expected: createdAt immutable
@@ -543,6 +588,7 @@
 - [ ] **[P3]** Timestamp formatting (relative time: "2 minutes ago") → Expected: Human-readable timestamps in UI
 
 ### 14.24 Soft Deletes
+
 - [ ] **[P0]** Delete entity → deletedAt timestamp set, entity not physically removed → Expected: Entity still exists in DB with deletedAt != null
 - [ ] **[P0]** Query entities → Soft-deleted entities excluded by default → Expected: WHERE deletedAt IS NULL filter applied
 - [ ] **[P1]** Restore soft-deleted entity → deletedAt set to null → Expected: Entity reappears in normal queries
@@ -553,14 +599,16 @@
 - [ ] **[P3]** Cleanup job periodically hard-deletes old soft-deleted entities → Expected: deletedAt older than 90 days purged
 
 ### 14.25 Data Validation: Required Fields
+
 - [ ] **[P0]** Submit form with missing required field → Expected: Validation error, "Field X is required"
 - [ ] **[P0]** Backend validation rejects null/empty required field → Expected: 400 Bad Request with validation error
 - [ ] **[P1]** Client-side validation prevents submission → Expected: Form submit button disabled or error shown before API call
 - [ ] **[P1]** Required field validation on: title, name, email, password → Expected: All critical fields validated
 - [ ] **[P2]** Validation error message specific to field → Expected: "Project title is required", not generic error
-- [ ] **[P3]** Required fields marked in UI with asterisk (*) → Expected: Visual indicator for required fields
+- [ ] **[P3]** Required fields marked in UI with asterisk (\*) → Expected: Visual indicator for required fields
 
 ### 14.26 Data Validation: String Lengths
+
 - [ ] **[P0]** Exceed max string length (e.g., title > 200 chars) → Expected: Validation error, "Title must be less than 200 characters"
 - [ ] **[P0]** Backend enforces string length limits → Expected: Database varchar constraints or validation logic enforced
 - [ ] **[P1]** Field with min length (e.g., password >= 8 chars) → Expected: Validation error if too short
@@ -569,6 +617,7 @@
 - [ ] **[P3]** Validation message includes current length vs max → Expected: "Description too long (523/500)"
 
 ### 14.27 Data Validation: Decimal Precision
+
 - [ ] **[P0]** Decimal field (compensation, fundingGoal) has precision 18, scale 8 → Expected: Values up to 9999999999.99999999 accepted
 - [ ] **[P0]** Exceed decimal precision → Expected: Validation error or value rounded
 - [ ] **[P1]** Negative decimal where not allowed → Expected: Validation error, "Value must be positive"
@@ -581,6 +630,7 @@
 ## 15. Navigation & Layout
 
 ### 15.1 Main Navigation/Sidebar Links
+
 - [ ] **[P0]** Click "Home" link → Navigate to `/` → Expected: Landing page displayed
 - [ ] **[P0]** Click "Projects" link → Navigate to `/projects` → Expected: Projects listing page displayed
 - [ ] **[P0]** Click "Guilds" link → Navigate to `/guilds` → Expected: Guilds listing page displayed
@@ -595,6 +645,7 @@
 - [ ] **[P3]** Keyboard navigation (Tab, Enter) → Expected: Accessible navigation via keyboard
 
 ### 15.2 Public Routes (Unauthenticated Access)
+
 - [ ] **[P0]** Navigate to `/` (landing page) as unauthenticated user → Expected: Page accessible, no redirect
 - [ ] **[P0]** Navigate to `/auth/signin` → Expected: Sign-in page displayed
 - [ ] **[P0]** Navigate to `/projects` → Expected: Public projects listing displayed
@@ -608,6 +659,7 @@
 - [ ] **[P3]** Navigate to `/about`, `/contact`, `/faq` (if exist) → Expected: Static pages accessible
 
 ### 15.3 Protected Routes (Authentication Required)
+
 - [ ] **[P0]** Navigate to `/dashboard` as unauthenticated user → Expected: Redirect to `/auth/signin?callbackUrl=/dashboard`
 - [ ] **[P0]** Navigate to `/dashboard/create` (create project) as unauthenticated user → Expected: Redirect to signin
 - [ ] **[P0]** Navigate to `/projects/create` as unauthenticated user → Expected: Redirect to signin
@@ -621,6 +673,7 @@
 - [ ] **[P3]** Protected route with role requirement (admin-only) → Non-admin tries to access → Expected: 403 Forbidden or redirect
 
 ### 15.4 Dynamic Routes
+
 - [ ] **[P0]** Navigate to `/projects/[slug]` with valid slug → Expected: Project detail page loaded with correct project data
 - [ ] **[P0]** Navigate to `/projects/[slug]` with invalid slug → Expected: 404 Not Found page displayed
 - [ ] **[P0]** Navigate to `/guilds/[slug]` with valid slug → Expected: Guild detail page loaded
@@ -632,6 +685,7 @@
 - [ ] **[P3]** Dynamic route pre-rendering (SSR/SSG) → Expected: Page pre-rendered on server, fast initial load
 
 ### 15.5 AuthenticatedLayout Wrapper
+
 - [ ] **[P0]** Authenticated route wrapped with AuthenticatedLayout → Session check performed → Expected: Authenticated users see content, others redirected
 - [ ] **[P0]** AuthenticatedLayout includes header, sidebar, footer → Expected: Consistent layout across authenticated pages
 - [ ] **[P1]** AuthenticatedLayout displays user avatar/name in header → Expected: Current user info visible
@@ -641,6 +695,7 @@
 - [ ] **[P3]** AuthenticatedLayout includes breadcrumbs → Expected: Navigation breadcrumb trail visible
 
 ### 15.6 FeedLayout Wrapper
+
 - [ ] **[P1]** Feed pages use FeedLayout wrapper → Expected: Consistent feed UI (sidebar, main feed, trending section)
 - [ ] **[P1]** FeedLayout includes left sidebar (navigation), main feed area, right sidebar (trending/suggestions) → Expected: Three-column layout on desktop
 - [ ] **[P1]** FeedLayout responsive → Expected: Single column on mobile, sidebars collapse or stack
@@ -648,6 +703,7 @@
 - [ ] **[P3]** FeedLayout includes infinite scroll for feed → Expected: More posts load as user scrolls
 
 ### 15.7 Dashboard Views: Dashboard Home
+
 - [ ] **[P0]** Navigate to `/dashboard` → Expected: Dashboard home page with overview widgets (recent projects, tasks, notifications)
 - [ ] **[P1]** Dashboard home shows user's active projects → Expected: List of projects user is member of
 - [ ] **[P1]** Dashboard home shows recent tasks assigned to user → Expected: Task list with status indicators
@@ -657,6 +713,7 @@
 - [ ] **[P3]** Dashboard customizable (user can add/remove widgets) → Expected: Widget layout preferences saved
 
 ### 15.8 Dashboard Views: Create Project
+
 - [ ] **[P0]** Navigate to `/dashboard/create` → Expected: Create project form displayed
 - [ ] **[P0]** Create project form includes fields: title, description, category, visibility → Expected: All required fields present
 - [ ] **[P1]** Submit create project form → Expected: Project created, redirect to project detail page
@@ -665,6 +722,7 @@
 - [ ] **[P3]** Create project wizard (multi-step form) → Expected: Step-by-step guidance for project creation
 
 ### 15.9 Dashboard Views: Edit Project
+
 - [ ] **[P0]** Navigate to `/dashboard/edit/[id]` for user's own project → Expected: Edit form pre-populated with project data
 - [ ] **[P0]** Submit edit form → Expected: Project updated, success message shown
 - [ ] **[P1]** Navigate to `/dashboard/edit/[id]` for project user doesn't own → Expected: 403 Forbidden or redirect
@@ -673,6 +731,7 @@
 - [ ] **[P3]** Edit form version history → Expected: Previous versions accessible, diff view available
 
 ### 15.10 Dashboard Views: Profile
+
 - [ ] **[P0]** Navigate to `/dashboard/profile` → Expected: Current user's profile edit page displayed
 - [ ] **[P0]** Profile page shows editable fields: name, bio, skills, avatar, social links → Expected: All profile fields editable
 - [ ] **[P0]** Submit profile updates → Expected: User profile saved, success message shown
@@ -684,6 +743,7 @@
 - [ ] **[P3]** Profile privacy settings → Expected: User can control visibility of profile sections
 
 ### 15.11 Dashboard Views: Tasks
+
 - [ ] **[P0]** Navigate to `/dashboard/tasks` → Expected: Task list view with filters (My Tasks, Assigned by Me, All)
 - [ ] **[P0]** Task list shows task title, status, assignee, due date → Expected: All key task info visible
 - [ ] **[P1]** Filter tasks by status (TODO, IN_PROGRESS, DONE) → Expected: Task list updates to show only selected status
@@ -694,6 +754,7 @@
 - [ ] **[P3]** Task kanban board view → Expected: Drag-and-drop task cards across status columns
 
 ### 15.12 Dashboard Views: Chats
+
 - [ ] **[P0]** Navigate to `/dashboard/chats` → Expected: Chat/messaging interface displayed
 - [ ] **[P0]** Chat page shows list of conversations → Expected: All user's conversations listed
 - [ ] **[P0]** Click conversation → Expected: Conversation messages displayed in main panel
@@ -705,6 +766,7 @@
 - [ ] **[P3]** Chat archive conversation → Expected: Conversation moved to archived, removed from main list
 
 ### 15.13 Dashboard Views: Subscriptions
+
 - [ ] **[P1]** Navigate to `/dashboard/subscriptions` → Expected: User's subscriptions/following list displayed
 - [ ] **[P1]** Subscriptions page shows followed users, projects, guilds → Expected: All subscription types listed
 - [ ] **[P1]** Unfollow user/project → Expected: Subscription removed, item removed from list
@@ -712,6 +774,7 @@
 - [ ] **[P3]** Manage subscription notifications → Expected: User can enable/disable notifications per subscription
 
 ### 15.14 Tab Navigation Within Detail Pages
+
 - [ ] **[P0]** Project detail page has tabs: Overview, Team, Proposals, Opportunities → Expected: All tabs visible
 - [ ] **[P0]** Click "Team" tab → Expected: Team members list displayed, URL updates to `/projects/[slug]?tab=team` or `/projects/[slug]/team`
 - [ ] **[P0]** Click "Proposals" tab → Expected: Proposals list displayed for project
@@ -723,6 +786,7 @@
 - [ ] **[P3]** Tab navigation keyboard accessible (arrow keys) → Expected: Can navigate tabs with keyboard
 
 ### 15.15 Guild Detail Tabs
+
 - [ ] **[P0]** Guild detail page has tabs: Overview, Members, Projects → Expected: All tabs visible
 - [ ] **[P0]** Click "Members" tab → Expected: Guild members list displayed
 - [ ] **[P0]** Click "Projects" tab → Expected: Projects associated with guild displayed
@@ -731,6 +795,7 @@
 - [ ] **[P3]** Guild tabs restricted for private guild → Expected: Non-members see limited info, prompt to join
 
 ### 15.16 Governance Detail View
+
 - [ ] **[P0]** Navigate to `/governance/[id]` → Expected: Proposal detail page with title, description, voting info
 - [ ] **[P1]** Governance detail shows vote counts, quorum progress → Expected: Visual indicators (progress bars)
 - [ ] **[P1]** Governance detail shows voting deadline → Expected: Countdown or expiration date visible
@@ -739,6 +804,7 @@
 - [ ] **[P3]** Governance detail includes discussion/comments section → Expected: Users can comment on proposal
 
 ### 15.17 Breadcrumb Navigation
+
 - [ ] **[P1]** Breadcrumbs displayed on deep pages: "Home > Projects > Project Name" → Expected: Breadcrumb trail visible
 - [ ] **[P1]** Click breadcrumb link → Navigate to parent page → Expected: Breadcrumb navigation functional
 - [ ] **[P2]** Breadcrumbs dynamically generated based on route → Expected: Accurate breadcrumb for current page
@@ -746,6 +812,7 @@
 - [ ] **[P3]** Breadcrumbs accessible → Expected: ARIA labels for screen readers
 
 ### 15.18 Mobile Responsive Layout
+
 - [ ] **[P0]** View application on mobile device (< 768px width) → Expected: Responsive layout, no horizontal scroll
 - [ ] **[P0]** Navigation menu collapses to hamburger icon on mobile → Expected: Hamburger menu functional
 - [ ] **[P1]** Forms stack vertically on mobile → Expected: Form fields full-width, easy to fill on mobile
@@ -756,6 +823,7 @@
 - [ ] **[P3]** Mobile-specific features (swipe gestures, pull-to-refresh) → Expected: Enhanced mobile UX
 
 ### 15.19 Back Navigation
+
 - [ ] **[P1]** Browser back button works correctly → Expected: Navigate to previous page in history
 - [ ] **[P1]** In-app back button (if present) → Expected: Navigate to logical parent page
 - [ ] **[P2]** Back navigation preserves scroll position → Expected: Return to previous scroll position after navigation
@@ -763,6 +831,7 @@
 - [ ] **[P3]** Deep link followed by back navigation → Expected: Browser back goes to external site, not trapped in app
 
 ### 15.20 404/Error Pages
+
 - [ ] **[P0]** Navigate to non-existent route (e.g., `/does-not-exist`) → Expected: 404 Not Found page displayed
 - [ ] **[P0]** 404 page includes message "Page not found" → Expected: Clear error message
 - [ ] **[P1]** 404 page includes link to home page → Expected: User can navigate back to home
@@ -776,6 +845,7 @@
 ## 16. Edge Cases & Negative Testing
 
 ### 16.1 Authentication Edge Cases
+
 - [ ] **[P0]** Expired session token used in API request → Expected: 401 Unauthorized, user prompted to re-authenticate
 - [ ] **[P0]** Invalid JWT token (tampered) → Expected: Token verification fails, 401 error
 - [ ] **[P0]** Concurrent sessions from multiple devices → Expected: Both sessions valid, actions from either device work
@@ -788,6 +858,7 @@
 - [ ] **[P3]** Multiple simultaneous login attempts with same account → Expected: All logins succeed, no account lockout
 
 ### 16.2 Authorization Violations
+
 - [ ] **[P0]** Non-member tries to access private project detail → Expected: 403 Forbidden or redirect, "You do not have access to this project"
 - [ ] **[P0]** Non-owner tries to delete another user's project → Expected: 403 Forbidden
 - [ ] **[P0]** Regular user tries to access admin-only endpoint → Expected: 403 Forbidden
@@ -801,6 +872,7 @@
 - [ ] **[P3]** User tries to access audit log (admin feature) → Expected: 403 Forbidden for non-admins
 
 ### 16.3 Data Integrity: Duplicate Slug Creation
+
 - [ ] **[P0]** Create project with slug "my-project" → Create second project with same slug → Expected: Second project auto-assigned "my-project-1"
 - [ ] **[P0]** Manually set slug to duplicate value → Expected: Database unique constraint error, 409 Conflict response
 - [ ] **[P1]** Slug collision detection before insert → Expected: Application checks for duplicate, auto-increments
@@ -808,6 +880,7 @@
 - [ ] **[P3]** Slug case sensitivity (if enforced) → "My-Project" vs "my-project" → Expected: Treated as different or same based on policy
 
 ### 16.4 Data Integrity: Duplicate Email Registration
+
 - [ ] **[P0]** User registers with email already in system → Expected: Error "Email already registered"
 - [ ] **[P0]** Database unique constraint on email field → Expected: Duplicate insert fails at DB level
 - [ ] **[P1]** Case-insensitive email check ("User@Example.com" vs "user@example.com") → Expected: Treated as duplicate
@@ -815,6 +888,7 @@
 - [ ] **[P3]** Email normalization (trim whitespace, lowercase) before uniqueness check → Expected: " User@Example.com " treated same as "user@example.com"
 
 ### 16.5 Data Integrity: Unique Constraint Violations
+
 - [ ] **[P0]** Create OpportunityApplication with same userId + opportunityId → Expected: Unique constraint error, user cannot apply twice
 - [ ] **[P0]** Create OpportunityBid with same userId + opportunityId → Expected: Unique constraint error, user cannot bid twice
 - [ ] **[P0]** Create duplicate MembershipCredential (same userId + projectId) → Expected: Unique constraint error, one credential per user per project
@@ -826,6 +900,7 @@
 - [ ] **[P3]** Application handles unique constraint errors gracefully → Expected: User-friendly error message, not raw SQL error
 
 ### 16.6 Data Integrity: Foreign Key Violations
+
 - [ ] **[P0]** Create project with non-existent createdById (user ID) → Expected: Foreign key constraint error, 400 Bad Request
 - [ ] **[P0]** Delete user who owns projects → Expected: Cascade delete or foreign key error, depending on configuration
 - [ ] **[P1]** Create task with non-existent projectId → Expected: Foreign key error, task creation fails
@@ -836,6 +911,7 @@
 - [ ] **[P3]** Soft-deleted entity referenced by foreign key → Expected: Application logic prevents FK to soft-deleted entities
 
 ### 16.7 Data Integrity: Circular References
+
 - [ ] **[P0]** Create comment replying to itself (parentId = own id) → Expected: Validation error, "Comment cannot reply to itself"
 - [ ] **[P0]** Create task depending on itself (dependsOnId = own id) → Expected: Validation error, "Task cannot depend on itself"
 - [ ] **[P1]** Create circular dependency chain (Task A depends on B, B depends on C, C depends on A) → Expected: Validation detects cycle, prevents creation
@@ -843,6 +919,7 @@
 - [ ] **[P3]** Graph traversal for circular reference detection → Expected: Application logic detects cycles before persistence
 
 ### 16.8 Concurrent Operations: Double Voting
+
 - [ ] **[P0]** User votes on proposal → Immediately votes again (rapid double-click) → Expected: Only one vote counted, duplicate prevented
 - [ ] **[P0]** Two simultaneous vote requests (race condition) → Expected: Database unique constraint or application lock prevents double vote
 - [ ] **[P1]** Vote recorded, user refreshes page and votes again → Expected: "You have already voted" error shown
@@ -850,6 +927,7 @@
 - [ ] **[P3]** Optimistic concurrency control → Expected: Vote update checks version/timestamp, prevents conflicts
 
 ### 16.9 Concurrent Operations: Double Liking
+
 - [ ] **[P0]** User likes post → Immediately likes again → Expected: Only one like counted, duplicate prevented by unique constraint
 - [ ] **[P0]** User unlikes → likes again → Expected: Like count increments/decrements correctly
 - [ ] **[P1]** Rapid like/unlike toggling (5 clicks in 1 second) → Expected: Final state accurate, no race condition errors
@@ -857,6 +935,7 @@
 - [ ] **[P3]** Eventual consistency → Multiple devices like simultaneously → Expected: Like count eventually accurate across all clients
 
 ### 16.10 Concurrent Operations: Simultaneous Bid Submission
+
 - [ ] **[P0]** Two users submit bid on opportunity at same time → Expected: Both bids accepted if opportunity allows multiple bids
 - [ ] **[P0]** Opportunity allows only one bid → Two users submit simultaneously → Expected: First bid accepted, second bid rejected "Opportunity already has a bid"
 - [ ] **[P1]** Bid submission updates opportunity status (OPEN → BID_SUBMITTED) → Concurrent bids → Expected: Only one status update, consistent state
@@ -864,6 +943,7 @@
 - [ ] **[P3]** Bid submission includes timestamp → Expected: Tie-breaking based on earliest timestamp
 
 ### 16.11 Concurrent Operations: Balance Updates
+
 - [ ] **[P0]** User makes two purchases simultaneously → Balance deducted twice → Expected: Both transactions succeed if balance sufficient, balance accurate
 - [ ] **[P0]** User balance insufficient for concurrent transactions → Expected: One transaction succeeds, other fails "Insufficient balance"
 - [ ] **[P1]** Concurrent balance updates use row-level locking → Expected: No lost updates, balance always accurate
@@ -872,6 +952,7 @@
 - [ ] **[P3]** Optimistic locking on balance updates → Expected: Version field incremented, concurrent writes detected and retried
 
 ### 16.12 Concurrent Operations: Membership Approvals
+
 - [ ] **[P0]** Two admins approve same membership request simultaneously → Expected: Only one approval recorded, status updated once
 - [ ] **[P0]** Admin approves while another admin rejects → Expected: First action wins, second action fails "Request already processed"
 - [ ] **[P1]** Membership status transition atomic (PENDING → APPROVED) → Expected: No intermediate states, transaction ensures consistency
@@ -879,6 +960,7 @@
 - [ ] **[P3]** Audit trail shows which admin performed action → Expected: Both attempts logged, only one succeeded
 
 ### 16.13 State Transition Violations: Project Status
+
 - [ ] **[P0]** Try to publish project in COMPLETED status → Expected: Error "Cannot publish completed project"
 - [ ] **[P0]** Try to move CANCELLED project to ACTIVE → Expected: Error "Cannot reactivate cancelled project"
 - [ ] **[P1]** Valid status transitions enforced (PLANNING → ACTIVE → ON_HOLD → ACTIVE → COMPLETED) → Expected: Invalid transitions rejected
@@ -887,6 +969,7 @@
 - [ ] **[P3]** Status transition history logged → Expected: Audit trail shows all status changes
 
 ### 16.14 State Transition Violations: Proposal Voting
+
 - [ ] **[P0]** Vote on EXPIRED proposal → Expected: Error "Voting has ended for this proposal"
 - [ ] **[P0]** Vote on APPROVED or REJECTED proposal → Expected: Error "Proposal voting is closed"
 - [ ] **[P1]** Proposal status auto-updated when vote deadline passes → Expected: PENDING → EXPIRED if not enough votes
@@ -895,6 +978,7 @@
 - [ ] **[P3]** Proposal can be withdrawn before voting ends → Expected: Status changed to WITHDRAWN, voting disabled
 
 ### 16.15 State Transition Violations: Opportunity Applications
+
 - [ ] **[P0]** Apply to opportunity with status FILLED → Expected: Error "This opportunity is no longer available"
 - [ ] **[P0]** Apply to CLOSED opportunity → Expected: Error "Applications are closed for this opportunity"
 - [ ] **[P1]** Opportunity status auto-updated when max applications reached → Expected: OPEN → FILLED
@@ -903,6 +987,7 @@
 - [ ] **[P3]** Opportunity reopened (FILLED → OPEN) → Expected: New applications accepted again
 
 ### 16.16 State Transition Violations: Task Completion
+
 - [ ] **[P0]** Complete task with status CANCELLED → Expected: Error "Cannot complete cancelled task"
 - [ ] **[P0]** Reopen COMPLETED task → Expected: Task status changed back to TODO or IN_PROGRESS
 - [ ] **[P1]** Complete task with incomplete dependencies → Expected: Warning or error "Dependent tasks not completed"
@@ -911,6 +996,7 @@
 - [ ] **[P3]** Task completion triggers dependent task start → Expected: Dependent tasks unblocked automatically
 
 ### 16.17 State Transition Violations: Escrow Release
+
 - [ ] **[P0]** Release escrow funds already RELEASED → Expected: Error "Funds already released"
 - [ ] **[P0]** Release escrow with status CANCELLED → Expected: Error "Cannot release cancelled escrow"
 - [ ] **[P1]** Release escrow before conditions met → Expected: Error "Conditions not satisfied for release"
@@ -919,6 +1005,7 @@
 - [ ] **[P3]** Partial escrow release → Expected: Status remains FUNDED until fully released
 
 ### 16.18 State Transition Violations: Fundraising Contribution
+
 - [ ] **[P0]** Contribute to fundraising with status FAILED → Expected: Error "This fundraising campaign has failed"
 - [ ] **[P0]** Contribute to COMPLETED fundraising → Expected: Error "Fundraising goal already reached"
 - [ ] **[P1]** Contribute after deadline passed → Expected: Error "Fundraising deadline has passed"
@@ -927,6 +1014,7 @@
 - [ ] **[P3]** Fundraising extended (deadline moved) → Expected: More contributions accepted
 
 ### 16.19 Input Validation: Empty Required Fields
+
 - [ ] **[P0]** Submit project creation with empty title → Expected: Error "Title is required"
 - [ ] **[P0]** Submit user registration with empty email → Expected: Error "Email is required"
 - [ ] **[P0]** Submit task creation with empty assigneeId → Expected: Error "Assignee is required" (if required)
@@ -935,6 +1023,7 @@
 - [ ] **[P3]** Backend validation catches missing required fields (defense in depth) → Expected: API returns 400 Bad Request
 
 ### 16.20 Input Validation: Exceeding Field Length Limits
+
 - [ ] **[P0]** Submit project title > 200 characters → Expected: Error "Title must be less than 200 characters"
 - [ ] **[P0]** Submit description > 5000 characters → Expected: Error "Description too long"
 - [ ] **[P1]** Frontend enforces maxLength attribute on input fields → Expected: User cannot type beyond limit
@@ -943,6 +1032,7 @@
 - [ ] **[P3]** Character counter shown in UI → Expected: "45/200 characters" updates as user types
 
 ### 16.21 Input Validation: Negative Amounts
+
 - [ ] **[P0]** Submit compensation with negative value → Expected: Error "Compensation must be positive"
 - [ ] **[P0]** Submit fundraising goal with negative value → Expected: Error "Goal amount must be positive"
 - [ ] **[P1]** Submit bid amount = -100 → Expected: Error "Bid amount must be greater than zero"
@@ -951,6 +1041,7 @@
 - [ ] **[P3]** Database constraint (CHECK amount > 0) → Expected: Negative amounts rejected at DB level
 
 ### 16.22 Input Validation: Zero Amounts
+
 - [ ] **[P0]** Submit fundraising goal = 0 → Expected: Error "Goal amount must be greater than zero"
 - [ ] **[P0]** Submit compensation = 0 where not allowed → Expected: Error "Compensation required"
 - [ ] **[P1]** Submit token transfer amount = 0 → Expected: Error "Amount must be greater than zero"
@@ -959,6 +1050,7 @@
 - [ ] **[P3]** Validation error message specific: "Amount must be greater than zero"
 
 ### 16.23 Input Validation: Invalid Email Formats
+
 - [ ] **[P0]** Submit email without "@" symbol → Expected: Error "Invalid email format"
 - [ ] **[P0]** Submit email "user@" (missing domain) → Expected: Error "Invalid email format"
 - [ ] **[P0]** Submit email "@example.com" (missing local part) → Expected: Error "Invalid email format"
@@ -968,6 +1060,7 @@
 - [ ] **[P3]** Email domain validation (DNS check) → Expected: Reject emails with non-existent domains
 
 ### 16.24 Input Validation: Invalid URL Formats
+
 - [ ] **[P0]** Submit URL without scheme ("example.com") → Expected: Error "URL must include http:// or https://" or auto-prepend scheme
 - [ ] **[P0]** Submit URL "htp://example.com" (typo in scheme) → Expected: Error "Invalid URL format"
 - [ ] **[P1]** URL validation accepts http and https schemes → Expected: Both accepted
@@ -976,6 +1069,7 @@
 - [ ] **[P3]** URL preview/unfurl for valid URLs → Expected: Link preview shown in UI
 
 ### 16.25 Input Validation: XSS Injection Attempts
+
 - [ ] **[P0]** Submit comment with `<script>alert('XSS')</script>` → Expected: Script tags escaped or sanitized, not executed
 - [ ] **[P0]** Submit project description with HTML tags → Expected: Tags escaped or allowed tags whitelisted, rendered safely
 - [ ] **[P1]** Input sanitization library used (e.g., DOMPurify) → Expected: All user input sanitized before rendering
@@ -984,6 +1078,7 @@
 - [ ] **[P3]** Rich text editor sanitizes HTML → Expected: Only safe HTML tags/attributes allowed
 
 ### 16.26 Input Validation: SQL Injection Attempts
+
 - [ ] **[P0]** Submit search query with SQL: `' OR '1'='1` → Expected: Query parameterized, SQL injection ineffective
 - [ ] **[P0]** ORM (Prisma, EF Core) used for DB queries → Expected: Parameterized queries prevent SQL injection
 - [ ] **[P1]** Test injection in various input fields (search, filters, etc.) → Expected: No SQL injection possible
@@ -992,6 +1087,7 @@
 - [ ] **[P3]** Input validation detects SQL keywords, rejects or escapes → Expected: Suspicious input flagged
 
 ### 16.27 Input Validation: Malformed JSON
+
 - [ ] **[P0]** Submit json field with invalid JSON: `{not valid json}` → Expected: Error "Invalid JSON format"
 - [ ] **[P0]** API request with malformed JSON body → Expected: 400 Bad Request, "Invalid JSON syntax"
 - [ ] **[P1]** Frontend JSON editor validates JSON → Expected: User notified of JSON syntax errors before submission
@@ -1000,6 +1096,7 @@
 - [ ] **[P3]** JSON parsing error message helpful → Expected: "Unexpected token '}' at position 42"
 
 ### 16.28 Boundary Conditions: Maximum Attendees Reached
+
 - [ ] **[P0]** Event maxAttendees = 10, 10 users registered → 11th user tries to register → Expected: Error "Event is full"
 - [ ] **[P0]** Event registration count checked before allowing registration → Expected: Count verified, registration rejected if full
 - [ ] **[P1]** Concurrent registrations near limit → Expected: Exactly maxAttendees registrations accepted, no overflow
@@ -1007,6 +1104,7 @@
 - [ ] **[P3]** Event capacity increased → Expected: Waitlisted users can register
 
 ### 16.29 Boundary Conditions: Maximum Applications Reached
+
 - [ ] **[P0]** Opportunity maxApplications = 5, 5 applications received → 6th application attempted → Expected: Error "Maximum applications reached"
 - [ ] **[P0]** Opportunity status auto-updated to FILLED when maxApplications reached → Expected: Status changed, no more applications accepted
 - [ ] **[P1]** Application count incremented atomically → Expected: Race conditions prevented, count accurate
@@ -1014,6 +1112,7 @@
 - [ ] **[P3]** Opportunity owner can manually mark as FILLED before maxApplications → Expected: Status change honored, applications closed early
 
 ### 16.30 Boundary Conditions: Fundraising Goal Exactly Met
+
 - [ ] **[P0]** Fundraising goal = $1000, contributions total exactly $1000 → Expected: Fundraising status = COMPLETED
 - [ ] **[P0]** Contribution would exceed goal (e.g., goal $1000, current $950, contribute $100) → Expected: Contribution accepted, fundraising COMPLETED, total = $1050 or contribution limited to $50
 - [ ] **[P1]** Fundraising completion trigger fires when goal reached → Expected: Status updated, backers notified
@@ -1021,6 +1120,7 @@
 - [ ] **[P3]** Fundraising stretch goals → Expected: Additional goals unlocked when primary goal exceeded
 
 ### 16.31 Boundary Conditions: Vesting Cliff Exactly at Current Date
+
 - [ ] **[P0]** Vesting cliff date = today → Expected: Tokens vest, available for user
 - [ ] **[P0]** Vesting calculation accurate when cliff date = current timestamp → Expected: No off-by-one errors
 - [ ] **[P1]** Vesting checked at midnight UTC → Expected: Consistent timezone handling
@@ -1028,6 +1128,7 @@
 - [ ] **[P3]** Vesting cliff in past → Expected: Tokens already vested, available to user
 
 ### 16.32 Boundary Conditions: Sprint Dates
+
 - [ ] **[P0]** Sprint start date = end date (1-day sprint) → Expected: Sprint accepted or error "End date must be after start date"
 - [ ] **[P0]** Sprint start date > end date → Expected: Error "Start date must be before end date"
 - [ ] **[P1]** Sprint end date in past → Expected: Sprint auto-marked as COMPLETED
@@ -1035,12 +1136,14 @@
 - [ ] **[P3]** Overlapping sprints for same project → Expected: Allowed or validation prevents overlap
 
 ### 16.33 Boundary Conditions: Zero Voting Weight
+
 - [ ] **[P0]** User with voting weight = 0 tries to vote → Expected: Vote rejected or counted with zero weight
 - [ ] **[P1]** Voting weight calculation includes zero-weight users → Expected: Total weight calculation accurate
 - [ ] **[P2]** Vote delegation to user with zero weight → Expected: Delegation rejected or delegated weight = 0
 - [ ] **[P3]** Proposal outcome calculation excludes zero-weight votes → Expected: No effect on vote result
 
 ### 16.34 Boundary Conditions: Quorum/Threshold Extremes
+
 - [ ] **[P0]** Proposal quorum = 0% → Expected: Proposal passes with any number of votes
 - [ ] **[P0]** Proposal quorum = 100% → Expected: All eligible voters must vote for quorum to be reached
 - [ ] **[P0]** Proposal threshold = 0% → Expected: Proposal passes if any votes are cast
@@ -1051,6 +1154,7 @@
 - [ ] **[P3]** Fractional percentages (e.g., 66.67% threshold) → Expected: Calculation accurate to decimal precision
 
 ### 16.35 Deletion Cascades: Delete User
+
 - [ ] **[P0]** Delete user account → Check projects where user is creator → Expected: Projects deleted or reassigned based on cascade rules
 - [ ] **[P0]** Delete user → Check tasks assigned to user → Expected: Tasks reassigned or marked unassigned
 - [ ] **[P1]** Delete user → Check comments authored by user → Expected: Comments deleted or marked as "deleted user"
@@ -1062,6 +1166,7 @@
 - [ ] **[P3]** Soft delete user instead of hard delete → Expected: User data retained, account marked inactive
 
 ### 16.36 Deletion Cascades: Delete Project
+
 - [ ] **[P0]** Delete project → Check tasks for project → Expected: All tasks cascade deleted
 - [ ] **[P0]** Delete project → Check project members → Expected: All memberships cascade deleted
 - [ ] **[P0]** Delete project → Check proposals for project → Expected: Proposals cascade deleted
@@ -1073,6 +1178,7 @@
 - [ ] **[P3]** Soft delete project → Expected: Project hidden but data retained
 
 ### 16.37 Deletion Cascades: Delete Conversation
+
 - [ ] **[P0]** Delete conversation → Check messages in conversation → Expected: All messages cascade deleted
 - [ ] **[P0]** Delete conversation → Check conversation members → Expected: All memberships cascade deleted
 - [ ] **[P1]** Delete conversation → Check attachments in messages → Expected: Attachments deleted, files removed
@@ -1080,6 +1186,7 @@
 - [ ] **[P3]** Archive conversation instead of delete → Expected: Conversation hidden, messages retained
 
 ### 16.38 Deletion Cascades: Delete Guild
+
 - [ ] **[P0]** Delete guild → Check guild members → Expected: All memberships cascade deleted
 - [ ] **[P0]** Delete guild → Check guild invitations → Expected: Invitations cascade deleted
 - [ ] **[P1]** Delete guild → Check projects associated with guild → Expected: Projects unlinked or cascade deleted
@@ -1088,6 +1195,7 @@
 - [ ] **[P3]** Delete guild with active treasury → Expected: Deletion blocked or funds distributed
 
 ### 16.39 Network & Performance: API Timeout
+
 - [ ] **[P0]** Simulate slow API response (> 30 seconds) → Expected: Client timeout, error message shown
 - [ ] **[P0]** Client-side request timeout configured (e.g., 10 seconds) → Expected: Request aborted after timeout, error handled
 - [ ] **[P1]** Timeout error shows retry option → Expected: User can retry timed-out request
@@ -1096,6 +1204,7 @@
 - [ ] **[P3]** Timeout monitoring → Expected: Backend tracks and logs timeout occurrences
 
 ### 16.40 Network & Performance: Large Payload Handling
+
 - [ ] **[P0]** API returns large dataset (1000+ records) → Expected: Response compressed (gzip), delivered successfully
 - [ ] **[P0]** Client handles large JSON response → Expected: Parsing completes without freezing UI
 - [ ] **[P1]** Pagination used for large datasets → Expected: Max 100 records per request, pagination enforced
@@ -1104,6 +1213,7 @@
 - [ ] **[P3]** Streaming API for very large datasets → Expected: Server sends data in chunks, client processes incrementally
 
 ### 16.41 Network & Performance: Rate Limiting
+
 - [ ] **[P0]** Send 100 API requests in 10 seconds → Expected: Rate limit enforced, requests throttled or rejected with 429 Too Many Requests
 - [ ] **[P0]** Rate limit response includes Retry-After header → Expected: Client knows when to retry
 - [ ] **[P1]** Rate limit per user/API key → Expected: One user's requests don't affect others
@@ -1113,6 +1223,7 @@
 - [ ] **[P3]** Rate limit monitoring dashboard → Expected: Track rate limit hits, identify abusive users
 
 ### 16.42 Network & Performance: Slow Connection Behavior
+
 - [ ] **[P0]** Simulate slow network (3G speed) → Expected: Application remains functional, loading states shown
 - [ ] **[P0]** Images lazy-load on slow connection → Expected: Placeholder shown, images load as user scrolls
 - [ ] **[P1]** Critical resources prioritized (CSS, JS) on slow connection → Expected: Page interactive before all resources loaded
@@ -1121,6 +1232,7 @@
 - [ ] **[P3]** Offline mode → Expected: Some functionality available offline, sync when connection restored
 
 ### 16.43 Network & Performance: Offline Mode / Service Interruption
+
 - [ ] **[P0]** Backend API unavailable → Expected: User shown "Service unavailable" message, retry option
 - [ ] **[P0]** Network disconnected → Expected: User notified "You are offline", pending requests queued or failed
 - [ ] **[P1]** Service worker caches critical assets → Expected: Basic UI functional offline
@@ -1133,34 +1245,35 @@
 
 ## Test Execution Summary
 
-| Section | Total Tests | P0 | P1 | P2 | P3 | Passed | Failed | Blocked |
-|---------|-------------|----|----|----|----|--------|--------|---------|
-| 1. Auth & User Core | | | | | | | | |
-| 2. Project Management | | | | | | | | |
-| 3. Agile Hierarchy | | | | | | | | |
-| 4. Guild Module | | | | | | | | |
-| 5. Opportunities | | | | | | | | |
-| 6. DAO Governance | | | | | | | | |
-| 7. Finance & Tokenomics | | | | | | | | |
-| 8. Social & Communication | | | | | | | | |
-| 9. Events Module | | | | | | | | |
-| 10. Social & Follow | | | | | | | | |
-| 11. Gamification | | | | | | | | |
-| 12. Product Catalog | | | | | | | | |
-| 13. Real-time | | | | | | | | |
-| 14. Cross-Cutting | | | | | | | | |
-| 15. Navigation | | | | | | | | |
-| 16. Edge Cases | | | | | | | | |
-| **TOTAL** | | | | | | | | |
+| Section                   | Total Tests | P0  | P1  | P2  | P3  | Passed | Failed | Blocked |
+| ------------------------- | ----------- | --- | --- | --- | --- | ------ | ------ | ------- |
+| 1. Auth & User Core       |             |     |     |     |     |        |        |         |
+| 2. Project Management     |             |     |     |     |     |        |        |         |
+| 3. Agile Hierarchy        |             |     |     |     |     |        |        |         |
+| 4. Guild Module           |             |     |     |     |     |        |        |         |
+| 5. Opportunities          |             |     |     |     |     |        |        |         |
+| 6. DAO Governance         |             |     |     |     |     |        |        |         |
+| 7. Finance & Tokenomics   |             |     |     |     |     |        |        |         |
+| 8. Social & Communication |             |     |     |     |     |        |        |         |
+| 9. Events Module          |             |     |     |     |     |        |        |         |
+| 10. Social & Follow       |             |     |     |     |     |        |        |         |
+| 11. Gamification          |             |     |     |     |     |        |        |         |
+| 12. Product Catalog       |             |     |     |     |     |        |        |         |
+| 13. Real-time             |             |     |     |     |     |        |        |         |
+| 14. Cross-Cutting         |             |     |     |     |     |        |        |         |
+| 15. Navigation            |             |     |     |     |     |        |        |         |
+| 16. Edge Cases            |             |     |     |     |     |        |        |         |
+| **TOTAL**                 |             |     |     |     |     |        |        |         |
 
 ### Sign-Off
 
-| Role | Name | Date | Signature |
-|------|------|------|-----------|
-| QA Lead | | | |
-| Dev Lead | | | |
-| Product Owner | | | |
-| Project Manager | | | |
+| Role            | Name | Date | Signature |
+| --------------- | ---- | ---- | --------- |
+| QA Lead         |      |      |           |
+| Dev Lead        |      |      |           |
+| Product Owner   |      |      |           |
+| Project Manager |      |      |           |
+
 ---
 
 ## Section 1: Authentication & User Core
@@ -1168,6 +1281,7 @@
 ### Google OAuth Sign-In Flow
 
 #### OAuth Redirect & Callback
+
 - [ ] **[P0]** User clicks "Sign in with Google" → Expected: Redirect to Google OAuth consent screen
 - [ ] **[P0]** User approves consent → Expected: Redirect back to callback URL with authorization code
 - [ ] **[P0]** Invalid callback state parameter → Expected: Error message, no session created
@@ -1180,6 +1294,7 @@
 - [ ] **[P2]** Callback includes session_state → Expected: session_state persisted to Account.session_state
 
 #### First-Time User Creation
+
 - [ ] **[P0]** New Google user signs in → Expected: New User record created with email, name, image from Google profile
 - [ ] **[P0]** User email extracted from id_token → Expected: User.email matches Google email
 - [ ] **[P0]** User.emailVerified set to current timestamp for Google OAuth → Expected: emailVerified populated on first sign-in
@@ -1195,6 +1310,7 @@
 - [ ] **[P3]** Bio, location, phone, website, linkedIn, twitter initially null → Expected: All optional fields are null for new user
 
 #### JWT Handling
+
 - [ ] **[P0]** JWT created on successful sign-in → Expected: JWT contains userId, email, role, userType, verificationLevel
 - [ ] **[P0]** JWT signature is valid → Expected: JWT can be verified with application secret
 - [ ] **[P0]** JWT expires after configured duration (e.g., 30 days) → Expected: JWT.exp claim reflects expiry timestamp
@@ -1210,6 +1326,7 @@
 - [ ] **[P3]** JWT includes custom claims for feature flags → Expected: Custom claims accessible in JWT payload
 
 #### Session Management
+
 - [ ] **[P0]** Session created with unique sessionToken → Expected: Session.sessionToken is unique across all sessions
 - [ ] **[P0]** Session.expires set to future date → Expected: Session.expires > current time
 - [ ] **[P0]** Expired session rejected on API call → Expected: 401 Unauthorized, user redirected to login
@@ -1222,6 +1339,7 @@
 - [ ] **[P3]** Session revocation by user (sign out all devices) → Expected: All sessions for user invalidated
 
 #### Sign-Out
+
 - [ ] **[P0]** User clicks sign-out → Expected: Session record deleted from database
 - [ ] **[P0]** Sign-out clears client-side JWT/session cookie → Expected: Cookie removed from browser
 - [ ] **[P0]** Signed-out user cannot access protected routes → Expected: 401 Unauthorized on API calls
@@ -1235,6 +1353,7 @@
 ### User Profile CRUD
 
 #### Read User Profile
+
 - [ ] **[P0]** Authenticated user fetches own profile → Expected: User object with all fields (name, bio, location, phone, website, linkedIn, twitter, image, email, role, userType, tier, verificationLevel, totalXP, level, trustScore)
 - [ ] **[P0]** Public user profile fetch by userId → Expected: Public fields returned (name, bio, location, image, tier, verificationLevel), sensitive fields (email, phone) hidden
 - [ ] **[P1]** User profile includes UserSkills → Expected: Array of UserSkill objects with skill name and level
@@ -1245,6 +1364,7 @@
 - [ ] **[P3]** User profile includes createdAt and updatedAt timestamps → Expected: Timestamps reflect user creation and last update
 
 #### Create/Update User Profile (Name, Bio, Location, Phone, Website, LinkedIn, Twitter, Image)
+
 - [ ] **[P0]** User updates profile name → Expected: User.name updated, User.updatedAt refreshed
 - [ ] **[P0]** User updates bio (max length validated) → Expected: User.bio updated (text field, no length limit in schema but validate in app)
 - [ ] **[P0]** User updates location → Expected: User.location updated
@@ -1262,6 +1382,7 @@
 - [ ] **[P3]** Profile update logs Activity → Expected: Activity record with type=UPDATED, entityType="User", action="updated_profile"
 
 #### User Roles (INDIVIDUAL, GUILD, ADMIN)
+
 - [ ] **[P0]** User role defaults to INDIVIDUAL on creation → Expected: User.role = INDIVIDUAL
 - [ ] **[P0]** Admin updates user role to ADMIN → Expected: User.role updated, JWT refreshed with new role
 - [ ] **[P0]** User with role GUILD can create/manage Guilds → Expected: Guild creation allowed, ownerId set
@@ -1273,6 +1394,7 @@
 - [ ] **[P3]** User with role GUILD cannot have multiple Guilds (if schema enforces unique ownerId) → Expected: Error on second Guild creation
 
 #### User Types (INNOVATOR, SUPPORTER, VOLUNTEER, FREELANCER, SME_OWNER, GUILD_MEMBER)
+
 - [ ] **[P0]** User type defaults to INNOVATOR → Expected: User.userType = INNOVATOR
 - [ ] **[P1]** User updates userType to SUPPORTER → Expected: User.userType updated
 - [ ] **[P1]** User updates userType to VOLUNTEER → Expected: User.userType updated
@@ -1284,6 +1406,7 @@
 - [ ] **[P3]** Multiple user types not allowed (single enum) → Expected: Only one userType per user
 
 #### User Tiers (BRONZE → SILVER → GOLD → PLATINUM → DIAMOND)
+
 - [ ] **[P0]** New user starts at BRONZE tier → Expected: User.tier = BRONZE
 - [ ] **[P1]** User tier upgraded to SILVER based on XP → Expected: User.tier = SILVER, Notification sent (LEVEL_UP)
 - [ ] **[P1]** User tier upgraded to GOLD → Expected: User.tier = GOLD
@@ -1295,6 +1418,7 @@
 - [ ] **[P3]** Tier influences permissions or access (e.g., DIAMOND accesses premium features) → Expected: Feature flags based on tier
 
 #### Verification Levels (ANONYMOUS → VERIFIED → PRO → EXPERT)
+
 - [ ] **[P0]** New user starts at ANONYMOUS → Expected: User.verificationLevel = ANONYMOUS
 - [ ] **[P1]** User verifies email → Expected: User.verificationLevel = VERIFIED, User.isVerified = true
 - [ ] **[P1]** User upgrades to PRO (e.g., KYC or paid) → Expected: User.verificationLevel = PRO
@@ -1306,6 +1430,7 @@
 - [ ] **[P3]** Downgrade verification level (e.g., PRO to VERIFIED) → Expected: Admin action, audit log
 
 #### Trust Score Tracking
+
 - [ ] **[P0]** New user has trustScore = 0 → Expected: User.trustScore = 0 (Decimal 18,8)
 - [ ] **[P1]** Trust score increases after successful task completion → Expected: User.trustScore incremented
 - [ ] **[P1]** Trust score decreases after negative review → Expected: User.trustScore decremented
@@ -1319,6 +1444,7 @@
 ### User Skills Management
 
 #### Add User Skill
+
 - [ ] **[P0]** User adds skill with level=1 → Expected: UserSkill record created with skill name, level=1
 - [ ] **[P0]** User adds skill with level>1 (e.g., level=5) → Expected: UserSkill.level = 5
 - [ ] **[P1]** User adds duplicate skill → Expected: Error or update existing skill level
@@ -1328,17 +1454,20 @@
 - [ ] **[P3]** Adding skill logs Activity → Expected: Activity record with action="skill_added"
 
 #### Remove User Skill
+
 - [ ] **[P0]** User removes existing skill → Expected: UserSkill record deleted
 - [ ] **[P1]** Remove non-existent skill → Expected: 404 Not Found or no-op
 - [ ] **[P2]** Removing skill logs Activity → Expected: Activity record with action="skill_removed"
 
 #### Update User Skill Level
+
 - [ ] **[P0]** User updates skill level from 1 to 3 → Expected: UserSkill.level = 3
 - [ ] **[P1]** Update skill level to same value → Expected: No error, no change
 - [ ] **[P1]** Update skill level to < 1 → Expected: Validation error
 - [ ] **[P2]** Updating skill level logs Activity → Expected: Activity record with action="skill_updated"
 
 #### Fetch User Skills
+
 - [ ] **[P0]** Fetch all skills for user → Expected: Array of UserSkill objects with skill, level
 - [ ] **[P1]** User with no skills → Expected: Empty array
 - [ ] **[P2]** Skills ordered by level descending (if implemented) → Expected: Highest level skills first
@@ -1348,6 +1477,7 @@
 ### User Experience Management
 
 #### Add User Experience
+
 - [ ] **[P0]** User adds new experience (title, company, startDate) → Expected: UserExperience record created
 - [ ] **[P0]** User sets experience as current (isCurrent=true, endDate=null) → Expected: UserExperience.isCurrent = true, endDate = null
 - [ ] **[P0]** User adds experience with endDate → Expected: UserExperience.endDate populated
@@ -1358,6 +1488,7 @@
 - [ ] **[P2]** Adding experience logs Activity → Expected: Activity record with action="experience_added"
 
 #### Edit User Experience
+
 - [ ] **[P0]** User updates experience title → Expected: UserExperience.title updated
 - [ ] **[P0]** User updates isCurrent from false to true → Expected: UserExperience.isCurrent = true, endDate cleared
 - [ ] **[P0]** User updates isCurrent from true to false and sets endDate → Expected: UserExperience.isCurrent = false, endDate set
@@ -1367,11 +1498,13 @@
 - [ ] **[P2]** Editing experience logs Activity → Expected: Activity record with action="experience_updated"
 
 #### Delete User Experience
+
 - [ ] **[P0]** User deletes experience → Expected: UserExperience record deleted
 - [ ] **[P1]** Delete non-existent experience → Expected: 404 Not Found or no-op
 - [ ] **[P2]** Deleting experience logs Activity → Expected: Activity record with action="experience_deleted"
 
 #### Current Job Toggle
+
 - [ ] **[P0]** User sets one experience as current → Expected: UserExperience.isCurrent = true for that experience
 - [ ] **[P1]** User sets another experience as current → Expected: Previous current experience isCurrent = false (if only one allowed)
 - [ ] **[P1]** Multiple current jobs allowed (schema allows) → Expected: Multiple experiences with isCurrent = true
@@ -1382,6 +1515,7 @@
 ### Notifications (All 35+ Types)
 
 #### Notification Creation
+
 - [ ] **[P0]** TASK_ASSIGNED notification created when task assigned → Expected: Notification with type=TASK_ASSIGNED, userId=assignee
 - [ ] **[P0]** TASK_COMPLETED notification created → Expected: Notification with type=TASK_COMPLETED
 - [ ] **[P0]** TASK_REVIEWED notification created → Expected: Notification with type=TASK_REVIEWED
@@ -1427,6 +1561,7 @@
 - [ ] **[P3]** SECURITY_ALERT notification → Expected: Notification for security events (e.g., password change)
 
 #### Notification Fields
+
 - [ ] **[P0]** Notification includes title → Expected: Notification.title populated
 - [ ] **[P0]** Notification includes message → Expected: Notification.message (text) populated
 - [ ] **[P1]** Notification includes data (JSON) for context → Expected: Notification.data contains metadata (e.g., projectId, taskId)
@@ -1435,6 +1570,7 @@
 - [ ] **[P1]** Notification createdAt timestamp → Expected: Notification.createdAt reflects creation time
 
 #### Mark Notification as Read
+
 - [ ] **[P0]** User marks notification as read → Expected: Notification.isRead = true, readAt = current timestamp
 - [ ] **[P0]** User marks all notifications as read → Expected: All unread notifications updated
 - [ ] **[P1]** Mark already read notification → Expected: No error, readAt updated if different
@@ -1442,6 +1578,7 @@
 - [ ] **[P3]** Marking notification as unread (if supported) → Expected: isRead = false, readAt = null
 
 #### Notification Delivery
+
 - [ ] **[P1]** Notification visible in user's notification feed → Expected: Fetch notifications returns all for user
 - [ ] **[P1]** Real-time notification delivery (SignalR) → Expected: Notification pushed to client via WebSocket
 - [ ] **[P2]** Notification count badge (unread count) → Expected: API returns count of unread notifications
@@ -1455,6 +1592,7 @@
 #### Activity Types: CREATED, UPDATED, DELETED, COMPLETED, JOINED, LEFT, COMMENTED, VOTED, SUBMITTED, REVIEWED, FUNDED, TRANSFERRED, SWAPPED
 
 #### Activity Creation
+
 - [ ] **[P1]** CREATED activity logged when user creates project → Expected: Activity with type=CREATED, entityType="Project", entityId=projectId
 - [ ] **[P1]** UPDATED activity logged when user updates profile → Expected: Activity with type=UPDATED, entityType="User"
 - [ ] **[P1]** DELETED activity logged when user deletes resource → Expected: Activity with type=DELETED
@@ -1470,6 +1608,7 @@
 - [ ] **[P1]** SWAPPED activity logged when shares swapped → Expected: Activity with type=SWAPPED
 
 #### Activity Fields
+
 - [ ] **[P1]** Activity includes userId → Expected: Activity.userId references acting user
 - [ ] **[P1]** Activity includes projectId (if applicable) → Expected: Activity.projectId references project
 - [ ] **[P1]** Activity includes entityType → Expected: Activity.entityType describes entity (e.g., "Project", "Task")
@@ -1479,6 +1618,7 @@
 - [ ] **[P1]** Activity createdAt timestamp → Expected: Activity.createdAt reflects when activity occurred
 
 #### Activity Feed Retrieval
+
 - [ ] **[P1]** Fetch user's activity feed → Expected: All activities for userId returned, ordered by createdAt desc
 - [ ] **[P1]** Fetch project activity feed → Expected: All activities for projectId returned
 - [ ] **[P1]** Activity feed pagination → Expected: Limit and offset supported
@@ -1493,6 +1633,7 @@
 ### Project CRUD
 
 #### Create Project
+
 - [ ] **[P0]** User creates project with title, description, problemStatement, solution → Expected: Project record created with status=DRAFT
 - [ ] **[P0]** Project slug generated from title (unique) → Expected: Project.slug is URL-safe, unique
 - [ ] **[P0]** Project created by user → Expected: Project.createdById = userId
@@ -1517,6 +1658,7 @@
 - [ ] **[P3]** Creating project logs Activity → Expected: Activity record with type=CREATED, entityType="Project"
 
 #### Read Project
+
 - [ ] **[P0]** Fetch project by id → Expected: Project object with all fields
 - [ ] **[P0]** Fetch project by slug → Expected: Project object matched by slug
 - [ ] **[P1]** Fetch project includes createdBy user → Expected: Response includes User object (createdBy)
@@ -1528,6 +1670,7 @@
 - [ ] **[P3]** Fetch project includes stats (tasks, milestones, members count) → Expected: Computed stats returned
 
 #### Update Project
+
 - [ ] **[P0]** Project creator updates title → Expected: Project.title updated, updatedAt refreshed
 - [ ] **[P0]** Project creator updates description → Expected: Project.description updated
 - [ ] **[P0]** Project creator updates problemStatement → Expected: Project.problemStatement updated
@@ -1553,6 +1696,7 @@
 - [ ] **[P3]** Updating slug regenerates URL → Expected: New slug set, old slug redirects (if implemented)
 
 #### Delete Project
+
 - [ ] **[P0]** Project creator deletes project (soft delete or hard delete based on policy) → Expected: Project deleted or marked as CANCELLED
 - [ ] **[P1]** Non-creator attempts delete → Expected: 403 Forbidden
 - [ ] **[P1]** Delete project with active members → Expected: Confirmation required or error
@@ -1593,12 +1737,14 @@
 ### Project Lifecycle (DRAFT → PUBLISHED → SEEKING_SUPPORT → FUNDED → IN_PROGRESS → COMPLETED | CANCELLED)
 
 #### DRAFT Status
+
 - [ ] **[P0]** Newly created project starts as DRAFT → Expected: Project.status = DRAFT
 - [ ] **[P0]** DRAFT project visible only to creator and members → Expected: Non-members cannot see DRAFT projects
 - [ ] **[P1]** DRAFT project can be edited freely → Expected: All fields editable
 - [ ] **[P2]** DRAFT project not listed in public project listings → Expected: DRAFT projects excluded from public search
 
 #### DRAFT → PUBLISHED Transition
+
 - [ ] **[P0]** Creator publishes DRAFT project → Expected: Project.status = PUBLISHED, publishedAt = current timestamp
 - [ ] **[P1]** Published project visible to public → Expected: Project appears in public listings
 - [ ] **[P1]** Publish requires all mandatory fields filled → Expected: Validation error if missing fields
@@ -1606,11 +1752,13 @@
 - [ ] **[P2]** Publishing sends notification to followers (if any) → Expected: PROJECT_UPDATE notifications sent
 
 #### PUBLISHED → SEEKING_SUPPORT Transition
+
 - [ ] **[P0]** Creator sets project to SEEKING_SUPPORT → Expected: Project.status = SEEKING_SUPPORT
 - [ ] **[P1]** SEEKING_SUPPORT project can receive votes, subscriptions, volunteers, resources → Expected: Support actions enabled
 - [ ] **[P2]** SEEKING_SUPPORT status displayed prominently → Expected: UI shows "Seeking Support" badge
 
 #### SEEKING_SUPPORT → FUNDED Transition
+
 - [ ] **[P0]** Project reaches fundingGoal → Expected: Project.status = FUNDED, fundedAt = current timestamp
 - [ ] **[P1]** FUNDED project triggers notifications → Expected: PROJECT_FUNDED notifications sent to team and supporters
 - [ ] **[P1]** FUNDED project can move to IN_PROGRESS → Expected: Status can be updated
@@ -1618,11 +1766,13 @@
 - [ ] **[P3]** Over-funding (currentFunding > fundingGoal) → Expected: Allowed, status = FUNDED
 
 #### FUNDED → IN_PROGRESS Transition
+
 - [ ] **[P0]** Creator starts funded project → Expected: Project.status = IN_PROGRESS
 - [ ] **[P1]** IN_PROGRESS project shows progress metrics → Expected: Progress bar based on milestones/tasks
 - [ ] **[P2]** IN_PROGRESS project can create tasks, milestones → Expected: Task/milestone creation enabled
 
 #### IN_PROGRESS → COMPLETED Transition
+
 - [ ] **[P0]** All milestones and tasks completed → Expected: Project.status can be set to COMPLETED, completedAt = current timestamp
 - [ ] **[P1]** COMPLETED project is read-only (tasks/milestones) → Expected: No new tasks/milestones can be added
 - [ ] **[P1]** COMPLETED project triggers achievements → Expected: Achievements awarded to contributors
@@ -1630,6 +1780,7 @@
 - [ ] **[P2]** COMPLETED project displayed in portfolio → Expected: Archived projects section
 
 #### Any Status → CANCELLED Transition
+
 - [ ] **[P0]** Creator cancels project → Expected: Project.status = CANCELLED
 - [ ] **[P1]** CANCELLED project triggers refunds (if applicable) → Expected: Escrow funds returned
 - [ ] **[P1]** CANCELLED project sends notifications → Expected: Notifications to all stakeholders
@@ -1641,6 +1792,7 @@
 ### Project Resources
 
 #### Create Project Resource
+
 - [ ] **[P1]** User adds resource with name, quantity, estimatedCost → Expected: ProjectResource record created
 - [ ] **[P1]** Resource marked as required → Expected: ProjectResource.isRequired = true
 - [ ] **[P1]** Resource marked as obtained → Expected: ProjectResource.isObtained = true
@@ -1649,16 +1801,19 @@
 - [ ] **[P2]** Creating resource logs Activity → Expected: Activity record with action="resource_added"
 
 #### Update Project Resource
+
 - [ ] **[P1]** User updates resource quantity → Expected: ProjectResource.quantity updated
 - [ ] **[P1]** User updates estimatedCost → Expected: ProjectResource.estimatedCost updated
 - [ ] **[P1]** User marks resource as obtained → Expected: ProjectResource.isObtained = true
 - [ ] **[P2]** Updating resource logs Activity → Expected: Activity record with action="resource_updated"
 
 #### Delete Project Resource
+
 - [ ] **[P1]** User deletes resource → Expected: ProjectResource record deleted
 - [ ] **[P2]** Deleting resource logs Activity → Expected: Activity record with action="resource_deleted"
 
 #### Fetch Project Resources
+
 - [ ] **[P1]** Fetch all resources for project → Expected: Array of ProjectResource objects
 - [ ] **[P2]** Filter resources by isRequired → Expected: Only required resources returned
 - [ ] **[P2]** Filter resources by isObtained → Expected: Only obtained/not-obtained resources returned
@@ -1668,6 +1823,7 @@
 ### Milestones (PLANNED → IN_PROGRESS → COMPLETED → CANCELLED)
 
 #### Create Milestone
+
 - [ ] **[P0]** User creates milestone with title, description, targetDate → Expected: ProjectMilestone record created with status=PLANNED
 - [ ] **[P1]** Milestone with priority (LOW, MEDIUM, HIGH, CRITICAL) → Expected: ProjectMilestone.priority set
 - [ ] **[P1]** Milestone with order → Expected: ProjectMilestone.order set
@@ -1675,6 +1831,7 @@
 - [ ] **[P2]** Creating milestone logs Activity → Expected: Activity record with action="milestone_created"
 
 #### Update Milestone
+
 - [ ] **[P0]** User updates milestone title → Expected: ProjectMilestone.title updated
 - [ ] **[P1]** User updates milestone status to IN_PROGRESS → Expected: ProjectMilestone.status = IN_PROGRESS
 - [ ] **[P1]** User updates milestone targetDate → Expected: ProjectMilestone.targetDate updated
@@ -1684,16 +1841,19 @@
 - [ ] **[P2]** Updating milestone logs Activity → Expected: Activity record with action="milestone_updated"
 
 #### Complete Milestone
+
 - [ ] **[P0]** User marks milestone as COMPLETED → Expected: ProjectMilestone.status = COMPLETED, completedAt = current timestamp
 - [ ] **[P1]** Completing milestone with incomplete tasks → Expected: Warning or error
 - [ ] **[P1]** Completing milestone triggers notification → Expected: Notification sent to assignee and project team
 - [ ] **[P2]** Completing milestone logs Activity → Expected: Activity record with type=COMPLETED, action="milestone_completed"
 
 #### Cancel Milestone
+
 - [ ] **[P1]** User cancels milestone → Expected: ProjectMilestone.status = CANCELLED
 - [ ] **[P2]** Cancelling milestone logs Activity → Expected: Activity record with action="milestone_cancelled"
 
 #### Fetch Milestones
+
 - [ ] **[P1]** Fetch all milestones for project → Expected: Array of ProjectMilestone objects ordered by order
 - [ ] **[P2]** Filter milestones by status → Expected: Only milestones with specified status returned
 - [ ] **[P2]** Fetch milestone includes assignee details → Expected: Response includes User object for assignee
@@ -1703,6 +1863,7 @@
 ### Tasks (TODO → IN_PROGRESS → REVIEW → COMPLETED → BLOCKED)
 
 #### Create Task
+
 - [ ] **[P0]** User creates task with title, description → Expected: ProjectTask record created with status=TODO
 - [ ] **[P0]** Task assigned to project → Expected: ProjectTask.projectId references Project.id
 - [ ] **[P1]** Task with priority (LOW, MEDIUM, HIGH, URGENT) → Expected: ProjectTask.priority set
@@ -1717,6 +1878,7 @@
 - [ ] **[P2]** Creating task sends notification to assignee → Expected: TASK_ASSIGNED notification sent
 
 #### Update Task
+
 - [ ] **[P0]** User updates task title → Expected: ProjectTask.title updated
 - [ ] **[P0]** User updates task description → Expected: ProjectTask.description updated
 - [ ] **[P1]** User updates task status to IN_PROGRESS → Expected: ProjectTask.status = IN_PROGRESS
@@ -1729,6 +1891,7 @@
 - [ ] **[P2]** Updating task logs Activity → Expected: Activity record with action="task_updated"
 
 #### Complete Task
+
 - [ ] **[P0]** User marks task as COMPLETED → Expected: ProjectTask.status = COMPLETED, completedAt = current timestamp
 - [ ] **[P1]** Completing task triggers TASK_COMPLETED notification → Expected: Notification sent to assignee and project team
 - [ ] **[P1]** Completing task awards XP → Expected: XPEvent record created
@@ -1736,6 +1899,7 @@
 - [ ] **[P2]** Completing task logs Activity → Expected: Activity record with type=COMPLETED, action="task_completed"
 
 #### Task Types (FEATURE, BUG, ENHANCEMENT, DOCUMENTATION, RESEARCH, DESIGN, TESTING, REVIEW, MAINTENANCE, OTHER)
+
 - [ ] **[P1]** Task type FEATURE → Expected: ProjectTask.taskType = FEATURE
 - [ ] **[P1]** Task type BUG → Expected: ProjectTask.taskType = BUG
 - [ ] **[P1]** Task type ENHANCEMENT → Expected: ProjectTask.taskType = ENHANCEMENT
@@ -1748,18 +1912,21 @@
 - [ ] **[P1]** Task type OTHER → Expected: ProjectTask.taskType = OTHER
 
 #### Task Priorities (LOW, MEDIUM, HIGH, URGENT)
+
 - [ ] **[P1]** Task priority LOW → Expected: ProjectTask.priority = LOW
 - [ ] **[P1]** Task priority MEDIUM → Expected: ProjectTask.priority = MEDIUM
 - [ ] **[P1]** Task priority HIGH → Expected: ProjectTask.priority = HIGH
 - [ ] **[P1]** Task priority URGENT → Expected: ProjectTask.priority = URGENT
 
 #### Task Dependencies
+
 - [ ] **[P1]** User adds task dependency (task A depends on task B) → Expected: ProjectTaskDependency record created
 - [ ] **[P1]** Task cannot be started until dependency completed → Expected: Validation or warning in UI
 - [ ] **[P2]** Circular dependency detection → Expected: Error on circular dependency creation
 - [ ] **[P2]** Removing task dependency → Expected: ProjectTaskDependency record deleted
 
 #### Task Compensation (FIXED_SHARES, HOURLY_SHARES, EQUITY_PERCENT, HYBRID, BOUNTY, MILESTONE)
+
 - [ ] **[P1]** Task compensation model FIXED_SHARES → Expected: TaskCompensation.compensationModel = FIXED_SHARES, shareAmount set
 - [ ] **[P1]** Task compensation model HOURLY_SHARES → Expected: TaskCompensation.compensationModel = HOURLY_SHARES, hourlyRate set
 - [ ] **[P1]** Task compensation model EQUITY_PERCENT → Expected: TaskCompensation.compensationModel = EQUITY_PERCENT, equityPercent set
@@ -1771,6 +1938,7 @@
 - [ ] **[P2]** Task without compensation → Expected: No TaskCompensation record
 
 #### Task Submissions (PENDING → APPROVED → REJECTED → REVISION_REQUESTED)
+
 - [ ] **[P0]** Assignee submits task → Expected: TaskSubmission record created with status=PENDING
 - [ ] **[P0]** Submission includes content and attachments → Expected: TaskSubmission.content and attachments stored
 - [ ] **[P1]** Reviewer approves submission → Expected: TaskSubmission.status = APPROVED, reviewedAt set, task status = COMPLETED
@@ -1781,6 +1949,7 @@
 - [ ] **[P2]** Submission logs Activity → Expected: Activity record with type=SUBMITTED, action="task_submitted"
 
 #### Task Escrow (NONE → FUNDED → RELEASED → DISPUTED → REFUNDED)
+
 - [ ] **[P0]** Task escrow funded → Expected: TaskEscrow record created with status=FUNDED, ProjectTask.escrowStatus = FUNDED
 - [ ] **[P0]** Task completed and escrow released → Expected: TaskEscrow.status = RELEASED, releasedAt set, ESCROW_RELEASED notification sent
 - [ ] **[P1]** Task escrow disputed → Expected: TaskEscrow.status = DISPUTED
@@ -1795,6 +1964,7 @@
 ### Project Members (FOUNDER, LEADER, CORE_CONTRIBUTOR, CONTRIBUTOR, OBSERVER)
 
 #### Add Project Member
+
 - [ ] **[P0]** User accepts project invitation → Expected: ProjectMember record created with role from invitation
 - [ ] **[P0]** Project creator automatically becomes FOUNDER → Expected: ProjectMember with role=FOUNDER created
 - [ ] **[P1]** Member added with role LEADER → Expected: ProjectMember.role = LEADER
@@ -1807,12 +1977,14 @@
 - [ ] **[P2]** Adding member sends notification → Expected: PROJECT_INVITATION_ACCEPTED notification to inviter
 
 #### Update Project Member Role
+
 - [ ] **[P1]** FOUNDER promotes member to LEADER → Expected: ProjectMember.role = LEADER
 - [ ] **[P1]** LEADER demotes CORE_CONTRIBUTOR to CONTRIBUTOR → Expected: ProjectMember.role = CONTRIBUTOR
 - [ ] **[P1]** Non-FOUNDER attempts to change roles → Expected: 403 Forbidden
 - [ ] **[P2]** Role change logs Activity → Expected: Activity record with action="role_changed"
 
 #### Remove Project Member
+
 - [ ] **[P0]** FOUNDER removes member → Expected: ProjectMember record deleted
 - [ ] **[P1]** Member leaves project voluntarily → Expected: ProjectMember record deleted
 - [ ] **[P1]** Removing member logs Activity → Expected: Activity record with type=LEFT, action="member_removed"
@@ -1820,6 +1992,7 @@
 - [ ] **[P2]** Cannot remove FOUNDER → Expected: Error or confirmation required
 
 #### Share Balance and Voting Power
+
 - [ ] **[P1]** Member granted shares → Expected: ProjectMember.shareBalance updated
 - [ ] **[P1]** Share balance does not change voting → Expected: ProjectMember.votingPower stays 0 (the column is unused); every ballot counts one
 - [ ] **[P2]** Request to set votingPower → Expected: Refused; ballots never read votingPower
@@ -1831,6 +2004,7 @@
 ### Project Applications (PENDING → ACCEPTED → REJECTED → WITHDRAWN)
 
 #### Create Project Application
+
 - [ ] **[P0]** User applies to project with roleTitle, message → Expected: ProjectApplication record created with status=PENDING
 - [ ] **[P1]** Application includes skills, experience, availability → Expected: Fields populated
 - [ ] **[P1]** Application sent notification to project leaders → Expected: PROJECT_MEMBERSHIP_REQUEST notification sent
@@ -1838,6 +2012,7 @@
 - [ ] **[P2]** Creating application logs Activity → Expected: Activity record with action="application_submitted"
 
 #### Review Project Application
+
 - [ ] **[P0]** LEADER accepts application → Expected: ProjectApplication.status = ACCEPTED, ProjectMember record created
 - [ ] **[P0]** LEADER rejects application → Expected: ProjectApplication.status = REJECTED, reviewMessage provided
 - [ ] **[P1]** Acceptance sends notification to applicant → Expected: PROJECT_MEMBERSHIP_APPROVED notification sent
@@ -1846,6 +2021,7 @@
 - [ ] **[P2]** Review logs Activity → Expected: Activity record with action="application_reviewed"
 
 #### Withdraw Project Application
+
 - [ ] **[P1]** Applicant withdraws application → Expected: ProjectApplication.status = WITHDRAWN
 - [ ] **[P2]** Withdrawing logs Activity → Expected: Activity record with action="application_withdrawn"
 
@@ -1854,6 +2030,7 @@
 ### Project Invitations (PENDING → ACCEPTED → DECLINED → EXPIRED → CANCELLED)
 
 #### Create Project Invitation
+
 - [ ] **[P0]** LEADER invites user by userId → Expected: ProjectInvitation record created with invitedUserId, status=PENDING
 - [ ] **[P0]** LEADER invites by email (non-registered user) → Expected: ProjectInvitation created with invitedEmail, token generated
 - [ ] **[P1]** Invitation includes role (FOUNDER, LEADER, CORE_CONTRIBUTOR, CONTRIBUTOR, OBSERVER) → Expected: ProjectInvitation.role set
@@ -1864,21 +2041,25 @@
 - [ ] **[P2]** Creating invitation logs Activity → Expected: Activity record with action="invitation_sent"
 
 #### Accept Project Invitation
+
 - [ ] **[P0]** Invited user accepts invitation → Expected: ProjectInvitation.status = ACCEPTED, ProjectMember record created, respondedAt set
 - [ ] **[P0]** Acceptance sends notification to inviter → Expected: PROJECT_INVITATION_ACCEPTED notification sent
 - [ ] **[P1]** Accepting expired invitation → Expected: Error, status cannot be changed
 - [ ] **[P2]** Accepting invitation logs Activity → Expected: Activity record with type=JOINED, action="invitation_accepted"
 
 #### Decline Project Invitation
+
 - [ ] **[P0]** Invited user declines invitation → Expected: ProjectInvitation.status = DECLINED, respondedAt set
 - [ ] **[P0]** Decline sends notification to inviter → Expected: PROJECT_INVITATION_DECLINED notification sent
 - [ ] **[P2]** Declining invitation logs Activity → Expected: Activity record with action="invitation_declined"
 
 #### Expire Project Invitation
+
 - [ ] **[P1]** Invitation not responded to before expiresAt → Expected: ProjectInvitation.status = EXPIRED (automated job or on access)
 - [ ] **[P2]** Expired invitation cannot be accepted → Expected: Error on attempt to accept
 
 #### Cancel Project Invitation
+
 - [ ] **[P1]** Inviter cancels pending invitation → Expected: ProjectInvitation.status = CANCELLED
 - [ ] **[P2]** Cancelling invitation logs Activity → Expected: Activity record with action="invitation_cancelled"
 
@@ -1887,6 +2068,7 @@
 ### Membership Requests (PENDING → APPROVED → REJECTED → WITHDRAWN)
 
 #### Create Membership Request
+
 - [ ] **[P0]** User requests to join project with requestedRole, message → Expected: ProjectMembershipRequest record created with status=PENDING
 - [ ] **[P1]** Request includes skills, motivation, portfolio → Expected: Fields populated
 - [ ] **[P1]** Request sends notification to project leaders → Expected: PROJECT_MEMBERSHIP_REQUEST notification sent
@@ -1894,17 +2076,20 @@
 - [ ] **[P2]** Creating request logs Activity → Expected: Activity record with action="membership_request_submitted"
 
 #### Approve Membership Request
+
 - [ ] **[P0]** LEADER approves request → Expected: ProjectMembershipRequest.status = APPROVED, ProjectMember record created
 - [ ] **[P0]** Approval sends notification to requester → Expected: PROJECT_MEMBERSHIP_APPROVED notification sent
 - [ ] **[P1]** Approval sets reviewedById and reviewedAt → Expected: Fields populated
 - [ ] **[P2]** Approval logs Activity → Expected: Activity record with action="membership_request_approved"
 
 #### Reject Membership Request
+
 - [ ] **[P0]** LEADER rejects request → Expected: ProjectMembershipRequest.status = REJECTED, reviewMessage provided
 - [ ] **[P0]** Rejection sends notification to requester → Expected: PROJECT_MEMBERSHIP_REJECTED notification sent
 - [ ] **[P2]** Rejection logs Activity → Expected: Activity record with action="membership_request_rejected"
 
 #### Withdraw Membership Request
+
 - [ ] **[P1]** Requester withdraws request → Expected: ProjectMembershipRequest.status = WITHDRAWN
 - [ ] **[P2]** Withdrawing logs Activity → Expected: Activity record with action="membership_request_withdrawn"
 
@@ -1913,6 +2098,7 @@
 ### Project Comments (Threaded)
 
 #### Create Project Comment
+
 - [ ] **[P0]** User posts comment on project → Expected: ProjectComment record created
 - [ ] **[P0]** Comment includes content → Expected: ProjectComment.content stored
 - [ ] **[P1]** Comment is top-level (parentId=null) → Expected: ProjectComment.parentId = null
@@ -1921,16 +2107,19 @@
 - [ ] **[P2]** Replying to comment sends notification to parent author → Expected: COMMENT_REPLY notification sent
 
 #### Update Project Comment
+
 - [ ] **[P1]** Author edits comment → Expected: ProjectComment.content updated, updatedAt refreshed
 - [ ] **[P1]** Non-author attempts edit → Expected: 403 Forbidden
 - [ ] **[P2]** Editing comment logs Activity → Expected: Activity record with action="comment_edited"
 
 #### Delete Project Comment
+
 - [ ] **[P1]** Author deletes comment → Expected: ProjectComment record deleted (or soft deleted)
 - [ ] **[P1]** Deleting parent comment with replies → Expected: Cascade delete replies or mark as deleted
 - [ ] **[P2]** Deleting comment logs Activity → Expected: Activity record with action="comment_deleted"
 
 #### Fetch Project Comments
+
 - [ ] **[P0]** Fetch all comments for project → Expected: Array of ProjectComment objects, threaded
 - [ ] **[P1]** Comments ordered by createdAt → Expected: Oldest or newest first based on query
 - [ ] **[P2]** Pagination of comments → Expected: Limit and offset supported
@@ -1940,12 +2129,14 @@
 ### Project Updates (with Images)
 
 #### Create Project Update
+
 - [ ] **[P0]** Project member posts update with title, content → Expected: ProjectUpdate record created
 - [ ] **[P1]** Update includes images → Expected: ProjectUpdate.images (comma-separated URLs) stored
 - [ ] **[P1]** Update sends notification to followers → Expected: PROJECT_UPDATE notification sent
 - [ ] **[P2]** Creating update logs Activity → Expected: Activity record with action="update_posted"
 
 #### Fetch Project Updates
+
 - [ ] **[P0]** Fetch all updates for project → Expected: Array of ProjectUpdate objects ordered by createdAt desc
 - [ ] **[P1]** Update includes author details → Expected: Response includes User object
 - [ ] **[P2]** Pagination of updates → Expected: Limit and offset supported
@@ -1955,6 +2146,7 @@
 ### Project Support (VOTE, SUBSCRIPTION, VOLUNTEER, RESOURCE)
 
 #### Create Project Support
+
 - [ ] **[P0]** User votes for project → Expected: ProjectSupport record created with supportType=VOTE
 - [ ] **[P0]** User subscribes with monthly amount → Expected: ProjectSupport record created with supportType=SUBSCRIPTION, monthlyAmount set
 - [ ] **[P0]** User volunteers → Expected: ProjectSupport record created with supportType=VOLUNTEER
@@ -1965,11 +2157,13 @@
 - [ ] **[P2]** Creating support logs Activity → Expected: Activity record with action="support_added"
 
 #### Update Project Support
+
 - [ ] **[P1]** User updates monthlyAmount for subscription → Expected: ProjectSupport.monthlyAmount updated, updatedAt refreshed
 - [ ] **[P1]** User deactivates support → Expected: ProjectSupport.isActive = false
 - [ ] **[P2]** Updating support logs Activity → Expected: Activity record with action="support_updated"
 
 #### Delete Project Support
+
 - [ ] **[P1]** User withdraws support → Expected: ProjectSupport record deleted or isActive = false
 - [ ] **[P1]** Deleting support decrements project.supportersCount → Expected: Project.supportersCount decremented
 - [ ] **[P2]** Deleting support logs Activity → Expected: Activity record with action="support_removed"
@@ -1979,6 +2173,7 @@
 ### Project Following (with Notification Preferences)
 
 #### Follow Project
+
 - [ ] **[P0]** User follows project → Expected: ProjectFollow record created
 - [ ] **[P1]** Follow with notifyUpdates=true → Expected: User receives PROJECT_UPDATE notifications
 - [ ] **[P1]** Follow with notifyMilestones=true → Expected: User receives milestone notifications
@@ -1988,11 +2183,13 @@
 - [ ] **[P2]** Following sends notification to project creator (optional) → Expected: PROJECT_FOLLOWED notification sent
 
 #### Update Follow Preferences
+
 - [ ] **[P1]** User disables notifyUpdates → Expected: ProjectFollow.notifyUpdates = false
 - [ ] **[P1]** User enables notifyProposals → Expected: ProjectFollow.notifyProposals = true
 - [ ] **[P2]** Updating preferences logs Activity → Expected: Activity record with action="follow_preferences_updated"
 
 #### Unfollow Project
+
 - [ ] **[P0]** User unfollows project → Expected: ProjectFollow record deleted
 - [ ] **[P2]** Unfollowing logs Activity → Expected: Activity record with action="project_unfollowed"
 
@@ -2001,6 +2198,7 @@
 ### Project Trending & Featured
 
 #### Trending Score and Rank
+
 - [ ] **[P1]** Project trendingScore calculated based on views, votes, activity → Expected: Project.trendingScore updated
 - [ ] **[P1]** Project with high trendingScore gets isTrending=true → Expected: Project.isTrending = true
 - [ ] **[P1]** Trending projects assigned trendingRank → Expected: Project.trendingRank reflects position in trending list
@@ -2009,11 +2207,13 @@
 - [ ] **[P2]** Trending calculation periodic (e.g., daily) → Expected: Automated job updates trendingScore
 
 #### Featured Projects
+
 - [ ] **[P1]** Admin marks project as featured → Expected: Project.featured = true
 - [ ] **[P1]** Featured projects displayed prominently → Expected: UI shows featured projects on homepage
 - [ ] **[P2]** Featured flag can be toggled → Expected: Admin can un-feature project
 
 #### Views Count
+
 - [ ] **[P0]** Fetching project increments viewsCount → Expected: Project.viewsCount incremented
 - [ ] **[P2]** Views tracked per unique user (if implemented) → Expected: Duplicate views by same user not counted
 - [ ] **[P3]** Views reset periodically (if implemented) → Expected: viewsCount reset for trending calculation
@@ -2023,12 +2223,14 @@
 ### Commerce & Storefront
 
 #### Enable Commerce
+
 - [ ] **[P1]** Project creator enables commerce → Expected: Project.commerceEnabled = true
 - [ ] **[P1]** Storefront description added → Expected: Project.storefrontDescription stored
 - [ ] **[P2]** Commerce enabled projects can create products → Expected: Product creation allowed
 - [ ] **[P3]** Commerce disabled projects cannot create products → Expected: Error on product creation attempt
 
 #### Assigned Guild
+
 - [ ] **[P1]** Project assigned to guild → Expected: Project.assignedGuildId references Guild.id
 - [ ] **[P1]** Assigned guild appears on project page → Expected: Guild details displayed
 - [ ] **[P2]** Assigned guild receives notifications → Expected: Guild members notified of project updates
@@ -2041,6 +2243,7 @@
 ### Epics under Milestones (PLANNED → IN_PROGRESS → COMPLETED → CANCELLED)
 
 #### Create Epic
+
 - [ ] **[P0]** User creates epic under milestone with title, description → Expected: Epic record created with status=PLANNED
 - [ ] **[P1]** Epic with priority (LOW, MEDIUM, HIGH, CRITICAL) → Expected: Epic.priority set
 - [ ] **[P1]** Epic with equityBudget → Expected: Epic.equityBudget set
@@ -2050,6 +2253,7 @@
 - [ ] **[P2]** Creating epic logs Activity → Expected: Activity record with action="epic_created"
 
 #### Update Epic
+
 - [ ] **[P0]** User updates epic title → Expected: Epic.title updated
 - [ ] **[P1]** User updates epic status to IN_PROGRESS → Expected: Epic.status = IN_PROGRESS
 - [ ] **[P1]** User updates epic priority → Expected: Epic.priority updated
@@ -2059,16 +2263,19 @@
 - [ ] **[P2]** Updating epic logs Activity → Expected: Activity record with action="epic_updated"
 
 #### Complete Epic
+
 - [ ] **[P0]** User marks epic as COMPLETED → Expected: Epic.status = COMPLETED
 - [ ] **[P1]** Completing epic with incomplete sprints → Expected: Warning or error
 - [ ] **[P1]** Completing epic updates milestone progress → Expected: Milestone.progress calculated based on epics
 - [ ] **[P2]** Completing epic logs Activity → Expected: Activity record with action="epic_completed"
 
 #### Cancel Epic
+
 - [ ] **[P1]** User cancels epic → Expected: Epic.status = CANCELLED
 - [ ] **[P2]** Cancelling epic logs Activity → Expected: Activity record with action="epic_cancelled"
 
 #### Fetch Epics
+
 - [ ] **[P1]** Fetch all epics for milestone → Expected: Array of Epic objects
 - [ ] **[P2]** Filter epics by status → Expected: Only epics with specified status returned
 - [ ] **[P2]** Fetch epic includes assignee details → Expected: Response includes User object for assignee
@@ -2078,6 +2285,7 @@
 ### Sprints under Epics (PLANNED → ACTIVE → COMPLETED → CANCELLED)
 
 #### Create Sprint
+
 - [ ] **[P0]** User creates sprint under epic with name, goal, startDate, endDate → Expected: Sprint record created with status=PLANNED
 - [ ] **[P1]** Sprint with equityBudget → Expected: Sprint.equityBudget set
 - [ ] **[P1]** Sprint with velocity → Expected: Sprint.velocity set
@@ -2085,6 +2293,7 @@
 - [ ] **[P2]** Creating sprint logs Activity → Expected: Activity record with action="sprint_created"
 
 #### Update Sprint
+
 - [ ] **[P0]** User updates sprint name → Expected: Sprint.name updated
 - [ ] **[P1]** User updates sprint status to ACTIVE → Expected: Sprint.status = ACTIVE
 - [ ] **[P1]** User updates sprint goal → Expected: Sprint.goal updated
@@ -2094,16 +2303,19 @@
 - [ ] **[P2]** Updating sprint logs Activity → Expected: Activity record with action="sprint_updated"
 
 #### Complete Sprint
+
 - [ ] **[P0]** User marks sprint as COMPLETED → Expected: Sprint.status = COMPLETED
 - [ ] **[P1]** Completing sprint with incomplete features → Expected: Warning or error
 - [ ] **[P1]** Completing sprint updates epic progress → Expected: Epic.progress calculated based on sprints
 - [ ] **[P2]** Completing sprint logs Activity → Expected: Activity record with action="sprint_completed"
 
 #### Cancel Sprint
+
 - [ ] **[P1]** User cancels sprint → Expected: Sprint.status = CANCELLED
 - [ ] **[P2]** Cancelling sprint logs Activity → Expected: Activity record with action="sprint_cancelled"
 
 #### Fetch Sprints
+
 - [ ] **[P1]** Fetch all sprints for epic → Expected: Array of Sprint objects
 - [ ] **[P2]** Filter sprints by status → Expected: Only sprints with specified status returned
 - [ ] **[P2]** Fetch sprint includes assignee details → Expected: Response includes User object for assignee
@@ -2113,6 +2325,7 @@
 ### Features under Sprints (PLANNED → IN_PROGRESS → COMPLETED → CANCELLED)
 
 #### Create Feature
+
 - [ ] **[P0]** User creates feature under sprint with title, description → Expected: Feature record created with status=PLANNED
 - [ ] **[P1]** Feature with priority (LOW, MEDIUM, HIGH, CRITICAL) → Expected: Feature.priority set
 - [ ] **[P1]** Feature with order → Expected: Feature.order set
@@ -2120,6 +2333,7 @@
 - [ ] **[P2]** Creating feature logs Activity → Expected: Activity record with action="feature_created"
 
 #### Update Feature
+
 - [ ] **[P0]** User updates feature title → Expected: Feature.title updated
 - [ ] **[P1]** User updates feature status to IN_PROGRESS → Expected: Feature.status = IN_PROGRESS
 - [ ] **[P1]** User updates feature priority → Expected: Feature.priority updated
@@ -2128,16 +2342,19 @@
 - [ ] **[P2]** Updating feature logs Activity → Expected: Activity record with action="feature_updated"
 
 #### Complete Feature
+
 - [ ] **[P0]** User marks feature as COMPLETED → Expected: Feature.status = COMPLETED
 - [ ] **[P1]** Completing feature with incomplete PBIs → Expected: Warning or error
 - [ ] **[P1]** Completing feature updates sprint progress → Expected: Sprint progress calculated based on features
 - [ ] **[P2]** Completing feature logs Activity → Expected: Activity record with action="feature_completed"
 
 #### Cancel Feature
+
 - [ ] **[P1]** User cancels feature → Expected: Feature.status = CANCELLED
 - [ ] **[P2]** Cancelling feature logs Activity → Expected: Activity record with action="feature_cancelled"
 
 #### Fetch Features
+
 - [ ] **[P1]** Fetch all features for sprint → Expected: Array of Feature objects ordered by order
 - [ ] **[P2]** Filter features by status → Expected: Only features with specified status returned
 - [ ] **[P2]** Fetch feature includes assignee details → Expected: Response includes User object for assignee
@@ -2147,6 +2364,7 @@
 ### Product Backlog Items (PBIs) under Features
 
 #### PBI Types (FEATURE, ENHANCEMENT, BUG, TECHNICAL_DEBT, SPIKE)
+
 - [ ] **[P1]** PBI type FEATURE → Expected: ProductBacklogItem.type = FEATURE
 - [ ] **[P1]** PBI type ENHANCEMENT → Expected: ProductBacklogItem.type = ENHANCEMENT
 - [ ] **[P1]** PBI type BUG → Expected: ProductBacklogItem.type = BUG
@@ -2154,6 +2372,7 @@
 - [ ] **[P1]** PBI type SPIKE → Expected: ProductBacklogItem.type = SPIKE
 
 #### PBI Statuses (NEW → READY → IN_PROGRESS → DONE → CANCELLED)
+
 - [ ] **[P0]** User creates PBI → Expected: ProductBacklogItem record created with status=NEW
 - [ ] **[P1]** PBI status updated to READY → Expected: ProductBacklogItem.status = READY
 - [ ] **[P1]** PBI status updated to IN_PROGRESS → Expected: ProductBacklogItem.status = IN_PROGRESS
@@ -2161,6 +2380,7 @@
 - [ ] **[P1]** PBI status updated to CANCELLED → Expected: ProductBacklogItem.status = CANCELLED
 
 #### Create PBI
+
 - [ ] **[P0]** User creates PBI under feature with title, description → Expected: ProductBacklogItem record created
 - [ ] **[P1]** PBI with storyPoints → Expected: ProductBacklogItem.storyPoints set
 - [ ] **[P1]** PBI with acceptanceCriteria → Expected: ProductBacklogItem.acceptanceCriteria stored
@@ -2169,6 +2389,7 @@
 - [ ] **[P2]** Creating PBI logs Activity → Expected: Activity record with action="pbi_created"
 
 #### Update PBI
+
 - [ ] **[P0]** User updates PBI title → Expected: ProductBacklogItem.title updated
 - [ ] **[P1]** User updates PBI status → Expected: ProductBacklogItem.status updated
 - [ ] **[P1]** User updates PBI type → Expected: ProductBacklogItem.type updated
@@ -2179,11 +2400,13 @@
 - [ ] **[P2]** Updating PBI logs Activity → Expected: Activity record with action="pbi_updated"
 
 #### Link PBI to Task
+
 - [ ] **[P0]** Task linked to PBI → Expected: ProjectTask.pbiId references ProductBacklogItem.id
 - [ ] **[P1]** Multiple tasks can link to same PBI → Expected: One-to-many relationship supported
 - [ ] **[P2]** PBI completion triggers task notifications → Expected: Related tasks updated or notified
 
 #### Fetch PBIs
+
 - [ ] **[P1]** Fetch all PBIs for feature → Expected: Array of ProductBacklogItem objects
 - [ ] **[P2]** Filter PBIs by status → Expected: Only PBIs with specified status returned
 - [ ] **[P2]** Filter PBIs by type → Expected: Only PBIs with specified type returned
@@ -2194,6 +2417,7 @@
 ### Full Drill-Down Navigation (Project → Milestone → Epic → Sprint → Feature → PBI → Task)
 
 #### Hierarchy Navigation
+
 - [ ] **[P1]** Fetch project with all milestones → Expected: Project includes milestones array
 - [ ] **[P1]** Fetch milestone with all epics → Expected: Milestone includes epics array
 - [ ] **[P1]** Fetch epic with all sprints → Expected: Epic includes sprints array
@@ -2208,30 +2432,37 @@
 ### Status Propagation (Completing All Children Allows Parent Completion)
 
 #### Task → PBI
+
 - [ ] **[P1]** All tasks linked to PBI completed → Expected: PBI can be marked DONE
 - [ ] **[P1]** PBI with incomplete tasks → Expected: Warning or error on PBI completion
 
 #### PBI → Feature
+
 - [ ] **[P1]** All PBIs under feature completed → Expected: Feature can be marked COMPLETED
 - [ ] **[P1]** Feature with incomplete PBIs → Expected: Warning or error on feature completion
 
 #### Feature → Sprint
+
 - [ ] **[P1]** All features under sprint completed → Expected: Sprint can be marked COMPLETED
 - [ ] **[P1]** Sprint with incomplete features → Expected: Warning or error on sprint completion
 
 #### Sprint → Epic
+
 - [ ] **[P1]** All sprints under epic completed → Expected: Epic can be marked COMPLETED
 - [ ] **[P1]** Epic with incomplete sprints → Expected: Warning or error on epic completion
 
 #### Epic → Milestone
+
 - [ ] **[P1]** All epics under milestone completed → Expected: Milestone can be marked COMPLETED
 - [ ] **[P1]** Milestone with incomplete epics → Expected: Warning or error on milestone completion
 
 #### Milestone → Project
+
 - [ ] **[P1]** All milestones under project completed → Expected: Project can be marked COMPLETED
 - [ ] **[P1]** Project with incomplete milestones → Expected: Warning or error on project completion
 
 #### Automated Status Propagation (Optional)
+
 - [ ] **[P2]** Completing last task auto-marks PBI as DONE → Expected: PBI.status = DONE automatically
 - [ ] **[P2]** Completing last PBI auto-marks feature as COMPLETED → Expected: Feature.status = COMPLETED automatically
 - [ ] **[P2]** Completing last feature auto-marks sprint as COMPLETED → Expected: Sprint.status = COMPLETED automatically
@@ -2244,6 +2475,7 @@
 ### Cross-Level Dependencies and Constraints
 
 #### Dependencies Between Entities
+
 - [ ] **[P2]** Epic depends on another epic → Expected: Dependency tracked, blocking epic cannot complete until dependency resolved
 - [ ] **[P2]** Sprint depends on another sprint → Expected: Dependency tracked
 - [ ] **[P2]** Feature depends on another feature → Expected: Dependency tracked
@@ -2251,6 +2483,7 @@
 - [ ] **[P0]** Task depends on another task → Expected: ProjectTaskDependency enforces dependency
 
 #### Constraint Validation
+
 - [ ] **[P2]** Cannot start sprint until all dependencies resolved → Expected: Validation error or warning
 - [ ] **[P2]** Cannot complete epic with blocked sprints → Expected: Validation error
 - [ ] **[P2]** Circular dependencies detected and prevented → Expected: Error on circular dependency creation across levels
@@ -2261,6 +2494,7 @@
 ### Assignee Tracking Across Hierarchy
 
 #### Assignee Inheritance (Optional)
+
 - [ ] **[P2]** Milestone assignee defaults to project creator → Expected: Milestone.assigneeId set
 - [ ] **[P2]** Epic assignee defaults to milestone assignee → Expected: Epic.assigneeId inherited
 - [ ] **[P2]** Sprint assignee defaults to epic assignee → Expected: Sprint.assigneeId inherited
@@ -2269,6 +2503,7 @@
 - [ ] **[P2]** Task assignee defaults to PBI assignee → Expected: Task.assignedToId inherited
 
 #### Assignee Override
+
 - [ ] **[P1]** Assignee can be overridden at any level → Expected: Assignee explicitly set, no inheritance
 - [ ] **[P2]** Changing parent assignee updates children (if inheritance enabled) → Expected: All child entities assignees updated
 
@@ -2277,13 +2512,15 @@
 ### Progress Tracking Across Hierarchy
 
 #### Progress Calculation
-- [ ] **[P1]** Epic progress calculated from completed sprints → Expected: Epic.progress = (completed sprints / total sprints) * 100
+
+- [ ] **[P1]** Epic progress calculated from completed sprints → Expected: Epic.progress = (completed sprints / total sprints) \* 100
 - [ ] **[P1]** Milestone progress calculated from completed epics → Expected: Milestone progress computed
 - [ ] **[P1]** Feature progress calculated from completed PBIs → Expected: Feature progress computed
 - [ ] **[P2]** Project progress calculated from completed milestones → Expected: Project completion % displayed
 - [ ] **[P2]** Progress updated in real-time on child completion → Expected: Parent progress refreshed automatically
 
 #### Progress Display
+
 - [ ] **[P1]** Progress bar shown for epic → Expected: UI displays Epic.progress as percentage
 - [ ] **[P1]** Progress bar shown for milestone → Expected: UI displays milestone progress
 - [ ] **[P2]** Progress bar shown for project → Expected: UI displays project overall progress
@@ -2292,11 +2529,13 @@
 ---
 
 **End of QA Testing Checklist (Sections 1-3)**
+
 ## Section 4: Guild Module
 
 ### 4.1 Guild CRUD Operations
 
 #### Guild Creation
+
 - [ ] **[P0]** Create guild with all required fields (name, slug, description, email) → Expected: Guild created successfully with default values (isVerified: false, rating: null, counts: 0)
 - [ ] **[P0]** Create guild with all optional fields populated (website, phone, address, logo, portfolio, specialties) → Expected: All fields saved correctly
 - [ ] **[P0]** Create guild with unique slug → Expected: Guild created successfully
@@ -2309,6 +2548,7 @@
 - [ ] **[P2]** Create guild with specialties as comma-separated list → Expected: Specialties stored and retrievable as text
 
 #### Guild Read/Retrieve
+
 - [ ] **[P0]** Retrieve guild by ID → Expected: Guild returned with all fields
 - [ ] **[P0]** Retrieve guild by slug → Expected: Guild found and returned
 - [ ] **[P1]** Retrieve guild with non-existent ID → Expected: 404 error or null
@@ -2320,6 +2560,7 @@
 - [ ] **[P1]** Retrieve guild with reviews count and rating → Expected: Accurate aggregate data from GuildReview
 
 #### Guild Update
+
 - [ ] **[P0]** Update guild name as owner → Expected: Name updated successfully
 - [ ] **[P0]** Update guild description, website, contact info as owner → Expected: All fields updated
 - [ ] **[P1]** Update guild logo URL → Expected: Logo updated and displayed correctly
@@ -2330,6 +2571,7 @@
 - [ ] **[P2]** Update guild without changing ownerId → Expected: ownerId remains immutable during standard updates
 
 #### Guild Deletion
+
 - [ ] **[P0]** Delete guild as owner → Expected: Guild soft-deleted or removed, cascade to related entities
 - [ ] **[P1]** Delete guild with active members → Expected: Warning or error, handle member removal first
 - [ ] **[P1]** Delete guild with assigned projects → Expected: Projects unassigned or error shown
@@ -2341,6 +2583,7 @@
 ### 4.2 Guild Members & Roles
 
 #### Guild Member Roles (OWNER, ADMIN, MANAGER, MEMBER, APPRENTICE)
+
 - [ ] **[P0]** Add member with OWNER role → Expected: Error, only one owner allowed (set at creation)
 - [ ] **[P0]** Add member with ADMIN role → Expected: Member added with admin privileges
 - [ ] **[P0]** Add member with MANAGER role → Expected: Member added with manager privileges
@@ -2354,6 +2597,7 @@
 - [ ] **[P2]** List all members grouped by role → Expected: Members returned sorted/filtered by role
 
 #### Member Management
+
 - [ ] **[P0]** Add new member to guild → Expected: GuildMember record created with joinedAt timestamp
 - [ ] **[P1]** Add duplicate member (same userId) → Expected: Error, member already exists in guild
 - [ ] **[P0]** Update member role (MEMBER → ADMIN) → Expected: Role updated successfully
@@ -2368,6 +2612,7 @@
 ### 4.3 Guild Invitations
 
 #### Invitation Creation
+
 - [ ] **[P0]** Invite user by userId with MEMBER role → Expected: GuildInvitation created with PENDING status
 - [ ] **[P0]** Invite user by email (non-registered) with ADMIN role → Expected: Invitation created with email, token generated
 - [ ] **[P1]** Invite with expiration date → Expected: expiresAt set, token valid until expiry
@@ -2377,6 +2622,7 @@
 - [ ] **[P2]** Invite user who is already a member → Expected: Error or warning, duplicate membership
 
 #### Invitation Status Transitions
+
 - [ ] **[P0]** Invitation created → PENDING status → Expected: Status is PENDING on creation
 - [ ] **[P0]** User accepts invitation → PENDING → ACCEPTED → Expected: Status updated, GuildMember created with specified role
 - [ ] **[P0]** User declines invitation → PENDING → DECLINED → Expected: Status updated to DECLINED, no membership created
@@ -2387,6 +2633,7 @@
 - [ ] **[P2]** Attempt to accept already ACCEPTED invitation → Expected: Error or idempotent behavior
 
 #### Invitation Permissions
+
 - [ ] **[P0]** Owner invites member → Expected: Invitation created successfully
 - [ ] **[P0]** Admin invites member → Expected: Invitation created successfully
 - [ ] **[P1]** Manager invites member → Expected: Success if authorized, else error
@@ -2395,6 +2642,7 @@
 - [ ] **[P2]** Invite with role higher than inviter's role → Expected: Validation error or permission denied
 
 #### Invitation by Email (Non-registered Users)
+
 - [ ] **[P0]** Invite non-registered user via email → Expected: Invitation created, email notification sent
 - [ ] **[P1]** Non-registered user registers and accepts invitation → Expected: User account created, membership established
 - [ ] **[P2]** Verify token-based redemption works for email invitations → Expected: Valid token grants access
@@ -2404,6 +2652,7 @@
 ### 4.4 Guild Applications (Membership Requests)
 
 #### Application Submission
+
 - [ ] **[P0]** User submits application with all fields (requestedRole, message, skills, experience, portfolio, availability) → Expected: GuildApplication created with PENDING status
 - [ ] **[P0]** Submit application with minimal required fields (requestedRole, message) → Expected: Application accepted
 - [ ] **[P1]** Submit application for OWNER role → Expected: Error, cannot apply for owner role
@@ -2413,6 +2662,7 @@
 - [ ] **[P2]** Specify availability (e.g., "Full-time", "Part-time") → Expected: Availability saved
 
 #### Application Status Transitions
+
 - [ ] **[P0]** Application submitted → PENDING status → Expected: Status is PENDING, appliedAt timestamp set
 - [ ] **[P0]** Admin approves application → PENDING → APPROVED → Expected: Status updated, GuildMember created with requested role
 - [ ] **[P0]** Admin rejects application → PENDING → REJECTED → Expected: Status updated, no membership created
@@ -2421,6 +2671,7 @@
 - [ ] **[P1]** Attempt to withdraw APPROVED application → Expected: Error, cannot withdraw approved application
 
 #### Application Review
+
 - [ ] **[P0]** Admin reviews application and adds review message → Expected: reviewMessage and reviewedById saved, reviewedAt timestamp set
 - [ ] **[P1]** Owner reviews and approves application → Expected: Application approved, member added
 - [ ] **[P1]** Manager reviews application → Expected: Success if authorized, else forbidden
@@ -2428,6 +2679,7 @@
 - [ ] **[P2]** Review application with detailed feedback in reviewMessage → Expected: Feedback stored and visible to applicant
 
 #### Application Permissions
+
 - [ ] **[P0]** Any authenticated user can submit application → Expected: Application created
 - [ ] **[P0]** Owner can review applications → Expected: Full review access
 - [ ] **[P0]** Admin can review applications → Expected: Review access granted
@@ -2440,6 +2692,7 @@
 ### 4.5 Guild Reviews & Ratings
 
 #### Review Creation
+
 - [ ] **[P0]** User submits review with rating (1-5) and comment → Expected: GuildReview created, linked to user and guild
 - [ ] **[P0]** Submit review with rating only (no comment) → Expected: Review created with null comment
 - [ ] **[P1]** Submit review linked to specific project (projectId) → Expected: Review associated with project context
@@ -2448,6 +2701,7 @@
 - [ ] **[P2]** Submit review with very long comment (5000+ chars) → Expected: Text field accommodates length
 
 #### Rating Aggregation
+
 - [ ] **[P0]** Submit first review → Expected: Guild.rating updated to match review rating
 - [ ] **[P0]** Submit multiple reviews → Expected: Guild.rating reflects average of all reviews
 - [ ] **[P1]** Verify reviewsCount increments on review submission → Expected: Guild.reviewsCount matches total reviews
@@ -2455,6 +2709,7 @@
 - [ ] **[P2]** Verify rating calculation with decimal precision → Expected: Average computed correctly (e.g., 4.67)
 
 #### Review Management
+
 - [ ] **[P1]** User edits own review → Expected: Review updated, rating recalculated if changed
 - [ ] **[P1]** User deletes own review → Expected: Review removed, aggregates updated
 - [ ] **[P1]** Guild owner responds to review → Expected: Response functionality (if supported)
@@ -2465,6 +2720,7 @@
 ### 4.6 Guild Updates (Posts/Announcements)
 
 #### Guild Update Creation
+
 - [ ] **[P0]** Owner posts update with title and content → Expected: GuildUpdate created with createdAt timestamp
 - [ ] **[P0]** Admin posts update → Expected: Update created successfully
 - [ ] **[P1]** Manager posts update → Expected: Success if authorized
@@ -2473,12 +2729,14 @@
 - [ ] **[P2]** Post update with rich content (markdown or HTML) → Expected: Content rendered correctly
 
 #### Guild Update Retrieval
+
 - [ ] **[P0]** List all updates for a guild → Expected: Updates returned in reverse chronological order
 - [ ] **[P1]** Paginate guild updates → Expected: Correct page size and offset handling
 - [ ] **[P2]** Filter updates by date range → Expected: Updates within range returned
 - [ ] **[P2]** Retrieve update by ID → Expected: Specific update returned
 
 #### Guild Update Management
+
 - [ ] **[P1]** Owner edits update → Expected: Update content modified, no timestamp change for createdAt
 - [ ] **[P1]** Owner deletes update → Expected: Update removed
 - [ ] **[P1]** Non-creator attempts to edit update → Expected: Forbidden unless admin
@@ -2489,12 +2747,14 @@
 ### 4.7 Guild Following & Notifications
 
 #### Guild Follow
+
 - [ ] **[P0]** User follows guild → Expected: GuildFollow record created with default notification preferences (notifyUpdates: true, notifyEvents: true, notifyProjects: false)
 - [ ] **[P0]** User unfollows guild → Expected: GuildFollow record deleted
 - [ ] **[P1]** Follow guild twice (duplicate) → Expected: Error or idempotent behavior
 - [ ] **[P2]** Verify follower count incremented → Expected: Guild.followersCount updated (if field exists)
 
 #### Notification Preferences
+
 - [ ] **[P0]** Toggle notifyUpdates preference → Expected: Preference updated, notifications sent accordingly
 - [ ] **[P0]** Toggle notifyEvents preference → Expected: Event notifications controlled by setting
 - [ ] **[P0]** Toggle notifyProjects preference → Expected: Project-related notifications enabled/disabled
@@ -2508,6 +2768,7 @@
 ### 4.8 Guild Assignment to Projects
 
 #### Project Assignment
+
 - [ ] **[P0]** Assign guild to project (Project.assignedGuildId) → Expected: Project linked to guild
 - [ ] **[P0]** Unassign guild from project → Expected: assignedGuildId set to null
 - [ ] **[P1]** Assign multiple projects to same guild → Expected: Multiple projects can reference same guild
@@ -2516,6 +2777,7 @@
 - [ ] **[P2]** Retrieve all projects assigned to guild → Expected: List of projects returned
 
 #### Assignment Permissions
+
 - [ ] **[P0]** Project creator assigns guild → Expected: Assignment successful
 - [ ] **[P1]** Guild owner accepts or rejects assignment → Expected: Workflow enforced (if applicable)
 - [ ] **[P2]** Verify guild members notified of project assignment → Expected: Notifications sent based on preferences
@@ -2525,6 +2787,7 @@
 ### 4.9 Guild Trending & Discoverability
 
 #### Trending Mechanics
+
 - [ ] **[P1]** Guild marked as trending (isTrending: true) → Expected: Flag set, trendingAt timestamp recorded
 - [ ] **[P1]** Set trendingScore for guild → Expected: Score stored, used for ranking
 - [ ] **[P1]** Set trendingRank → Expected: Rank assigned, guilds sorted by rank
@@ -2532,6 +2795,7 @@
 - [ ] **[P2]** Remove trending status → Expected: isTrending set to false, rank/score cleared or ignored
 
 #### Trending Algorithm Triggers
+
 - [ ] **[P2]** High review count increases trendingScore → Expected: Score recalculated
 - [ ] **[P2]** High project completion rate affects trending → Expected: Metric impacts score
 - [ ] **[P2]** Recent activity boosts trending status → Expected: Activity tracked and scored
@@ -2541,6 +2805,7 @@
 ### 4.10 Guild Verification
 
 #### Verification Process
+
 - [ ] **[P0]** Admin verifies guild (isVerified: true) → Expected: Verified badge displayed
 - [ ] **[P1]** Unverified guild attempts verification request → Expected: Request submitted for admin review
 - [ ] **[P1]** Admin revokes verification → Expected: isVerified set to false
@@ -2551,16 +2816,19 @@
 ### 4.11 Edge Cases & Error Handling
 
 #### Guild Constraints
+
 - [ ] **[P0]** Ensure ownerId is unique (one owner per guild) → Expected: Constraint enforced at DB level
 - [ ] **[P1]** Attempt to transfer ownership → Expected: ownerId updated, previous owner role changed
 - [ ] **[P2]** Orphaned guild (owner account deleted) → Expected: Graceful handling or reassignment
 
 #### Data Integrity
+
 - [ ] **[P1]** Delete guild with active invitations → Expected: Invitations cancelled or orphaned
 - [ ] **[P1]** Delete guild with pending applications → Expected: Applications auto-rejected or removed
 - [ ] **[P2]** Guild with no members (only owner) → Expected: membersCount reflects owner only
 
 #### Performance
+
 - [ ] **[P2]** Retrieve guild with 1000+ members → Expected: Pagination and performance optimized
 - [ ] **[P2]** List guilds with complex filters (verified, trending, specialty) → Expected: Query performance acceptable
 
@@ -2571,6 +2839,7 @@
 ### 5.1 Opportunity CRUD Operations
 
 #### Opportunity Creation
+
 - [ ] **[P0]** Create opportunity with all required fields (title, slug, description, type) → Expected: Opportunity created with DRAFT status, defaults applied (origin: TEAM_POSITION, experienceLevel: MID, isRemote: true)
 - [ ] **[P0]** Create opportunity with all optional fields (requirements, skills, benefits, location, compensation, compensationDetails, deadline, maxApplications, coverImage) → Expected: All fields saved
 - [ ] **[P0]** Create opportunity with unique slug → Expected: Slug uniqueness enforced
@@ -2583,6 +2852,7 @@
 - [ ] **[P2]** Create opportunity with very long description (20,000+ chars) → Expected: Text field handles large content
 
 #### Opportunity Types
+
 - [ ] **[P0]** Create GUILD_POSITION opportunity → Expected: Type set correctly, guild context implied
 - [ ] **[P0]** Create PROJECT_ROLE opportunity → Expected: Type set, project context required
 - [ ] **[P0]** Create TASK_BOUNTY opportunity → Expected: Type set, compensation expected
@@ -2591,6 +2861,7 @@
 - [ ] **[P0]** Create COLLABORATION opportunity → Expected: Type set, partnership context
 
 #### Opportunity Read/Retrieve
+
 - [ ] **[P0]** Retrieve opportunity by ID → Expected: Opportunity returned with all fields
 - [ ] **[P0]** Retrieve opportunity by slug → Expected: Opportunity found
 - [ ] **[P1]** Retrieve non-existent opportunity → Expected: 404 error
@@ -2602,6 +2873,7 @@
 - [ ] **[P2]** Search opportunities by keyword in title/description → Expected: Relevant results returned
 
 #### Opportunity Update
+
 - [ ] **[P0]** Update opportunity title, description as poster → Expected: Fields updated
 - [ ] **[P0]** Update opportunity deadline → Expected: New deadline saved
 - [ ] **[P1]** Update opportunity status (DRAFT → OPEN) → Expected: Status transition allowed
@@ -2610,6 +2882,7 @@
 - [ ] **[P2]** Update opportunity with new coverImage → Expected: Image URL updated
 
 #### Opportunity Deletion
+
 - [ ] **[P0]** Delete opportunity as poster → Expected: Opportunity removed or soft-deleted
 - [ ] **[P1]** Delete opportunity with pending applications → Expected: Applications handled (cancelled or archived)
 - [ ] **[P1]** Delete opportunity with bids → Expected: Bids handled appropriately
@@ -2620,6 +2893,7 @@
 ### 5.2 Opportunity Lifecycle & Status
 
 #### Status Transitions
+
 - [ ] **[P0]** Create opportunity → DRAFT status → Expected: Initial status is DRAFT
 - [ ] **[P0]** Publish opportunity → DRAFT → OPEN → Expected: Status updated, opportunity visible to applicants
 - [ ] **[P0]** Review applications → OPEN → IN_REVIEW → Expected: Status indicates review in progress
@@ -2636,6 +2910,7 @@
 ### 5.3 Experience Levels
 
 #### Experience Level Filtering
+
 - [ ] **[P0]** Create opportunity with ENTRY level → Expected: Level set, visible in filters
 - [ ] **[P0]** Create opportunity with JUNIOR level → Expected: Level set
 - [ ] **[P0]** Create opportunity with MID level (default) → Expected: Default applied
@@ -2649,6 +2924,7 @@
 ### 5.4 Remote & Location
 
 #### Location Handling
+
 - [ ] **[P0]** Create remote opportunity (isRemote: true, location: null) → Expected: Location not required
 - [ ] **[P0]** Create on-site opportunity (isRemote: false, location set) → Expected: Location required and stored
 - [ ] **[P1]** Create hybrid opportunity (isRemote: true, location set) → Expected: Both remote and location specified
@@ -2660,6 +2936,7 @@
 ### 5.5 Opportunity Applications
 
 #### Application Submission
+
 - [ ] **[P0]** User submits application with coverLetter → Expected: OpportunityApplication created with PENDING status, appliedAt timestamp set
 - [ ] **[P0]** Submit application with portfolio and additionalInfo → Expected: All fields saved
 - [ ] **[P0]** Submit application to OPEN opportunity → Expected: Application accepted
@@ -2670,6 +2947,7 @@
 - [ ] **[P2]** Verify applicationsCount increments on submission → Expected: Opportunity.applicationsCount updated
 
 #### Application Status Transitions
+
 - [ ] **[P0]** Application submitted → PENDING status → Expected: Initial status
 - [ ] **[P0]** Poster accepts application → PENDING → ACCEPTED → Expected: Status updated, reviewedAt timestamp set
 - [ ] **[P0]** Poster rejects application → PENDING → REJECTED → Expected: Status updated, reviewNotes stored
@@ -2678,11 +2956,13 @@
 - [ ] **[P2]** Attempt to accept already ACCEPTED application → Expected: Idempotent or error
 
 #### Application Review
+
 - [ ] **[P0]** Poster reviews application and adds reviewNotes → Expected: Notes saved, reviewedAt timestamp set
 - [ ] **[P1]** Non-poster attempts to review → Expected: Forbidden unless authorized (guild admin, project lead)
 - [ ] **[P2]** Retrieve all applications for an opportunity → Expected: List returned with statuses
 
 #### Application Permissions
+
 - [ ] **[P0]** Any authenticated user can apply → Expected: Application created
 - [ ] **[P0]** Poster can review applications → Expected: Full access to applications
 - [ ] **[P1]** Applicant can view own application status → Expected: Read access granted
@@ -2693,6 +2973,7 @@
 ### 5.6 Opportunity Bids
 
 #### Bid Submission
+
 - [ ] **[P0]** User submits bid with proposal → Expected: OpportunityBid created with SUBMITTED status
 - [ ] **[P0]** Submit bid with proposedAmount, estimatedHours, timeline, deliverables → Expected: All fields saved
 - [ ] **[P0]** Submit bid linked to guild (guildId) → Expected: Bid associated with guild
@@ -2702,6 +2983,7 @@
 - [ ] **[P2]** Verify bidsCount increments on submission → Expected: Opportunity.bidsCount updated
 
 #### Bid Status Transitions
+
 - [ ] **[P0]** Bid submitted → SUBMITTED status → Expected: Initial status
 - [ ] **[P0]** Poster reviews bid → SUBMITTED → UNDER_REVIEW → Expected: Status updated
 - [ ] **[P0]** Poster accepts bid → UNDER_REVIEW → ACCEPTED → Expected: Status updated, reviewedAt timestamp set
@@ -2711,11 +2993,13 @@
 - [ ] **[P2]** Attempt to accept multiple bids for same opportunity → Expected: Business logic enforced (one winner or multiple allowed)
 
 #### Bid Review
+
 - [ ] **[P0]** Poster reviews bid → Expected: reviewedAt timestamp set
 - [ ] **[P1]** Non-poster attempts to review bid → Expected: Forbidden
 - [ ] **[P2]** Retrieve all bids for an opportunity → Expected: List returned sorted by status or submission time
 
 #### Bid Permissions
+
 - [ ] **[P0]** Authenticated user can submit bid → Expected: Bid created
 - [ ] **[P0]** Guild member submits bid on behalf of guild → Expected: Bid linked to guild
 - [ ] **[P1]** Poster can view all bids → Expected: Full access
@@ -2727,6 +3011,7 @@
 ### 5.7 Opportunity Updates
 
 #### Opportunity Update Creation
+
 - [ ] **[P0]** Poster creates update with title and content → Expected: OpportunityUpdate created
 - [ ] **[P1]** Include images in update → Expected: Images stored as text
 - [ ] **[P2]** List updates for opportunity → Expected: Updates returned in chronological order
@@ -2736,6 +3021,7 @@
 ### 5.8 Opportunity Comments
 
 #### Comment Creation
+
 - [ ] **[P0]** User posts comment on opportunity → Expected: OpportunityComment created
 - [ ] **[P0]** Post threaded comment (with parentId) → Expected: Reply linked to parent comment
 - [ ] **[P1]** Retrieve all comments for opportunity → Expected: Comments returned with threading structure
@@ -2747,11 +3033,13 @@
 ### 5.9 Opportunity Search, Filtering, and Pagination
 
 #### Search
+
 - [ ] **[P1]** Search opportunities by title keyword → Expected: Relevant opportunities returned
 - [ ] **[P1]** Search by description keyword → Expected: Full-text search results
 - [ ] **[P2]** Search by skills → Expected: Opportunities matching skill requirements returned
 
 #### Filtering
+
 - [ ] **[P1]** Filter by type (GUILD_POSITION, PROJECT_ROLE, etc.) → Expected: Filtered results
 - [ ] **[P1]** Filter by status (OPEN, FILLED, etc.) → Expected: Status-based filtering
 - [ ] **[P1]** Filter by experienceLevel → Expected: Level-based filtering
@@ -2759,6 +3047,7 @@
 - [ ] **[P2]** Combine multiple filters (type + status + level) → Expected: Compound filtering works
 
 #### Pagination
+
 - [ ] **[P1]** Paginate opportunity list (page 1, size 10) → Expected: First 10 results
 - [ ] **[P1]** Navigate to page 2 → Expected: Next 10 results
 - [ ] **[P2]** Verify total count matches filtered results → Expected: Pagination metadata accurate
@@ -2768,21 +3057,25 @@
 ### 5.10 Opportunity Edge Cases & Constraints
 
 #### Unique Constraints
+
 - [ ] **[P0]** Enforce unique (opportunityId, applicantId) for applications → Expected: Constraint prevents duplicate applications
 - [ ] **[P0]** Enforce unique (opportunityId, bidderId) for bids → Expected: Constraint prevents duplicate bids
 
 #### Linked Entities
+
 - [ ] **[P0]** Opportunity linked to task via taskId → Expected: Task relationship maintained
 - [ ] **[P0]** Delete linked task → Expected: Opportunity orphaned or cascade handled
 - [ ] **[P1]** Opportunity linked to project and guild → Expected: Both relationships valid
 - [ ] **[P2]** Orphaned opportunity (deleted poster) → Expected: Graceful handling
 
 #### Deadline Handling
+
 - [ ] **[P1]** Set deadline in future → Expected: Deadline stored
 - [ ] **[P1]** Deadline passes → Expected: Opportunity auto-closed or status updated (if configured)
 - [ ] **[P2]** Apply after deadline → Expected: Error or warning
 
 #### Application Limits
+
 - [ ] **[P1]** Set maxApplications to 5 → Expected: 6th application rejected
 - [ ] **[P2]** No maxApplications set (null) → Expected: Unlimited applications allowed
 
@@ -2793,6 +3086,7 @@
 ### 6.1 Proposal CRUD Operations
 
 #### Proposal Creation
+
 - [ ] **[P0]** Create proposal with all required fields (title, description, options, quorum, threshold, type) → Expected: Proposal created with DRAFT status
 - [ ] **[P0]** Create proposal linked to project (projectId) → Expected: Proposal associated with project
 - [ ] **[P0]** Create proposal with all optional fields (votingStart, votingEnd, executionDelay) → Expected: All fields saved
@@ -2803,6 +3097,7 @@
 - [ ] **[P2]** Create proposal with very large description (50,000+ chars) → Expected: Text field handles content
 
 #### Proposal Types
+
 - [ ] **[P0]** Create TREASURY proposal → Expected: Type set, treasury actions implied
 - [ ] **[P0]** Create GOVERNANCE proposal → Expected: Type set, governance rules change
 - [ ] **[P0]** Create STRATEGIC proposal → Expected: Type set, strategic direction
@@ -2812,6 +3107,7 @@
 - [ ] **[P0]** Create SHARES proposal → Expected: Type set, share allocation/distribution
 
 #### Proposal Read/Retrieve
+
 - [ ] **[P0]** Retrieve proposal by ID → Expected: Proposal returned with all fields
 - [ ] **[P1]** Retrieve non-existent proposal → Expected: 404 error
 - [ ] **[P1]** List all proposals for a project → Expected: Proposals returned
@@ -2819,6 +3115,7 @@
 - [ ] **[P2]** Filter proposals by status → Expected: Status-based filtering
 
 #### Proposal Update
+
 - [ ] **[P0]** Update proposal in DRAFT status → Expected: Fields updated
 - [ ] **[P1]** Attempt to update ACTIVE proposal → Expected: Error, cannot edit active proposal
 - [ ] **[P1]** Update votingStart and votingEnd before activation → Expected: Dates updated
@@ -2826,6 +3123,7 @@
 - [ ] **[P2]** Non-creator attempts to update → Expected: Forbidden unless admin
 
 #### Proposal Deletion
+
 - [ ] **[P0]** Delete proposal in DRAFT status → Expected: Proposal removed
 - [ ] **[P1]** Delete ACTIVE proposal → Expected: Error or special permissions required
 - [ ] **[P2]** Delete EXECUTED proposal → Expected: Error, cannot delete executed proposals
@@ -2835,6 +3133,7 @@
 ### 6.2 Proposal Lifecycle & Status
 
 #### Status Transitions
+
 - [ ] **[P0]** Create proposal → DRAFT status → Expected: Initial status
 - [ ] **[P0]** Activate proposal → DRAFT → ACTIVE → Expected: Voting period begins, votingStart timestamp set
 - [ ] **[P0]** Proposal passes (votes meet quorum and threshold) → ACTIVE → PASSED → Expected: Status updated
@@ -2851,6 +3150,7 @@
 ### 6.3 Voting
 
 #### Vote Submission
+
 - [ ] **[P0]** User casts vote with choice and weight → Expected: Vote record created with voterId, choice, weight, createdAt
 - [ ] **[P0]** Vote with reason (optional) → Expected: Reason stored
 - [ ] **[P0]** Vote with txHash (blockchain transaction) → Expected: txHash stored
@@ -2861,12 +3161,14 @@
 - [ ] **[P2]** Vote weight exceeds user's voting power → Expected: Error, insufficient voting power
 
 #### Vote Weight Calculation
+
 - [ ] **[P0]** Vote weight based on share balance → Expected: Weight equals user's share balance in project
 - [ ] **[P0]** Vote weight includes delegated shares → Expected: Delegated voting power added to weight
 - [ ] **[P1]** User with zero shares attempts to vote → Expected: Error or zero-weight vote (depending on config)
 - [ ] **[P2]** Vote weight updated when share balance changes mid-vote → Expected: Snapshot or real-time weight handling
 
 #### Voting Outcomes
+
 - [ ] **[P0]** Quorum met (total votes >= quorum) → Expected: Proposal eligible for pass/reject
 - [ ] **[P0]** Quorum not met → Expected: Proposal REJECTED or EXPIRED
 - [ ] **[P0]** Threshold met (approval percentage >= threshold) → Expected: Proposal PASSED
@@ -2879,6 +3181,7 @@
 ### 6.4 Proposal Execution
 
 #### Execution Workflow
+
 - [ ] **[P0]** Execute PASSED proposal → Expected: ProposalExecution record created with unique proposalId, executedAt timestamp, txHash, result (JSON)
 - [ ] **[P0]** Execute with executionDelay → Expected: Delay enforced, execution only after delay period
 - [ ] **[P1]** Attempt to execute before executionDelay elapses → Expected: Error, delay not satisfied
@@ -2887,6 +3190,7 @@
 - [ ] **[P2]** Store execution result as JSON → Expected: Result data saved and retrievable
 
 #### Execution Actions
+
 - [ ] **[P0]** TREASURY proposal execution transfers funds → Expected: Treasury balance updated, transaction recorded
 - [ ] **[P0]** SHARES proposal execution distributes shares → Expected: ShareHolder balances updated
 - [ ] **[P1]** GOVERNANCE proposal execution updates project rules → Expected: Configuration changes applied
@@ -2897,6 +3201,7 @@
 ### 6.5 Delegated Voting
 
 #### Delegation Creation
+
 - [ ] **[P0]** User delegates voting power to delegatee for a project and share → Expected: DelegatedVote record created with delegatorId, delegateeId, projectId, shareId, amount, isActive: true
 - [ ] **[P0]** Delegate with expiry (expiresAt set) → Expected: Delegation valid until expiry
 - [ ] **[P0]** Delegate without expiry (expiresAt null) → Expected: Delegation valid indefinitely
@@ -2905,16 +3210,19 @@
 - [ ] **[P2]** Delegate partial share balance → Expected: Remaining balance retained for direct voting
 
 #### Delegation Status
+
 - [ ] **[P0]** Active delegation (isActive: true) → Expected: Delegatee's voting power includes delegated amount
 - [ ] **[P0]** Revoke delegation (revokedAt timestamp set, isActive: false) → Expected: Voting power returned to delegator
 - [ ] **[P1]** Delegation expires (past expiresAt) → Expected: Delegation inactive, voting power reverted
 - [ ] **[P2]** Attempt to vote with revoked delegation → Expected: Error, delegation no longer active
 
 #### Circular Delegation Prevention
+
 - [ ] **[P1]** User A delegates to User B, User B delegates to User A → Expected: Error, circular delegation detected
 - [ ] **[P2]** User A → User B → User C → User A (chain) → Expected: Error, circular delegation chain prevented
 
 #### Delegation Permissions
+
 - [ ] **[P0]** User delegates own shares → Expected: Delegation created
 - [ ] **[P1]** User attempts to delegate others' shares → Expected: Error, forbidden
 - [ ] **[P2]** Retrieve all delegations for a user → Expected: List of active delegations
@@ -2924,21 +3232,25 @@
 ### 6.6 Edge Cases & Error Handling
 
 #### Voting Edge Cases
+
 - [ ] **[P1]** Vote on proposal with no votingEnd (indefinite) → Expected: Voting allowed until manually closed
 - [ ] **[P2]** Proposal with zero quorum → Expected: Any votes sufficient or validation error
 - [ ] **[P2]** Proposal with 100% threshold → Expected: Requires unanimous approval
 
 #### Proposal Constraints
+
 - [ ] **[P0]** One execution per proposal (unique proposalId in ProposalExecution) → Expected: Constraint enforced
 - [ ] **[P1]** Delete proposal with existing votes → Expected: Cascade delete votes or error
 - [ ] **[P2]** Orphaned proposal (deleted creator or project) → Expected: Graceful handling
 
 #### Data Integrity
+
 - [ ] **[P1]** Verify vote count matches total votes cast → Expected: Accurate tallying
 - [ ] **[P2]** Verify quorum and threshold calculations with edge weights (0.00001 shares) → Expected: Precision maintained
 - [ ] **[P2]** Concurrent voting (multiple users voting simultaneously) → Expected: No race conditions, accurate counts
 
 #### Performance
+
 - [ ] **[P2]** Proposal with 10,000+ votes → Expected: Tallying and retrieval optimized
 - [ ] **[P2]** Complex delegation chains (5+ levels) → Expected: Voting power calculation accurate and performant
 
@@ -2947,6 +3259,7 @@
 ### 6.7 Governance Notifications
 
 #### Notification Triggers
+
 - [ ] **[P1]** Proposal created → Expected: Project members notified (if opted in)
 - [ ] **[P1]** Proposal activated → Expected: Voters notified
 - [ ] **[P0]** Proposal passed → Expected: Notification sent to creator and voters
@@ -2955,6 +3268,7 @@
 - [ ] **[P2]** Vote cast → Expected: Optional notification to proposal creator
 
 #### Notification Preferences
+
 - [ ] **[P2]** User opts out of governance notifications → Expected: No notifications sent despite events
 - [ ] **[P2]** User opts in to specific proposal types → Expected: Notifications filtered by type
 
@@ -2965,6 +3279,7 @@
 ### ProjectShare Management
 
 #### CRUD Operations
+
 - [ ] **[P0]** Create ProjectShare with required fields (name, symbol, totalSupply) → Expected: Share created with default decimals=6
 - [ ] **[P0]** Create ProjectShare with unique projectId → Expected: Success, one share per project
 - [ ] **[P0]** Attempt to create duplicate ProjectShare for same projectId → Expected: Error, unique constraint violation
@@ -2979,6 +3294,7 @@
 - [ ] **[P3]** Delete ProjectShare with dependent records (shareholders, escrows) → Expected: Error or cascade delete based on schema
 
 #### Deployment Tracking
+
 - [ ] **[P0]** Deploy ProjectShare (isDeployed = false → true) → Expected: isDeployed flag set, deployedAt timestamp recorded
 - [ ] **[P0]** Deploy ProjectShare with assetId → Expected: assetId stored after blockchain deployment
 - [ ] **[P1]** Attempt operations on non-deployed share → Expected: Business logic validates deployment status
@@ -2987,6 +3303,7 @@
 ### ProjectEquity Management
 
 #### Equity Assignment
+
 - [ ] **[P0]** Grant equity to user for project → Expected: ProjectEquity record created with sharePercent and investmentAmount
 - [ ] **[P1]** Grant multiple equity records to same user for same project → Expected: Multiple records allowed (or consolidated based on business rules)
 - [ ] **[P1]** Grant equity with 100% sharePercent total across all users → Expected: Total validation enforced
@@ -2999,6 +3316,7 @@
 - [ ] **[P2]** Delete equity record → Expected: Equity removed, affects project cap table
 
 #### Equity Queries
+
 - [ ] **[P1]** Get all equity holders for a project → Expected: Returns all ProjectEquity records for projectId
 - [ ] **[P1]** Get total equity percentage allocated → Expected: Sum of all sharePercent values
 - [ ] **[P2]** Get total investment amount for project → Expected: Sum of all investmentAmount values
@@ -3007,6 +3325,7 @@
 ### Treasury Management
 
 #### Treasury Creation & Tracking
+
 - [ ] **[P0]** Create Treasury for project → Expected: Treasury created with balance=0, unique projectId
 - [ ] **[P0]** Attempt to create duplicate Treasury for project → Expected: Error, unique constraint violation
 - [ ] **[P1]** Create Treasury with shareAssetId → Expected: Asset reference stored
@@ -3015,6 +3334,7 @@
 - [ ] **[P1]** Read Treasury by projectId → Expected: Returns correct treasury data
 
 #### Treasury Transactions - ALL Types
+
 - [ ] **[P0]** Create DEPOSIT transaction → Expected: Transaction recorded, treasury balance increased
 - [ ] **[P0]** Create WITHDRAWAL transaction → Expected: Transaction recorded, treasury balance decreased
 - [ ] **[P0]** Create TASK_PAYMENT transaction → Expected: Transaction recorded for task compensation
@@ -3034,6 +3354,7 @@
 ### ShareHolder Management
 
 #### Balance Tracking
+
 - [ ] **[P0]** Create ShareHolder with initial balance → Expected: ShareHolder record created for shareId + userId
 - [ ] **[P1]** Update ShareHolder balance → Expected: Balance updated correctly
 - [ ] **[P1]** Update ShareHolder stakedAmount → Expected: Staked amount updated, affects available balance
@@ -3047,6 +3368,7 @@
 - [ ] **[P2]** Query total circulating supply → Expected: Sum of all balances for shareId
 
 #### Staking & Locking
+
 - [ ] **[P1]** Stake shares → Expected: stakedAmount increased, available balance decreased
 - [ ] **[P1]** Unstake shares → Expected: stakedAmount decreased, available balance increased
 - [ ] **[P1]** Lock shares → Expected: lockedAmount increased, available balance decreased
@@ -3056,6 +3378,7 @@
 ### ShareVesting Management
 
 #### Vesting Creation & Configuration
+
 - [ ] **[P0]** Create ShareVesting with DAILY frequency → Expected: Vesting schedule created with daily release
 - [ ] **[P0]** Create ShareVesting with WEEKLY frequency → Expected: Vesting schedule created with weekly release
 - [ ] **[P0]** Create ShareVesting with MONTHLY frequency → Expected: Vesting schedule created with monthly release
@@ -3069,6 +3392,7 @@
 - [ ] **[P2]** Create ShareVesting with zero totalAmount → Expected: Validation error
 
 #### Vesting Cliff Enforcement
+
 - [ ] **[P0]** Attempt to release shares before cliffEnd → Expected: Release blocked, error message
 - [ ] **[P0]** Release shares exactly at cliffEnd → Expected: Release allowed
 - [ ] **[P0]** Release shares after cliffEnd → Expected: Release allowed
@@ -3076,6 +3400,7 @@
 - [ ] **[P1]** Query vested amount after cliff → Expected: Returns calculated vested amount
 
 #### Progressive Release Calculation
+
 - [ ] **[P0]** Calculate vested amount at 25% of vesting period → Expected: ~25% of totalAmount vested
 - [ ] **[P0]** Calculate vested amount at 50% of vesting period → Expected: ~50% of totalAmount vested
 - [ ] **[P0]** Calculate vested amount at 75% of vesting period → Expected: ~75% of totalAmount vested
@@ -3088,6 +3413,7 @@
 - [ ] **[P2]** Complete full vesting schedule → Expected: releasedAmount == totalAmount
 
 #### Vesting by Frequency
+
 - [ ] **[P1]** DAILY vesting: calculate release every day → Expected: Daily increments calculated
 - [ ] **[P1]** WEEKLY vesting: calculate release every 7 days → Expected: Weekly increments calculated
 - [ ] **[P1]** MONTHLY vesting: calculate release every month → Expected: Monthly increments calculated
@@ -3096,6 +3422,7 @@
 ### Fundraising Campaign Management
 
 #### Campaign Creation
+
 - [ ] **[P0]** Create Fundraising linked to ProjectShare → Expected: Campaign created with unique shareId
 - [ ] **[P0]** Attempt to create duplicate Fundraising for same share → Expected: Error, unique constraint violation
 - [ ] **[P1]** Create Fundraising with fundingGoal → Expected: Goal amount set
@@ -3107,6 +3434,7 @@
 - [ ] **[P2]** Create Fundraising with minContribution > maxContribution → Expected: Validation error
 
 #### Campaign Status Transitions
+
 - [ ] **[P0]** Create campaign with PENDING status → Expected: Initial status set to PENDING
 - [ ] **[P0]** Activate campaign (PENDING → ACTIVE) → Expected: Status updated, campaign starts accepting contributions
 - [ ] **[P0]** Complete successful campaign (ACTIVE → SUCCESSFUL) when goal met → Expected: Status updated to SUCCESSFUL
@@ -3117,13 +3445,15 @@
 - [ ] **[P1]** Query campaigns by status → Expected: Filtered results for specific FundraisingStatus
 
 #### Funding Tracking
+
 - [ ] **[P0]** Update currentFunding when contribution confirmed → Expected: currentFunding increased
 - [ ] **[P0]** Check if fundingGoal reached → Expected: Correct comparison of currentFunding vs fundingGoal
-- [ ] **[P1]** Calculate funding percentage → Expected: (currentFunding / fundingGoal) * 100
+- [ ] **[P1]** Calculate funding percentage → Expected: (currentFunding / fundingGoal) \* 100
 
 ### Fundraising Contribution Management
 
 #### Contribution Creation
+
 - [ ] **[P0]** Create contribution with valid amount → Expected: FundraisingContribution created with PENDING status
 - [ ] **[P1]** Create contribution with shareAmount calculated from sharePrice → Expected: Correct share allocation
 - [ ] **[P1]** Create contribution with paymentAsset → Expected: Payment asset type stored
@@ -3133,18 +3463,21 @@
 - [ ] **[P2]** Create contribution with zero or negative amount → Expected: Validation error
 
 #### Contribution Status Transitions
+
 - [ ] **[P0]** Confirm contribution (PENDING → CONFIRMED) → Expected: Status updated, funds added to currentFunding
 - [ ] **[P1]** Refund contribution (CONFIRMED → REFUNDED) → Expected: Status updated, funds deducted from currentFunding
 - [ ] **[P1]** Fail contribution (PENDING → FAILED) → Expected: Status updated, no impact on currentFunding
 - [ ] **[P2]** Attempt to refund non-confirmed contribution → Expected: Validation error
 
 #### Contribution Limit Enforcement
+
 - [ ] **[P0]** Enforce minContribution on single contribution → Expected: Contribution blocked if below minimum
 - [ ] **[P0]** Enforce maxContribution on single contribution → Expected: Contribution blocked if above maximum
 - [ ] **[P1]** Enforce cumulative maxContribution per user → Expected: Total user contributions cannot exceed limit
 - [ ] **[P2]** Handle multiple contributions from same user → Expected: Sum validated against maxContribution
 
 #### Contribution Queries
+
 - [ ] **[P1]** Get all contributions for a campaign → Expected: Returns all FundraisingContribution records for fundraisingId
 - [ ] **[P1]** Get contributions by user → Expected: Returns all contributions for userId
 - [ ] **[P1]** Get contributions by status → Expected: Filtered results for specific ContributionStatus
@@ -3153,6 +3486,7 @@
 ### Wallet Management
 
 #### Wallet CRUD
+
 - [ ] **[P0]** Create wallet with PERA provider → Expected: Wallet created with provider type
 - [ ] **[P0]** Create wallet with DEFLY provider → Expected: Wallet created with provider type
 - [ ] **[P0]** Create wallet with ALGOSIGNER provider → Expected: Wallet created with provider type
@@ -3169,11 +3503,13 @@
 - [ ] **[P2]** Delete wallet → Expected: Wallet removed (or soft deleted based on business rules)
 
 #### Wallet Verification
+
 - [ ] **[P0]** Verify wallet ownership → Expected: isVerified set to true
 - [ ] **[P1]** Require verified wallet for transactions → Expected: Unverified wallets blocked from critical operations
 - [ ] **[P2]** Query all verified wallets for user → Expected: Returns wallets where isVerified=true
 
 #### Primary Wallet Logic
+
 - [ ] **[P1]** Set first wallet as primary by default → Expected: isPrimary=true automatically
 - [ ] **[P1]** Change primary wallet → Expected: Old primary isPrimary=false, new primary isPrimary=true
 - [ ] **[P2]** Delete primary wallet → Expected: Another wallet becomes primary or user has no primary
@@ -3181,6 +3517,7 @@
 ### TaskEscrow Management
 
 #### Escrow Creation
+
 - [ ] **[P0]** Create TaskEscrow for task → Expected: Escrow created with unique taskId, status=FUNDED
 - [ ] **[P0]** Attempt to create duplicate TaskEscrow for same task → Expected: Error, unique constraint violation
 - [ ] **[P1]** Create TaskEscrow linked to funder → Expected: funderId reference stored
@@ -3190,6 +3527,7 @@
 - [ ] **[P1]** Set fundedAt timestamp → Expected: Timestamp recorded when funded
 
 #### Escrow Status Transitions
+
 - [ ] **[P0]** Fund escrow (NONE → FUNDED) → Expected: Status updated, fundedAt timestamp set
 - [ ] **[P0]** Release escrow (FUNDED → RELEASED) → Expected: Status updated, releasedAt timestamp set, txHashRelease stored
 - [ ] **[P0]** Dispute escrow (FUNDED → DISPUTED) → Expected: Status updated, requires resolution
@@ -3198,12 +3536,14 @@
 - [ ] **[P2]** Attempt invalid status transition → Expected: Validation error
 
 #### Escrow Timestamps
+
 - [ ] **[P1]** Record fundedAt when status=FUNDED → Expected: Timestamp set correctly
 - [ ] **[P1]** Record releasedAt when status=RELEASED → Expected: Timestamp set correctly
 - [ ] **[P1]** Record refundedAt when status=REFUNDED → Expected: Timestamp set correctly
 - [ ] **[P2]** Query escrows by timestamp range → Expected: Filtered results
 
 #### Escrow Queries
+
 - [ ] **[P1]** Get escrow by taskId → Expected: Returns TaskEscrow record for task
 - [ ] **[P1]** Get all escrows for funder → Expected: Returns all escrows where funderId matches
 - [ ] **[P1]** Get escrows by status → Expected: Filtered results for specific EscrowStatus
@@ -3212,6 +3552,7 @@
 ### ShareSwap Management
 
 #### Swap Creation
+
 - [ ] **[P0]** Create swap from one share to another → Expected: ShareSwap created with fromShareId and toShareId
 - [ ] **[P1]** Create swap with fromAmount and toAmount → Expected: Amounts stored correctly
 - [ ] **[P1]** Create swap with calculated exchangeRate → Expected: exchangeRate = toAmount / fromAmount
@@ -3222,6 +3563,7 @@
 - [ ] **[P2]** Create swap from share to itself (fromShareId == toShareId) → Expected: Validation error
 
 #### Swap Status Transitions
+
 - [ ] **[P0]** Initiate swap (status = PENDING) → Expected: Swap created in PENDING state
 - [ ] **[P0]** Process swap (PENDING → PROCESSING) → Expected: Status updated, swap being executed
 - [ ] **[P0]** Complete swap (PROCESSING → COMPLETED) → Expected: Status updated, completedAt timestamp set
@@ -3230,6 +3572,7 @@
 - [ ] **[P2]** Attempt to cancel completed swap → Expected: Validation error
 
 #### Swap Execution
+
 - [ ] **[P0]** Execute swap: deduct fromAmount from user's fromShare balance → Expected: Balance decreased
 - [ ] **[P0]** Execute swap: add toAmount to user's toShare balance → Expected: Balance increased
 - [ ] **[P0]** Execute swap: deduct fee if applicable → Expected: Fee deducted from toAmount
@@ -3238,6 +3581,7 @@
 - [ ] **[P2]** Handle partial swap failure → Expected: Rollback or error handling
 
 #### Swap Queries
+
 - [ ] **[P1]** Get all swaps for user → Expected: Returns all ShareSwap records for userId
 - [ ] **[P1]** Get swaps by status → Expected: Filtered results for specific SwapStatus
 - [ ] **[P2]** Get swap history for specific share pair → Expected: Returns swaps between fromShareId and toShareId
@@ -3246,6 +3590,7 @@
 ### LiquidityPool Management
 
 #### Pool Creation
+
 - [ ] **[P0]** Create liquidity pool for two shares → Expected: Pool created with share1Id and share2Id
 - [ ] **[P1]** Create pool with initial reserves (reserve1, reserve2) → Expected: Reserves set to 0 initially
 - [ ] **[P1]** Create pool with totalShares → Expected: totalShares initialized to 0
@@ -3256,18 +3601,21 @@
 - [ ] **[P2]** Create duplicate pool for same share pair → Expected: Error or allowed based on business rules
 
 #### Pool Reserve Management
+
 - [ ] **[P0]** Add liquidity: increase reserve1 and reserve2 → Expected: Reserves updated, totalShares increased
 - [ ] **[P0]** Remove liquidity: decrease reserve1 and reserve2 → Expected: Reserves updated, totalShares decreased
-- [ ] **[P1]** Calculate constant product (reserve1 * reserve2) → Expected: Constant maintained for AMM
+- [ ] **[P1]** Calculate constant product (reserve1 \* reserve2) → Expected: Constant maintained for AMM
 - [ ] **[P2]** Prevent reserve from going negative → Expected: Validation error
 - [ ] **[P2]** Handle reserve overflow → Expected: Error or decimal precision handling
 
 #### Pool Status
+
 - [ ] **[P1]** Activate pool (isActive = true) → Expected: Pool accepts trades
 - [ ] **[P1]** Deactivate pool (isActive = false) → Expected: Pool stops accepting new trades
 - [ ] **[P2]** Query only active pools → Expected: Returns pools where isActive=true
 
 #### Pool Queries
+
 - [ ] **[P1]** Get pool by share pair → Expected: Returns pool for share1Id and share2Id
 - [ ] **[P1]** Get all pools for a share → Expected: Returns all pools containing shareId
 - [ ] **[P2]** Calculate pool TVL (Total Value Locked) → Expected: reserve1 + reserve2 in common currency
@@ -3275,6 +3623,7 @@
 ### LiquidityProvider Management
 
 #### Provider Creation
+
 - [ ] **[P0]** Add liquidity provider to pool → Expected: LiquidityProvider record created for poolId and userId
 - [ ] **[P1]** Record provider shares → Expected: shares amount stored
 - [ ] **[P1]** Record share1In and share2In amounts → Expected: Deposited amounts stored (default 0)
@@ -3283,14 +3632,16 @@
 - [ ] **[P2]** Allow multiple deposits from same provider → Expected: Cumulative amounts tracked
 
 #### Liquidity Provision
+
 - [ ] **[P0]** Deposit liquidity: increase share1In and share2In → Expected: Provider position increased
 - [ ] **[P0]** Deposit liquidity: mint LP shares → Expected: Provider shares increased proportionally
 - [ ] **[P0]** Withdraw liquidity: decrease share1In and share2In → Expected: Provider position decreased
 - [ ] **[P0]** Withdraw liquidity: burn LP shares → Expected: Provider shares decreased
-- [ ] **[P1]** Calculate provider's pool ownership percentage → Expected: (provider shares / pool totalShares) * 100
+- [ ] **[P1]** Calculate provider's pool ownership percentage → Expected: (provider shares / pool totalShares) \* 100
 - [ ] **[P2]** Attempt to withdraw more than provided → Expected: Validation error
 
 #### Provider Queries
+
 - [ ] **[P1]** Get all providers for a pool → Expected: Returns all LiquidityProvider records for poolId
 - [ ] **[P1]** Get all pools user has provided liquidity to → Expected: Returns all providers for userId
 - [ ] **[P2]** Calculate total liquidity provided by user → Expected: Sum of share1In and share2In across all pools
@@ -3298,24 +3649,28 @@
 ### Edge Cases & Validation
 
 #### Insufficient Balance
+
 - [ ] **[P0]** Attempt swap with insufficient fromShare balance → Expected: Error, transaction blocked
 - [ ] **[P0]** Attempt contribution with insufficient wallet balance → Expected: Error, transaction blocked
 - [ ] **[P0]** Attempt escrow release with insufficient treasury → Expected: Error or handled appropriately
 - [ ] **[P1]** Check available balance before all debit operations → Expected: Validation enforced
 
 #### Negative & Zero Amounts
+
 - [ ] **[P0]** Attempt to create transaction with negative amount → Expected: Validation error
 - [ ] **[P0]** Attempt to create transaction with zero amount → Expected: Validation error or warning
 - [ ] **[P1]** Handle negative balance scenarios → Expected: Balance cannot go negative
 - [ ] **[P2]** Zero out balances during cleanup → Expected: Allowed for administrative purposes
 
 #### Overflow & Precision
+
 - [ ] **[P1]** Handle very large decimal amounts (near maximum) → Expected: No overflow, precision maintained
 - [ ] **[P1]** Handle very small decimal amounts (near minimum) → Expected: Precision maintained at 8 decimals
 - [ ] **[P2]** Perform arithmetic on maximum values → Expected: No overflow errors
 - [ ] **[P2]** Round calculations consistently → Expected: Consistent rounding rules applied
 
 #### Race Conditions
+
 - [ ] **[P0]** Concurrent balance updates from multiple transactions → Expected: Database locking or transaction isolation prevents inconsistency
 - [ ] **[P0]** Concurrent contributions to fundraising near goal → Expected: No over-funding, proper locking
 - [ ] **[P0]** Concurrent swaps affecting same pool reserves → Expected: Atomic updates, no race conditions
@@ -3329,6 +3684,7 @@
 ### Post Management
 
 #### Post CRUD Operations
+
 - [ ] **[P0]** Create post with title and content → Expected: Post created successfully
 - [ ] **[P0]** Create post without title (optional field) → Expected: Post created with null title
 - [ ] **[P1]** Create post with metadata JSON → Expected: Metadata stored and retrievable
@@ -3339,6 +3695,7 @@
 - [ ] **[P2]** Query posts by author → Expected: Returns all posts for authorId
 
 #### Post Types (ALL)
+
 - [ ] **[P0]** Create post with type=POST → Expected: Generic post created
 - [ ] **[P0]** Create post with type=PROJECT_UPDATE → Expected: Project update post created, linked to project
 - [ ] **[P0]** Create post with type=GUILD_ACTIVITY → Expected: Guild activity post created, linked to guild
@@ -3349,6 +3706,7 @@
 - [ ] **[P2]** Validate required fields based on post type → Expected: Type-specific validation enforced
 
 #### Post Visibility
+
 - [ ] **[P0]** Create post with visibility=PUBLIC → Expected: Post visible to all users
 - [ ] **[P0]** Create post with visibility=PROJECT_MEMBERS → Expected: Post visible only to project members
 - [ ] **[P0]** Create post with visibility=GUILD_MEMBERS → Expected: Post visible only to guild members
@@ -3361,6 +3719,7 @@
 - [ ] **[P1]** View GUILD_MEMBERS post as non-member → Expected: Access denied
 
 #### Post Linking
+
 - [ ] **[P1]** Create post linked to author → Expected: authorId reference stored
 - [ ] **[P1]** Create post linked to project (optional) → Expected: projectId reference stored if provided
 - [ ] **[P1]** Create post linked to guild (optional) → Expected: guildId reference stored if provided
@@ -3372,6 +3731,7 @@
 ### Post Media Management
 
 #### Media Attachment
+
 - [ ] **[P0]** Attach IMAGE media to post → Expected: PostMedia created with type=IMAGE
 - [ ] **[P0]** Attach VIDEO media to post → Expected: PostMedia created with type=VIDEO
 - [ ] **[P0]** Attach AUDIO media to post → Expected: PostMedia created with type=AUDIO
@@ -3390,6 +3750,7 @@
 ### Post Interactions
 
 #### Post Likes
+
 - [ ] **[P0]** User likes post → Expected: PostLike created, likesCount incremented
 - [ ] **[P0]** User unlikes post → Expected: PostLike deleted, likesCount decremented
 - [ ] **[P0]** Prevent duplicate likes (one per user per post) → Expected: Unique constraint enforced
@@ -3398,6 +3759,7 @@
 - [ ] **[P2]** Update post likesCount in real-time → Expected: Counter updated immediately
 
 #### Post Comments
+
 - [ ] **[P0]** Create comment on post → Expected: PostComment created with postId and authorId
 - [ ] **[P0]** Create threaded comment (reply to comment) → Expected: PostComment created with parentId
 - [ ] **[P1]** Update comment content → Expected: Content updated, updatedAt timestamp changed
@@ -3412,6 +3774,7 @@
 - [ ] **[P2]** Display comments in threaded structure → Expected: Nested comment tree rendered
 
 #### Post Bookmarks
+
 - [ ] **[P0]** User bookmarks post → Expected: PostBookmark created
 - [ ] **[P0]** User removes bookmark → Expected: PostBookmark deleted
 - [ ] **[P0]** Prevent duplicate bookmarks (one per user per post) → Expected: Unique constraint enforced
@@ -3419,6 +3782,7 @@
 - [ ] **[P2]** Check if user has bookmarked post → Expected: Returns true/false based on PostBookmark existence
 
 #### Post Shares
+
 - [ ] **[P0]** Share post to project → Expected: PostShare created with sharedToProjectId
 - [ ] **[P0]** Share post to guild → Expected: PostShare created with sharedToGuildId
 - [ ] **[P1]** Share post with comment → Expected: Comment stored in PostShare
@@ -3430,6 +3794,7 @@
 ### Post Counters
 
 #### Counter Management
+
 - [ ] **[P0]** Initialize likesCount=0 on post creation → Expected: Default value set
 - [ ] **[P0]** Initialize commentsCount=0 on post creation → Expected: Default value set
 - [ ] **[P0]** Initialize sharesCount=0 on post creation → Expected: Default value set
@@ -3442,6 +3807,7 @@
 ### Post Trending
 
 #### Trending Logic
+
 - [ ] **[P1]** Mark post as pinned (isPinned=true) → Expected: Post appears at top of feed
 - [ ] **[P1]** Unpin post (isPinned=false) → Expected: Post returns to normal position
 - [ ] **[P1]** Mark post as trending (isTrending=true) → Expected: Post appears in trending section
@@ -3455,6 +3821,7 @@
 ### Conversation Management
 
 #### Conversation Creation
+
 - [ ] **[P0]** Create DIRECT conversation between two users → Expected: Conversation created with type=DIRECT
 - [ ] **[P0]** Create GROUP conversation → Expected: Conversation created with type=GROUP
 - [ ] **[P1]** Create conversation with name → Expected: Name stored (optional for direct, required for group)
@@ -3464,6 +3831,7 @@
 - [ ] **[P2]** Prevent duplicate direct conversations between same users → Expected: Validation or deduplication
 
 #### Conversation Updates
+
 - [ ] **[P1]** Update conversation name → Expected: Name updated (for group conversations)
 - [ ] **[P1]** Update conversation avatarUrl → Expected: Avatar updated
 - [ ] **[P1]** Update lastMessageAt on new message → Expected: Timestamp reflects latest message
@@ -3472,6 +3840,7 @@
 ### ConversationMember Management
 
 #### Member Management
+
 - [ ] **[P0]** Add member to conversation with role=MEMBER → Expected: ConversationMember created
 - [ ] **[P0]** Add member with role=ADMIN → Expected: ConversationMember created with admin privileges
 - [ ] **[P0]** Add member with role=OWNER → Expected: ConversationMember created with owner privileges
@@ -3485,6 +3854,7 @@
 - [ ] **[P2]** Query all conversations user is member of → Expected: Returns all conversations for userId
 
 #### Read Tracking
+
 - [ ] **[P1]** Update lastReadAt when user reads messages → Expected: Timestamp updated to latest read message time
 - [ ] **[P1]** Calculate unread message count for user → Expected: Count of messages after lastReadAt
 - [ ] **[P2]** Mark all messages as read → Expected: lastReadAt updated to current time
@@ -3492,6 +3862,7 @@
 ### ChatMessage Management
 
 #### Message Creation
+
 - [ ] **[P0]** Send message in conversation → Expected: ChatMessage created with conversationId
 - [ ] **[P1]** Send message with text content → Expected: message field populated
 - [ ] **[P1]** Send message with attachment → Expected: chatAttachmentId reference stored
@@ -3502,6 +3873,7 @@
 - [ ] **[P2]** Prevent empty message (no text and no attachment) → Expected: Validation error
 
 #### Message Status Transitions
+
 - [ ] **[P0]** Send message (status = SENT) → Expected: Message marked as sent
 - [ ] **[P0]** Deliver message (SENT → DELIVERED) → Expected: Status updated, deliveredAt timestamp set
 - [ ] **[P0]** Read message (DELIVERED → READ) → Expected: Status updated, seenAt timestamp set
@@ -3510,12 +3882,14 @@
 - [ ] **[P2]** Query messages by status → Expected: Filtered results for specific MessageStatus
 
 #### Message Threading (Replies)
+
 - [ ] **[P0]** Reply to message (set replyToId) → Expected: ChatMessage created with reference to parent message
 - [ ] **[P1]** Query all replies to a message → Expected: Returns all messages where replyToId matches
 - [ ] **[P2]** Display message thread → Expected: Nested structure with parent and replies
 - [ ] **[P2]** Prevent reply to deleted message → Expected: Validation error or restricted behavior
 
 #### Message Editing & Deletion
+
 - [ ] **[P1]** Edit message content → Expected: message field updated, editedAt timestamp set
 - [ ] **[P1]** Mark editedAt on edit → Expected: Timestamp recorded
 - [ ] **[P1]** Soft delete message (isDeleted=true) → Expected: Message marked as deleted but preserved
@@ -3524,11 +3898,13 @@
 - [ ] **[P2]** Prevent deleting other user's messages → Expected: Authorization check
 
 #### Message Reactions
+
 - [ ] **[P1]** Add reaction to message → Expected: ChatReaction JSON updated
 - [ ] **[P1]** Remove reaction from message → Expected: ChatReaction JSON updated
 - [ ] **[P2]** Query messages with specific reaction → Expected: Filtered results based on ChatReaction data
 
 #### Message Queries
+
 - [ ] **[P1]** Get all messages in conversation ordered by sentAt → Expected: Returns sorted message list
 - [ ] **[P1]** Get messages after specific timestamp (pagination) → Expected: Returns newer messages
 - [ ] **[P1]** Get unread messages for user → Expected: Returns messages sent after lastReadAt
@@ -3538,6 +3914,7 @@
 ### Attachment Management
 
 #### Attachment Creation
+
 - [ ] **[P0]** Upload IMAGE attachment → Expected: Attachment created with type=IMAGE
 - [ ] **[P0]** Upload VIDEO attachment → Expected: Attachment created with type=VIDEO
 - [ ] **[P0]** Upload AUDIO attachment → Expected: Attachment created with type=AUDIO
@@ -3553,6 +3930,7 @@
 - [ ] **[P2]** Validate file type → Expected: Unsupported types rejected
 
 #### Attachment Queries
+
 - [ ] **[P1]** Get attachment by id → Expected: Returns attachment data including bucketPath
 - [ ] **[P1]** Get all attachments uploaded by user → Expected: Returns all attachments for uploadedById
 - [ ] **[P2]** Clean up unused attachments → Expected: Attachments not linked to messages deleted
@@ -3561,22 +3939,26 @@
 ### Real-Time Features
 
 #### Typing Indicators
+
 - [ ] **[P1]** User starts typing in conversation → Expected: Typing indicator broadcasted to conversation members
 - [ ] **[P1]** User stops typing → Expected: Typing indicator removed
 - [ ] **[P2]** Multiple users typing simultaneously → Expected: All typing indicators displayed
 - [ ] **[P2]** Typing indicator timeout → Expected: Indicator auto-removed after period of inactivity
 
 #### Read Receipts
+
 - [ ] **[P1]** Mark message as read → Expected: Read receipt sent to sender
 - [ ] **[P1]** Display read receipt in sender's view → Expected: Shows which users have read message
 - [ ] **[P2]** Group conversation read receipts → Expected: Shows all members who have read
 
 #### Message Delivery Status Updates
+
 - [ ] **[P0]** Real-time update when message delivered → Expected: Status updated to DELIVERED, notification sent
 - [ ] **[P0]** Real-time update when message read → Expected: Status updated to READ, notification sent
 - [ ] **[P1]** Real-time update on message failure → Expected: Status updated to FAILED, error notification sent
 
 #### New Message Notifications
+
 - [ ] **[P0]** Notify user of new message in conversation → Expected: Real-time notification delivered
 - [ ] **[P1]** Notify user of new message in group conversation → Expected: Group members notified
 - [ ] **[P2]** Mute notifications for conversation → Expected: User can disable notifications
@@ -3584,19 +3966,23 @@
 ### Edge Cases
 
 #### Empty Messages
+
 - [ ] **[P1]** Attempt to send message with empty text and no attachment → Expected: Validation error
 - [ ] **[P2]** Send message with only whitespace → Expected: Validation error or trimmed
 
 #### Large Files
+
 - [ ] **[P1]** Upload file exceeding size limit → Expected: Upload rejected with error message
 - [ ] **[P2]** Upload very large file near limit → Expected: Upload succeeds or fails gracefully
 - [ ] **[P2]** Handle slow upload progress → Expected: Progress indicator, timeout handling
 
 #### Concurrent Edits
+
 - [ ] **[P1]** Two users attempt to edit same message concurrently → Expected: Last write wins or conflict resolution
 - [ ] **[P2]** User edits message while another user is replying → Expected: Reply references original message
 
 #### Message Ordering
+
 - [ ] **[P0]** Messages displayed in correct chronological order by sentAt → Expected: Sorted list
 - [ ] **[P1]** Messages with identical sentAt timestamps → Expected: Secondary sorting by id or another field
 - [ ] **[P2]** Handle clock skew in distributed systems → Expected: Consistent ordering maintained
@@ -3608,6 +3994,7 @@
 ### Event CRUD Operations
 
 #### Event Creation
+
 - [ ] **[P0]** Create event with all required fields (title, slug, startDate, endDate, organizerId) → Expected: Event created with DRAFT status by default
 - [ ] **[P0]** Create event with unique slug → Expected: Event created successfully
 - [ ] **[P1]** Create event with duplicate slug → Expected: Validation error, slug must be unique
@@ -3624,6 +4011,7 @@
 - [ ] **[P2]** Create event with isOnline = false and no location → Expected: Warning for in-person event without location
 
 #### Event Types
+
 - [ ] **[P1]** Create event with type MEETING → Expected: Event created with MEETING type
 - [ ] **[P1]** Create event with type WORKSHOP → Expected: Event created with WORKSHOP type
 - [ ] **[P1]** Create event with type WEBINAR → Expected: Event created with WEBINAR type
@@ -3634,6 +4022,7 @@
 - [ ] **[P1]** Create event with type OTHER → Expected: Event created with OTHER type
 
 #### Event Visibility
+
 - [ ] **[P0]** Create event with visibility PUBLIC → Expected: Event visible to all users
 - [ ] **[P1]** Create event with visibility PROJECT_MEMBERS → Expected: Event visible only to project members
 - [ ] **[P1]** Create event with visibility GUILD_MEMBERS → Expected: Event visible only to guild members
@@ -3643,6 +4032,7 @@
 - [ ] **[P1]** Non-invited user attempts to view INVITE_ONLY event → Expected: Access denied or event not visible
 
 #### Event Updates
+
 - [ ] **[P0]** Update event title → Expected: Title updated successfully
 - [ ] **[P0]** Update event description → Expected: Description updated successfully
 - [ ] **[P1]** Update event startDate → Expected: StartDate updated, EVENT_UPDATED notification sent to attendees
@@ -3656,6 +4046,7 @@
 - [ ] **[P2]** Event co-host attempts to update event → Expected: Update allowed if co-hosts have edit permissions
 
 #### Event Deletion
+
 - [ ] **[P1]** Delete event in DRAFT status → Expected: Event deleted successfully
 - [ ] **[P1]** Delete event in SCHEDULED status with attendees → Expected: Event deleted, EVENT_CANCELLED notification sent to all attendees
 - [ ] **[P1]** Delete event in LIVE status → Expected: Event deleted or validation error (should be cancelled first)
@@ -3665,21 +4056,25 @@
 ### Event Lifecycle Transitions
 
 #### DRAFT → SCHEDULED
+
 - [ ] **[P0]** Publish event from DRAFT to SCHEDULED → Expected: Status updated to SCHEDULED, event becomes visible based on visibility setting
 - [ ] **[P1]** Publish event from DRAFT without required fields → Expected: Validation error, cannot publish incomplete event
 - [ ] **[P2]** Publish event with startDate in the past → Expected: Validation error or warning
 
 #### SCHEDULED → LIVE
+
 - [ ] **[P0]** Automatically transition event to LIVE when startDate reached → Expected: Status updated to LIVE, EVENT_STARTING_SOON notification sent beforehand
 - [ ] **[P1]** Manually transition event to LIVE before startDate → Expected: Status updated to LIVE (if allowed by business rules)
 - [ ] **[P2]** Verify EVENT_STARTING_SOON notification sent X minutes before startDate → Expected: Notification sent to all GOING attendees
 
 #### LIVE → COMPLETED
+
 - [ ] **[P0]** Automatically transition event to COMPLETED when endDate reached → Expected: Status updated to COMPLETED
 - [ ] **[P1]** Manually mark event as COMPLETED before endDate → Expected: Status updated to COMPLETED (if allowed)
 - [ ] **[P2]** Completed event transitions attendees with status GOING to ATTENDED → Expected: All GOING attendees marked as ATTENDED (if auto-mark enabled)
 
 #### Any Status → CANCELLED
+
 - [ ] **[P0]** Cancel event in DRAFT status → Expected: Status updated to CANCELLED
 - [ ] **[P0]** Cancel event in SCHEDULED status → Expected: Status updated to CANCELLED, EVENT_CANCELLED notification sent to all attendees
 - [ ] **[P1]** Cancel event in LIVE status → Expected: Status updated to CANCELLED, EVENT_CANCELLED notification sent
@@ -3689,12 +4084,14 @@
 ### Online vs In-Person Events
 
 #### Online Events
+
 - [ ] **[P0]** Create online event with isOnline = true and meetingUrl → Expected: Event created with online flag and meeting URL
 - [ ] **[P1]** Online event displays meetingUrl to GOING attendees → Expected: Meeting URL visible to confirmed attendees
 - [ ] **[P2]** Online event meetingUrl hidden from INVITED or MAYBE attendees → Expected: Meeting URL not visible until RSVP confirmed
 - [ ] **[P2]** Online event can have both meetingUrl and location (hybrid) → Expected: Both fields populated for hybrid events
 
 #### In-Person Events
+
 - [ ] **[P0]** Create in-person event with isOnline = false and location → Expected: Event created with in-person flag and location
 - [ ] **[P1]** In-person event displays location to all attendees → Expected: Location visible based on visibility settings
 - [ ] **[P2]** In-person event with locationUrl (e.g., Google Maps link) → Expected: Location URL accessible to attendees
@@ -3702,6 +4099,7 @@
 ### EventAttendee Management
 
 #### RSVP Status Transitions
+
 - [ ] **[P0]** User RSVPs to event with status GOING → Expected: EventAttendee created with GOING status, rsvpAt timestamp set, attendeesCount incremented
 - [ ] **[P0]** User RSVPs to event with status MAYBE → Expected: EventAttendee created with MAYBE status, rsvpAt timestamp set
 - [ ] **[P1]** User RSVPs to event with status NOT_GOING → Expected: EventAttendee created with NOT_GOING status, attendeesCount not incremented
@@ -3713,6 +4111,7 @@
 - [ ] **[P2]** User transitions from GOING → ATTENDED after event ends → Expected: Status updated to ATTENDED, attendedAt timestamp set
 
 #### Max Attendees Enforcement
+
 - [ ] **[P0]** Event with maxAttendees = 10, 10th user RSVPs GOING → Expected: RSVP accepted, event at capacity
 - [ ] **[P0]** Event with maxAttendees = 10, 11th user RSVPs GOING → Expected: RSVP rejected, validation error (event full)
 - [ ] **[P1]** Event at capacity, one user changes from GOING to NOT_GOING → Expected: Spot freed, new users can RSVP
@@ -3721,12 +4120,14 @@
 - [ ] **[P2]** Waitlist functionality when event is full → Expected: User added to waitlist (if feature exists)
 
 #### Attendee Notes and Timestamps
+
 - [ ] **[P2]** User adds notes when RSVPing → Expected: Notes saved to EventAttendee record
 - [ ] **[P2]** rsvpAt timestamp set when user first RSVPs → Expected: Timestamp captured on initial RSVP
 - [ ] **[P2]** attendedAt timestamp set when user marked as ATTENDED → Expected: Timestamp captured when status changes to ATTENDED
 - [ ] **[P3]** Update attendee notes after RSVP → Expected: Notes updated successfully
 
 #### INVITED Status
+
 - [ ] **[P1]** Organizer invites user to INVITE_ONLY event → Expected: EventAttendee created with INVITED status, EVENT_INVITATION notification sent
 - [ ] **[P1]** Invited user changes status from INVITED to GOING → Expected: Status updated, invitation accepted
 - [ ] **[P1]** Invited user changes status from INVITED to NOT_GOING → Expected: Status updated, invitation declined
@@ -3735,6 +4136,7 @@
 ### EventCoHost Management
 
 #### Add/Remove Co-Hosts
+
 - [ ] **[P1]** Organizer adds user as co-host → Expected: EventCoHost record created, addedAt timestamp set
 - [ ] **[P1]** Organizer adds multiple co-hosts → Expected: All co-hosts added successfully
 - [ ] **[P1]** Organizer removes co-host → Expected: EventCoHost record deleted
@@ -3743,6 +4145,7 @@
 - [ ] **[P2]** Non-organizer attempts to add co-host → Expected: Permission denied
 
 #### Co-Host Permissions
+
 - [ ] **[P1]** Co-host can update event details → Expected: Event updated successfully
 - [ ] **[P1]** Co-host can cancel event → Expected: Event cancelled (if co-hosts have permission)
 - [ ] **[P2]** Co-host can manage attendees (mark as ATTENDED) → Expected: Attendee status updated
@@ -3752,6 +4155,7 @@
 ### EventReminder Management
 
 #### Reminder Creation
+
 - [ ] **[P0]** User sets reminder for event 1 hour before startDate → Expected: EventReminder created with remindAt timestamp, isSent = false
 - [ ] **[P1]** User sets reminder for event 1 day before startDate → Expected: EventReminder created with correct remindAt timestamp
 - [ ] **[P1]** User sets multiple reminders for same event (e.g., 1 day, 1 hour) → Expected: Multiple EventReminder records created
@@ -3759,6 +4163,7 @@
 - [ ] **[P2]** Non-attendee sets reminder for event → Expected: Validation error, user must be attending
 
 #### Reminder Sending
+
 - [ ] **[P0]** Reminder sent when remindAt timestamp reached → Expected: EVENT_REMINDER notification sent, isSent = true, sentAt timestamp set
 - [ ] **[P1]** Reminder not sent if user changes RSVP to NOT_GOING → Expected: Reminder skipped or cancelled
 - [ ] **[P1]** Reminder sent only once per EventReminder record → Expected: isSent flag prevents duplicate sends
@@ -3766,18 +4171,21 @@
 - [ ] **[P3]** Reminder includes event details (title, startDate, location/meetingUrl) → Expected: Notification contains relevant event info
 
 #### Reminder Deletion
+
 - [ ] **[P2]** User deletes reminder before it is sent → Expected: EventReminder record deleted, reminder not sent
 - [ ] **[P3]** User updates reminder time → Expected: remindAt timestamp updated, isSent reset to false
 
 ### Time Zone Handling
 
 #### Event Creation with Time Zones
+
 - [ ] **[P0]** Create event with timezone = "America/New_York" → Expected: Event stored with specified timezone
 - [ ] **[P1]** Create event with timezone = "UTC" → Expected: Event stored with UTC timezone
 - [ ] **[P1]** Create event with invalid timezone → Expected: Validation error, timezone must be valid
 - [ ] **[P2]** Event startDate and endDate respect specified timezone → Expected: Dates interpreted correctly in event's timezone
 
 #### Time Zone Display
+
 - [ ] **[P1]** User in different timezone views event → Expected: Event times displayed in user's local timezone with original timezone indicated
 - [ ] **[P1]** Event reminder sent considers user's local timezone → Expected: Reminder sent at correct local time for user
 - [ ] **[P2]** Event listing shows time in event's original timezone → Expected: Times displayed with timezone label (e.g., "10:00 AM EST")
@@ -3785,35 +4193,41 @@
 ### Event Search and Filtering
 
 #### Search Events
+
 - [ ] **[P0]** Search events by title → Expected: Matching events returned
 - [ ] **[P1]** Search events by description keywords → Expected: Matching events returned
 - [ ] **[P2]** Search events by organizer name → Expected: Events organized by specified user returned
 - [ ] **[P2]** Search events by location → Expected: Events at specified location returned
 
 #### Filter by Type
+
 - [ ] **[P1]** Filter events by type WORKSHOP → Expected: Only WORKSHOP events returned
 - [ ] **[P1]** Filter events by type WEBINAR → Expected: Only WEBINAR events returned
 - [ ] **[P2]** Filter events by multiple types (MEETING, HACKATHON) → Expected: Events matching any selected type returned
 
 #### Filter by Status
+
 - [ ] **[P0]** Filter events by status SCHEDULED → Expected: Only SCHEDULED events returned
 - [ ] **[P1]** Filter events by status LIVE → Expected: Only LIVE events returned
 - [ ] **[P1]** Filter events by status COMPLETED → Expected: Only COMPLETED events returned
 - [ ] **[P2]** Filter events by status DRAFT (organizer view) → Expected: User's draft events returned
 
 #### Filter by Date
+
 - [ ] **[P0]** Filter upcoming events (startDate >= today) → Expected: Future events returned
 - [ ] **[P0]** Filter past events (endDate < today) → Expected: Past events returned
 - [ ] **[P1]** Filter events by date range (startDate between X and Y) → Expected: Events within date range returned
 - [ ] **[P2]** Filter events happening today → Expected: Events with startDate or endDate = today returned
 
 #### Filter by Visibility
+
 - [ ] **[P1]** Filter PUBLIC events → Expected: All public events returned
 - [ ] **[P2]** Filter PROJECT_MEMBERS events for user's projects → Expected: Events for projects user is member of returned
 - [ ] **[P2]** Filter GUILD_MEMBERS events for user's guilds → Expected: Events for guilds user is member of returned
 - [ ] **[P3]** Filter INVITE_ONLY events user is invited to → Expected: User's invited events returned
 
 #### Combined Filters
+
 - [ ] **[P1]** Filter upcoming WORKSHOP events → Expected: Scheduled workshops in the future returned
 - [ ] **[P2]** Filter past HACKATHON events by specific project → Expected: Completed hackathons for project returned
 - [ ] **[P2]** Filter LIVE events user is attending → Expected: Currently live events user RSVPed GOING to returned
@@ -3821,38 +4235,46 @@
 ### Event Notifications
 
 #### EVENT_INVITATION
+
 - [ ] **[P0]** User invited to INVITE_ONLY event → Expected: EVENT_INVITATION notification sent with event details
 - [ ] **[P1]** Notification includes accept/decline actions → Expected: User can respond directly from notification
 
 #### EVENT_REMINDER
+
 - [ ] **[P0]** Reminder notification sent at remindAt time → Expected: EVENT_REMINDER notification sent with event details
 - [ ] **[P1]** Reminder notification includes event location or meetingUrl → Expected: Relevant join/attend info included
 
 #### EVENT_STARTING_SOON
+
 - [ ] **[P0]** Notification sent X minutes before event starts → Expected: EVENT_STARTING_SOON notification sent to GOING attendees
 - [ ] **[P1]** Notification includes quick link to meetingUrl (online events) → Expected: Direct join link included
 
 #### EVENT_CANCELLED
+
 - [ ] **[P0]** Event cancelled, notification sent to all attendees → Expected: EVENT_CANCELLED notification sent with cancellation message
 - [ ] **[P1]** Notification includes organizer's cancellation reason (if provided) → Expected: Reason displayed in notification
 
 #### EVENT_UPDATED
+
 - [ ] **[P1]** Event details updated, notification sent to GOING attendees → Expected: EVENT_UPDATED notification sent with change summary
 - [ ] **[P2]** Notification specifies what was updated (time, location, etc.) → Expected: Change details included in notification
 
 ### Edge Cases
 
 #### Attendee Edge Cases
+
 - [ ] **[P2]** User RSVPs GOING, event is deleted → Expected: EventAttendee record deleted or orphaned gracefully
 - [ ] **[P2]** User RSVPs to event, then is removed from project (PROJECT_MEMBERS event) → Expected: RSVP may be cancelled or user notified
 - [ ] **[P3]** Organizer deletes own account, event orphaned → Expected: Event reassigned to co-host or deleted
 
 #### Concurrent Operations
+
 - [ ] **[P1]** Two users RSVP GOING simultaneously when one spot left → Expected: First request succeeds, second fails (race condition handled)
 - [ ] **[P2]** Organizer updates event while users are RSVPing → Expected: Updates and RSVPs both succeed without conflict
 - [ ] **[P3]** Multiple co-hosts update event simultaneously → Expected: Last write wins or conflict resolution in place
 
 #### Data Integrity
+
 - [ ] **[P1]** Event deleted, all EventAttendee records cascade deleted → Expected: No orphaned attendee records
 - [ ] **[P1]** Event deleted, all EventReminder records cascade deleted → Expected: No orphaned reminder records
 - [ ] **[P1]** Event deleted, all EventCoHost records cascade deleted → Expected: No orphaned co-host records
@@ -3865,6 +4287,7 @@
 ### UserFollow
 
 #### Follow/Unfollow Users
+
 - [ ] **[P0]** User A follows User B → Expected: UserFollow record created with followerId = A, followingId = B, createdAt timestamp set
 - [ ] **[P0]** User A unfollows User B → Expected: UserFollow record deleted
 - [ ] **[P1]** User attempts to follow self → Expected: Validation error, cannot follow self
@@ -3873,6 +4296,7 @@
 - [ ] **[P2]** User A follows User B, then B deletes account → Expected: UserFollow record deleted (cascade)
 
 #### Follow Counts
+
 - [ ] **[P0]** User A's follower count increments when User B follows → Expected: Follower count = 1
 - [ ] **[P0]** User B's following count increments when following User A → Expected: Following count = 1
 - [ ] **[P1]** User A's follower count decrements when User B unfollows → Expected: Follower count decrements
@@ -3880,12 +4304,14 @@
 - [ ] **[P2]** Follower/following counts accurate after multiple follow/unfollow cycles → Expected: Counts match actual UserFollow records
 
 #### USER_FOLLOWED Notification
+
 - [ ] **[P0]** User A follows User B → Expected: USER_FOLLOWED notification sent to User B
 - [ ] **[P1]** Notification includes follower's name and profile link → Expected: User B can view User A's profile from notification
 - [ ] **[P2]** User B unfollows then re-follows User A → Expected: New USER_FOLLOWED notification sent on re-follow
 - [ ] **[P3]** User can disable USER_FOLLOWED notifications in settings → Expected: No notification sent when followed
 
 #### Edge Cases
+
 - [ ] **[P2]** User A follows User B, then B blocks A → Expected: UserFollow removed or follow status affected by block
 - [ ] **[P2]** User follows 1000+ users → Expected: System handles large following count
 - [ ] **[P3]** Mutual follow (A follows B, B follows A) → Expected: Both UserFollow records exist independently
@@ -3893,6 +4319,7 @@
 ### ProjectFollow
 
 #### Follow/Unfollow Projects
+
 - [ ] **[P0]** User follows project → Expected: ProjectFollow record created with notifyUpdates = true, notifyMilestones = true, notifyProposals = false (defaults)
 - [ ] **[P0]** User unfollows project → Expected: ProjectFollow record deleted
 - [ ] **[P1]** User follows same project twice → Expected: Second follow ignored or validation error (unique constraint)
@@ -3900,6 +4327,7 @@
 - [ ] **[P2]** User follows project, project is deleted → Expected: ProjectFollow record deleted (cascade)
 
 #### Notification Preferences
+
 - [ ] **[P1]** User toggles notifyUpdates from true to false → Expected: Preference updated, no PROJECT_UPDATE notifications sent
 - [ ] **[P1]** User toggles notifyMilestones from true to false → Expected: Preference updated, no milestone notifications sent
 - [ ] **[P1]** User toggles notifyProposals from false to true → Expected: Preference updated, proposal notifications sent
@@ -3908,17 +4336,20 @@
 - [ ] **[P2]** User follows project with custom preferences (e.g., only notifyProposals) → Expected: Only proposal notifications sent
 
 #### PROJECT_FOLLOWED Notification
+
 - [ ] **[P0]** User follows project → Expected: PROJECT_FOLLOWED notification sent to project creator/team
 - [ ] **[P1]** Notification includes follower's name → Expected: Project team can see who followed
 - [ ] **[P2]** Project owner can see list of followers → Expected: Follower list accessible to project team
 
 #### Follow Feed Generation
+
 - [ ] **[P0]** User follows project, sees project updates in feed → Expected: Project updates appear in user's feed
 - [ ] **[P1]** User follows multiple projects, feed shows updates from all followed projects → Expected: Aggregated feed includes all followed projects
 - [ ] **[P1]** User unfollows project, project updates no longer in feed → Expected: Feed updated, unfollowed project content removed
 - [ ] **[P2]** Feed respects notification preferences (e.g., notifyUpdates = false) → Expected: Updates not shown in feed if preference disabled
 
 #### Edge Cases
+
 - [ ] **[P2]** User is project member and follows project → Expected: User receives notifications based on preferences (may differ from member notifications)
 - [ ] **[P2]** User follows project, then becomes project member → Expected: Follow persists, user may receive both member and follower notifications
 - [ ] **[P3]** Project privacy changes (public to private), followers affected → Expected: Non-member followers may lose access or be notified
@@ -3926,6 +4357,7 @@
 ### GuildFollow
 
 #### Follow/Unfollow Guilds
+
 - [ ] **[P0]** User follows guild → Expected: GuildFollow record created with notifyUpdates = true, notifyEvents = true, notifyProjects = false (defaults)
 - [ ] **[P0]** User unfollows guild → Expected: GuildFollow record deleted
 - [ ] **[P1]** User follows same guild twice → Expected: Second follow ignored or validation error (unique constraint)
@@ -3933,6 +4365,7 @@
 - [ ] **[P2]** User follows guild, guild is deleted → Expected: GuildFollow record deleted (cascade)
 
 #### Notification Preferences
+
 - [ ] **[P1]** User toggles notifyUpdates from true to false → Expected: Preference updated, no guild update notifications sent
 - [ ] **[P1]** User toggles notifyEvents from true to false → Expected: Preference updated, no guild event notifications sent
 - [ ] **[P1]** User toggles notifyProjects from false to true → Expected: Preference updated, guild project notifications sent
@@ -3941,17 +4374,20 @@
 - [ ] **[P2]** User follows guild with custom preferences (e.g., only notifyEvents) → Expected: Only event notifications sent
 
 #### GUILD_FOLLOWED Notification
+
 - [ ] **[P0]** User follows guild → Expected: GUILD_FOLLOWED notification sent to guild owner/admins
 - [ ] **[P1]** Notification includes follower's name → Expected: Guild team can see who followed
 - [ ] **[P2]** Guild owner can see list of followers → Expected: Follower list accessible to guild team
 
 #### Follow Feed Generation
+
 - [ ] **[P0]** User follows guild, sees guild updates in feed → Expected: Guild updates appear in user's feed
 - [ ] **[P1]** User follows multiple guilds, feed shows updates from all followed guilds → Expected: Aggregated feed includes all followed guilds
 - [ ] **[P1]** User unfollows guild, guild updates no longer in feed → Expected: Feed updated, unfollowed guild content removed
 - [ ] **[P2]** Feed respects notification preferences (e.g., notifyUpdates = false) → Expected: Updates not shown in feed if preference disabled
 
 #### Edge Cases
+
 - [ ] **[P2]** User is guild member and follows guild → Expected: User receives notifications based on preferences (may differ from member notifications)
 - [ ] **[P2]** User follows guild, then becomes guild member → Expected: Follow persists, user may receive both member and follower notifications
 - [ ] **[P3]** Guild privacy changes, followers affected → Expected: Non-member followers may lose access or be notified
@@ -3959,22 +4395,26 @@
 ### Follow Edge Cases
 
 #### Double Follow
+
 - [ ] **[P1]** User follows same entity twice in quick succession → Expected: Second request ignored, no duplicate records
 - [ ] **[P2]** User follows user A, project B, guild C simultaneously → Expected: All follows succeed independently
 
 #### Follow → Unfollow → Re-follow
+
 - [ ] **[P1]** User follows user A, unfollows, then re-follows → Expected: New UserFollow record created with new createdAt timestamp
 - [ ] **[P1]** User follows project, unfollows, then re-follows → Expected: New ProjectFollow record created with default preferences
 - [ ] **[P1]** User follows guild, unfollows, then re-follows → Expected: New GuildFollow record created with default preferences
 - [ ] **[P2]** Re-follow restores previous notification preferences → Expected: Preferences reset to defaults (or restored from history if feature exists)
 
 #### Cascading Deletes
+
 - [ ] **[P1]** User account deleted, all UserFollow records (as follower) deleted → Expected: Following relationships removed
 - [ ] **[P1]** User account deleted, all UserFollow records (as following) deleted → Expected: Follower relationships removed
 - [ ] **[P1]** Project deleted, all ProjectFollow records deleted → Expected: No orphaned follow records
 - [ ] **[P1]** Guild deleted, all GuildFollow records deleted → Expected: No orphaned follow records
 
 #### Follow Feed Aggregation
+
 - [ ] **[P0]** User follows 5 users, 3 projects, 2 guilds → Expected: Feed shows updates from all followed entities
 - [ ] **[P1]** Feed sorted by recency → Expected: Most recent updates appear first
 - [ ] **[P2]** Feed pagination works correctly → Expected: User can scroll through paginated feed
@@ -3988,6 +4428,7 @@
 ### XPEvent Creation
 
 #### All XPEventTypes
+
 - [ ] **[P0]** Create XPEvent for TASK_COMPLETED → Expected: XPEvent created, user totalXP incremented by amount
 - [ ] **[P0]** Create XPEvent for PROPOSAL_CREATED → Expected: XPEvent created, user totalXP incremented
 - [ ] **[P1]** Create XPEvent for PROPOSAL_PASSED → Expected: XPEvent created, user totalXP incremented
@@ -4001,6 +4442,7 @@
 - [ ] **[P1]** Create XPEvent for CONTRIBUTION_MADE → Expected: XPEvent created, user totalXP incremented
 
 #### XPEvent Fields
+
 - [ ] **[P0]** XPEvent amount recorded correctly → Expected: Amount field matches awarded XP
 - [ ] **[P1]** XPEvent source and sourceId tracked → Expected: Source (e.g., "task") and sourceId (task ID) recorded
 - [ ] **[P1]** XPEvent metadata stored (JSON) → Expected: Additional context stored in metadata field
@@ -4008,6 +4450,7 @@
 - [ ] **[P2]** Multiple XPEvents for same user aggregate correctly → Expected: User totalXP = sum of all XPEvent amounts
 
 #### XP Award Validation
+
 - [ ] **[P1]** XPEvent with negative amount → Expected: Validation error, amount must be positive
 - [ ] **[P1]** XPEvent with amount = 0 → Expected: Validation error or event created but no XP change
 - [ ] **[P2]** XPEvent for non-existent user → Expected: Validation error, user must exist
@@ -4016,12 +4459,14 @@
 ### User Level and XP Tracking
 
 #### XP Accumulation
+
 - [ ] **[P0]** User earns 100 XP → Expected: totalXP = 100
 - [ ] **[P0]** User earns additional 50 XP → Expected: totalXP = 150
 - [ ] **[P1]** User totalXP displayed on profile → Expected: Current XP shown accurately
 - [ ] **[P2]** User XP history viewable → Expected: List of all XPEvents for user accessible
 
 #### Level Progression
+
 - [ ] **[P0]** User reaches XP threshold for level 2 → Expected: User level increments to 2, LEVEL_UP notification sent
 - [ ] **[P0]** User reaches XP threshold for level 5 → Expected: User level increments to 5, LEVEL_UP notification sent
 - [ ] **[P1]** User level displayed on profile → Expected: Current level shown with badge or indicator
@@ -4030,6 +4475,7 @@
 - [ ] **[P2]** User cannot manually set level → Expected: Level calculated from totalXP, not editable
 
 #### Level Thresholds
+
 - [ ] **[P1]** Level 1: 0 XP → Expected: New users start at level 1
 - [ ] **[P1]** Level 2: 100 XP threshold → Expected: User reaches level 2 at 100 XP
 - [ ] **[P1]** Level 10: 10,000 XP threshold (example) → Expected: User reaches level 10 at defined threshold
@@ -4038,6 +4484,7 @@
 ### User Tiers
 
 #### Tier Promotion
+
 - [ ] **[P0]** User starts at BRONZE tier → Expected: New users have tier = BRONZE
 - [ ] **[P1]** User reaches SILVER tier threshold → Expected: Tier updated to SILVER
 - [ ] **[P1]** User reaches GOLD tier threshold → Expected: Tier updated to GOLD
@@ -4046,11 +4493,13 @@
 - [ ] **[P2]** Tier promotion triggers notification → Expected: User notified of tier upgrade
 
 #### Tier Display
+
 - [ ] **[P1]** User tier displayed on profile → Expected: Tier badge or label shown (e.g., "Gold Tier")
 - [ ] **[P1]** Tier displayed in leaderboards → Expected: Tier shown alongside username/XP
 - [ ] **[P2]** Tier benefits documented → Expected: User can see perks of each tier
 
 #### Tier Thresholds
+
 - [ ] **[P1]** BRONZE: 0-999 XP (example) → Expected: Users in this XP range are BRONZE
 - [ ] **[P1]** SILVER: 1000-4999 XP → Expected: Users in this XP range are SILVER
 - [ ] **[P1]** GOLD: 5000-14999 XP → Expected: Users in this XP range are GOLD
@@ -4058,12 +4507,14 @@
 - [ ] **[P1]** DIAMOND: 50000+ XP → Expected: Users above this threshold are DIAMOND
 
 #### Tier Demotion
+
 - [ ] **[P2]** User tier does not decrease if XP decreases → Expected: Tier promotions are permanent (or per business rules)
 - [ ] **[P3]** User tier decreases if XP deducted (if XP penalties exist) → Expected: Tier recalculated based on current totalXP
 
 ### Achievements
 
 #### Achievement Entities
+
 - [ ] **[P0]** Create achievement with all required fields (name, description, category, criteria, xpReward) → Expected: Achievement created
 - [ ] **[P1]** Achievement with unique name → Expected: Name uniqueness enforced
 - [ ] **[P1]** Achievement with duplicate name → Expected: Validation error, name must be unique
@@ -4071,6 +4522,7 @@
 - [ ] **[P2]** Achievement icon URL stored → Expected: Icon displayed in achievement list
 
 #### Achievement Categories
+
 - [ ] **[P1]** Create achievement in CONTRIBUTOR category → Expected: Achievement categorized correctly
 - [ ] **[P1]** Create achievement in COLLABORATOR category → Expected: Achievement categorized correctly
 - [ ] **[P1]** Create achievement in INVESTOR category → Expected: Achievement categorized correctly
@@ -4081,6 +4533,7 @@
 - [ ] **[P1]** Create achievement in GAMING category → Expected: Achievement categorized correctly
 
 #### Achievement Rarities
+
 - [ ] **[P1]** Create COMMON achievement → Expected: Rarity = COMMON
 - [ ] **[P1]** Create UNCOMMON achievement → Expected: Rarity = UNCOMMON
 - [ ] **[P1]** Create RARE achievement → Expected: Rarity = RARE
@@ -4089,12 +4542,14 @@
 - [ ] **[P2]** Rarity affects achievement display (color, icon) → Expected: Visual distinction by rarity
 
 #### Achievement Criteria (JSON)
+
 - [ ] **[P1]** Achievement criteria defined as JSON → Expected: Criteria stored in JSON field (e.g., `{"tasksCompleted": 10}`)
 - [ ] **[P1]** Criteria checked when user performs action → Expected: System evaluates criteria against user actions
 - [ ] **[P2]** Complex criteria with multiple conditions → Expected: Criteria support AND/OR logic (e.g., complete 10 tasks AND vote 5 times)
 - [ ] **[P3]** Criteria updated after achievement created → Expected: Updated criteria apply to new progress only (or retroactively per rules)
 
 #### Achievement isActive Flag
+
 - [ ] **[P1]** Active achievement (isActive = true) can be earned → Expected: Users make progress and can earn achievement
 - [ ] **[P1]** Inactive achievement (isActive = false) cannot be earned → Expected: Achievement hidden or progress frozen
 - [ ] **[P2]** Admin deactivates achievement → Expected: Achievement no longer appears in available achievements, existing progress retained
@@ -4103,6 +4558,7 @@
 ### UserAchievement
 
 #### Progress Tracking
+
 - [ ] **[P0]** User starts working toward achievement → Expected: UserAchievement created with progress = 0, earnedAt = null
 - [ ] **[P0]** User makes progress on achievement (e.g., completes 1 of 10 tasks) → Expected: progress = 1
 - [ ] **[P1]** User makes partial progress (e.g., 5 of 10 tasks) → Expected: progress = 5
@@ -4110,22 +4566,26 @@
 - [ ] **[P2]** Progress bar displayed for in-progress achievements → Expected: User can see progress toward each achievement
 
 #### earnedAt Timestamp
+
 - [ ] **[P0]** UserAchievement.earnedAt = null before completion → Expected: Achievement not yet earned
 - [ ] **[P0]** UserAchievement.earnedAt set upon completion → Expected: Timestamp captures when achievement was earned
 - [ ] **[P1]** Earned achievements displayed separately from in-progress → Expected: UI distinguishes earned vs. in-progress achievements
 
 #### ACHIEVEMENT_EARNED Notification
+
 - [ ] **[P0]** User earns achievement → Expected: ACHIEVEMENT_EARNED notification sent with achievement details
 - [ ] **[P1]** Notification includes achievement icon and rarity → Expected: Visual celebration of achievement
 - [ ] **[P1]** Notification includes XP and equity rewards → Expected: User sees rewards earned
 - [ ] **[P2]** Achievement shared to user's feed → Expected: Achievement appears as post or update (if feature exists)
 
 #### XP and Equity Rewards
+
 - [ ] **[P0]** User earns achievement, xpReward = 500 → Expected: User receives 500 XP (XPEvent created), totalXP incremented
 - [ ] **[P1]** User earns achievement with equityReward → Expected: User receives equity (if equity system integrated)
 - [ ] **[P2]** Rewards granted only once per achievement → Expected: Re-earning same achievement does not grant duplicate rewards
 
 #### Edge Cases
+
 - [ ] **[P2]** User progress toward achievement, achievement deleted → Expected: UserAchievement orphaned or deleted gracefully
 - [ ] **[P2]** User progress toward achievement, criteria changed → Expected: Progress reset or recalculated
 - [ ] **[P3]** User earns all achievements in a category → Expected: Meta-achievement or bonus reward granted (if feature exists)
@@ -4133,6 +4593,7 @@
 ### Leaderboards
 
 #### Leaderboard Periods
+
 - [ ] **[P0]** Create DAILY leaderboard → Expected: Leaderboard for single day (startDate to endDate = 24 hours)
 - [ ] **[P1]** Create WEEKLY leaderboard → Expected: Leaderboard for 7-day period
 - [ ] **[P1]** Create MONTHLY leaderboard → Expected: Leaderboard for calendar month
@@ -4140,6 +4601,7 @@
 - [ ] **[P1]** Create ALL_TIME leaderboard → Expected: Leaderboard with no end date (cumulative)
 
 #### Leaderboard Categories
+
 - [ ] **[P0]** Create leaderboard for XP category → Expected: Users ranked by totalXP
 - [ ] **[P1]** Create leaderboard for TASKS_COMPLETED category → Expected: Users ranked by task completion count
 - [ ] **[P1]** Create leaderboard for SHARES_EARNED category → Expected: Users ranked by shares earned
@@ -4148,6 +4610,7 @@
 - [ ] **[P1]** Create leaderboard for PROJECTS_FUNDED category → Expected: Users ranked by projects funded
 
 #### LeaderboardEntry
+
 - [ ] **[P0]** User appears on leaderboard with rank and score → Expected: LeaderboardEntry created with rank, score (e.g., XP or count)
 - [ ] **[P0]** User rank updates when score changes → Expected: Rank recalculated based on updated score
 - [ ] **[P1]** Top 10 users displayed on leaderboard → Expected: First 10 LeaderboardEntries shown
@@ -4155,12 +4618,14 @@
 - [ ] **[P2]** LeaderboardEntry metadata stored (JSON) → Expected: Additional context (e.g., tier, level) stored
 
 #### Leaderboard Rotation
+
 - [ ] **[P0]** DAILY leaderboard resets each day → Expected: New leaderboard created, old one archived
 - [ ] **[P1]** WEEKLY leaderboard resets each week → Expected: New leaderboard created at week boundary
 - [ ] **[P1]** MONTHLY leaderboard resets each month → Expected: New leaderboard created at month start
 - [ ] **[P2]** ALL_TIME leaderboard never resets → Expected: Cumulative leaderboard always active
 
 #### Leaderboard Display
+
 - [ ] **[P0]** Leaderboard shows rank, username, score → Expected: Essential data displayed
 - [ ] **[P1]** Leaderboard shows user tier/level → Expected: Additional user info displayed
 - [ ] **[P1]** Leaderboard paginated (top 100, pages of 10) → Expected: Large leaderboards paginated
@@ -4168,6 +4633,7 @@
 - [ ] **[P2]** Leaderboard shows user's rank change (up/down from previous period) → Expected: Trend indicators displayed
 
 #### Edge Cases
+
 - [ ] **[P2]** Two users with same score → Expected: Tied users share same rank or ranked by tiebreaker (e.g., timestamp)
 - [ ] **[P2]** Leaderboard with zero entries (new period, no activity) → Expected: Empty state displayed
 - [ ] **[P3]** Leaderboard performance with 10,000+ users → Expected: Leaderboard calculates and displays efficiently
@@ -4175,11 +4641,13 @@
 ### UserStreak
 
 #### Streak Types
+
 - [ ] **[P0]** Create DAILY_LOGIN streak → Expected: UserStreak created with streakType = DAILY_LOGIN
 - [ ] **[P1]** Create DAILY_CONTRIBUTION streak → Expected: UserStreak created with streakType = DAILY_CONTRIBUTION
 - [ ] **[P1]** Create WEEKLY_TASK streak → Expected: UserStreak created with streakType = WEEKLY_TASK
 
 #### Current Streak Tracking
+
 - [ ] **[P0]** User logs in on consecutive days → Expected: currentStreak increments each day
 - [ ] **[P0]** User misses one day, streak resets → Expected: currentStreak = 0, streak broken
 - [ ] **[P1]** User contributes daily (e.g., completes task) → Expected: DAILY_CONTRIBUTION streak increments
@@ -4187,23 +4655,27 @@
 - [ ] **[P2]** lastActivityDate updated on each qualifying action → Expected: Timestamp captures last streak activity
 
 #### Longest Streak Tracking
+
 - [ ] **[P0]** User's currentStreak exceeds longestStreak → Expected: longestStreak updated to match currentStreak
 - [ ] **[P1]** User's longestStreak persists after streak breaks → Expected: longestStreak remains as personal record
 - [ ] **[P2]** longestStreak displayed on profile → Expected: User's best streak shown
 
 #### Streak Reset
+
 - [ ] **[P0]** User misses one day (DAILY_LOGIN) → Expected: currentStreak resets to 0
 - [ ] **[P1]** User misses one contribution day (DAILY_CONTRIBUTION) → Expected: currentStreak resets to 0
 - [ ] **[P1]** User misses one week (WEEKLY_TASK) → Expected: currentStreak resets to 0
 - [ ] **[P2]** Grace period for streak reset (e.g., 1-hour buffer) → Expected: Streak not reset if within grace period
 
 #### STREAK_MILESTONE Notification
+
 - [ ] **[P1]** User reaches 7-day streak → Expected: STREAK_MILESTONE notification sent
 - [ ] **[P1]** User reaches 30-day streak → Expected: STREAK_MILESTONE notification sent
 - [ ] **[P1]** User reaches 100-day streak → Expected: STREAK_MILESTONE notification sent
 - [ ] **[P2]** Streak milestone grants XP bonus → Expected: XPEvent created for milestone achievement
 
 #### Edge Cases
+
 - [ ] **[P2]** User logs in multiple times same day → Expected: Streak increments only once per day
 - [ ] **[P2]** User in different timezone, day boundary calculation → Expected: Streak respects user's local timezone or UTC
 - [ ] **[P3]** User streak data lost, manual recovery → Expected: Admin can restore streak data if needed
@@ -4211,6 +4683,7 @@
 ### Referrals
 
 #### Referral Creation
+
 - [ ] **[P0]** User A refers User B (new user) → Expected: Referral created with referrerId = A, referredId = B, status = PENDING
 - [ ] **[P1]** Referral includes referralCode → Expected: Unique referral code generated and stored
 - [ ] **[P1]** User cannot refer self → Expected: Validation error, referrerId != referredId
@@ -4218,6 +4691,7 @@
 - [ ] **[P2]** User B (referred) is unique → Expected: Each user can only be referred once (unique constraint on referredId)
 
 #### Referral Status Transitions
+
 - [ ] **[P0]** Referral starts at PENDING → Expected: Initial status = PENDING
 - [ ] **[P0]** Referred user completes onboarding/criteria → Expected: Status changes to COMPLETED, completedAt timestamp set
 - [ ] **[P1]** Referral COMPLETED triggers rewards → Expected: Referrer and referee receive rewards
@@ -4225,6 +4699,7 @@
 - [ ] **[P1]** Referral can be cancelled → Expected: Status changes to CANCELLED
 
 #### Rewards
+
 - [ ] **[P0]** Referrer receives XP reward when referral COMPLETED → Expected: xpRewarded set, XPEvent created for referrer
 - [ ] **[P1]** Referrer receives equity reward when referral COMPLETED → Expected: equityRewarded set, equity granted
 - [ ] **[P1]** Referee (referred user) also receives reward → Expected: Rewards granted to both parties
@@ -4232,12 +4707,14 @@
 - [ ] **[P2]** Rewards only granted once per referral → Expected: rewardClaimed prevents re-granting
 
 #### Referral Code
+
 - [ ] **[P1]** Referral code unique per referrer → Expected: Each referrer has unique code
 - [ ] **[P1]** Referred user signs up with referral code → Expected: Referral linked via referralCode
 - [ ] **[P2]** Referral code displayed to referrer → Expected: User can share their referral code
 - [ ] **[P2]** Invalid referral code during signup → Expected: Error message, signup proceeds without referral
 
 #### Edge Cases
+
 - [ ] **[P2]** User A refers User B, User B deletes account before completion → Expected: Referral status remains PENDING or moves to CANCELLED
 - [ ] **[P2]** User A refers 100+ users → Expected: System handles large referral count
 - [ ] **[P3]** Referral fraud detection (same IP, rapid referrals) → Expected: System flags suspicious referrals
@@ -4249,6 +4726,7 @@
 ### Product CRUD Operations
 
 #### Product Creation
+
 - [ ] **[P0]** Create product with all required fields (name, price, projectId, userId) → Expected: Product created successfully
 - [ ] **[P0]** Create product for project with commerceEnabled = true → Expected: Product created and listed
 - [ ] **[P0]** Create product for project with commerceEnabled = false → Expected: Validation error, commerce not enabled for project
@@ -4261,6 +4739,7 @@
 - [ ] **[P2]** Create product without optional fields (description, SKU, cost, category) → Expected: Product created with null optional fields
 
 #### Product Price and Cost Validation
+
 - [ ] **[P0]** Create product with price > 0 → Expected: Product created successfully
 - [ ] **[P1]** Create product with price = 0 → Expected: Validation error, price must be positive
 - [ ] **[P1]** Create product with price < 0 → Expected: Validation error, price must be positive
@@ -4270,18 +4749,21 @@
 - [ ] **[P2]** Create product with cost > price → Expected: Warning (selling at loss) or allowed per business rules
 
 #### Product Linked to Project
+
 - [ ] **[P0]** Product linked to valid projectId → Expected: Product associated with project
 - [ ] **[P1]** Product linked to non-existent projectId → Expected: Validation error, project must exist
 - [ ] **[P1]** Multiple products linked to same project → Expected: All products created for project
 - [ ] **[P2]** Product displayed in project's storefront → Expected: Product appears on project's commerce page
 
 #### Product Creator (userId)
+
 - [ ] **[P0]** Product created by valid userId → Expected: Product associated with creator
 - [ ] **[P1]** Product creator is project member → Expected: Product creation allowed
 - [ ] **[P2]** Product creator is not project member → Expected: Validation error or creation denied based on permissions
 - [ ] **[P2]** Product creator displayed on product page → Expected: Creator name/link shown (if feature exists)
 
 #### Product Updates
+
 - [ ] **[P0]** Update product name → Expected: Name updated successfully
 - [ ] **[P0]** Update product price → Expected: Price updated successfully
 - [ ] **[P1]** Update product description → Expected: Description updated successfully
@@ -4293,6 +4775,7 @@
 - [ ] **[P2]** Non-creator attempts to update product → Expected: Permission denied (unless admin or project leader)
 
 #### Product Deletion
+
 - [ ] **[P1]** Delete product → Expected: Product deleted (soft delete with isActive = false or hard delete)
 - [ ] **[P1]** Delete product with existing orders → Expected: Validation error, cannot delete product with orders (or soft delete only)
 - [ ] **[P2]** Non-creator attempts to delete product → Expected: Permission denied
@@ -4300,11 +4783,13 @@
 ### Product Visibility (isActive)
 
 #### Active Products
+
 - [ ] **[P0]** Product with isActive = true appears in catalog → Expected: Product listed and purchasable
 - [ ] **[P1]** Product with isActive = true searchable → Expected: Product appears in search results
 - [ ] **[P1]** Product with isActive = true filterable by category → Expected: Product appears in category filters
 
 #### Inactive Products
+
 - [ ] **[P0]** Product with isActive = false hidden from catalog → Expected: Product not visible to customers
 - [ ] **[P1]** Product with isActive = false not searchable → Expected: Product does not appear in search results
 - [ ] **[P2]** Product with isActive = false viewable by creator/admin → Expected: Creator can see inactive products in management view
@@ -4313,12 +4798,14 @@
 ### Project Commerce Enabled
 
 #### Commerce Enabled Projects
+
 - [ ] **[P0]** Project with commerceEnabled = true can list products → Expected: Products created and displayed
 - [ ] **[P1]** Project storefront displayed when commerceEnabled = true → Expected: Storefront page accessible
 - [ ] **[P1]** Project storefrontDescription displayed → Expected: Storefront description shown on commerce page
 - [ ] **[P2]** Project commerce settings editable by project leader → Expected: Leader can enable/disable commerce
 
 #### Commerce Disabled Projects
+
 - [ ] **[P0]** Project with commerceEnabled = false cannot list products → Expected: Product creation blocked
 - [ ] **[P1]** Project with commerceEnabled = false, storefront not accessible → Expected: Storefront page returns error or hidden
 - [ ] **[P2]** Project commerce disabled, existing products hidden → Expected: Products remain but not visible
@@ -4327,6 +4814,7 @@
 ### SKU Uniqueness
 
 #### SKU Handling
+
 - [ ] **[P1]** Product created with unique SKU → Expected: Product created successfully
 - [ ] **[P1]** Product created with duplicate SKU within same project → Expected: Validation error, SKU must be unique per project
 - [ ] **[P2]** Product created with duplicate SKU across different projects → Expected: Allowed (SKU unique per project) or global uniqueness enforced
@@ -4336,6 +4824,7 @@
 ### Product Listing and Search
 
 #### Product Listing
+
 - [ ] **[P0]** List all active products for a project → Expected: All isActive = true products returned
 - [ ] **[P1]** List products sorted by name → Expected: Products sorted alphabetically
 - [ ] **[P1]** List products sorted by price → Expected: Products sorted by price (ascending or descending)
@@ -4343,6 +4832,7 @@
 - [ ] **[P2]** List products with thumbnail images → Expected: Product images displayed (if image field exists)
 
 #### Product Search
+
 - [ ] **[P0]** Search products by name → Expected: Matching products returned
 - [ ] **[P1]** Search products by description keywords → Expected: Matching products returned
 - [ ] **[P1]** Search products by SKU → Expected: Product with matching SKU returned
@@ -4350,6 +4840,7 @@
 - [ ] **[P2]** Search within specific project → Expected: Only products from specified project returned
 
 #### Filter by Category
+
 - [ ] **[P0]** Filter products by category (e.g., "Electronics") → Expected: Products in specified category returned
 - [ ] **[P1]** Filter by multiple categories → Expected: Products matching any selected category returned
 - [ ] **[P2]** Category list shows product count per category → Expected: Categories displayed with count (e.g., "Electronics (5)")
@@ -4357,12 +4848,14 @@
 ### Storefront Context
 
 #### Project Storefront
+
 - [ ] **[P0]** Access project storefront page → Expected: Storefront displays all active products
 - [ ] **[P1]** Storefront displays storefrontDescription → Expected: Description text shown at top of storefront
 - [ ] **[P1]** Storefront displays project branding (logo, colors) → Expected: Storefront styled per project settings
 - [ ] **[P2]** Storefront accessible via custom URL (e.g., /projects/slug/store) → Expected: Storefront has dedicated route
 
 #### Product Display on Storefront
+
 - [ ] **[P0]** Product name, price, description displayed → Expected: Essential product info visible
 - [ ] **[P1]** Product "Add to Cart" button displayed → Expected: User can add product to cart (if cart feature exists)
 - [ ] **[P1]** Product detail page accessible → Expected: Clicking product shows detailed view
@@ -4371,16 +4864,19 @@
 ### Edge Cases
 
 #### Data Integrity
+
 - [ ] **[P1]** Product deleted, associated orders remain intact → Expected: Orders reference product data (snapshot or archived)
 - [ ] **[P1]** Project deleted, products cascade deleted or orphaned → Expected: Products removed or flagged as orphaned
 - [ ] **[P2]** User (creator) deleted, products remain with null creator → Expected: Products persist, creator field nullable
 
 #### Pricing Edge Cases
+
 - [ ] **[P2]** Product price updated, existing carts/orders not affected → Expected: Orders use price at time of purchase
 - [ ] **[P2]** Currency handling (if multi-currency support) → Expected: Prices stored and displayed in correct currency
 - [ ] **[P3]** Discount or promotion logic (if feature exists) → Expected: Discounts applied correctly at checkout
 
 #### Performance
+
 - [ ] **[P2]** Storefront with 100+ products loads efficiently → Expected: Page loads within acceptable time
 - [ ] **[P2]** Product search with 1000+ products performs well → Expected: Search returns results quickly
 - [ ] **[P3]** Concurrent product updates do not cause conflicts → Expected: Updates handled without data loss
