@@ -15,3 +15,7 @@ The ownership gate creates only metadata-bound handoffs. `operator_stub` means d
 SDK 0.6 production imports require publication and a Linux-regenerated lockfile before deployment. Verification may overlay a reviewed built package in an isolated checkout only. Do not add vendor fallbacks or claim unpublished package adoption.
 
 Every host request carries `expectedSubject` as a session continuity guard. The tRPC procedure compares it with the authenticated subject and never forwards it as business identity. Provider cleanup retires its host callbacks before a queued Web Lock can send for a different browser session. Strict SDK and legacy-storage reads distinguish a missing slot from an unreadable prior request; migration cannot overwrite corrupt data.
+
+## Contract drift check
+
+`commercial-primitives.v1.json` here is a vendored copy of `contracts/azoa-upstream/contracts/commercial-primitives.v1.json`. `shared-contract-parity.test.ts` compares the two (parsed, so formatting may differ). Without the submodule the drift test is skipped, never passed; when `REQUIRE_AZOA_UPSTREAM=1` or `CI=true`, a separate test fails instead. The `validate-client` job sets `REQUIRE_AZOA_UPSTREAM` and checks out with `submodules: true` (the AZOA repo is public, so no token). Locally: `git submodule update --init contracts/azoa-upstream`. On drift, copy the upstream file over the vendored one in the same change as the Zod updates.

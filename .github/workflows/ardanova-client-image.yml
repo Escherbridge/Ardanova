@@ -98,15 +98,21 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
 
+    env:
+      REQUIRE_AZOA_UPSTREAM: "1"
+
     defaults:
       run:
         working-directory: ardanova-client
 
     steps:
+      # The AZOA repo is public, so the default token suffices. The parity test needs the pinned
+      # contract; REQUIRE_AZOA_UPSTREAM makes a missing submodule fail it instead of passing silently.
       - name: Check out repository
         uses: actions/checkout@v4
         with:
           fetch-depth: 2
+          submodules: true
 
       - name: Set up Node.js
         uses: actions/setup-node@v4
