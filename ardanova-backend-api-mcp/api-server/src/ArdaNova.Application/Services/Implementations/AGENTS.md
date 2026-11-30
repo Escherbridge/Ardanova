@@ -112,6 +112,50 @@ Units move only against terminal node evidence. HTTP refusals alone do not unloc
 receipt read can lose permission after a send, and an absent receipt can precede a late send.
 Only a terminal failed receipt or the immutable admission proof below returns units.
 
+## Cash-out intent (durable-before-call)
+
+`CashOutIntentStore` writes a `CashOutIntent` (state `PENDING`) BEFORE the node is asked, so a crash or timeout leaves
+a record the member can see and support can reconcile. The node stays the record of the money; the intent holds the
+one request key the node sees. Order in `PayoutService.WithdrawAsync`: readiness gate (no row on refusal), then
+`AdmitAsync` (one transaction under `pg_advisory_xact_lock("cash-out:"+userId)`, the sale-admission lock family), then
+the node call under the STORED key, then `RecordAsync` (same lock, applied only to a still-open row).
+
+- **Key.** The caller's `requestKey` when it has one (the double-tap contract, kept), else server-minted
+  `cashout-<guid>`. Same key + same amount replays; same key + another amount is `REQUEST_KEY_IN_USE`.
+- **One unresolved cash-out per member, deny by default.** Open = `PENDING` or `SUBMITTED`. A new key while one is open is
+  a `definite` refusal (`REQUEST_DECLINED`, nothing sent, the caller's new key is released); the member reads the open
+  one from the history. `GetAvailabilityAsync` reports `Available=false` for the same predicate.
+- **Outcome classification (`CashOutNodeAnswer.From`).** Definite only on 400/422 `INVALID_REQUEST`/`REQUEST_DECLINED`
+  or 409 `REQUEST_VOIDED`. Anything else (timeout, 5xx, 403, 404, 409 or 400 without a recognised code) stays open and
+  is said to be unconfirmed, never "nothing was sent". A node row maps: Paid -> `PAID`, Reversed -> `REVERSED`,
+  Refused/Returned -> `FAILED` (`NODE_REFUSED`/`NODE_RETURNED`), anything else -> `SUBMITTED` with the node id adopted.
+- **Node idempotency (AZOA `OffRampService.cs:353,390`, `FiatPayout.cs:252`).** A cash-out is keyed by SHA-256 of
+  environment|network|subject|key: per member account, NOT per API key. A replay is honoured only for the tenant that
+  drove the original (else 409 `REQUEST_KEY_IN_USE`), returns the existing row verbatim with its current status (a
+  refused row replays as 200 `Refused`), and ignores the replayed amount. So replaying the stored key is safe and the
+  intent's stored amount is the truth.
+- **Only an open intent reaches the node.** `ContinueAsync` calls it only when `IsOpen` and not under review; every
+  other state (paid, reversed, refused, voided, needs-review) answers a replay from the stored row alone.
+- **A replay is a send.** If the original never reached the node, the replay is the first real send, so the read-driven
+  resolver replays only when the controller passes `mayResend` (switch on) AND `ResolveAvatarAsync(..., WithdrawAction)`
+  (readiness + `transfer:sign` consent) passes at that moment. Otherwise the intent stays unresolved. Reading the
+  node's history for a `SUBMITTED` intent needs neither (it cannot create a cash-out).
+- **Resolution (member driven, no worker).** `POST withdraw` with the saved key replays it. `GET withdraw` resolves open
+  intents: a `SUBMITTED` one from the node's history; a `PENDING` one by replaying its key once the backoff has
+  elapsed. Backoff is half the intent's age clamped to `CashOutIntentPolicy` (15 s .. 30 min). The table has no
+  attempt counter, so the bound is the resolution window (24 h): past it an unanswered `PENDING` intent is marked
+  `failureCode=NEEDS_REVIEW` (still open, still blocking, no more sends of any kind, logged at error level with the
+  intent id) and the member reads "support has been notified". A void-or-reveal against the node records `VOIDED` or
+  adopts the revealed cash-out.
+- **Switch off.** No new intent and no node call on any write (the controller refuses first). Already-sent intents may
+  still be read from the node's history; a replayed send is not made until the switch is on again.
+- **Legacy.** `PayoutRequest` and the node's earlier cash-outs have no intent. They pass through the history read as
+  node rows (`IntentId` null); the dedupe is on (user, requestKey) and on `nodeIntentId`, so no row is invented for them.
+- **Member read.** `CashOutRecord` gains `IntentId`, `RequestKey`, `IntentState`, `NeedsReview` (additive). An unanswered
+  intent shows the one unclaimed node row of the same amount raised since it was written (display only; the replay
+  adopts it). Codes live in `failureCode`; every member sentence is a constant on `CashOutIntentStore`.
+- **Deferred.** A worker for members who never come back; an attempt counter column; the void-at-exhaustion step.
+
 ## Quoted sales and immutable admission proof (P5-39a)
 
 `CreateSaleQuoteAsync` persists subject, exact exchange command, quantity, proceeds,

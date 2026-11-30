@@ -43,6 +43,8 @@ public sealed class CashOutIntentFlowTests : IAsyncLifetime
 
     private readonly TestClock _clock = new();
     private readonly FakeNode _node = new();
+    private bool _consentWithdrawn;
+    private bool _ineligible;
     private readonly List<ArdaNovaDbContext> _contexts = [];
     private DbContextOptions<ArdaNovaDbContext>? _options;
     private NpgsqlDataSource? _source;
@@ -275,6 +277,26 @@ public sealed class CashOutIntentFlowTests : IAsyncLifetime
         Intents("user-1").Single().state.Should().Be(CashOutIntentState.PENDING);
     }
 
+    [PostgresTheory]
+    [InlineData(true, false)]
+    [InlineData(false, true)]
+    public async Task ConsentOrEligibilityWithdrawnAfterATimeout_MeansNoReplayIsSent_AndTheIntentStaysUnresolved(bool consentWithdrawn, bool ineligible)
+    {
+        _node.Always = Behaviour.TimeoutAfterCreate;
+        await Controller("user-1", On).Withdraw(new WithdrawRequestDto { RequestKey = "k1", AmountMinorUnits = 500 }, default);
+        _consentWithdrawn = consentWithdrawn;
+        _ineligible = ineligible;
+        _clock.Advance(TimeSpan.FromMinutes(5));
+
+        var read = Read(await Controller("user-1", On).GetWithdrawals(default));
+
+        read.Status.Should().Be(200);
+        _node.Posts.Should().ContainSingle("a replay can be the first real send, so it needs the original checks");
+        var stored = Intents("user-1").Single();
+        (stored.state, stored.resolvedAt).Should().Be((CashOutIntentState.PENDING, (DateTime?)null));
+        read.Body[0].GetProperty("intentState").GetString().Should().Be("pending");
+    }
+
     [PostgresFact]
     public async Task ABoundedNumberOfReplays_ThenNeedsReview_WithAnOperatorMessageAndNoMoreAutomaticSends()
     {
@@ -298,6 +320,10 @@ public sealed class CashOutIntentFlowTests : IAsyncLifetime
         review.Body[0].GetProperty("status").GetString().Should().Be("NeedsReview");
         review.Body[0].GetProperty("needsReview").GetBoolean().Should().BeTrue();
         review.Body[0].GetProperty("statusMessage").GetString().Should().Be(CashOutIntentStore.NeedsReviewMessage);
+
+        var replayUnderReview = Read(await Controller("user-1", On).Withdraw(new WithdrawRequestDto { RequestKey = "k1", AmountMinorUnits = 500 }, default));
+        replayUnderReview.Body.GetProperty("message").GetString().Should().Be(CashOutIntentStore.NeedsReviewMessage);
+        _node.Posts.Should().HaveCount(2, "a replay of a stored review state answers from the record");
 
         var another = Read(await Controller("user-1", On).Withdraw(new WithdrawRequestDto { RequestKey = "k2", AmountMinorUnits = 500 }, default));
         another.Status.Should().Be(400, "a cash-out under review still blocks a second one");
@@ -347,11 +373,13 @@ public sealed class CashOutIntentFlowTests : IAsyncLifetime
             NullLogger<CashOutIntentStore>.Instance, Policy);
         var eligibility = new Mock<IAzoaValueEligibilityService>();
         eligibility.Setup(v => v.RequireReadyAsync(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<CancellationToken>()))
-            .ReturnsAsync((string user, string _, CancellationToken _) => ArdaNova.Application.Common.Results.Result<AzoaCustodialAccountStatusDto>.Success(new()
-            {
-                AvatarId = AvatarOf(user).ToString(), Ready = true, Ownership = "claimed", Consent = "granted",
-                ConsentScopes = ["transfer:sign"], ConsentExpiresAt = _clock.GetUtcNow().AddYears(1),
-            }));
+            .ReturnsAsync((string user, string _, CancellationToken _) => _ineligible
+                ? ArdaNova.Application.Common.Results.Result<AzoaCustodialAccountStatusDto>.Forbidden("Not eligible.")
+                : ArdaNova.Application.Common.Results.Result<AzoaCustodialAccountStatusDto>.Success(new()
+                {
+                    AvatarId = AvatarOf(user).ToString(), Ready = true, Ownership = "claimed", Consent = "granted",
+                    ConsentScopes = _consentWithdrawn ? [] : ["transfer:sign"], ConsentExpiresAt = _clock.GetUtcNow().AddYears(1),
+                }));
         var service = new PayoutService(
             new Repository<PayoutRequest>(context), new Repository<ProjectTokenConfig>(context), unitOfWork,
             new Mock<IMapper>().Object, new Mock<ITokenBalanceService>().Object, new Mock<IExchangeService>().Object,
