@@ -840,6 +840,7 @@ public interface IStripeService
     Task<Result<bool>> HandlePaymentFailedAsync(
         string paymentIntentId, string failureReason, CancellationToken ct = default);
 
+    // SUPERSEDED: direct Stripe Connect. ArdaNova holds no Stripe key; payouts go through AZOA (see conductor/ARDANOVA-AZOA-INTEGRATION-CONTRACT.md, 2026-11-30 alignment). Do not implement.
     // --- Stripe Connect (Outflow) ---
     Task<Result<StripeConnectedAccountDto>> CreateConnectedAccountAsync(
         string userId, string email, CancellationToken ct = default);
@@ -866,6 +867,7 @@ public record StripeCheckoutSessionDto
     public double UsdAmount { get; init; }
 }
 
+// SUPERSEDED: Connect DTO, see IStripeService note above.
 public record StripeConnectedAccountDto
 {
     public string AccountId { get; init; } = string.Empty;

@@ -1,3 +1,7 @@
+---
+type: Product Guidelines
+---
+
 # ArdaNova Product Guidelines & QA
 
 This document outlines the critical validation rules, state transitions, and expected behaviors for the ArdaNova platform. It is derived from the `QA-TESTING-CHECKLIST.md` and serves as the source of truth for business logic implementation.
@@ -44,7 +48,7 @@ This document outlines the critical validation rules, state transitions, and exp
 ### DAO Governance (Dual-Asset)
 - **Voting Power**: 
     - **1 Credential = 1 Vote**. 
-    - Shares grant **Economic Rights** (Dividends), NOT voting power.
+    - Shares do not grant voting power. <!-- Q14: dividends claim struck pending owner + counsel (reversal: restore one line) -->
 - **Proposals**: 
     - Types: `TREASURY`, `GOVERNANCE`, `STRATEGIC`.
     - Lifecycle: `DRAFT` -> `ACTIVE` -> `PASSED`/`REJECTED` -> `EXECUTED`.
