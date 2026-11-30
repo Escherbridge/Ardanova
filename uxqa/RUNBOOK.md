@@ -8,6 +8,61 @@ description: Rolling state of the study - newest block first; one block per pass
 
 Newest block first. Each pass appends one block; nothing here is deleted.
 
+## Ready member: first-party claim (G-18, AN-1 live check) - procedure written 2026-11-30, NOT YET PERFORMED
+
+Why: every seeded persona lacks an AZOA custodial account, so each money page shows
+"Finish setting up your account to continue." and the "ready" payout branch (the reduced
+four-field status `available`, `opened`, `readyToReceive`, `statusMessage`) is unverified live.
+A partner cannot create a person's payout account (AZOA 403 `account_holder_required`), and AZOA
+answers "no account" as HTTP 404, null code, message `TENANT_NOT_FOUND: ...`. ArdaNova cannot
+automate the claim; a human acting as the member does it first-party. Persona: `qa-ready-member`
+(email `qa-ready-member@qa.ardanova.test`, undeliverable, so no email path is used).
+
+**Environment:** only the QA deployment guarded by `deploymentKey=qa-ardanova-a876ca12`, and only
+the AZOA TEST node its backend points at, Stripe TEST mode, test bank details. Never a live key,
+never a live node, never a real person's details.
+
+Operator steps (one time; the check below is what proves it took):
+
+0. Seed: `node uxqa/adapter/adapter.mjs guard` must print `OK`; then
+   `node uxqa/adapter/adapter.mjs seed uxqa/passes/00-setup/personas.json uxqa/.secrets/sessions.json`
+   (`SEEDED 2`). This sets `emailVerified` on `qa-ready-member` (handoff begin refuses an unverified
+   email). It cannot set `azoaAvatarId`: that is an AZOA-issued identifier bound by ArdaNova when
+   the node reports identity ready.
+1. Prerequisite, verify before claiming: as an admin open `/admin/kyc` and find `qa-ready-member`.
+   If its binding reads "not bound", the handoff cannot begin (the backend refuses without
+   `azoaAvatarId`): stop, do not edit the database, and escalate to the AZOA owner (spec AS3
+   risk: ready branch stays unverified and D10 is blocked).
+2. Sign in as the member in a headed browser: load the `qa-ready-member` cookie from
+   `uxqa/.secrets/sessions.json` into a Playwright context (the adapter `link` command refuses by
+   design). Do not print or copy the cookie value.
+3. Open `/portfolio/withdraw`. In "Secure account access" press "Continue secure setup". The node
+   reports delivery `operator_stub` (no email is sent), so press "Mint signed access link" and open the
+   signed ride-along link it shows. Keep the link private; it is a credential.
+4. On the AZOA test node page the link opens, act as the account holder: accept the account
+   claim, grant ArdaNova permission, and complete payout setup with Stripe test bank details
+   (this is the step a partner is refused, hence first-party).
+5. Return to `/portfolio/withdraw` (the return address is set by the backend). Confirm it took:
+   the page no longer says "Finish setting up your account to continue." and shows the cash-out
+   form enabled. A granted permission alone does not prove the bank destination is ready.
+6. Prove it: `UXQA_CHECK_BASE=https://ardanova-client-production.up.railway.app node --test uxqa/checks/02-ready-payout.check.mjs`.
+   Test 1 passes only when the destination read is exactly the four fields with `opened`,
+   `readyToReceive` and `available` true and the form is enabled; test 2 confirms a no-account
+   member (`qa-uxqa-smoke`) still sees setup-needed. Before the claim, test 1 fails with
+   "Operator step missing: claim the AZOA account ... see uxqa/RUNBOOK.md".
+7. Record below: date, deployed commit, test result, and the restart observation.
+
+After every deploy, re-run step 6 (the sessions last 7 days; re-seed when expired).
+
+**Handoff restart on the test node (input to `handoff-restartable`):** NOT OBSERVED. Code reading
+only: `AzoaAccountHandoffService.BeginAsync` accepts an optional `requestId`, the client has a
+resend action, and the UI offers "Start new setup" after expiry or decline, but whether
+AZOA accepts a fresh handoff for the same member after a decline or expiry is unproven. While
+performing the claim, the operator should (a) let one handoff expire or decline it, (b) start a
+new setup request, and (c) record here "restart accepted" or the refusal code and message.
+Decline only a throwaway request; do not decline the one that will be claimed.
+
+
 ## Pass 01-cash-out-edges (genuine re-run) - 2026-10-26 - CHANGES_REQUESTED
 
 - **Deployed commit:** 3423b5d (client); 44 runs (36 UX + 8 probe), 14/53

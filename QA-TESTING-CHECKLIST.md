@@ -4479,3 +4479,15 @@
 ---
 
 ---
+
+## 18. Signed-In Payout "Ready" Branch (uxqa, deployed build)
+
+Procedure and operator claim step: `uxqa/RUNBOOK.md` "Ready member". Check: `uxqa/checks/02-ready-payout.check.mjs`. Persona: `qa-ready-member` (`uxqa/passes/00-setup/personas.json`).
+
+- [ ] **[P0]** Signed in as `qa-ready-member`, `/portfolio/withdraw` shows the cash-out form enabled and not "Finish setting up your account to continue." → Expected: server figures render, form input enabled
+- [ ] **[P0]** The payout status read for that member returns exactly `available`, `opened`, `readyToReceive`, `statusMessage` → Expected: no setup URL, no outstanding-requirement count, non-empty `statusMessage`
+- [ ] **[P1]** Signed in as a member with no AZOA account (`qa-uxqa-smoke`), `/portfolio/withdraw` shows "Finish setting up your account to continue." and no enabled input → Expected: setup-needed, never a form
+- [ ] **[P1]** Ready-member check run before the operator claim → Expected: fails with a message naming the RUNBOOK claim step, not a pass or an obscure error
+- [ ] **[P2]** After a declined or expired handoff, a new setup request can start on the test node → Expected: outcome recorded in `uxqa/RUNBOOK.md` (input to `handoff-restartable`)
+
+---

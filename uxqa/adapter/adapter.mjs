@@ -141,6 +141,8 @@ const prisma = new PrismaClient();
       const isVerified = persona.seed?.isVerified ?? false;
       const verificationLevel = persona.seed?.verificationLevel ?? 'ANONYMOUS';
       const data = { email, name, role: 'INDIVIDUAL', userType, isVerified, verificationLevel };
+      // Handoff begin needs a verified email (see uxqa/RUNBOOK.md ready-member procedure); set only on request, qa-* rows only.
+      if (persona.seed?.emailVerified === true) data.emailVerified = new Date();
       const user = await prisma.user.upsert({
         where: { id: persona.handle },
         update: data,
