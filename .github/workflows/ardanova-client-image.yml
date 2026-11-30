@@ -14,6 +14,9 @@ on:
       - "ardanova-client/**"
       - ".github/workflows/ardanova-client-image.yml"
   workflow_dispatch:
+  # Weekly AZOA contract drift check against upstream main (job azoa-upstream-drift); never publishes.
+  schedule:
+    - cron: "17 6 * * 1"
 
 permissions:
   contents: read
@@ -29,6 +32,7 @@ env:
 jobs:
   validate-api:
     name: Validate .NET API
+    if: github.event_name != 'schedule'
     runs-on: ubuntu-latest
     timeout-minutes: 30
 
@@ -70,7 +74,26 @@ jobs:
       - name: Test
         env:
           ARDANOVA_TEST_POSTGRES: "Host=localhost;Port=5432;Username=postgres;Password=postgres"
-        run: dotnet test ardanova.sln --configuration Release --no-build
+        run: dotnet test ardanova.sln --configuration Release --no-build --logger "trx" --results-directory "$RUNNER_TEMP/trx"
+
+      # A skipped test is not a passed test. Only the allow-listed skips may be NotExecuted; any other skip
+      # (for example [PostgresFact] losing its server) fails the job. Edit the allow-list in the same change as the skip.
+      - name: Fail on unexpected skipped tests
+        run: |
+          set -eo pipefail
+          allowed='\.AzoaGoldenPathE2ETests\.|\.TreasuryServiceTests\.ReconcileAsync_PositiveBalance_ReturnsTrue$'
+          files=$(find "$RUNNER_TEMP/trx" -name '*.trx')
+          [ -n "$files" ] || { echo "::error::No .trx results found; the test run did not report."; exit 1; }
+          total=$(grep -h -o '<UnitTestResult [^>]*' $files | wc -l)
+          skipped=$({ grep -h -o '<UnitTestResult [^>]*outcome="NotExecuted"' $files || true; } \
+            | sed 's/.*testName="\([^"]*\)".*/\1/' | sort -u)
+          unexpected=$(printf '%s\n' "$skipped" | { grep -v '^$' || true; } | { grep -Ev "$allowed" || true; })
+          echo "Test results: $total; distinct skipped: $(printf '%s\n' "$skipped" | grep -c . || true)"
+          if [ -n "$unexpected" ]; then
+            echo "::error::Unexpected skipped tests (real-Postgres tests must run in CI):"
+            echo "$unexpected"
+            exit 1
+          fi
 
       # `dotnet list --vulnerable` always exits 0, so the gate reads its JSON and fails on high/critical
       # advisories, except those the repo explicitly accepts via NuGetAuditSuppress in Directory.Build.props.
@@ -95,6 +118,7 @@ jobs:
 
   validate-client:
     name: Validate Next.js client
+    if: github.event_name != 'schedule'
     runs-on: ubuntu-latest
     timeout-minutes: 30
 
@@ -104,6 +128,21 @@ jobs:
     defaults:
       run:
         working-directory: ardanova-client
+
+    # Shadow database for the migration drift check below.
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 12
 
     steps:
       # The AZOA repo is public, so the default token suffices. The parity test needs the pinned
@@ -166,6 +205,17 @@ jobs:
             exit 1
           fi
 
+      # Replays prisma/migrations on a scratch database and diffs the result against schema.prisma:
+      # a schema change without its migration (or the reverse) exits 2 and fails the job.
+      - name: Assert migrations match schema.prisma
+        run: |
+          PGPASSWORD=postgres psql -h localhost -U postgres -c 'CREATE DATABASE migration_shadow'
+          npx prisma migrate diff \
+            --from-migrations prisma/migrations \
+            --to-schema-datamodel prisma/schema.prisma \
+            --shadow-database-url "postgresql://postgres:postgres@localhost:5432/migration_shadow" \
+            --exit-code
+
       - name: Verify established-schema adoption checksum
         shell: bash
         run: (cd prisma/adoption && sha256sum --check CHECKSUMS.sha256)
@@ -173,9 +223,46 @@ jobs:
       - name: Run frontend release gate
         run: npm run release:check
 
+  # Compares the vendored AZOA contract with upstream main (the PR gate only sees the pinned commit).
+  azoa-upstream-drift:
+    name: AZOA contract drift vs upstream main
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    env:
+      REQUIRE_AZOA_UPSTREAM: "1"
+
+    defaults:
+      run:
+        working-directory: ardanova-client
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+        with:
+          submodules: true
+
+      - name: Move the AZOA submodule to upstream main
+        working-directory: .
+        run: git submodule update --remote contracts/azoa-upstream
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+          cache-dependency-path: ardanova-client/package-lock.json
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Run the contract parity test against upstream main
+        run: npx vitest run src/lib/azoa-money/shared-contract-parity.test.ts
+
   publish-api:
     name: Publish immutable API image
-    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    if: github.event_name != 'pull_request' && github.event_name != 'schedule' && github.ref == 'refs/heads/main'
     needs:
       - validate-api
       - validate-client
@@ -230,7 +317,7 @@ jobs:
 
   publish-client:
     name: Publish immutable client image
-    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    if: github.event_name != 'pull_request' && github.event_name != 'schedule' && github.ref == 'refs/heads/main'
     needs:
       - validate-api
       - validate-client
@@ -288,7 +375,7 @@ jobs:
 
   record-release-artifacts:
     name: Record immutable image digests
-    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    if: github.event_name != 'pull_request' && github.event_name != 'schedule' && github.ref == 'refs/heads/main'
     needs:
       - publish-api
       - publish-client

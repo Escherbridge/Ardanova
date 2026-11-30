@@ -17,6 +17,8 @@ const releaseCheckEnv = {
   DEV_AUTH_BYPASS: "false",
   NODE_TLS_REJECT_UNAUTHORIZED: "1",
 };
+// Fail-fast by default (CI). --keep-going (npm run release:check:all) runs every step and prints a summary.
+const keepGoing = process.argv.includes("--keep-going");
 const steps = [
   "verify:sdk-pin",
   "verify:vocabulary",
@@ -28,6 +30,8 @@ const steps = [
   "test",
   "build",
 ];
+
+const failures = [];
 
 for (const step of steps) {
   console.log(`\n[release:check] npm run ${step}`);
@@ -55,8 +59,19 @@ for (const step of steps) {
     console.error(
       `[release:check] ${step} failed with exit code ${result.status ?? "unknown"}.`,
     );
-    process.exit(result.status ?? 1);
+    if (!keepGoing) process.exit(result.status ?? 1);
+    failures.push(step);
   }
 }
 
+if (failures.length > 0) {
+  console.error(
+    `\n[release:check] ${failures.length} of ${steps.length} steps failed: ${failures.join(", ")}.`,
+  );
+  process.exit(1);
+}
+
 console.log("\n[release:check] Frontend release gate passed.");
+console.log(
+  "[release:check] Required before every merge, run after the last commit. CI repeats it and adds the .NET build and tests, the migration drift check, generated-contract checks and image publishing.",
+);
