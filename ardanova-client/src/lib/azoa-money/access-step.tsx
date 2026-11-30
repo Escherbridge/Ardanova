@@ -92,6 +92,35 @@ function safeAccessHref(value: string | null | undefined): string | null {
   }
 }
 
+/** Same slack the server allows before calling a pending handoff expired. */
+export const HANDOFF_EXPIRY_LEEWAY_MS = 2 * 60 * 1000;
+/** Restarts the page continues on its own before asking the member to click again. */
+export const MAX_AUTOMATIC_CONTINUES = 3;
+
+/** Declined, or pending past its deadline plus leeway: the next step is a restart, not a wait. */
+export function handoffIsRestartable(
+  handoff: Pick<MemberHandoff, "status" | "expiresAt">,
+  now: number,
+): boolean {
+  return (
+    handoff.status === "declined" ||
+    (handoff.status === "pending" &&
+      Date.parse(handoff.expiresAt) + HANDOFF_EXPIRY_LEEWAY_MS <= now)
+  );
+}
+
+const INVALID_REFERENCE_TEXT =
+  "That setup request is no longer valid. Start again.";
+
+/** The server answers 404 when a saved request id is unknown or not this member's; nothing else means that. */
+export function isInvalidReference(error: unknown): boolean {
+  return (
+    typeof error === "object" &&
+    error !== null &&
+    (error as { data?: { code?: unknown } }).data?.code === "NOT_FOUND"
+  );
+}
+
 export function AccountAccessStep({
   payout = false,
   onApproved,
@@ -117,6 +146,7 @@ export function AccountAccessStep({
       );
     }
   }, [keyStore]);
+  const automaticContinues = useRef(0);
   const accept = (value: MemberHandoff | undefined) => {
     // An empty or malformed success is a failure, never a no-op.
     if (!handoffSchema.shape.requestId.safeParse(value?.requestId).success) {
@@ -132,10 +162,33 @@ export function AccountAccessStep({
       setProblem(
         "The setup reference could not be saved. Check setup status before starting again.",
       );
+      return;
+    }
+    // A restart that came back dead continues from its id, a few times at most.
+    if (
+      handoffIsRestartable(value, Date.now()) &&
+      automaticContinues.current < MAX_AUTOMATIC_CONTINUES
+    ) {
+      automaticContinues.current += 1;
+      resend.mutate({ id: value.requestId, expectedSubject });
     }
   };
+  // A refused saved id would be re-sent forever: drop it and return to the start state.
+  const dropInvalidReference = (error: unknown) => {
+    if (!isInvalidReference(error)) return;
+    try {
+      keyStore.remove("member-handoff");
+    } catch {
+      // the in-memory reset below still lets the member begin again
+    }
+    setRequestId(null);
+    setProblem(INVALID_REFERENCE_TEXT);
+  };
   const begin = api.money.createHandoff.useMutation({ onSuccess: accept });
-  const resend = api.money.resendHandoff.useMutation({ onSuccess: accept });
+  const resend = api.money.resendHandoff.useMutation({
+    onSuccess: accept,
+    onError: dropInvalidReference,
+  });
   const [mintedLink, setMintedLink] = useState<SignedAccessLink | null>(null);
   const [copiedUrl, setCopiedUrl] = useState(false);
   const mintAccessLink = api.money.mintAccessLink.useMutation({
@@ -156,9 +209,20 @@ export function AccountAccessStep({
           : false,
     },
   );
+  const statusError = status.error;
+  useEffect(() => {
+    if (requestId && statusError) dropInvalidReference(statusError);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [statusError, requestId]);
   const stage = status.data?.status;
   const expired = Boolean(
-    status.data && Date.parse(status.data.expiresAt) <= Date.now(),
+    status.data && handoffIsRestartable(status.data, Date.now()),
+  );
+  const finishing = Boolean(
+    stage === "pending" &&
+      status.data &&
+      !expired &&
+      Date.parse(status.data.expiresAt) <= Date.now(),
   );
   useEffect(() => {
     if (stage === "approved") {
@@ -213,11 +277,13 @@ export function AccountAccessStep({
               ? "Checking your access request."
               : stage === "approved"
                 ? "Request approved. Current account access and your bank destination are checked separately."
-                : expired && stage === "pending"
-                  ? "This access request expired. Start a new setup request."
-                  : stage === "declined"
-                    ? "Permission was declined. Review account status before continuing."
-                    : "Your access link is saved. Open or copy a signed ride-along link below whenever you are ready."}
+                : finishing
+                  ? "Finishing this access request. Check again in a moment."
+                  : expired && stage === "pending"
+                    ? "This access request expired. Start a new setup request."
+                    : stage === "declined"
+                      ? "Permission was declined. Review account status before continuing."
+                      : "Your access link is saved. Open or copy a signed ride-along link below whenever you are ready."}
           </p>
           {status.data?.delivery === "operator_stub" && !safeDirectUrl ? (
             <p className="text-muted-foreground text-sm">
@@ -256,20 +322,25 @@ export function AccountAccessStep({
             </p>
           ) : null}
           <div className="flex flex-wrap gap-2">
-            <Button
-              variant="outline"
-              disabled={busy || (stage === "approving" && !expired)}
-              onClick={() => {
-                if (expired || stage === "approved" || stage === "declined")
-                  begin.mutate({ expectedSubject });
-                else if (requestId)
-                  resend.mutate({ id: requestId, expectedSubject });
-              }}
-            >
-              {expired || stage === "approved" || stage === "declined"
-                ? "Start new setup"
-                : "Request a new link"}
-            </Button>
+            {stage === "approved" ? null : (
+              <Button
+                variant="outline"
+                disabled={
+                  busy || finishing || (stage === "approving" && !expired)
+                }
+                onClick={() => {
+                  automaticContinues.current = 0;
+                  // Always carry the saved id: the server restarts from it and never duplicates a live handoff.
+                  if (requestId)
+                    resend.mutate({ id: requestId, expectedSubject });
+                  else begin.mutate({ expectedSubject });
+                }}
+              >
+                {expired || stage === "declined"
+                  ? "Start new setup"
+                  : "Request a new link"}
+              </Button>
+            )}
             <Button
               variant="outline"
               disabled={busy || !expectedSubject}

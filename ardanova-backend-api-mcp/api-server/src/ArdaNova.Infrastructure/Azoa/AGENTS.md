@@ -296,3 +296,32 @@ and the declared-rate read (which may call the node) and before any row is writt
 one current `ARDA` ecosystem asset definition, the project's award asset definition and an effective
 `ProjectTokenPolicy`; nothing in code creates those rows yet, so until a later slice seeds them every sponsorship is
 refused (`definite`, nothing written). Setting it false restores today's behaviour.
+
+## Handoff attempts
+
+**AZOA does not deduplicate handoff begins.** AZOA `Services/Auth/MemberHandoffService.cs:62-68` mints a new handoff
+for every create (the `Idempotency-Key` header is never read; `Controllers/MemberHandoffController.cs` has no handling),
+and `Providers/Stores/Surreal/SurrealMemberHandoffStore.cs:44-45` never supersedes older pending ones, so each lives its
+full 72 h. Against the real node a bare begin makes exactly one new handoff, and an id-carrying begin makes none (live
+handoff: resent) or one (dead handoff: restarted).
+
+What protects against duplicates is therefore the page sending the request id it saved: begin or resend WITH an id reads
+that handoff first, returns an approved one untouched (approved is final), resends a live one, and creates a new one
+only when it is declined or past its deadline plus a 2 minute leeway. A reference that is unknown or not the member's
+answers 404 ("That setup request is no longer valid. Start again."); the page keys on that to drop its saved id.
+
+The per-attempt key chain (`ardanova-handoff:<subject>:first`, then `...:after:<previousRequestId>`) and the walk (at
+most 8 restarts, 2 AZOA calls each) are dormant future-proofing: if AZOA ever replays keys, a replayed dead handoff is
+walked past and the page continues from the last id; today the first step creates a fresh handoff and returns. Every
+handoff reached must name the member's avatar. A handoff for an already-claimed member is AZOA's re-consent flow
+(ownership `claimed`), so begin is not refused for claimed members.
+
+Rate limits (`API/Middleware/AGENTS.md` section Rate limiting): a bare begin, which always creates a handoff, has
+`account-handoff-begin` (3 per hour per member); resend has `account-handoff` (6 per minute). A resend carrying a dead id
+also creates one handoff and is NOT counted against the begin budget (the service cannot tell the limiter in advance);
+it is bounded by the 6 per minute budget, by needing a dead id, and by AZOA's own `financial` limiter. The real fix is
+AZOA superseding older pending handoffs.
+
+Follow-up (not built): the schema slice's `AccountHandoffAttempt` table is not on main yet. Once it is, a bare begin
+should start from the member's latest stored attempt instead of walking from `:first`; that removes the residual case
+where a client with more than four dead attempts must pass its saved request id to continue.
