@@ -116,6 +116,7 @@ export { DisclosureVersionScalarFieldEnumSchema } from './DisclosureVersionScala
 export { DisclosureAcknowledgementScalarFieldEnumSchema } from './DisclosureAcknowledgementScalarFieldEnumSchema';
 export { HoldOpenIntentScalarFieldEnumSchema } from './HoldOpenIntentScalarFieldEnumSchema';
 export { ReleaseMandateAttemptScalarFieldEnumSchema } from './ReleaseMandateAttemptScalarFieldEnumSchema';
+export { ReleaseMandateAcknowledgementScalarFieldEnumSchema } from './ReleaseMandateAcknowledgementScalarFieldEnumSchema';
 export { AccountHandoffAttemptScalarFieldEnumSchema } from './AccountHandoffAttemptScalarFieldEnumSchema';
 export { SortOrderSchema } from './SortOrderSchema';
 export { NullableJsonNullValueInputSchema } from './NullableJsonNullValueInputSchema';

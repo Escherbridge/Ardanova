@@ -2608,6 +2608,8 @@ Table EconomicSettlement {
   azoaNetBaseUnits varchar [note: 'Node receipt net figure as a base-unit string']
   failureCode varchar
   failureDetail varchar
+  valueKeyFingerprint varchar(12) [note: 'Fingerprint of the AZOA value key the send used; null before it was recorded']
+  sendStartedAt datetime [note: 'When the node send began; the dispatch claim and the send are separate transactions']
   version int [not null, default: 0, note: 'Optimistic-concurrency version for state transitions']
   createdAt datetime [not null, default: `now()`]
   authorizedAt datetime
@@ -3223,6 +3225,7 @@ Enum ReleaseMandateAttemptState {
   UNKNOWN  [note: 'Sent; the node outcome is not known, so the next attempt resumes under the same key']
   RELEASED [note: 'The node accepted the mandate and released the window']
   REFUSED  [note: 'The node refused the mandate definitively']
+  NEEDS_REVIEW [note: 'Stopped for an operator; no automatic retry']
 }
 
 // One release mandate per matured worker-hold window, written before the node call; see Entities/AGENTS.md.
@@ -3237,7 +3240,11 @@ Table ReleaseMandateAttempt {
   nextAttemptAt datetime
   leaseUntil datetime [note: 'A worker holds this row until then']
   nodeReceiptReference varchar [unique, note: 'Node receipt of the release']
+  mandateId varchar [unique, note: 'Node mandate id, adopted after the call answers']
+  expiresAt datetime [note: 'Fixed at the first attempt so every retry sends identical bytes']
+  requestPayloadHash varchar [note: 'Hash of the exact request body; a retry must match it']
   failureCode varchar
+  lastFailureMessage text
   createdAt datetime [not null, default: `now()`]
   updatedAt datetime [not null, note: 'Updated at']
 
@@ -3246,6 +3253,21 @@ Table ReleaseMandateAttempt {
     (tokenAllocationId)
   }
 }
+
+// An operator's acknowledgement of a revoked or cancelled mandate, required before a new release offer.
+Table ReleaseMandateAcknowledgement {
+  id varchar [not null, pk, default: `cuid()`]
+  tokenAllocationId varchar [not null]
+  mandateId varchar [not null, unique]
+  acknowledgedByUserId varchar [not null]
+  acknowledgedAt datetime [not null, default: `now()`]
+  note text
+
+  indexes {
+    (tokenAllocationId)
+  }
+}
+Ref: ReleaseMandateAcknowledgement.acknowledgedByUserId > User.id
 
 Enum AccountHandoffAttemptState {
   REQUESTED [note: 'Written before the handoff call; the node outcome is not known yet']
@@ -3263,6 +3285,9 @@ Table AccountHandoffAttempt {
   requestId varchar [not null, unique, note: 'Per-attempt request id sent to the node']
   state AccountHandoffAttemptState [not null, default: 'REQUESTED']
   expiresAt datetime
+  previousAttemptId varchar [note: 'The attempt this one restarts; by id, no foreign key']
+  lastCheckedAt datetime
+  resolvedAt datetime
   createdAt datetime [not null, default: `now()`]
   updatedAt datetime [not null, note: 'Updated at']
 

@@ -11,6 +11,9 @@ export const AccountHandoffAttemptSchema = z.object({
   userId: z.string(),
   requestId: z.string(),
   expiresAt: z.coerce.date().nullable(),
+  previousAttemptId: z.string().nullable(),
+  lastCheckedAt: z.coerce.date().nullable(),
+  resolvedAt: z.coerce.date().nullable(),
   createdAt: z.coerce.date(),
   updatedAt: z.coerce.date(),
 })

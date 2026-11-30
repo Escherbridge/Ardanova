@@ -2,7 +2,7 @@
 -- The one migration the money-durability slices share: cash-out in flight (G-01), disclosure
 -- registry and acknowledgements (G-04), hold write-ahead (G-08), reversal state and raise
 -- deadline (G-02, G-22), treasury receipt platform units, manual-entry key and reconcile attempt,
--- release-mandate attempts (G-11), outbox value-key fingerprint (G-10), account-handoff attempts (G-20).
+-- release-mandate attempts and acknowledgements (G-11), settlement send stamp, outbox value-key fingerprint (G-10), account-handoff attempts (G-20).
 -- Column meanings: ardanova-backend-api-mcp/api-server/src/ArdaNova.Domain/Models/Entities/AGENTS.md,
 -- "Money records".
 --
@@ -31,7 +31,7 @@ EXCEPTION WHEN duplicate_object THEN NULL;
 END $$;
 
 DO $$ BEGIN
-  CREATE TYPE "ReleaseMandateAttemptState" AS ENUM ('PENDING', 'UNKNOWN', 'RELEASED', 'REFUSED');
+  CREATE TYPE "ReleaseMandateAttemptState" AS ENUM ('PENDING', 'UNKNOWN', 'RELEASED', 'REFUSED', 'NEEDS_REVIEW');
 EXCEPTION WHEN duplicate_object THEN NULL;
 END $$;
 
@@ -66,6 +66,9 @@ ADD COLUMN IF NOT EXISTS "requestKey" TEXT;
 ALTER TABLE "ProjectTokenConfig" ADD COLUMN IF NOT EXISTS "fundingDeadlineAt" TIMESTAMP(3);
 
 ALTER TABLE "EconomicOutbox" ADD COLUMN IF NOT EXISTS "valueKeyFingerprint" VARCHAR(12);
+
+ALTER TABLE "EconomicSettlement" ADD COLUMN IF NOT EXISTS "sendStartedAt" TIMESTAMP(3),
+ADD COLUMN IF NOT EXISTS "valueKeyFingerprint" VARCHAR(12);
 
 -- New tables -------------------------------------------------------------------------------------
 
@@ -152,7 +155,11 @@ CREATE TABLE IF NOT EXISTS "ReleaseMandateAttempt" (
     "nextAttemptAt" TIMESTAMP(3),
     "leaseUntil" TIMESTAMP(3),
     "nodeReceiptReference" TEXT,
+    "mandateId" TEXT,
+    "expiresAt" TIMESTAMP(3),
+    "requestPayloadHash" TEXT,
     "failureCode" TEXT,
+    "lastFailureMessage" TEXT,
     "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
     "updatedAt" TIMESTAMP(3) NOT NULL,
 
@@ -165,10 +172,24 @@ CREATE TABLE IF NOT EXISTS "AccountHandoffAttempt" (
     "requestId" TEXT NOT NULL,
     "state" "AccountHandoffAttemptState" NOT NULL DEFAULT 'REQUESTED',
     "expiresAt" TIMESTAMP(3),
+    "previousAttemptId" TEXT,
+    "lastCheckedAt" TIMESTAMP(3),
+    "resolvedAt" TIMESTAMP(3),
     "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
     "updatedAt" TIMESTAMP(3) NOT NULL,
 
     CONSTRAINT "AccountHandoffAttempt_pkey" PRIMARY KEY ("id")
+);
+
+CREATE TABLE IF NOT EXISTS "ReleaseMandateAcknowledgement" (
+    "id" TEXT NOT NULL,
+    "tokenAllocationId" TEXT NOT NULL,
+    "mandateId" TEXT NOT NULL,
+    "acknowledgedByUserId" TEXT NOT NULL,
+    "acknowledgedAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "note" TEXT,
+
+    CONSTRAINT "ReleaseMandateAcknowledgement_pkey" PRIMARY KEY ("id")
 );
 
 -- Indexes ----------------------------------------------------------------------------------------
@@ -195,6 +216,10 @@ CREATE UNIQUE INDEX IF NOT EXISTS "ReleaseMandateAttempt_requestKey_key" ON "Rel
 CREATE UNIQUE INDEX IF NOT EXISTS "ReleaseMandateAttempt_nodeReceiptReference_key" ON "ReleaseMandateAttempt"("nodeReceiptReference");
 CREATE INDEX IF NOT EXISTS "ReleaseMandateAttempt_state_nextAttemptAt_idx" ON "ReleaseMandateAttempt"("state", "nextAttemptAt");
 CREATE INDEX IF NOT EXISTS "ReleaseMandateAttempt_tokenAllocationId_idx" ON "ReleaseMandateAttempt"("tokenAllocationId");
+CREATE UNIQUE INDEX IF NOT EXISTS "ReleaseMandateAttempt_mandateId_key" ON "ReleaseMandateAttempt"("mandateId");
+
+CREATE UNIQUE INDEX IF NOT EXISTS "ReleaseMandateAcknowledgement_mandateId_key" ON "ReleaseMandateAcknowledgement"("mandateId");
+CREATE INDEX IF NOT EXISTS "ReleaseMandateAcknowledgement_tokenAllocationId_idx" ON "ReleaseMandateAcknowledgement"("tokenAllocationId");
 
 CREATE UNIQUE INDEX IF NOT EXISTS "AccountHandoffAttempt_requestId_key" ON "AccountHandoffAttempt"("requestId");
 CREATE INDEX IF NOT EXISTS "AccountHandoffAttempt_userId_createdAt_idx" ON "AccountHandoffAttempt"("userId", "createdAt");
@@ -235,5 +260,11 @@ END $$;
 DO $$ BEGIN
   IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'AccountHandoffAttempt_userId_fkey') THEN
     ALTER TABLE "AccountHandoffAttempt" ADD CONSTRAINT "AccountHandoffAttempt_userId_fkey" FOREIGN KEY ("userId") REFERENCES "User"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
+  END IF;
+END $$;
+
+DO $$ BEGIN
+  IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'ReleaseMandateAcknowledgement_acknowledgedByUserId_fkey') THEN
+    ALTER TABLE "ReleaseMandateAcknowledgement" ADD CONSTRAINT "ReleaseMandateAcknowledgement_acknowledgedByUserId_fkey" FOREIGN KEY ("acknowledgedByUserId") REFERENCES "User"("id") ON DELETE RESTRICT ON UPDATE CASCADE;
   END IF;
 END $$;

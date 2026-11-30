@@ -373,7 +373,7 @@
           "Untyped 404 on a hold read is unconfirmed; typed NOT_FOUND is absence"
         ],
         "depends_on": ["money-kill-switches"],
-        "schema": "Migration 20261201000000_production_readiness_money_records: EconomicOutbox.valueKeyFingerprint varchar(12), null on rows dispatched before it existed."
+        "schema": "Migration 20261201000000_production_readiness_money_records: EconomicOutbox.valueKeyFingerprint varchar(12), null on rows dispatched before it existed. Also EconomicSettlement.valueKeyFingerprint varchar(12) and sendStartedAt (the dispatch claim and the send are separate transactions)."
       },
       {
         "id": "release-mandate-client",
@@ -409,7 +409,7 @@
           "Matured window on real Postgres, fake node: one mandate POST with the window key; a re-run sends the same key and bytes; an immature window sends nothing"
         ],
         "depends_on": ["money-kill-switches"],
-        "schema": "Migration 20261201000000_production_readiness_money_records: table ReleaseMandateAttempt (tokenAllocationId, holdId, windowKey unique, requestKey unique, state ReleaseMandateAttemptState PENDING|UNKNOWN|RELEASED|REFUSED, attemptCount, nextAttemptAt, leaseUntil, nodeReceiptReference unique, failureCode)."
+        "schema": "Migration 20261201000000_production_readiness_money_records: table ReleaseMandateAttempt (tokenAllocationId, holdId, windowKey unique, requestKey unique, state ReleaseMandateAttemptState PENDING|UNKNOWN|RELEASED|REFUSED, attemptCount, nextAttemptAt, leaseUntil, nodeReceiptReference unique, failureCode). Also ReleaseMandateAttempt.mandateId (unique), expiresAt (fixed at the first attempt so retries send identical bytes), requestPayloadHash, lastFailureMessage, state NEEDS_REVIEW; and table ReleaseMandateAcknowledgement (tokenAllocationId, mandateId unique, acknowledgedByUserId FK User, acknowledgedAt, note): revoked/cancelled mandate ids an operator acknowledged before a new release offer."
       },
       {
         "id": "handoff-restartable",
@@ -431,7 +431,7 @@
           "Declined handoff then a new attempt sends a different key; a retried attempt sends the same key; delivery=email accepted"
         ],
         "depends_on": ["uxqa-ready-member"],
-        "schema": "Migration 20261201000000_production_readiness_money_records: table AccountHandoffAttempt (userId, requestId unique, state AccountHandoffAttemptState REQUESTED|PENDING|APPROVING|APPROVED|DECLINED|EXPIRED, expiresAt; index userId+createdAt). Latest attempt = newest row for the user."
+        "schema": "Migration 20261201000000_production_readiness_money_records: table AccountHandoffAttempt (userId, requestId unique, state AccountHandoffAttemptState REQUESTED|PENDING|APPROVING|APPROVED|DECLINED|EXPIRED, expiresAt; index userId+createdAt). Latest attempt = newest row for the user. Also AccountHandoffAttempt.previousAttemptId (by id, no FK), lastCheckedAt, resolvedAt."
       },
       {
         "id": "ops-restore-drill",
