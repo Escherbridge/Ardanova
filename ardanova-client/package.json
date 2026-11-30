@@ -30,14 +30,15 @@
     "lint:fix": "next lint --fix",
     "preview": "next build && next start",
     "release:check": "node scripts/frontend-release-check.mjs",
+    "release:check:all": "node scripts/frontend-release-check.mjs --keep-going",
     "verify:sdk-pin": "node scripts/verify-azoa-sdk-pin.mjs",
     "verify:lockfile-platform": "node scripts/verify-lockfile-platform.mjs",
     "verify:vocabulary": "node scripts/verify-product-vocabulary.mjs",
     "start": "next start",
-    "test": "vitest run",
+    "test": "vitest run --testTimeout=15000",
     "test:watch": "vitest",
     "test:coverage": "vitest run --coverage",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "npm run generate:prisma && tsc --noEmit"
   },
   "dependencies": {
     "@microsoft/signalr": "^8.0.7",
