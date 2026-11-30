@@ -1,3 +1,4 @@
+using Microsoft.Extensions.Configuration;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -90,7 +91,10 @@ namespace ArdaNova.Application.Tests.Flows
                 _treasuryRepoMock.Object,
                 _treasuryTransactionRepoMock.Object,
                 _unitOfWorkMock.Object,
-                _mapper);
+                _mapper,
+                configuration: new Microsoft.Extensions.Configuration.ConfigurationBuilder()
+                    .AddInMemoryCollection(new Dictionary<string, string?> { ["Treasury:EnableManualLedger"] = "true" })
+                    .Build());
 
             _projectTokenService = new ProjectTokenService(
                 _configRepoMock.Object,

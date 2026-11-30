@@ -200,6 +200,11 @@ public class CommercialDocumentsController : ControllerBase
             return Ok(result.Value);
         }
 
+        if (result.Type == ArdaNova.Application.Common.Results.ResultType.Forbidden)
+        {
+            return StatusCode(StatusCodes.Status403Forbidden, new { message = result.Error });
+        }
+
         if (result.Error is not null && result.Error.Contains("not found", StringComparison.OrdinalIgnoreCase))
         {
             return NotFound(new { message = result.Error });

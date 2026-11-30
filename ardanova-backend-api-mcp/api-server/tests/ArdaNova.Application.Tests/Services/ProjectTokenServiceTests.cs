@@ -10,6 +10,7 @@ using ArdaNova.Domain.Models.Entities;
 using ArdaNova.Domain.Models.Enums;
 using MapsterMapper;
 using FluentAssertions;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 using Moq;
@@ -1218,8 +1219,24 @@ public class ProjectTokenServiceTests
             .Setup(u => u.SaveChangesAsync(It.IsAny<CancellationToken>()))
             .ReturnsAsync(1);
 
-        // Act
-        var result = await _sut.ProcessInvestorTrustProtectionAsync("config-1");
+        // Act: trust protection only runs when the operator has switched it on.
+        var sut = new ProjectTokenService(
+            _configRepoMock.Object,
+            _allocationRepoMock.Object,
+            _balanceRepoMock.Object,
+            _payoutRepoMock.Object,
+            _investmentRepoMock.Object,
+            _treasuryRepoMock.Object,
+            _unitOfWorkMock.Object,
+            _mapperMock.Object,
+            _tokenBalanceServiceMock.Object,
+            _treasuryServiceMock.Object,
+            _loggerMock.Object,
+            new Mock<IAzoaValueEligibilityService>().Object,
+            configuration: new ConfigurationBuilder()
+                .AddInMemoryCollection(new Dictionary<string, string?> { ["Treasury:EnableTrustProtection"] = "true" })
+                .Build());
+        var result = await sut.ProcessInvestorTrustProtectionAsync("config-1");
 
         // Assert
         result.IsSuccess.Should().BeTrue();
@@ -1242,13 +1259,13 @@ public class ProjectTokenServiceTests
 
         _investmentRepoMock.Verify(r => r.UpdateAsync(It.Is<ProjectInvestment>(i =>
             i.protectionAmount == 5000 &&
-            i.protectionPaidOut == true &&
-            i.protectionPaidAt != null
+            i.protectionPaidOut == false &&
+            i.protectionPaidAt == null
         ), It.IsAny<CancellationToken>()), Times.Once);
 
         _investmentRepoMock.Verify(r => r.UpdateAsync(It.Is<ProjectInvestment>(i =>
             i.protectionAmount == 2500 &&
-            i.protectionPaidOut == true
+            i.protectionPaidOut == false
         ), It.IsAny<CancellationToken>()), Times.Once);
     }
 

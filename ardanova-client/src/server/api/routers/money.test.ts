@@ -140,6 +140,40 @@ describe("money transport reaches the real actor-signed API boundary", () => {
     );
     expect(requests).toEqual([]);
   });
+  it("rejects a client-supplied fee or currency on invoices and payment requests", async () => {
+    const requests = fakeDotNetApi(() => dotNetAnswer(200, handoff));
+    const line = {
+      description: "Work",
+      quantity: 1,
+      unitPriceMinorUnits: 1000,
+      amountMinorUnits: 1000,
+    };
+    await refusalOf(
+      browser.money.createInvoice.mutate({
+        expectedSubject: "member-ada",
+        title: "Retainer",
+        lineItems: [line],
+        feeMinorUnits: 500,
+      } as never),
+    );
+    await refusalOf(
+      browser.money.createInvoice.mutate({
+        expectedSubject: "member-ada",
+        title: "Retainer",
+        lineItems: [line],
+        currencyCode: "EUR",
+      } as never),
+    );
+    await refusalOf(
+      browser.money.createPaymentRequest.mutate({
+        expectedSubject: "member-ada",
+        title: "Top-up",
+        amountMinorUnits: 100,
+        currencyCode: "EUR",
+      } as never),
+    );
+    expect(requests).toEqual([]);
+  });
 });
 
 describe("subject binding and money void forwarding", () => {

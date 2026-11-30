@@ -1,5 +1,6 @@
 namespace ArdaNova.API.Controllers;
 
+using ArdaNova.Application.Common;
 using ArdaNova.Application.Common.Results;
 using ArdaNova.Application.DTOs;
 using ArdaNova.Application.Services.Implementations;
@@ -8,6 +9,7 @@ using ArdaNova.API.Middleware;
 using ArdaNova.Domain.Models.Enums;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.Extensions.Configuration;
 
 [ApiController]
 [Route("api/[controller]")]
@@ -16,6 +18,7 @@ public class TreasuryController : ControllerBase
     private readonly ITreasuryService _treasuryService;
     private readonly IExchangeService _exchangeService;
     private readonly IProjectBuyBackReadModel? _projectBuyBack;
+    private readonly IConfiguration? _configuration;
 
     /// <summary>Shown when the wired treasury service cannot answer a project-scoped read.</summary>
     private const string ProjectReadUnavailable =
@@ -29,8 +32,10 @@ public class TreasuryController : ControllerBase
     public TreasuryController(
         ITreasuryService treasuryService,
         IExchangeService exchangeService,
-        IProjectBuyBackReadModel? projectBuyBack = null)
+        IProjectBuyBackReadModel? projectBuyBack = null,
+        IConfiguration? configuration = null)
     {
+        _configuration = configuration;
         _treasuryService = treasuryService;
         _exchangeService = exchangeService;
         _projectBuyBack = projectBuyBack;
@@ -57,6 +62,9 @@ public class TreasuryController : ControllerBase
         [FromQuery] string? projectId,
         CancellationToken ct)
     {
+        if (!ManualLedgerEnabled)
+            return StatusCode(StatusCodes.Status403Forbidden, new { error = AdminMoneySwitches.ManualLedgerRefusal });
+
         var result = await _treasuryService.ProcessFundingInflowAsync(usdAmount, projectId, ct);
         return ToActionResult(result);
     }
@@ -65,6 +73,9 @@ public class TreasuryController : ControllerBase
     [Authorize(Policy = AuthorizationPolicies.AdminApiKey)]
     public async Task<IActionResult> ApplyIndexFundReturn(CancellationToken ct)
     {
+        if (!ManualLedgerEnabled)
+            return StatusCode(StatusCodes.Status403Forbidden, new { error = AdminMoneySwitches.ManualLedgerRefusal });
+
         var result = await _treasuryService.ApplyIndexFundReturnAsync(ct);
         return ToActionResult(result);
     }
@@ -73,6 +84,9 @@ public class TreasuryController : ControllerBase
     [Authorize(Policy = AuthorizationPolicies.AdminApiKey)]
     public async Task<IActionResult> Rebalance([FromQuery] double requiredLiquid, CancellationToken ct)
     {
+        if (!ManualLedgerEnabled)
+            return StatusCode(StatusCodes.Status403Forbidden, new { error = AdminMoneySwitches.ManualLedgerRefusal });
+
         var result = await _treasuryService.RebalanceIfNeededAsync(requiredLiquid, ct);
         return ToActionResult(result);
     }
@@ -82,8 +96,19 @@ public class TreasuryController : ControllerBase
     public async Task<IActionResult> Reconcile(CancellationToken ct)
     {
         var result = await _treasuryService.ReconcileAsync(ct);
-        return ToActionResult(result);
+        if (result.IsSuccess)
+            return Ok(result.Value);
+
+        // Drift is a Conflict; a reconcile that cannot read or verify is "unavailable", not a bad request.
+        var reason = result.Code ?? ReconcileReasons.NodeUnavailable;
+        var body = new { error = result.Error, reason };
+        return result.Type == ResultType.Conflict
+            ? Conflict(body)
+            : StatusCode(StatusCodes.Status503ServiceUnavailable, body);
     }
+
+    /// <summary>Treasury:EnableManualLedger; absent means off.</summary>
+    private bool ManualLedgerEnabled => AdminMoneySwitches.IsOn(_configuration, AdminMoneySwitches.ManualLedgerKey);
 
     /// <summary>One project's balance of record, with the platform's policy split applied to it.</summary>
     [HttpGet("projects/{projectId}/status")]

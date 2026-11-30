@@ -144,8 +144,6 @@ export function CommercialCenter({
               createInvoice.mutateAsync({
                 expectedSubject,
                 title: draft.title,
-                currencyCode: draft.currencyCode,
-                feeMinorUnits: draft.feeMinorUnits,
                 lineItems: [
                   {
                     description: draft.description,
@@ -178,7 +176,6 @@ export function CommercialCenter({
                 expectedSubject,
                 title: draft.title,
                 amountMinorUnits: draft.amountMinorUnits,
-                currencyCode: draft.currencyCode,
                 memo: draft.memo,
               }),
             () => paymentRequests.refetch(),

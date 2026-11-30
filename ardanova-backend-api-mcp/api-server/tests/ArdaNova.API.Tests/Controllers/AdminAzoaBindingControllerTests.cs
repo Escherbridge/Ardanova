@@ -199,6 +199,16 @@ public class AdminAzoaBindingControllerTests
             emailVerified = emailVerified,
         };
 
+    private static IRepository<PayoutSaleQuote> NoLiveQuotes()
+    {
+        var quotes = new Mock<IRepository<PayoutSaleQuote>>();
+        quotes.Setup(item => item.FindAsync(
+                It.IsAny<System.Linq.Expressions.Expression<Func<PayoutSaleQuote, bool>>>(),
+                It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new List<PayoutSaleQuote>());
+        return quotes.Object;
+    }
+
     private static AdminAzoaBindingController MakeController(
         Mock<IRepository<User>> users,
         Mock<IUnitOfWork>? unitOfWork = null,
@@ -206,6 +216,13 @@ public class AdminAzoaBindingControllerTests
     {
         var controller = new AdminAzoaBindingController(
             users.Object,
+            new Mock<IRepository<EconomicSettlement>>().Object,
+            new Mock<IRepository<TokenAllocation>>().Object,
+            new Mock<IRepository<PayoutRequest>>().Object,
+            new Mock<IRepository<FundingIntent>>().Object,
+            new Mock<IRepository<TaskEscrow>>().Object,
+            NoLiveQuotes(),
+            new Mock<IRepository<PayoutSaleVoid>>().Object,
             (unitOfWork ?? new Mock<IUnitOfWork>()).Object,
             NullLogger<AdminAzoaBindingController>.Instance);
 

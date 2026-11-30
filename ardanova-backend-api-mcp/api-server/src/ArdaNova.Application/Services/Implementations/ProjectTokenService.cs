@@ -7,6 +7,7 @@ using System.Linq.Expressions;
 using System.Numerics;
 using System.Threading;
 using System.Threading.Tasks;
+using ArdaNova.Application.Common;
 using ArdaNova.Application.Common.Interfaces;
 using ArdaNova.Application.Common.Results;
 using ArdaNova.Application.DTOs;
@@ -98,6 +99,7 @@ public class ProjectTokenService : IProjectTokenService, IProjectTokenProvisioni
     private readonly IRepository<TaskCommerceAgreement>? _agreementRepo;
     private readonly IRepository<ProjectTask>? _taskRepo;
     private readonly string _chainType;
+    private readonly bool _trustProtectionEnabled;
     private readonly int _awardWindowDays;
 
     /// <summary>
@@ -150,6 +152,7 @@ public class ProjectTokenService : IProjectTokenService, IProjectTokenProvisioni
         _holds = holdGateways?.FirstOrDefault();
         _agreementRepo = agreementRepo;
         _taskRepo = taskRepo;
+        _trustProtectionEnabled = AdminMoneySwitches.IsOn(configuration, AdminMoneySwitches.TrustProtectionKey);
         _chainType = configuration?["Azoa:ChainType"] is { Length: > 0 } chainType
             ? chainType
             : DefaultChainType;
@@ -1725,6 +1728,15 @@ public class ProjectTokenService : IProjectTokenService, IProjectTokenProvisioni
         string projectTokenConfigId,
         CancellationToken ct = default)
     {
+        // Off: project failure still proceeds, but no payout promise is made (Treasury:EnableTrustProtection).
+        if (!_trustProtectionEnabled)
+        {
+            _logger.LogWarning(
+                "Trust protection skipped for project token config {ConfigId}: {Switch} is off.",
+                projectTokenConfigId, AdminMoneySwitches.TrustProtectionKey);
+            return Result<bool>.Success(true);
+        }
+
         var config = await _configRepo.GetByIdAsync(projectTokenConfigId, ct);
         if (config == null)
             return Result<bool>.NotFound($"Project token config {projectTokenConfigId} not found");
@@ -1756,6 +1768,26 @@ public class ProjectTokenService : IProjectTokenService, IProjectTokenProvisioni
             // Calculate protectionAmount = usdAmount * trustProtectionRate
             var protectionAmount = investment.usdAmount * treasury.trustProtectionRate;
 
+            // One payout per investment: (userId, requestKey) is unique in the database, so a re-run - or a
+            // concurrent one - cannot queue a second. Rows queued before the key existed have requestKey null and no
+            // investment id, so ONE live legacy row blocks the whole (user, config) pair (conservative; backfill is
+            // owed to the schema slice - see Application/Common/AGENTS.md "Admin money switches"). Only this code
+            // writes sourceTokenAmount == 0 (sales require > 0) with no ardaMinorUnits, so no unrelated payout matches.
+            var requestKey = $"trust-protection:{investment.id}";
+            var alreadyQueued = await _payoutRepo.ExistsAsync(
+                p => p.userId == investment.userId
+                    && (p.requestKey == requestKey
+                        || (p.requestKey == null
+                            && p.sourceProjectTokenConfigId == projectTokenConfigId
+                            && p.sourceTokenAmount == 0
+                            && p.ardaMinorUnits == null
+                            && p.holderClass == TokenHolderClass.INVESTOR
+                            && p.status != PayoutStatus.CANCELLED
+                            && p.status != PayoutStatus.FAILED)),
+                ct);
+            if (alreadyQueued)
+                continue;
+
             // Create PayoutRequest
             var payoutRequest = new PayoutRequest
             {
@@ -1767,15 +1799,14 @@ public class ProjectTokenService : IProjectTokenService, IProjectTokenProvisioni
                 status = PayoutStatus.PENDING,
                 holderClass = TokenHolderClass.INVESTOR,
                 gateStatusAtRequest = config.gateStatus,
+                requestKey = requestKey,
                 requestedAt = DateTime.UtcNow
             };
 
             await _payoutRepo.AddAsync(payoutRequest, ct);
 
-            // Update investment
+            // Owed, not paid: protectionPaidOut stays false until a payment-rail receipt exists.
             investment.protectionAmount = protectionAmount;
-            investment.protectionPaidOut = true;
-            investment.protectionPaidAt = DateTime.UtcNow;
             await _investmentRepo.UpdateAsync(investment, ct);
 
             totalProtection += protectionAmount;
@@ -1783,9 +1814,7 @@ public class ProjectTokenService : IProjectTokenService, IProjectTokenProvisioni
 
         await _unitOfWork.SaveChangesAsync(ct);
 
-        // Call ITreasuryService for index fund debit (via ProcessFundingInflowAsync with negative amount or custom method)
-        // Note: ITreasuryService doesn't have a direct debit method in the interface provided,
-        // so we'll log this for now. In production, you might need to add a DebitIndexFundAsync method.
+        // The treasury debit is not booked: no debit method exists and no rail moves this money.
         _logger.LogInformation(
             "Processed trust protection for {Count} investments ({Total} USD) for project token config {ConfigId}. " +
             "Treasury debit required: {Amount} USD",

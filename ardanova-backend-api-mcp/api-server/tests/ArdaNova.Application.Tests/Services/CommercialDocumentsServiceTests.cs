@@ -266,14 +266,17 @@ public class CommercialDocumentsServiceTests
     [Fact]
     public async Task InvoiceLifecycle_CreatePayVoidAndEnforceCrossActorIsolation()
     {
-        var (service, _, invoices, _, _, _, _) = CreateSut();
+        var (service, _, invoices, _, _, _, _) = CreateSut(new Dictionary<string, string?>
+        {
+            ["CommercialDocuments:AllowIssuerAttestedPay"] = "true",
+        });
 
         var created = await service.CreateInvoiceAsync(
             "actor_a",
             new CreateCommercialInvoiceRequest(
                 Title: "Milestone Sprint Retainer",
                 ProjectId: "proj_99",
-                CurrencyCode: "usd",
+                CurrencyCode: "eur",
                 LineItems: new[]
                 {
                     new InvoiceLineItemDto("Engineering Hours", 2, 15000, 30000),
@@ -286,8 +289,8 @@ public class CommercialDocumentsServiceTests
         inv.InvoiceNumber.Should().StartWith("INV-");
         inv.CurrencyCode.Should().Be("USD");
         inv.SubtotalMinorUnits.Should().Be(35000);
-        inv.FeeMinorUnits.Should().Be(500);
-        inv.TotalMinorUnits.Should().Be(35500);
+        inv.FeeMinorUnits.Should().Be(0, "a caller-supplied fee is ignored");
+        inv.TotalMinorUnits.Should().Be(35000);
         inv.Status.Should().Be(CommercialInvoiceStatuses.Open);
         inv.PaymentLinkUrl.Should().Contain("/access/invoice_pay?");
 
@@ -478,7 +481,10 @@ public class CommercialDocumentsServiceTests
     [Fact]
     public async Task GenerateAccountDocument_AggregatesActorSummaryAndMintsDownloadLink()
     {
-        var (service, _, _, _, _, _, payouts) = CreateSut();
+        var (service, _, _, _, _, _, payouts) = CreateSut(new Dictionary<string, string?>
+        {
+            ["CommercialDocuments:AllowIssuerAttestedPay"] = "true",
+        });
         await payouts.AddAsync(new PayoutRequest
         {
             id = "sale_77",
