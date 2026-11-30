@@ -205,8 +205,8 @@ export default async function Home() {
                       Solutionary Action · Shared Ownership · Social Ecology
                     </p>
                     <p className="mt-4 text-lg leading-relaxed md:text-xl">
-                      Not an endless scroll of outrage. ArdaNova is where
-                      people who care about a real-world problem bring together
+                      Not an endless scroll of outrage. ArdaNova is where people
+                      who care about a real-world problem bring together
                       collaborators, guilds, and community sponsors to plan it,
                       build it, govern it together, and agree terms for what is
                       shared.

@@ -39,7 +39,9 @@ describe("home economy banner", () => {
     const html = await renderHome();
     expect(html).toContain("ECONOMY: SIMULATED");
     expect(html).toContain("not a payment");
-    expect(String(health.mock.calls[0]?.[0])).toBe("http://backend.test/health");
+    expect(String(health.mock.calls[0]?.[0])).toBe(
+      "http://backend.test/health",
+    );
   });
 
   it("omits the sandbox claim when the backend reports a live economy", async () => {
