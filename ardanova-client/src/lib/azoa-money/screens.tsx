@@ -9,7 +9,6 @@ import {
   BalanceSummary,
   IdentomatVerificationRide,
   KycStep,
-  MoneyGate,
   SellUnitsForm,
   WithdrawForm,
   useCustodialAccount,
@@ -19,6 +18,7 @@ import { normalizeInternalReturnTo } from "~/lib/auth-navigation";
 import { ArdaMoneyProvider } from "./provider";
 import { AccountAccessStep } from "./access-step";
 import { ArdaConsentStatus } from "./consent-status";
+import { ArdaMoneyGate } from "./money-gate";
 import { ardaMoneySlots } from "./slots";
 import type { MoneyHolding, SignedAccessLink } from "./contracts";
 
@@ -49,7 +49,7 @@ export function AddFundsScreen() {
     <PageFrame title="Add funds">
       <ArdaMoneyProvider>
         <AccountAccessStep />
-        <MoneyGate>
+        <ArdaMoneyGate>
           <AddFundsForm
             currencyCode="USD"
             presets={[1000, 2500, 5000, 10000, 25000]}
@@ -57,7 +57,7 @@ export function AddFundsScreen() {
             max={1000000}
             returnedIntentId={params.get("intent")}
           />
-        </MoneyGate>
+        </ArdaMoneyGate>
         <Link
           className="inline-flex min-h-11 items-center underline"
           href="/settings/verification?returnTo=%2Fportfolio%2Fadd-funds"
@@ -137,7 +137,7 @@ export function WithdrawScreen({
     <PageFrame title={salesOnly ? "Sell units" : "Cash out"}>
       <ArdaMoneyProvider holding={holding}>
         <AccountAccessStep payout={!salesOnly} onApproved={refresh} />
-        <MoneyGate>
+        <ArdaMoneyGate>
           {!salesOnly ? (
             <>
               <BalanceSummary />
@@ -185,7 +185,7 @@ export function WithdrawScreen({
           ) : (
             <p>No project holdings are available to sell.</p>
           )}
-        </MoneyGate>
+        </ArdaMoneyGate>
         {!salesOnly && expectedSubject ? (
           <div className="space-y-2">
             {mintLink.error ? (
