@@ -129,6 +129,12 @@ the node call under the STORED key, then `RecordAsync` (same lock, applied only 
   or 409 `REQUEST_VOIDED`. Anything else (timeout, 5xx, 403, 404, 409 or 400 without a recognised code) stays open and
   is said to be unconfirmed, never "nothing was sent". A node row maps: Paid -> `PAID`, Reversed -> `REVERSED`,
   Refused/Returned -> `FAILED` (`NODE_REFUSED`/`NODE_RETURNED`), anything else -> `SUBMITTED` with the node id adopted.
+- **Gate refusals.** The node checks its gates (consent, KYB, account; `OffRampService.cs:325-343`) BEFORE it looks the key
+  up (claim at `:382`). So a coded gate 403 (`CONSENT_REQUIRED`, `KYB_REQUIRED`, `ACCOUNT_HOLDER_REQUIRED`,
+  `COUNSEL_APPROVAL_REQUIRED`) closes the intent as refused ONLY on the first send of a just-created intent
+  (`lastCheckedAt` still null, request created the row). On any replay it would hide an original that landed, so the
+  intent stays open and the member reads `GateOpenMessage`. An uncoded or unrecognised 401/403 is ambiguous; the client
+  folds a 401 into Forbidden, so both are logged at error level for operators and never shown as "nothing was sent".
 - **Node idempotency (AZOA `OffRampService.cs:353,390`, `FiatPayout.cs:252`).** A cash-out is keyed by SHA-256 of
   environment|network|subject|key: per member account, NOT per API key. A replay is honoured only for the tenant that
   drove the original (else 409 `REQUEST_KEY_IN_USE`), returns the existing row verbatim with its current status (a
