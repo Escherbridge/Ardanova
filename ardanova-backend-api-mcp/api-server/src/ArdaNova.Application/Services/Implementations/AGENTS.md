@@ -799,3 +799,41 @@ The signature proves who minted a link, not that using it is safe. A consumer mu
 3. The signed-in session matching the link's `ExternalSubject`.
 4. Return paths from the allow-list only, re-checked at consume.
 5. Revocation: a stored link record that can be cancelled (void an invoice, close an account, revoke consent).
+
+## Release mandates
+
+`ReleaseMandateService` asks AZOA (`api/hold-release-mandates`, contract A16) to release each matured,
+gate-liquid worker window. It is off unless `Azoa:EnableReleaseMandates=true`. The state lives in
+`TokenAllocation.workerHoldState`, and `updatedAt` serves as both the claim lease and the backoff.
+The node port is `Infrastructure/Azoa/AzoaReleaseMandateClient.cs`.
+
+- **Claim before call.** The row is claimed under a row lock and re-checked. Each claim is stamped with the clock
+  at the moment it is taken, not when the sweep started. The 15-minute lease is longer than the worst case for one
+  row (16 calls x 30 s).
+- **A 400 is not a refusal.** AZOA answers 400 for transient causes too: a busy hold, changed terms, a quote or
+  credential failure. If the response carries none of the recognised codes (`TERMS_CHANGED`, `HOLD_BUSY`,
+  `QUOTE_UNAVAILABLE`, `AUTHORITY_MISSING`), the row retries after one lease. Only `IMMUTABLE_CONFLICT`, or an
+  AZOA mandate that is `Revoked`/`Cancelled` in this period or `Active` but past its expiry, moves the row to
+  `ReleaseMandateNeedsReview`. A timeout, 5xx or 429 leaves it `Pending` with the same request.
+- **Re-arm.** `IReleaseMandateService.RearmAsync(allocationId)` moves NeedsReview back to Held. There is no
+  public route: an operator calls it from a DI scope (an admin job or a one-off console). If the mandate expired
+  while still Active, revoke it on AZOA first, because it still blocks the hold.
+- **Mandate ids belong to AZOA.** Before offering, the client adopts any mandate that AZOA's owner list
+  (`GET api/hold-release-mandates`, up to 10 pages) shows for the window's hold record. It never predicts the id.
+- **Expiry periods.** `ExpiryFor(notBefore, now, days)` counts periods of `ExpiryDays` from the window instant. It
+  skips any period with less than one day left, and the request id includes the period number. A retry in the
+  same period therefore sends identical bytes. A later period sends a new request, and only when AZOA lists no
+  live mandate for the hold. AZOA also allows only one active mandate per hold. An old window is never offered
+  already expired.
+- **Gaps for the schema slice.** `ReleaseMandateAttempt` (`attemptCount`, `nextAttemptAt`, `leaseUntil`, receipt
+  reference) would replace `updatedAt` as lease and backoff, and would let `NotReady` stop after a bounded number
+  of attempts. Today it retries every lease, with no limit.
+
+**Must hold BEFORE the switch is turned on:**
+
+1. Liquidity must require the node's release. `UnitWindow.HasElapsed` (`TokenBalanceService.cs:56-62`) treats
+   units as liquid once the date passes, whatever `workerHoldState` says. A member could then sell or cash out
+   units AZOA still holds. Owner: slice `hold-and-mirror-integrity`.
+2. AZOA must expose `version` and `definitionHash` on the hold liability read, and confirm it checks the
+   recipient wallet against the beneficiary. Until then every attempt ends `AZOA_LIABILITY_TERMS_UNAVAILABLE`
+   and nothing is offered.

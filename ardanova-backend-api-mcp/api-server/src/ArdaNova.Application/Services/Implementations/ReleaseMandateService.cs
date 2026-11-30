@@ -4,13 +4,17 @@ using ArdaNova.Application.Services.Interfaces;
 using Microsoft.Extensions.Logging;
 
 /// <summary>
-/// Claim-then-call sweep over matured worker windows. Durable claim before every call, the same
-/// request id per window, and nothing recorded as released without AZOA's receipt.
+/// Claim-then-call sweep over matured worker windows. Durable claim before every call, a stable
+/// request per (window, expiry period), and nothing recorded as released without AZOA's receipt.
+/// See Services/Implementations/AGENTS.md §Release mandates.
 /// </summary>
 public sealed class ReleaseMandateService : IReleaseMandateService
 {
-    /// <summary>How long a claim fences other workers; also the poll interval for an Active mandate.</summary>
-    public static readonly TimeSpan ClaimLease = TimeSpan.FromMinutes(5);
+    /// <summary>
+    /// How long a claim fences other workers, and the retry backoff. Exceeds the worst case for one row:
+    /// up to 16 node calls (reserve assets, liability candidates, 10 mandate pages, offer, accept) x 30 s timeout = 8 min.
+    /// </summary>
+    public static readonly TimeSpan ClaimLease = TimeSpan.FromMinutes(15);
 
     private const int DefaultPageSize = 50;
     private const int DefaultMaximumPerRun = 200;
@@ -20,6 +24,7 @@ public sealed class ReleaseMandateService : IReleaseMandateService
     private readonly IReleaseMandateStore _store;
     private readonly IReleaseMandateNode? _node;
     private readonly ILogger<ReleaseMandateService> _logger;
+    private readonly TimeProvider _clock;
     private readonly int _pageSize;
     private readonly int _maximumPerRun;
 
@@ -28,25 +33,27 @@ public sealed class ReleaseMandateService : IReleaseMandateService
         IReleaseMandateStore store,
         IEnumerable<IReleaseMandateNode> nodes,
         ILogger<ReleaseMandateService> logger)
-        : this(releaseSwitch, store, nodes, logger, DefaultPageSize, DefaultMaximumPerRun)
+        : this(releaseSwitch, store, nodes, logger, TimeProvider.System, DefaultPageSize, DefaultMaximumPerRun)
     {
     }
 
-    /// <summary>Page size and per-run bound are explicit so tests can make the queue head matter.</summary>
+    /// <summary>Clock, page size and per-run bound are explicit so tests can drive them.</summary>
     public ReleaseMandateService(
         ReleaseMandateSwitch releaseSwitch,
         IReleaseMandateStore store,
         IEnumerable<IReleaseMandateNode> nodes,
         ILogger<ReleaseMandateService> logger,
+        TimeProvider clock,
         int pageSize,
         int maximumPerRun)
     {
-        _pageSize = pageSize;
-        _maximumPerRun = maximumPerRun;
         _switch = releaseSwitch ?? throw new ArgumentNullException(nameof(releaseSwitch));
         _store = store;
         _node = nodes.FirstOrDefault();
         _logger = logger;
+        _clock = clock;
+        _pageSize = pageSize;
+        _maximumPerRun = maximumPerRun;
     }
 
     /// <inheritdoc />
@@ -54,6 +61,10 @@ public sealed class ReleaseMandateService : IReleaseMandateService
         _switch.Enabled,
         _node is not null,
         !_switch.Enabled ? $"{ReleaseMandateSwitch.Key} is off." : _node is null ? TransportMissing : null);
+
+    /// <inheritdoc />
+    public async Task<bool> RearmAsync(string allocationId, CancellationToken ct = default)
+        => await _store.TransitionAsync(allocationId, ReleaseMandateStates.NeedsReview, AzoaHoldStates.Held, _clock.GetUtcNow(), synced: false, ct);
 
     /// <inheritdoc />
     public async Task<ReleaseMandateSweep> SweepAsync(DateTimeOffset now, CancellationToken ct = default)
@@ -67,7 +78,11 @@ public sealed class ReleaseMandateService : IReleaseMandateService
             return ReleaseMandateSweep.Nothing;
         }
 
-        int claimed = 0, activated = 0, released = 0, refused = 0, ambiguous = 0, notReady = 0;
+        // Every claim and transition is stamped with the clock as it reads THEN, shifted onto the sweep's
+        // timeline, so a row claimed late in a long sweep still gets a full lease.
+        var offset = now - _clock.GetUtcNow();
+        DateTimeOffset Now() => _clock.GetUtcNow() + offset;
+
         var work = new List<string>();
         ReleaseMandateCandidate? cursor = null;
         // Keyset paging: each page continues after the last row seen, so nothing at the head starves the rest.
@@ -80,43 +95,45 @@ public sealed class ReleaseMandateService : IReleaseMandateService
             cursor = page[^1];
         }
 
+        int claimed = 0, activated = 0, released = 0, review = 0, ambiguous = 0, notReady = 0;
         foreach (var id in work)
         {
             ct.ThrowIfCancellationRequested();
-            var claim = await _store.TryClaimAsync(id, now, ClaimLease, ct);
+            var claim = await _store.TryClaimAsync(id, Now(), ClaimLease, ct);
             if (claim is null)
                 continue;
             claimed++;
 
             var polling = claim.ClaimedState == ReleaseMandateStates.Active;
             var outcome = polling
-                ? await _node.ReadAsync(claim.Order, ct)
-                : await _node.EnsureMandateAsync(claim.Order, ct);
+                ? await _node.ReadAsync(claim.Order, Now(), ct)
+                : await _node.EnsureMandateAsync(claim.Order, Now(), ct);
 
             switch (outcome.Kind)
             {
                 case ReleaseMandateOutcomeKind.Released:
-                    if (await _store.TransitionAsync(id, claim.ClaimedState, ReleaseMandateStates.Released, now, synced: true, ct))
+                    if (await _store.TransitionAsync(id, claim.ClaimedState, ReleaseMandateStates.Released, Now(), synced: true, ct))
                         released++;
                     break;
                 case ReleaseMandateOutcomeKind.Active when !polling:
-                    if (await _store.TransitionAsync(id, claim.ClaimedState, ReleaseMandateStates.Active, now, synced: true, ct))
+                    if (await _store.TransitionAsync(id, claim.ClaimedState, ReleaseMandateStates.Active, Now(), synced: true, ct))
                         activated++;
                     break;
-                case ReleaseMandateOutcomeKind.Refused:
-                    _logger.LogWarning("AZOA refused the release mandate for allocation {AllocationId} window {HoldId}: {Reason}",
-                        id, claim.Order.WorkerHoldId, outcome.Reason);
-                    if (await _store.TransitionAsync(id, claim.ClaimedState, ReleaseMandateStates.Refused, now, synced: true, ct))
-                        refused++;
+                case ReleaseMandateOutcomeKind.NeedsReview:
+                    _logger.LogWarning("Release mandate for allocation {AllocationId} window {HoldId} needs review (mandate {MandateId}): {Reason}",
+                        id, claim.Order.WorkerHoldId, outcome.MandateId, outcome.Reason);
+                    if (await _store.TransitionAsync(id, claim.ClaimedState, ReleaseMandateStates.NeedsReview, Now(), synced: true, ct))
+                        review++;
                     break;
                 case ReleaseMandateOutcomeKind.NotReady:
-                    // Nothing was sent: the state is handed back and updatedAt backs the row off for one lease.
-                    _logger.LogWarning("Release mandate for allocation {AllocationId} not sent: {Reason}", id, outcome.Reason);
-                    await _store.TransitionAsync(id, claim.ClaimedState, claim.PreviousState, now, synced: false, ct);
+                    // No mandate came of this attempt: hand the state back; updatedAt backs the row off one lease.
+                    _logger.LogWarning("Release mandate for allocation {AllocationId} window {HoldId} not ready; retrying after backoff: {Reason}",
+                        id, claim.Order.WorkerHoldId, outcome.Reason);
+                    await _store.TransitionAsync(id, claim.ClaimedState, claim.PreviousState, Now(), synced: false, ct);
                     notReady++;
                     break;
                 case ReleaseMandateOutcomeKind.Ambiguous:
-                    // Stays claimed; the next sweep after the lease resends the same request id.
+                    // Stays claimed; after the lease the next sweep adopts or resends the same request.
                     _logger.LogWarning("Release mandate for allocation {AllocationId} outcome unknown; will retry: {Reason}",
                         id, outcome.Reason);
                     ambiguous++;
@@ -124,6 +141,6 @@ public sealed class ReleaseMandateService : IReleaseMandateService
             }
         }
 
-        return new ReleaseMandateSweep(claimed, activated, released, refused, ambiguous, notReady);
+        return new ReleaseMandateSweep(claimed, activated, released, review, ambiguous, notReady);
     }
 }

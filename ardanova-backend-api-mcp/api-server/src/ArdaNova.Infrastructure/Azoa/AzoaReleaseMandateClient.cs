@@ -17,8 +17,8 @@ using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 
 /// <summary>
-/// AZOA's <c>api/hold-release-mandates</c> door (contract A16): offer, accept and read one release
-/// mandate per worker window, keyed by a request id derived from (window hold id, window instant).
+/// AZOA's <c>api/hold-release-mandates</c> door (contract A16): find, offer, accept and read one release
+/// mandate per worker window. See Application/Services/Implementations/AGENTS.md §Release mandates.
 /// </summary>
 public sealed class AzoaReleaseMandateClient : IReleaseMandateNode
 {
@@ -27,12 +27,23 @@ public sealed class AzoaReleaseMandateClient : IReleaseMandateNode
     private const string AcceptPath = MandatesPath + "/accept";
     private const string ReserveAssetsPath = "/api/hold-commands/reserve-assets";
     private const string LiabilitiesPrefix = "/api/hold-commands/liabilities/";
-    private const string MandateDomain = "hold-release-mandate-v1";
-    private const string RequestDomain = "ardanova-release-mandate-v1";
+    private const string RequestDomain = "ardanova-release-mandate-v2";
+    private const int MandatePageSize = 100;
+    private const int MaximumMandatePages = 10;
+
+    /// <summary>A mandate is never offered with less than this much life left.</summary>
+    public static readonly TimeSpan MinimumMandateLife = TimeSpan.FromDays(1);
 
     /// <summary>Raised when AZOA's liability read lacks the hold version and definition hash an offer must quote.</summary>
     public const string LiabilityTermsUnavailable =
         "AZOA_LIABILITY_TERMS_UNAVAILABLE: the node's liability read does not expose the hold version and definition hash a mandate offer must quote.";
+
+    /// <summary>Node failure codes that mean "nothing was created; retrying later can succeed".</summary>
+    public static readonly IReadOnlySet<string> RetryableCodes =
+        new HashSet<string>(StringComparer.Ordinal) { "TERMS_CHANGED", "HOLD_BUSY", "QUOTE_UNAVAILABLE", "AUTHORITY_MISSING" };
+
+    /// <summary>Same request id, different bytes: retrying cannot fix it inside this period.</summary>
+    public const string ImmutableConflictCode = "IMMUTABLE_CONFLICT";
 
     private static readonly JsonSerializerOptions Wire = new() { DefaultIgnoreCondition = JsonIgnoreCondition.Never };
 
@@ -53,35 +64,49 @@ public sealed class AzoaReleaseMandateClient : IReleaseMandateNode
         _terms = terms;
     }
 
-    /// <summary>The stable request id for one (window hold, window instant). Same window, same id, forever.</summary>
-    public static Guid RequestIdFor(string chainType, string workerHoldId, DateTimeOffset notBefore)
+    /// <summary>
+    /// The expiry period an attempt at <paramref name="now"/> falls in: periods of <c>ExpiryDays</c> counted from
+    /// the window instant, skipping one that has less than <see cref="MinimumMandateLife"/> left.
+    /// Pure in (notBefore, now, period), so every retry in the same period computes the same answer.
+    /// </summary>
+    public static (long Period, DateTimeOffset ExpiresAt) ExpiryFor(DateTimeOffset notBefore, DateTimeOffset now, int expiryDays)
     {
-        var seed = $"{RequestDomain}|{chainType}|{workerHoldId}|{notBefore.UtcDateTime:yyyy-MM-ddTHH:mm:ssZ}";
+        var length = TimeSpan.FromDays(expiryDays);
+        var elapsed = now + MinimumMandateLife - notBefore;
+        var period = elapsed <= TimeSpan.Zero ? 0 : elapsed.Ticks / length.Ticks;
+        return (period, notBefore + TimeSpan.FromTicks(length.Ticks * (period + 1)));
+    }
+
+    /// <summary>The stable request id for one (window hold, window instant, expiry period).</summary>
+    public static Guid RequestIdFor(string chainType, string workerHoldId, DateTimeOffset notBefore, long period)
+    {
+        var seed = $"{RequestDomain}|{chainType}|{workerHoldId}|{notBefore.UtcDateTime:yyyy-MM-ddTHH:mm:ssZ}|{period}";
         var bytes = SHA256.HashData(Encoding.UTF8.GetBytes(seed))[..16];
         bytes[6] = (byte)((bytes[6] & 0x0F) | 0x50);
         bytes[8] = (byte)((bytes[8] & 0x3F) | 0x80);
         return new Guid(bytes, bigEndian: true);
     }
 
-    /// <summary>AZOA's mandate id for a request (node <c>HoldReleaseMandateIdentity.Id</c>); a plain tenant key carries no tenant.</summary>
-    public static string MandateIdFor(Guid actorUserId, Guid requestId)
-        => CanonicalHash(JsonSerializer.SerializeToElement(new { Domain = MandateDomain, Actor = actorUserId, Tenant = (Guid?)null, Request = requestId }));
-
     /// <inheritdoc />
-    public async Task<ReleaseMandateOutcome> EnsureMandateAsync(ReleaseMandateOrder order, CancellationToken ct = default)
+    public async Task<ReleaseMandateOutcome> EnsureMandateAsync(ReleaseMandateOrder order, DateTimeOffset now, CancellationToken ct = default)
     {
-        if (Prepare(order) is not { } prepared)
-            return ReleaseMandateOutcome.NotReady(DescribeUnready(order));
-        var (actor, requestId, mandateId) = prepared;
+        if (DescribeUnready(order) is { } unready)
+            return ReleaseMandateOutcome.NotReady(unready);
+        var actor = Guid.Parse(_settings.TenantId);
+        var (period, expiresAt) = ExpiryFor(order.NotBefore, now, _terms.ExpiryDays);
 
-        // Adopt first: a lost accept response must not produce a second offer.
-        var existing = await SendAsync<MandateViewWire>(HttpMethod.Get, MandatesPath + "/" + mandateId, null, ct);
-        if (existing.IsSuccess)
-            return FromView(existing.Value!, mandateId);
-        if (!IsDefinite(existing))
-            return ReleaseMandateOutcome.Ambiguous(mandateId, existing.Error ?? "Mandate read failed.");
+        var records = await RecordCandidatesAsync(order, actor, ct);
+        if (records.Outcome is { } noRecords)
+            return noRecords;
 
-        var liability = await ReadLiabilityAsync(order, actor, ct);
+        // Adopt first, using AZOA's own owner list: a lost accept response must not produce a second offer.
+        var found = await FindMandatesAsync(records.Ids!, ct);
+        if (found.Outcome is { } unreadable)
+            return unreadable;
+        if (Classify(found.Views!, now, expiresAt) is { } adopted)
+            return adopted;
+
+        var liability = await ReadLiabilityAsync(records.Ids!, ct);
         if (liability.Outcome is { } stop)
             return stop;
         var (recordId, hold) = (liability.RecordId!, liability.Hold!);
@@ -93,7 +118,7 @@ public sealed class AzoaReleaseMandateClient : IReleaseMandateNode
 
         var offerBody = JsonSerializer.Serialize(new OfferRequestWire
         {
-            RequestId = requestId,
+            RequestId = RequestIdFor(order.ChainType, order.WorkerHoldId, order.NotBefore, period),
             HoldVersion = hold.Version.Value,
             Terms = new TermsWire
             {
@@ -109,7 +134,7 @@ public sealed class AzoaReleaseMandateClient : IReleaseMandateNode
                     ChainType = hold.Asset.ChainType,
                 },
                 NotBefore = order.NotBefore,
-                ExpiresAt = order.NotBefore.AddDays(_terms.ExpiryDays),
+                ExpiresAt = expiresAt,
                 NativeCurrency = _terms.NativeCurrency!,
                 NativeDecimals = _terms.NativeDecimals!.Value,
                 MaximumCosts = new CostsWire
@@ -123,158 +148,161 @@ public sealed class AzoaReleaseMandateClient : IReleaseMandateNode
             },
         }, Wire);
 
-        var offer = await SendAsync<OfferViewWire>(HttpMethod.Post, OffersPath, offerBody, ct);
+        var offer = await SendAsync<OfferViewWire>(HttpMethod.Post, OffersPath, null, offerBody, ct);
         if (offer.IsFailure)
-            return IsDefinite(offer)
-                ? ReleaseMandateOutcome.Refused(mandateId, offer.Error ?? "AZOA refused the mandate offer.")
-                : ReleaseMandateOutcome.Ambiguous(mandateId, offer.Error ?? "Mandate offer outcome unknown.");
-        if (!string.Equals(offer.Value!.Id, mandateId, StringComparison.Ordinal) || string.IsNullOrWhiteSpace(offer.Value.RequestHash))
-            return ReleaseMandateOutcome.Ambiguous(mandateId, "AZOA answered the offer for a different mandate id.");
+            return Failed(offer, null, order, "offer");
+        // The mandate id is AZOA's answer, never a local prediction.
+        if (string.IsNullOrWhiteSpace(offer.Value!.Id) || string.IsNullOrWhiteSpace(offer.Value.RequestHash))
+            return ReleaseMandateOutcome.Ambiguous(null, "AZOA answered the offer without an id or request hash.");
 
         var acceptBody = JsonSerializer.Serialize(new AcceptWire { OfferId = offer.Value.Id!, RequestHash = offer.Value.RequestHash! }, Wire);
-        var accepted = await SendAsync<MandateViewWire>(HttpMethod.Post, AcceptPath, acceptBody, ct);
+        var accepted = await SendAsync<MandateViewWire>(HttpMethod.Post, AcceptPath, null, acceptBody, ct);
         if (accepted.IsFailure)
-            return IsDefinite(accepted)
-                ? ReleaseMandateOutcome.Refused(mandateId, accepted.Error ?? "AZOA refused the mandate acceptance.")
-                : ReleaseMandateOutcome.Ambiguous(mandateId, accepted.Error ?? "Mandate acceptance outcome unknown.");
-        return FromView(accepted.Value!, mandateId);
+            return Failed(accepted, offer.Value.Id, order, "accept");
+        return Classify([accepted.Value!], now, expiresAt)
+            ?? ReleaseMandateOutcome.Ambiguous(offer.Value.Id, $"AZOA accepted with status {accepted.Value!.Status ?? "missing"}.");
     }
 
     /// <inheritdoc />
-    public async Task<ReleaseMandateOutcome> ReadAsync(ReleaseMandateOrder order, CancellationToken ct = default)
+    public async Task<ReleaseMandateOutcome> ReadAsync(ReleaseMandateOrder order, DateTimeOffset now, CancellationToken ct = default)
     {
-        if (Prepare(order) is not { } prepared)
-            return ReleaseMandateOutcome.NotReady(DescribeUnready(order));
-        var read = await SendAsync<MandateViewWire>(HttpMethod.Get, MandatesPath + "/" + prepared.MandateId, null, ct);
-        // A failed status read never settles anything: the Active row simply waits for the next poll.
-        return read.IsSuccess
-            ? FromView(read.Value!, prepared.MandateId)
-            : ReleaseMandateOutcome.Ambiguous(prepared.MandateId, read.Error ?? "Mandate read failed.");
+        if (!Guid.TryParse(_settings.TenantId, out var actor) || actor == Guid.Empty)
+            return ReleaseMandateOutcome.Ambiguous(null, "Azoa:TenantId is not configured.");
+        var records = await RecordCandidatesAsync(order, actor, ct);
+        if (records.Outcome is not null)
+            return ReleaseMandateOutcome.Ambiguous(null, records.Outcome.Reason ?? "Reserve assets unreadable.");
+        var found = await FindMandatesAsync(records.Ids!, ct);
+        // A failed or empty status read never settles anything: the Active row waits for the next poll.
+        if (found.Outcome is not null)
+            return ReleaseMandateOutcome.Ambiguous(null, found.Outcome.Reason ?? "Mandate list unreadable.");
+        return Classify(found.Views!, now, currentExpiry: null)
+            ?? ReleaseMandateOutcome.Ambiguous(null, "AZOA lists no mandate for this window.");
     }
 
-    private (Guid Actor, Guid RequestId, string MandateId)? Prepare(ReleaseMandateOrder order)
+    /// <summary>
+    /// The node's answer for a window, from every mandate it lists for the window's hold:
+    /// a receipt wins, then a live mandate; an expired-but-Active one (it still blocks the hold) and a
+    /// terminal one from THIS period need an operator. Null means nothing to adopt: offer.
+    /// </summary>
+    private static ReleaseMandateOutcome? Classify(IReadOnlyList<MandateViewWire> views, DateTimeOffset now, DateTimeOffset? currentExpiry)
     {
-        if (!Guid.TryParse(_settings.TenantId, out var actor) || actor == Guid.Empty
-            || !_terms.IsComplete
-            || !Guid.TryParse(order.RecipientWalletId, out _) || string.IsNullOrWhiteSpace(order.RecipientWalletAddress)
-            || !Guid.TryParse(order.RecipientAvatarId, out _))
-            return null;
-        var requestId = RequestIdFor(order.ChainType, order.WorkerHoldId, order.NotBefore);
-        return (actor, requestId, MandateIdFor(actor, requestId));
+        if (views.FirstOrDefault(view => view.Status == "Completed" && !string.IsNullOrWhiteSpace(view.OperationId)) is { } receipt)
+            return new(ReleaseMandateOutcomeKind.Released, receipt.Id, receipt.OperationId, null);
+        if (views.FirstOrDefault(view => view.Status == "Active" && view.Terms?.ExpiresAt > now) is { } live)
+            return new(ReleaseMandateOutcomeKind.Active, live.Id, live.OperationId, null);
+        if (views.FirstOrDefault(view => view.Status == "Active") is { } expired)
+            return ReleaseMandateOutcome.NeedsReview(expired.Id, "AZOA mandate expired while still Active and blocks the hold; revoke it on AZOA, then re-arm.");
+        if (views.FirstOrDefault(view => view.Status is "Revoked" or "Cancelled"
+                && (currentExpiry is null || view.Terms?.ExpiresAt == currentExpiry)) is { } ended)
+            return ReleaseMandateOutcome.NeedsReview(ended.Id, $"AZOA mandate is {ended.Status}: {Truncate(ended.Detail)}");
+        return views.FirstOrDefault(view => view.Status == "Completed") is { } bare
+            ? ReleaseMandateOutcome.Ambiguous(bare.Id, "AZOA mandate Completed without an operation id is not a receipt.")
+            : null;
     }
 
-    private string DescribeUnready(ReleaseMandateOrder order)
+    /// <summary>
+    /// A 400 is not a refusal: AZOA answers 400 for transient causes too. Only IMMUTABLE_CONFLICT stops the row;
+    /// recognised retryable codes and an absent code retry after backoff. Anything else is unknown.
+    /// </summary>
+    private ReleaseMandateOutcome Failed<T>(Result<T> result, string? mandateId, ReleaseMandateOrder order, string step)
+    {
+        var reason = $"{step} {result.Code ?? "no code"}: {Truncate(result.Error)}";
+        _logger.LogWarning("AZOA mandate {Step} for allocation {AllocationId} window {HoldId} failed ({Type}, code {Code})",
+            step, order.AllocationId, order.WorkerHoldId, result.Type, result.Code ?? "none");
+        if (result.Type is not (ResultType.BadRequest or ResultType.ValidationError))
+            return ReleaseMandateOutcome.Ambiguous(mandateId, reason);
+        return result.Code == ImmutableConflictCode
+            ? ReleaseMandateOutcome.NeedsReview(mandateId, reason)
+            : ReleaseMandateOutcome.NotReady(reason);
+    }
+
+    private string? DescribeUnready(ReleaseMandateOrder order)
         => !Guid.TryParse(_settings.TenantId, out var actor) || actor == Guid.Empty ? "Azoa:TenantId is not configured."
             : !_terms.IsComplete ? $"{ReleaseMandateTerms.Section}:NativeCurrency and NativeDecimals are not configured."
-            : $"Worker for allocation {order.AllocationId} has no bound AZOA wallet and account.";
+            : !Guid.TryParse(order.RecipientWalletId, out _) || string.IsNullOrWhiteSpace(order.RecipientWalletAddress)
+                || !Guid.TryParse(order.RecipientAvatarId, out _)
+                ? $"Worker for allocation {order.AllocationId} has no bound AZOA wallet and account."
+            : null;
 
-    /// <summary>The window's liability on the node, found the same way the hold client finds it.</summary>
-    private async Task<(string? RecordId, LiabilityWire? Hold, ReleaseMandateOutcome? Outcome)> ReadLiabilityAsync(
+    /// <summary>The hold-record ids the window can have: one per network this tenant's reserve exposes on its rail.</summary>
+    private async Task<(IReadOnlyList<string>? Ids, ReleaseMandateOutcome? Outcome)> RecordCandidatesAsync(
         ReleaseMandateOrder order, Guid actor, CancellationToken ct)
     {
-        var assets = await SendAsync<List<ReserveAssetWire>>(HttpMethod.Get, ReserveAssetsPath, null, ct);
+        var assets = await SendAsync<List<ReserveAssetWire>>(HttpMethod.Get, ReserveAssetsPath, null, null, ct);
         if (assets.IsFailure)
-            return (null, null, ReleaseMandateOutcome.NotReady(assets.Error ?? "Reserve assets unreadable."));
+            return (null, ReleaseMandateOutcome.NotReady("Reserve assets unreadable: " + Truncate(assets.Error)));
+        var ids = assets.Value!.Select(item => item.Asset)
+            .Where(asset => asset is not null && string.Equals(asset.ChainType, order.ChainType, StringComparison.Ordinal))
+            .Select(asset => AzoaHoldRecordIdentity.For(order.ChainType, asset!.Network, asset.ProtocolIdentity, null, actor, order.WorkerHoldId))
+            .OfType<string>().Distinct().ToList();
+        return ids.Count == 0
+            ? (null, ReleaseMandateOutcome.NotReady($"AZOA exposes no reserve on {order.ChainType} for window {order.WorkerHoldId}."))
+            : (ids, null);
+    }
 
-        foreach (var asset in assets.Value!.Select(item => item.Asset).Where(item => item is not null
-                     && string.Equals(item.ChainType, order.ChainType, StringComparison.Ordinal)))
+    /// <summary>Every mandate AZOA lists for this owner whose terms name one of the window's records (bounded paging).</summary>
+    private async Task<(IReadOnlyList<MandateViewWire>? Views, ReleaseMandateOutcome? Outcome)> FindMandatesAsync(
+        IReadOnlyList<string> recordIds, CancellationToken ct)
+    {
+        var matches = new List<MandateViewWire>();
+        int? offset = 0;
+        for (var page = 0; page < MaximumMandatePages && offset is { } at; page++)
         {
-            var recordId = AzoaHoldRecordIdentity.For(order.ChainType, asset!.Network, asset.ProtocolIdentity, null, actor, order.WorkerHoldId);
-            if (recordId is null)
-                continue;
-            var read = await SendAsync<LiabilityWire>(HttpMethod.Get, LiabilitiesPrefix + recordId, null, ct);
+            var read = await SendAsync<MandatePageWire>(HttpMethod.Get, MandatesPath, $"?offset={at}&limit={MandatePageSize}", null, ct);
+            if (read.IsFailure)
+                return (null, ReleaseMandateOutcome.NotReady("Mandate list unreadable: " + Truncate(read.Error)));
+            matches.AddRange((read.Value!.Items ?? []).Where(view => view.Terms?.HoldRecordId is { } record && recordIds.Contains(record)));
+            offset = read.Value.NextOffset;
+        }
+
+        return offset is null
+            ? (matches, null)
+            : (null, ReleaseMandateOutcome.NotReady($"AZOA lists more than {MaximumMandatePages * MandatePageSize} mandates; cannot prove none exists for this window."));
+    }
+
+    private async Task<(string? RecordId, LiabilityWire? Hold, ReleaseMandateOutcome? Outcome)> ReadLiabilityAsync(
+        IReadOnlyList<string> recordIds, CancellationToken ct)
+    {
+        foreach (var recordId in recordIds)
+        {
+            var read = await SendAsync<LiabilityWire>(HttpMethod.Get, LiabilitiesPrefix + recordId, null, null, ct);
             if (read.IsSuccess && read.Value!.Asset is not null)
                 return (recordId, read.Value, null);
             if (read.IsFailure && read.Type != ResultType.NotFound)
-                return (null, null, ReleaseMandateOutcome.NotReady(read.Error ?? "Liability unreadable."));
+                return (null, null, ReleaseMandateOutcome.NotReady("Liability unreadable: " + Truncate(read.Error)));
         }
 
-        return (null, null, ReleaseMandateOutcome.NotReady($"AZOA holds no liability for window {order.WorkerHoldId}."));
+        return (null, null, ReleaseMandateOutcome.NotReady("AZOA holds no liability for this window."));
     }
 
-    /// <summary>Only AZOA's own receipt (Completed with an operation id) means released.</summary>
-    private static ReleaseMandateOutcome FromView(MandateViewWire view, string mandateId)
-        => view.Status switch
-        {
-            "Completed" when !string.IsNullOrWhiteSpace(view.OperationId)
-                => new(ReleaseMandateOutcomeKind.Released, mandateId, view.OperationId, null),
-            "Active" => new(ReleaseMandateOutcomeKind.Active, mandateId, view.OperationId, null),
-            "Cancelled" or "Revoked" or "Expired"
-                => ReleaseMandateOutcome.Refused(mandateId, $"AZOA mandate is {view.Status}: {view.Detail}"),
-            _ => ReleaseMandateOutcome.Ambiguous(mandateId, $"AZOA mandate status {view.Status ?? "missing"} is not a receipt."),
-        };
+    private static string Truncate(string? text) => text is null ? string.Empty : text.Length <= 200 ? text : text[..200];
 
-    /// <summary>A 400 from the node is a definite no-effect answer; everything else (timeout, 5xx, 429, auth) is not.</summary>
-    private static bool IsDefinite<T>(Result<T> result)
-        => result.Type is ResultType.BadRequest or ResultType.ValidationError;
-
-    private async Task<Result<T>> SendAsync<T>(HttpMethod method, string path, string? body, CancellationToken ct)
+    private async Task<Result<T>> SendAsync<T>(HttpMethod method, string path, string? query, string? body, CancellationToken ct)
     {
-        if (!IsAllowedPath(method, path))
+        // The guard runs on the bare path; the only query is two integers this class builds.
+        if (!IsAllowedPath(method, path, query))
             return Result<T>.Forbidden("The release-mandate client is restricted to its own routes.");
-        var message = new HttpRequestMessage(method, path);
+        var message = new HttpRequestMessage(method, path + query);
         if (body is not null)
             message.Content = new StringContent(body, Encoding.UTF8, "application/json");
         return await AzoaNodeClient.SendAsync<T>(_http, _logger, message, ct);
     }
 
-    /// <summary>Exact route allow-list: offers, accept, one mandate read, reserve assets, one liability read.</summary>
-    private static bool IsAllowedPath(HttpMethod method, string path)
+    /// <summary>Exact route allow-list: offers, accept, the owner mandate list, reserve assets, one liability read.</summary>
+    private static bool IsAllowedPath(HttpMethod method, string path, string? query)
     {
         if (!AzoaNodePathPolicy.IsSafeApiPath(path))
             return false;
         if (method == HttpMethod.Post)
-            return path is OffersPath or AcceptPath;
-        return path == ReserveAssetsPath
-            || (path.StartsWith(MandatesPath + "/", StringComparison.Ordinal) && IsHex64(path[(MandatesPath.Length + 1)..]))
-            || (path.StartsWith(LiabilitiesPrefix, StringComparison.Ordinal) && IsHex64(path[LiabilitiesPrefix.Length..]));
+            return query is null && path is OffersPath or AcceptPath;
+        if (path == MandatesPath)
+            return query is not null;
+        return query is null && (path == ReserveAssetsPath
+            || (path.StartsWith(LiabilitiesPrefix, StringComparison.Ordinal) && IsHex64(path[LiabilitiesPrefix.Length..])));
     }
 
     private static bool IsHex64(string value)
         => value.Length == 64 && value.All(character => char.IsAsciiDigit(character) || character is >= 'a' and <= 'f');
-
-    // Canonical JSON (ordinal key sort) + SHA-256, as node CanonicalJson.Hash.
-    private static string CanonicalHash(JsonElement value)
-    {
-        using var stream = new MemoryStream();
-        using (var writer = new Utf8JsonWriter(stream))
-            WriteCanonical(writer, value);
-        return Convert.ToHexStringLower(SHA256.HashData(stream.ToArray()));
-    }
-
-    private static void WriteCanonical(Utf8JsonWriter writer, JsonElement value)
-    {
-        switch (value.ValueKind)
-        {
-            case JsonValueKind.Object:
-                writer.WriteStartObject();
-                foreach (var property in value.EnumerateObject().OrderBy(item => item.Name, StringComparer.Ordinal))
-                {
-                    writer.WritePropertyName(property.Name);
-                    WriteCanonical(writer, property.Value);
-                }
-                writer.WriteEndObject();
-                break;
-            case JsonValueKind.Array:
-                writer.WriteStartArray();
-                foreach (var item in value.EnumerateArray())
-                    WriteCanonical(writer, item);
-                writer.WriteEndArray();
-                break;
-            case JsonValueKind.Number:
-                writer.WriteRawValue(value.GetRawText());
-                break;
-            case JsonValueKind.String:
-                writer.WriteStringValue(value.GetString());
-                break;
-            case JsonValueKind.True or JsonValueKind.False:
-                writer.WriteBooleanValue(value.GetBoolean());
-                break;
-            default:
-                writer.WriteNullValue();
-                break;
-        }
-    }
 
     internal sealed class ReserveAssetWire
     {
@@ -355,8 +383,24 @@ public sealed class AzoaReleaseMandateClient : IReleaseMandateNode
     {
         [JsonPropertyName("id")] public string? Id { get; set; }
         [JsonPropertyName("status")] public string? Status { get; set; }
+        [JsonPropertyName("terms")] public MandateTermsReadWire? Terms { get; set; }
         [JsonPropertyName("operationId")] public string? OperationId { get; set; }
         [JsonPropertyName("detail")] public string? Detail { get; set; }
+    }
+
+    /// <summary>The parts of node <c>HoldReleaseMandateTerms</c> this client matches on.</summary>
+    internal sealed class MandateTermsReadWire
+    {
+        [JsonPropertyName("holdRecordId")] public string? HoldRecordId { get; set; }
+        [JsonPropertyName("notBefore")] public DateTimeOffset? NotBefore { get; set; }
+        [JsonPropertyName("expiresAt")] public DateTimeOffset? ExpiresAt { get; set; }
+    }
+
+    /// <summary>Node <c>HoldReleaseMandatePage</c>.</summary>
+    internal sealed class MandatePageWire
+    {
+        [JsonPropertyName("items")] public List<MandateViewWire>? Items { get; set; }
+        [JsonPropertyName("nextOffset")] public int? NextOffset { get; set; }
     }
 }
 
@@ -382,7 +426,7 @@ public sealed record ReleaseMandateTerms(
             Units("MaximumNetworkFeeBaseUnits"),
             Units("MaximumLockedBalanceBaseUnits"),
             Units("MaximumNonrefundableProtocolCostBaseUnits"),
-            int.TryParse(configuration[$"{Section}:ExpiryDays"], out var days) && days > 0 ? days : 30);
+            int.TryParse(configuration[$"{Section}:ExpiryDays"], out var days) && days > 1 ? days : 30);
     }
 }
 

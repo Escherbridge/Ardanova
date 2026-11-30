@@ -10,6 +10,9 @@ public interface IReleaseMandateService
 
     /// <summary>One bounded pass over worker windows: claim, call AZOA, record its answer. Off = no reads, no calls.</summary>
     Task<ReleaseMandateSweep> SweepAsync(DateTimeOffset now, CancellationToken ct = default);
+
+    /// <summary>Operator re-arm: moves a NeedsReview window back to Held so the next sweep retries it. No public route.</summary>
+    Task<bool> RearmAsync(string allocationId, CancellationToken ct = default);
 }
 
 /// <summary>The release-mandate switch, read once at boot. Anything but a literal true is off.</summary>
@@ -34,7 +37,7 @@ public sealed record ReleaseMandateCapability(bool Enabled, bool TransportBound,
 }
 
 /// <summary>Counts from one sweep, for logs and tests.</summary>
-public sealed record ReleaseMandateSweep(int Claimed, int Activated, int Released, int Refused, int Ambiguous, int NotReady)
+public sealed record ReleaseMandateSweep(int Claimed, int Activated, int Released, int NeedsReview, int Ambiguous, int NotReady)
 {
     public static readonly ReleaseMandateSweep Nothing = new(0, 0, 0, 0, 0, 0);
 }
@@ -48,8 +51,8 @@ public static class ReleaseMandateStates
     /// <summary>AZOA accepted the mandate; its worker releases at the window. Not yet released.</summary>
     public const string Active = "ReleaseMandateActive";
 
-    /// <summary>AZOA definitely refused (or cancelled) the mandate. Recorded once; an operator re-arms it.</summary>
-    public const string Refused = "ReleaseMandateRefused";
+    /// <summary>AZOA reported a terminal mandate (Revoked, Cancelled, expired) or a conflict. Waits for an operator re-arm.</summary>
+    public const string NeedsReview = "ReleaseMandateNeedsReview";
 
     /// <summary>AZOA's receipt says the window was released to the worker's wallet.</summary>
     public const string Released = "Released";
@@ -74,13 +77,13 @@ public enum ReleaseMandateOutcomeKind
     /// <summary>AZOA's receipt: mandate completed with an operation id.</summary>
     Released,
 
-    /// <summary>Definite refusal; nothing was created by this request.</summary>
-    Refused,
+    /// <summary>Terminal on AZOA, or a conflict retrying cannot fix. Operator re-arms.</summary>
+    NeedsReview,
 
-    /// <summary>Unknown whether AZOA acted (timeout, 5xx, rate limit, auth). Retry with the same key.</summary>
+    /// <summary>Unknown whether AZOA acted (timeout, 5xx, rate limit). Retry with the same key after the lease.</summary>
     Ambiguous,
 
-    /// <summary>Refused before any call (missing wallet, settings, or node terms). Nothing was sent.</summary>
+    /// <summary>No mandate exists from this attempt (refused before or by the node, transiently). Retry after backoff.</summary>
     NotReady,
 }
 
@@ -89,17 +92,17 @@ public sealed record ReleaseMandateOutcome(ReleaseMandateOutcomeKind Kind, strin
 {
     public static ReleaseMandateOutcome NotReady(string reason) => new(ReleaseMandateOutcomeKind.NotReady, null, null, reason);
     public static ReleaseMandateOutcome Ambiguous(string? mandateId, string reason) => new(ReleaseMandateOutcomeKind.Ambiguous, mandateId, null, reason);
-    public static ReleaseMandateOutcome Refused(string? mandateId, string reason) => new(ReleaseMandateOutcomeKind.Refused, mandateId, null, reason);
+    public static ReleaseMandateOutcome NeedsReview(string? mandateId, string reason) => new(ReleaseMandateOutcomeKind.NeedsReview, mandateId, null, reason);
 }
 
-/// <summary>AZOA's <c>api/hold-release-mandates</c> door. Every call for a window carries the same request id and bytes.</summary>
+/// <summary>AZOA's <c>api/hold-release-mandates</c> door. Within one expiry period every call for a window sends the same request id and bytes.</summary>
 public interface IReleaseMandateNode
 {
     /// <summary>Adopts an existing mandate for the window, else offers and accepts one.</summary>
-    Task<ReleaseMandateOutcome> EnsureMandateAsync(ReleaseMandateOrder order, CancellationToken ct = default);
+    Task<ReleaseMandateOutcome> EnsureMandateAsync(ReleaseMandateOrder order, DateTimeOffset now, CancellationToken ct = default);
 
     /// <summary>Reads the window's mandate for AZOA's receipt.</summary>
-    Task<ReleaseMandateOutcome> ReadAsync(ReleaseMandateOrder order, CancellationToken ct = default);
+    Task<ReleaseMandateOutcome> ReadAsync(ReleaseMandateOrder order, DateTimeOffset now, CancellationToken ct = default);
 }
 
 /// <summary>Row-locked claims and transitions over worker windows.</summary>

@@ -3,7 +3,6 @@ namespace ArdaNova.Application.Tests.Flows;
 using System.Collections.Concurrent;
 using System.Data.Common;
 using System.Net;
-using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 using ArdaNova.Application.Services.Implementations;
@@ -32,11 +31,14 @@ public sealed class ReleaseMandateFlowTests : IAsyncLifetime
     private static readonly Guid WorkerAvatar = Guid.Parse("1b2c3d4e-5f60-4718-8293-a4b5c6d7e8f9");
     private static readonly Guid WorkerWallet = Guid.Parse("9a8b7c6d-5e4f-4321-8fed-cba987654321");
     private static readonly DateTimeOffset Window = DateTimeOffset.Parse("2027-01-23T00:00:00Z");
-    private const string WindowHoldId = "award-alloc-1-window";
+    private static readonly TimeSpan AfterLease = ReleaseMandateService.ClaimLease + TimeSpan.FromMinutes(1);
 
     private DbContextOptions<ArdaNovaDbContext>? _options;
     private NpgsqlDataSource? _source;
-    private readonly FakeAzoa _azoa = new();
+    private readonly ManualClock _clock = new();
+    private readonly FakeAzoa _azoa;
+
+    public ReleaseMandateFlowTests() => _azoa = new FakeAzoa(_clock);
 
     public async Task InitializeAsync()
     {
@@ -61,11 +63,7 @@ public sealed class ReleaseMandateFlowTests : IAsyncLifetime
         db.Projects.Add(new Project { id = "project", slug = "mandate-project", title = "Mandate project", createdById = "owner", createdAt = now, updatedAt = now });
         db.ProjectTokenConfigs.Add(new ProjectTokenConfig { id = "config", projectId = "project", unitName = "Units",
             gateStatus = ProjectGateStatus.ACTIVE, createdAt = now, updatedAt = now });
-        db.TokenAllocations.Add(new TokenAllocation { id = "alloc-1", projectTokenConfigId = "config", recipientUserId = "worker",
-            tokenAmount = 500, status = AllocationStatus.DISTRIBUTED, holderClass = TokenHolderClass.CONTRIBUTOR,
-            holdChain = "Algorand", holdId = "award-alloc-1", holdState = AzoaHoldStates.ReleasedIntoHold,
-            workerHoldId = WindowHoldId, workerHoldState = AzoaHoldStates.Held, workerHoldReleasesAt = Window.UtcDateTime,
-            createdAt = now, updatedAt = now.AddDays(-60) });
+        db.TokenAllocations.Add(Allocation("alloc-1", Window));
         await db.SaveChangesAsync();
     }
 
@@ -102,7 +100,7 @@ public sealed class ReleaseMandateFlowTests : IAsyncLifetime
         await Service().SweepAsync(at);
 
         _azoa.Offers.Should().ContainSingle();
-        _azoa.Mandates.Should().ContainSingle().Which.Value.Should().Be("Active");
+        _azoa.Mandates.Should().ContainSingle().Which.Value.Status.Should().Be("Active");
         (await StateAsync()).Should().Be(ReleaseMandateStates.Active, "an accepted mandate is not yet a release");
 
         var offer = JsonDocument.Parse(_azoa.Offers[0]).RootElement;
@@ -111,14 +109,13 @@ public sealed class ReleaseMandateFlowTests : IAsyncLifetime
         offer.GetProperty("terms").GetProperty("recipient").GetProperty("ownerUserId").GetGuid().Should().Be(WorkerAvatar);
         offer.GetProperty("holdVersion").GetInt64().Should().Be(FakeAzoa.HoldVersion);
 
-        // Inside the lease nothing is re-polled; AZOA's worker then completes the release.
         await Service().SweepAsync(at.AddMinutes(1));
         _azoa.Complete("operation-1");
-        await Service().SweepAsync(at.AddMinutes(10));
+        await Service().SweepAsync(at + AfterLease);
 
         (await StateAsync()).Should().Be(ReleaseMandateStates.Released);
         await using var db = NewContext();
-        (await db.TokenAllocations.SingleAsync(row => row.id == "alloc-1")).holdSyncedAt.Should().Be(at.AddMinutes(10).UtcDateTime);
+        (await db.TokenAllocations.SingleAsync(row => row.id == "alloc-1")).holdSyncedAt.Should().Be((at + AfterLease).UtcDateTime);
         _azoa.Offers.Should().ContainSingle();
     }
 
@@ -127,50 +124,116 @@ public sealed class ReleaseMandateFlowTests : IAsyncLifetime
     {
         _azoa.TimeOutNextOffer = true;
         var at = Window.AddMinutes(1);
-        var first = await Service().SweepAsync(at);
-
-        first.Ambiguous.Should().Be(1);
-        (await StateAsync()).Should().Be(ReleaseMandateStates.Pending, "an unknown outcome is never reported as released or refused");
+        (await Service().SweepAsync(at)).Ambiguous.Should().Be(1);
+        (await StateAsync()).Should().Be(ReleaseMandateStates.Pending, "an unknown outcome is never reported as released");
 
         await Service().SweepAsync(at.AddMinutes(1));
         _azoa.Offers.Should().HaveCount(1, "the claim lease fences an in-flight attempt");
 
-        await Service().SweepAsync(at + ReleaseMandateService.ClaimLease + TimeSpan.FromMinutes(1));
+        await Service().SweepAsync(at + AfterLease);
         _azoa.Offers.Should().HaveCount(2);
-        _azoa.Offers[1].Should().Be(_azoa.Offers[0], "the retry resends the same request id and bytes");
+        _azoa.Offers[1].Should().Be(_azoa.Offers[0], "a retry in the same expiry period resends the same request id and bytes");
         _azoa.Mandates.Should().ContainSingle();
         (await StateAsync()).Should().Be(ReleaseMandateStates.Active);
     }
 
     [PostgresFact]
-    public async Task LostAcceptResponseIsAdoptedNotOfferedAgain()
+    public async Task LostAcceptResponseIsAdoptedFromAzoasListNotOfferedAgain()
     {
         _azoa.TimeOutNextAccept = true;
         var at = Window.AddMinutes(1);
         await Service().SweepAsync(at);
         (await StateAsync()).Should().Be(ReleaseMandateStates.Pending);
 
-        await Service().SweepAsync(at + ReleaseMandateService.ClaimLease + TimeSpan.FromMinutes(1));
+        await Service().SweepAsync(at + AfterLease);
 
         _azoa.Offers.Should().ContainSingle();
         _azoa.Mandates.Should().ContainSingle();
         (await StateAsync()).Should().Be(ReleaseMandateStates.Active);
     }
 
-    [PostgresFact]
-    public async Task DefiniteRefusalIsRecordedOnce()
+    [PostgresTheory]
+    [InlineData(null)]
+    [InlineData("TERMS_CHANGED")]
+    [InlineData("HOLD_BUSY")]
+    [InlineData("QUOTE_UNAVAILABLE")]
+    [InlineData("AUTHORITY_MISSING")]
+    public async Task TransientBadRequestStaysRetryableAndIsReleasedOnALaterSweep(string? code)
     {
-        _azoa.RefuseOffers = true;
+        _azoa.RefuseNextOffer = (code, "The original owned custody liability or beneficiary changed.");
         var at = Window.AddMinutes(1);
-        var sweep = await Service().SweepAsync(at);
+        var first = await Service().SweepAsync(at);
 
-        sweep.Refused.Should().Be(1);
-        (await StateAsync()).Should().Be(ReleaseMandateStates.Refused);
-        _azoa.Mandates.Should().BeEmpty();
+        first.NotReady.Should().Be(1);
+        (await StateAsync()).Should().Be(AzoaHoldStates.Held, "a 400 is not a refusal");
 
-        var callsAfterRefusal = _azoa.Calls.Count;
+        await Service().SweepAsync(at.AddMinutes(1));
+        _azoa.Offers.Should().HaveCount(1, "the row backs off for one lease");
+
+        await Service().SweepAsync(at + AfterLease);
+        (await StateAsync()).Should().Be(ReleaseMandateStates.Active);
+        _azoa.Mandates.Should().ContainSingle();
+    }
+
+    [PostgresFact]
+    public async Task TerminalMandateNeedsReviewAndIsReArmable()
+    {
+        var at = Window.AddMinutes(1);
+        await Service().SweepAsync(at);
+        _azoa.SetStatus("Revoked");
+
+        await Service().SweepAsync(at + AfterLease);
+        (await StateAsync()).Should().Be(ReleaseMandateStates.NeedsReview);
+        var callsInReview = _azoa.Calls.Count;
         await Service().SweepAsync(at.AddDays(1));
-        _azoa.Calls.Should().HaveCount(callsAfterRefusal, "a refused window is not retried until an operator re-arms it");
+        _azoa.Calls.Should().HaveCount(callsInReview, "a row in review is not retried until re-armed");
+
+        (await Service().RearmAsync("alloc-1")).Should().BeTrue();
+        (await StateAsync()).Should().Be(AzoaHoldStates.Held);
+
+        // The next expiry period offers a fresh request; AZOA's revoked mandate belongs to the old one.
+        var nextPeriod = Window.AddDays(31);
+        await Service().SweepAsync(nextPeriod);
+        _azoa.Offers.Should().HaveCount(2);
+        JsonDocument.Parse(_azoa.Offers[1]).RootElement.GetProperty("requestId").GetGuid()
+            .Should().NotBe(JsonDocument.Parse(_azoa.Offers[0]).RootElement.GetProperty("requestId").GetGuid());
+        (await StateAsync()).Should().Be(ReleaseMandateStates.Active);
+    }
+
+    [PostgresFact]
+    public async Task OldMaturedWindowIsNotOfferedAlreadyExpired()
+    {
+        var now = Window.AddDays(100);
+        await Service().SweepAsync(now);
+
+        var expiresAt = JsonDocument.Parse(_azoa.Offers.Single()).RootElement.GetProperty("terms").GetProperty("expiresAt").GetDateTimeOffset();
+        expiresAt.Should().BeAfter(now.AddDays(1));
+        (await StateAsync()).Should().Be(ReleaseMandateStates.Active);
+    }
+
+    [PostgresFact]
+    public async Task LongSweepGivesLateClaimsAFullLease()
+    {
+        await AddAsync(Allocation("alloc-2", Window.AddMinutes(5)));
+        _azoa.AdvanceClockOnFirstOffer = TimeSpan.FromMinutes(20);
+        var start = Window.AddMinutes(10);
+
+        (await Service().SweepAsync(start)).Claimed.Should().Be(2);
+        var second = await Service().SweepAsync(start + ReleaseMandateService.ClaimLease + TimeSpan.FromMinutes(1));
+
+        second.Claimed.Should().Be(0, "every row was stamped when it was actually claimed");
+    }
+
+    [PostgresFact]
+    public async Task MandateIdComesFromAzoaNotFromALocalPrediction()
+    {
+        var at = Window.AddMinutes(1);
+        await Service().SweepAsync(at);
+        _azoa.Complete("operation-9");
+        await Service().SweepAsync(at + AfterLease);
+
+        _azoa.Mandates.Keys.Should().ContainSingle().Which.Should().StartWith("node-assigned-");
+        (await StateAsync()).Should().Be(ReleaseMandateStates.Released);
     }
 
     [PostgresFact]
@@ -199,29 +262,6 @@ public sealed class ReleaseMandateFlowTests : IAsyncLifetime
         _azoa.Offers.Should().ContainSingle();
         _azoa.Mandates.Should().ContainSingle();
         (await StateAsync()).Should().Be(ReleaseMandateStates.Active);
-    }
-
-    [PostgresFact]
-    public void ContainerResolvesTheServiceSwitchedOffWithNoWorker()
-    {
-        var configuration = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
-        {
-            ["Azoa:BaseUrl"] = "https://azoa.invalid",
-            ["Azoa:ValueApiKey"] = "test-value-key",
-        }).Build();
-        var services = new ServiceCollection().AddLogging().AddApplication();
-        services.AddSingleton<IConfiguration>(configuration);
-        services.AddSingleton(Options.Create(new AzoaSettings()));
-        services.AddScoped(_ => NewContext());
-        services.AddAzoaReleaseMandates(configuration);
-
-        using var provider = services.BuildServiceProvider();
-        using var scope = provider.CreateScope();
-        var capability = scope.ServiceProvider.GetRequiredService<IReleaseMandateService>().Capability;
-
-        capability.Should().Be(new ReleaseMandateCapability(false, true, $"{ReleaseMandateSwitch.Key} is off."));
-        capability.Available.Should().BeFalse();
-        services.Should().NotContain(descriptor => descriptor.ServiceType == typeof(IHostedService));
     }
 
     [PostgresFact]
@@ -259,21 +299,17 @@ public sealed class ReleaseMandateFlowTests : IAsyncLifetime
 
         (await store.ListCandidatesAsync(Window.AddMinutes(2), ReleaseMandateService.ClaimLease, null, 10))
             .Should().BeEmpty("a claimed row backs off for one lease");
-        (await store.ListCandidatesAsync(Window.AddMinutes(7), ReleaseMandateService.ClaimLease, null, 10))
+        (await store.ListCandidatesAsync(Window.AddMinutes(1) + AfterLease, ReleaseMandateService.ClaimLease, null, 10))
             .Should().ContainSingle().Which.AllocationId.Should().Be("alloc-1");
     }
 
     [PostgresFact]
-    public async Task RefusedRowsLeaveTheQueueAndALaterRowIsReleased()
+    public async Task ConflictingRowsGoToReviewLeaveTheQueueAndALaterRowIsReleased()
     {
-        await using (var db = NewContext())
+        for (var index = 0; index < 3; index++)
         {
-            for (var index = 0; index < 3; index++)
-            {
-                db.TokenAllocations.Add(Allocation($"refused-{index}", Window.AddDays(-3 + index)));
-                _azoa.RefusedWindows.Add(Window.AddDays(-3 + index));
-            }
-            await db.SaveChangesAsync();
+            await AddAsync(Allocation($"conflict-{index}", Window.AddDays(-3 + index)));
+            _azoa.ConflictWindows.Add(Window.AddDays(-3 + index));
         }
 
         await Service(pageSize: 2, maximumPerRun: 2).SweepAsync(Window.AddMinutes(1));
@@ -282,18 +318,14 @@ public sealed class ReleaseMandateFlowTests : IAsyncLifetime
 
         (await StateAsync("alloc-1")).Should().Be(ReleaseMandateStates.Active);
         foreach (var index in Enumerable.Range(0, 3))
-            (await StateAsync($"refused-{index}")).Should().Be(ReleaseMandateStates.Refused);
-        _azoa.Offers.Should().HaveCount(4, "each refused window is offered exactly once");
+            (await StateAsync($"conflict-{index}")).Should().Be(ReleaseMandateStates.NeedsReview);
+        _azoa.Offers.Should().HaveCount(4, "each conflicting window is offered exactly once");
     }
 
     [PostgresFact]
     public async Task AmbiguousRowIsRetriedAfterBackoffWithoutBlockingOthers()
     {
-        await using (var db = NewContext())
-        {
-            db.TokenAllocations.Add(Allocation("stuck", Window.AddDays(-1)));
-            await db.SaveChangesAsync();
-        }
+        await AddAsync(Allocation("stuck", Window.AddDays(-1)));
         _azoa.TimeOutWindows.Add(Window.AddDays(-1));
 
         await Service(pageSize: 1, maximumPerRun: 2).SweepAsync(Window.AddMinutes(1));
@@ -303,9 +335,32 @@ public sealed class ReleaseMandateFlowTests : IAsyncLifetime
         await Service(pageSize: 1, maximumPerRun: 2).SweepAsync(Window.AddMinutes(2));
         _azoa.Offers.Should().HaveCount(2, "the stuck row is inside its backoff");
 
-        await Service(pageSize: 1, maximumPerRun: 2).SweepAsync(Window.AddMinutes(1) + ReleaseMandateService.ClaimLease + TimeSpan.FromMinutes(1));
+        await Service(pageSize: 1, maximumPerRun: 2).SweepAsync(Window.AddMinutes(1) + AfterLease);
         _azoa.Offers.Should().HaveCount(3, "after its backoff the stuck row is retried");
         (await StateAsync("stuck")).Should().Be(ReleaseMandateStates.Pending);
+    }
+
+    [PostgresFact]
+    public void ContainerResolvesTheServiceSwitchedOffWithNoWorker()
+    {
+        var configuration = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
+        {
+            ["Azoa:BaseUrl"] = "https://azoa.invalid",
+            ["Azoa:ValueApiKey"] = "test-value-key",
+        }).Build();
+        var services = new ServiceCollection().AddLogging().AddApplication();
+        services.AddSingleton<IConfiguration>(configuration);
+        services.AddSingleton(Options.Create(new AzoaSettings()));
+        services.AddScoped(_ => NewContext());
+        services.AddAzoaReleaseMandates(configuration);
+
+        using var provider = services.BuildServiceProvider();
+        using var scope = provider.CreateScope();
+        var capability = scope.ServiceProvider.GetRequiredService<IReleaseMandateService>().Capability;
+
+        capability.Should().Be(new ReleaseMandateCapability(false, true, $"{ReleaseMandateSwitch.Key} is off."));
+        capability.Available.Should().BeFalse();
+        services.Should().NotContain(descriptor => descriptor.ServiceType == typeof(IHostedService));
     }
 
     private static TokenAllocation Allocation(string id, DateTimeOffset releasesAt, string config = "config") => new()
@@ -317,7 +372,14 @@ public sealed class ReleaseMandateFlowTests : IAsyncLifetime
         createdAt = DateTime.UtcNow, updatedAt = DateTime.UtcNow.AddDays(-60),
     };
 
-    private IReleaseMandateService Service(ReleaseMandateSwitch? releaseSwitch = null, ArdaNovaDbContext? context = null,
+    private async Task AddAsync(TokenAllocation allocation)
+    {
+        await using var db = NewContext();
+        db.TokenAllocations.Add(allocation);
+        await db.SaveChangesAsync();
+    }
+
+    private ReleaseMandateService Service(ReleaseMandateSwitch? releaseSwitch = null, ArdaNovaDbContext? context = null,
         int pageSize = 50, int maximumPerRun = 200)
     {
         var settings = Options.Create(new AzoaSettings { TenantId = Tenant.ToString(), ChainType = "Algorand" });
@@ -326,7 +388,7 @@ public sealed class ReleaseMandateFlowTests : IAsyncLifetime
         var client = new AzoaReleaseMandateClient(http, NullLogger<AzoaReleaseMandateClient>.Instance, settings, terms);
         return new ReleaseMandateService(releaseSwitch ?? new ReleaseMandateSwitch(true),
             new EfReleaseMandateStore(context ?? NewContext(), settings), [client], NullLogger<ReleaseMandateService>.Instance,
-            pageSize, maximumPerRun);
+            _clock, pageSize, maximumPerRun);
     }
 
     private async Task<string?> StateAsync(string id = "alloc-1")
@@ -340,6 +402,14 @@ public sealed class ReleaseMandateFlowTests : IAsyncLifetime
         var builder = new DbContextOptionsBuilder<ArdaNovaDbContext>(_options!);
         if (interceptor is not null) builder.AddInterceptors(interceptor);
         return new ArdaNovaDbContext(builder.Options);
+    }
+
+    /// <summary>A clock the fake node can move forward mid-sweep.</summary>
+    private sealed class ManualClock : TimeProvider
+    {
+        private DateTimeOffset _now = DateTimeOffset.Parse("2026-12-01T00:00:00Z");
+        public void Advance(TimeSpan by) => _now += by;
+        public override DateTimeOffset GetUtcNow() => _now;
     }
 
     /// <summary>
@@ -365,67 +435,84 @@ public sealed class ReleaseMandateFlowTests : IAsyncLifetime
         }
     }
 
-    /// <summary>AZOA's hold-release-mandate door and hold reads, at the HTTP edge. Idempotent by request id like the node.</summary>
-    private sealed class FakeAzoa : HttpMessageHandler
+    private sealed record FakeMandate(string RecordId, DateTimeOffset NotBefore, DateTimeOffset ExpiresAt)
+    {
+        public string Status { get; set; } = "Active";
+        public string? OperationId { get; set; }
+    }
+
+    /// <summary>
+    /// AZOA's hold-release-mandate door and hold reads at the HTTP edge. Idempotent by request id like the node;
+    /// mandate ids are node-assigned and unpredictable, as a tenant-bearing credential would make them.
+    /// </summary>
+    private sealed class FakeAzoa(ManualClock clock) : HttpMessageHandler
     {
         public const long HoldVersion = 3;
-        public readonly ConcurrentQueue<string> CallLog = new();
+        private readonly ConcurrentQueue<string> _calls = new();
         public readonly List<string> Offers = [];
-        public readonly ConcurrentDictionary<string, string> Mandates = new();
-        private readonly ConcurrentDictionary<string, string> _offerBodies = new();
-        private string? _operationId;
-        public bool TimeOutNextOffer, TimeOutNextAccept, RefuseOffers, ExposeHoldTerms = true;
-        public readonly HashSet<DateTimeOffset> RefusedWindows = [], TimeOutWindows = [];
-        public IReadOnlyList<string> Calls => CallLog.ToList();
+        public readonly ConcurrentDictionary<string, FakeMandate> Mandates = new();
+        private readonly ConcurrentDictionary<Guid, (string Id, string Body)> _offers = new();
+        public bool TimeOutNextOffer, TimeOutNextAccept, ExposeHoldTerms = true;
+        public (string? Code, string Message)? RefuseNextOffer;
+        public TimeSpan? AdvanceClockOnFirstOffer;
+        public readonly HashSet<DateTimeOffset> ConflictWindows = [], TimeOutWindows = [];
+        public IReadOnlyList<string> Calls => _calls.ToList();
 
         public void Complete(string operationId)
         {
-            _operationId = operationId;
-            foreach (var key in Mandates.Keys) Mandates[key] = "Completed";
+            foreach (var mandate in Mandates.Values) { mandate.Status = "Completed"; mandate.OperationId = operationId; }
+        }
+
+        public void SetStatus(string status)
+        {
+            foreach (var mandate in Mandates.Values) mandate.Status = status;
         }
 
         protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
         {
             var path = request.RequestUri!.AbsolutePath;
             var body = request.Content is null ? null : await request.Content.ReadAsStringAsync(cancellationToken);
-            CallLog.Enqueue($"{request.Method} {path}");
+            _calls.Enqueue($"{request.Method} {request.RequestUri.PathAndQuery}");
             if (request.Method == HttpMethod.Get && path == "/api/hold-commands/reserve-assets")
                 return Ok(new[] { new { asset = Asset } });
             if (request.Method == HttpMethod.Get && path.StartsWith("/api/hold-commands/liabilities/"))
                 return Ok(new
                 {
-                    holdId = WindowHoldId, asset = Asset, quantityBaseUnits = "500", state = "Held",
+                    holdId = "window", asset = Asset, quantityBaseUnits = "10", state = "Held",
                     beneficiaryUserId = WorkerAvatar, activeReleaseMandateId = (string?)null,
                     version = ExposeHoldTerms ? HoldVersion : (long?)null,
                     definitionHash = ExposeHoldTerms ? new string('d', 64) : null,
                 });
-            if (request.Method == HttpMethod.Get && path.StartsWith("/api/hold-release-mandates/"))
-            {
-                var id = path["/api/hold-release-mandates/".Length..];
-                return Mandates.TryGetValue(id, out var status) ? Ok(View(id, status)) : Refuse("The original release mandate is unavailable.");
-            }
+            if (request.Method == HttpMethod.Get && path == "/api/hold-release-mandates")
+                return Ok(new { items = Mandates.Select(pair => View(pair.Key, pair.Value)).ToArray(), nextOffset = (int?)null });
             if (request.Method == HttpMethod.Post && path == "/api/hold-release-mandates/offers")
             {
                 lock (Offers) Offers.Add(body!);
-                var notBefore = JsonDocument.Parse(body!).RootElement.GetProperty("terms").GetProperty("notBefore").GetDateTimeOffset();
+                var root = JsonDocument.Parse(body!).RootElement;
+                var terms = root.GetProperty("terms");
+                var notBefore = terms.GetProperty("notBefore").GetDateTimeOffset();
+                if (AdvanceClockOnFirstOffer is { } advance) { AdvanceClockOnFirstOffer = null; clock.Advance(advance); }
+                if (RefuseNextOffer is { } refusal) { RefuseNextOffer = null; return Refuse(refusal.Code, refusal.Message); }
                 if (TimeOutWindows.Contains(notBefore)) throw new TaskCanceledException("timeout");
-                if (RefusedWindows.Contains(notBefore)) return Refuse("The original owned custody liability or beneficiary changed.");
-                if (RefuseOffers) return Refuse("The original owned custody liability or beneficiary changed.");
-                var requestId = JsonDocument.Parse(body!).RootElement.GetProperty("requestId").GetGuid();
-                var id = NodeMandateId(requestId);
-                if (_offerBodies.GetOrAdd(id, body!) != body) return Refuse("This original mandate request has different immutable terms.");
+                if (ConflictWindows.Contains(notBefore)) return Refuse("IMMUTABLE_CONFLICT", "This original mandate request has different immutable terms.");
+                var requestId = root.GetProperty("requestId").GetGuid();
+                var offer = _offers.GetOrAdd(requestId, _ => ("node-assigned-" + Guid.NewGuid().ToString("N"), body!));
+                if (offer.Body != body) return Refuse("IMMUTABLE_CONFLICT", "This original mandate request has different immutable terms.");
                 if (TimeOutNextOffer) { TimeOutNextOffer = false; throw new TaskCanceledException("timeout"); }
-                return Ok(new { id, requestHash = "hash-" + id });
+                return Ok(new { id = offer.Id, requestHash = "hash-" + offer.Id });
             }
             if (request.Method == HttpMethod.Post && path == "/api/hold-release-mandates/accept")
             {
                 var accept = JsonDocument.Parse(body!).RootElement;
                 var id = accept.GetProperty("offerId").GetString()!;
-                if (!_offerBodies.ContainsKey(id) || accept.GetProperty("requestHash").GetString() != "hash-" + id)
-                    return Refuse("The exact mandate disclosure or current owner authority changed.");
-                var status = Mandates.GetOrAdd(id, "Active");
+                var offer = _offers.Values.SingleOrDefault(item => item.Id == id);
+                if (offer.Id is null || accept.GetProperty("requestHash").GetString() != "hash-" + id)
+                    return Refuse(null, "The exact mandate disclosure or current owner authority changed.");
+                var terms = JsonDocument.Parse(offer.Body).RootElement.GetProperty("terms");
+                var mandate = Mandates.GetOrAdd(id, _ => new FakeMandate(terms.GetProperty("holdRecordId").GetString()!,
+                    terms.GetProperty("notBefore").GetDateTimeOffset(), terms.GetProperty("expiresAt").GetDateTimeOffset()));
                 if (TimeOutNextAccept) { TimeOutNextAccept = false; throw new TaskCanceledException("timeout"); }
-                return Ok(View(id, status));
+                return Ok(View(id, mandate));
             }
             return new HttpResponseMessage(HttpStatusCode.NotFound);
         }
@@ -435,20 +522,17 @@ public sealed class ReleaseMandateFlowTests : IAsyncLifetime
             chainType = "Algorand", network = "Testnet", protocolIdentity = "algorand-asa-v1", assetId = "123456", holdingAddress = "HOLDINGADDRESS",
         };
 
-        private object View(string id, string status) => new
+        private static object View(string id, FakeMandate mandate) => new
         {
-            id, version = 1, status, operationId = status == "Completed" ? _operationId : null, detail = (string?)null,
+            id, version = 1, status = mandate.Status,
+            terms = new { holdRecordId = mandate.RecordId, notBefore = mandate.NotBefore, expiresAt = mandate.ExpiresAt },
+            operationId = mandate.OperationId, detail = (string?)null,
         };
-
-        // Node HoldReleaseMandateIdentity.Id, written out literally: canonical JSON, ordinal keys, SHA-256 lowercase hex.
-        private static string NodeMandateId(Guid requestId)
-            => Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(
-                $"{{\"Actor\":\"{Tenant:D}\",\"Domain\":\"hold-release-mandate-v1\",\"Request\":\"{requestId:D}\",\"Tenant\":null}}")));
 
         private static HttpResponseMessage Ok(object result)
             => new(HttpStatusCode.OK) { Content = new StringContent(JsonSerializer.Serialize(new { isError = false, result }), Encoding.UTF8, "application/json") };
 
-        private static HttpResponseMessage Refuse(string message)
-            => new(HttpStatusCode.BadRequest) { Content = new StringContent(JsonSerializer.Serialize(new { isError = true, message }), Encoding.UTF8, "application/json") };
+        private static HttpResponseMessage Refuse(string? code, string message)
+            => new(HttpStatusCode.BadRequest) { Content = new StringContent(JsonSerializer.Serialize(new { isError = true, code, message }), Encoding.UTF8, "application/json") };
     }
 }
