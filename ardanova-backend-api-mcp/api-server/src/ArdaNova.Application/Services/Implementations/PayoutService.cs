@@ -754,10 +754,15 @@ namespace ArdaNova.Application.Services.Implementations
             if (!CashOutIntentStore.IsOpen(recorded) || CashOutIntentStore.NeedsReview(recorded))
                 return StoredAnswer(recorded);
 
-            return answer.IsSuccess
-                ? Result<CashOutRecord>.Success(CashOutIntentStore.ViewOf(recorded, answer.Value))
-                // Not known: said as such (never "nothing was sent"); the intent stays open and its saved key replays it.
-                : Result<CashOutRecord>.Failure(WithdrawalOutcomeUnknown).WithCode(answer.Code);
+            if (answer.IsSuccess)
+                return Result<CashOutRecord>.Success(CashOutIntentStore.ViewOf(recorded, answer.Value));
+
+            // A typed gate refusal (setup, consent) keeps its kind and code so the caller can act; the intent still stays open.
+            if (answer.Type is ResultType.Forbidden or ResultType.Unauthorized)
+                return answer;
+
+            // Not known: said as such (never "nothing was sent"); the intent stays open and its saved key replays it.
+            return Result<CashOutRecord>.Failure(WithdrawalOutcomeUnknown).WithCode(answer.Code);
         }
 
         /// <summary>What a replay of a non-open (or under-review) intent answers, from the stored row alone.</summary>
