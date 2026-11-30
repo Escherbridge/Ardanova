@@ -22,6 +22,26 @@ public sealed class CommercialDocumentsService : ICommercialDocumentsService
     private const string PaymentRequestNumberPrefix = "REQ-";
     private const int DefaultLinkExpiryMinutes = 15;
     private const int MaxLinkExpiryMinutes = 120;
+    // Keys mirror MoneySwitches.CashOutKey / OnRampKey; a test pins them together.
+    public const string CashOutSwitchKey = "Azoa:EnableCashOut";
+    public const string OnRampSwitchKey = "Azoa:OnRamp:Enabled";
+    public const string AccessLinkScopeRefusal = "This kind of access link cannot be created from here.";
+    public const string AccessLinkTargetRefusal = "That access link cannot be created for this resource.";
+    public const string AccessLinkSwitchRefusal = "That access link is switched off on this deployment.";
+
+    // Scopes a member may ask for; kyc and add_funds are server-minted only (no member flow asks for them).
+    private static readonly IReadOnlySet<string> MemberMintableScopes = new HashSet<string>(StringComparer.Ordinal)
+    {
+        CommercialAccessLinkScopes.Consent,
+        CommercialAccessLinkScopes.CashOut,
+        CommercialAccessLinkScopes.InvoicePay,
+        CommercialAccessLinkScopes.ReceiptView,
+        CommercialAccessLinkScopes.StatementView
+    };
+
+    // Same-origin path prefixes (segment boundary) a link may return to; each is a real app route.
+    private static readonly string[] AllowedReturnPathPrefixes = ["/portfolio", "/settings", "/swap"];
+
     private static readonly JsonSerializerOptions JsonOptions = new(JsonSerializerDefaults.Web);
 
     private static readonly IReadOnlySet<string> NonProductionEnvironments =
@@ -80,7 +100,38 @@ public sealed class CommercialDocumentsService : ICommercialDocumentsService
         _custodialAccountService = custodialAccountService;
     }
 
-    public Task<Result<SignedAccessLinkDto>> MintSignedAccessLinkAsync(
+    // Member-facing mint: scope allow-list, no free-text targets, ownership of any target. See Implementations/AGENTS.md §Access links.
+    public async Task<Result<SignedAccessLinkDto>> MintSignedAccessLinkAsync(
+        string actorUserId,
+        MintSignedAccessLinkRequest request,
+        CancellationToken cancellationToken = default)
+    {
+        if (string.IsNullOrWhiteSpace(actorUserId))
+        {
+            return Result<SignedAccessLinkDto>.Failure("Authenticated actor ID is required.");
+        }
+
+        if (request is null || string.IsNullOrWhiteSpace(request.Scope))
+        {
+            return Result<SignedAccessLinkDto>.Failure("Access link scope is required.");
+        }
+
+        var scope = request.Scope.Trim().ToLowerInvariant();
+        if (!MemberMintableScopes.Contains(scope))
+        {
+            return Result<SignedAccessLinkDto>.Forbidden(AccessLinkScopeRefusal);
+        }
+
+        if (!await OwnsTargetAsync(actorUserId.Trim(), scope, request.TargetResourceId, cancellationToken))
+        {
+            return Result<SignedAccessLinkDto>.Forbidden(AccessLinkTargetRefusal);
+        }
+
+        return await MintCoreAsync(actorUserId, request, cancellationToken);
+    }
+
+    // Trusted mint for server-chosen scope/target (kyc, invoice, statement flows); still checks switches, return URL and key.
+    private Task<Result<SignedAccessLinkDto>> MintCoreAsync(
         string actorUserId,
         MintSignedAccessLinkRequest request,
         CancellationToken cancellationToken = default)
@@ -101,12 +152,17 @@ public sealed class CommercialDocumentsService : ICommercialDocumentsService
             return Task.FromResult(Result<SignedAccessLinkDto>.Failure($"Unsupported access link scope '{request.Scope}'."));
         }
 
+        if (ScopeSwitchOff(normalizedScope))
+        {
+            return Task.FromResult(Result<SignedAccessLinkDto>.Forbidden(AccessLinkSwitchRefusal));
+        }
+
         if (!IsSafeTargetResourceId(request.TargetResourceId))
         {
             return Task.FromResult(Result<SignedAccessLinkDto>.Failure("Access link target is invalid."));
         }
 
-        if (!IsSameOriginOrRelativeReturnUrl(request.ReturnUrl))
+        if (!IsAllowedReturnUrl(request.ReturnUrl))
         {
             return Task.FromResult(Result<SignedAccessLinkDto>.Failure("Access link return address must stay on this site."));
         }
@@ -181,17 +237,18 @@ public sealed class CommercialDocumentsService : ICommercialDocumentsService
         return Task.FromResult(Result<SignedAccessLinkDto>.Success(dto));
     }
 
-    public bool VerifySignedAccessLink(
+    public async Task<bool> VerifySignedAccessLinkAsync(
         string externalSubject,
         string scope,
         string? targetResourceId,
         string rideAlongToken,
         DateTime expiresAtUtc,
         string signature,
-        string? returnUrl = null)
+        string? returnUrl = null,
+        CancellationToken cancellationToken = default)
     {
-        // The return address is part of what was signed, so a swapped one fails; the origin rule re-runs too.
-        if (!IsSameOriginOrRelativeReturnUrl(returnUrl))
+        // The return address is part of what was signed, so a swapped one fails; the allow-list re-runs too.
+        if (!IsAllowedReturnUrl(returnUrl))
         {
             return false;
         }
@@ -214,10 +271,11 @@ public sealed class CommercialDocumentsService : ICommercialDocumentsService
             return false;
         }
 
+        var normalizedScope = scope.Trim().ToLowerInvariant();
         var expected = ComputeAccessLinkSignature(
             signingKey,
             externalSubject.Trim(),
-            scope.Trim().ToLowerInvariant(),
+            normalizedScope,
             targetResourceId?.Trim(),
             returnUrl?.Trim(),
             rideAlongToken.Trim(),
@@ -225,9 +283,68 @@ public sealed class CommercialDocumentsService : ICommercialDocumentsService
 
         var expectedBytes = Encoding.UTF8.GetBytes(expected);
         var actualBytes = Encoding.UTF8.GetBytes(signature.Trim());
-        return expectedBytes.Length == actualBytes.Length
-            && CryptographicOperations.FixedTimeEquals(expectedBytes, actualBytes);
+        if (expectedBytes.Length != actualBytes.Length
+            || !CryptographicOperations.FixedTimeEquals(expectedBytes, actualBytes))
+        {
+            return false;
+        }
+
+        // Signed is not enough: the verifier must still own the target, and a switched-off rail grants nothing.
+        return !ScopeSwitchOff(normalizedScope)
+            && await OwnsTargetAsync(externalSubject.Trim(), normalizedScope, targetResourceId, cancellationToken);
     }
+
+    // True when the actor owns the target the scope points at; target-less scopes must carry none; unknown scopes own nothing.
+    private async Task<bool> OwnsTargetAsync(
+        string actorUserId,
+        string scope,
+        string? targetResourceId,
+        CancellationToken cancellationToken)
+    {
+        var target = targetResourceId?.Trim();
+        switch (scope)
+        {
+            case CommercialAccessLinkScopes.Consent:
+            case CommercialAccessLinkScopes.CashOut:
+            case CommercialAccessLinkScopes.AddFunds:
+                return string.IsNullOrEmpty(target);
+            case CommercialAccessLinkScopes.Kyc:
+                return target == $"kyc_{actorUserId}";
+            case CommercialAccessLinkScopes.InvoicePay:
+                {
+                    if (string.IsNullOrEmpty(target)) return false;
+                    var invoice = await _invoiceRepository.GetByIdAsync(target, cancellationToken);
+                    return invoice is not null && string.Equals(invoice.userId, actorUserId, StringComparison.Ordinal);
+                }
+            case CommercialAccessLinkScopes.StatementView:
+                {
+                    if (string.IsNullOrEmpty(target)) return false;
+                    var document = await _documentRepository.GetByIdAsync(target, cancellationToken);
+                    return document is not null && string.Equals(document.userId, actorUserId, StringComparison.Ordinal);
+                }
+            case CommercialAccessLinkScopes.ReceiptView:
+                {
+                    if (string.IsNullOrEmpty(target)) return false;
+                    var receipt = await _receiptRepository.FindOneAsync(
+                        r => r.userId == actorUserId && (r.id == target || r.receiptNumber == target),
+                        cancellationToken);
+                    return receipt is not null;
+                }
+            default:
+                return false;
+        }
+    }
+
+    // Same fail-closed parse as MoneySwitches (Infrastructure, not referenced from here): only a literal true is on.
+    private bool ScopeSwitchOff(string scope)
+        => scope switch
+        {
+            CommercialAccessLinkScopes.CashOut => !SwitchIsOn(CashOutSwitchKey),
+            CommercialAccessLinkScopes.AddFunds => !SwitchIsOn(OnRampSwitchKey),
+            _ => false
+        };
+
+    private bool SwitchIsOn(string key) => bool.TryParse(_configuration[key], out var on) && on;
 
     public async Task<Result<IdentomatSessionStatusDto>> StartOrGetIdentomatSessionAsync(
         string actorUserId,
@@ -244,7 +361,7 @@ public sealed class CommercialDocumentsService : ICommercialDocumentsService
             string.Equals(e.ReasonCode, AzoaDeferralReasons.IdentomatVendorCredentialsPending, StringComparison.Ordinal)
             && string.Equals(e.Status, "deferred", StringComparison.OrdinalIgnoreCase));
 
-        var linkResult = await MintSignedAccessLinkAsync(
+        var linkResult = await MintCoreAsync(
             actorUserId,
             new MintSignedAccessLinkRequest(
                 Scope: CommercialAccessLinkScopes.Kyc,
@@ -322,7 +439,7 @@ public sealed class CommercialDocumentsService : ICommercialDocumentsService
         var invoiceId = $"inv_{Guid.NewGuid():N}";
         var invoiceNumber = $"INV-{now:yyyyMMdd}-{Guid.NewGuid().ToString("N")[..6].ToUpperInvariant()}";
 
-        var linkResult = await MintSignedAccessLinkAsync(
+        var linkResult = await MintCoreAsync(
             actorUserId,
             new MintSignedAccessLinkRequest(
                 Scope: CommercialAccessLinkScopes.InvoicePay,
@@ -483,7 +600,7 @@ public sealed class CommercialDocumentsService : ICommercialDocumentsService
         var requestNumber = $"{PaymentRequestNumberPrefix}{now:yyyyMMdd}-{Guid.NewGuid().ToString("N")[..6].ToUpperInvariant()}";
         var currency = SupportedCurrency;
 
-        var linkResult = await MintSignedAccessLinkAsync(
+        var linkResult = await MintCoreAsync(
             actorUserId,
             new MintSignedAccessLinkRequest(
                 Scope: CommercialAccessLinkScopes.InvoicePay,
@@ -820,7 +937,7 @@ public sealed class CommercialDocumentsService : ICommercialDocumentsService
         var summaryJson = JsonSerializer.Serialize(metrics, JsonOptions);
         var contentHash = $"sha256:{ShortHash($"{docId}|{trimmedActor}|{normalizedType}|{summaryJson}|{generatedAt:O}")}";
 
-        var downloadLinkResult = await MintSignedAccessLinkAsync(
+        var downloadLinkResult = await MintCoreAsync(
             trimmedActor,
             new MintSignedAccessLinkRequest(
                 Scope: CommercialAccessLinkScopes.StatementView,
@@ -907,8 +1024,7 @@ public sealed class CommercialDocumentsService : ICommercialDocumentsService
     {
         var configuredKey = FirstNonEmpty(
             "CommercialLinks:HmacKey",
-            "Azoa:CommercialLinks:HmacKey",
-            "ACTOR_ASSERTION_HMAC_KEY");
+            "Azoa:CommercialLinks:HmacKey");
 
         if (!string.IsNullOrWhiteSpace(configuredKey))
         {
@@ -918,7 +1034,7 @@ public sealed class CommercialDocumentsService : ICommercialDocumentsService
             return true;
         }
 
-        // Fail closed: the public fallback key is allowed only when the environment is NAMED as a non-production one.
+        // Fail closed: a fallback key (shared actor key or the public one) is allowed only when the environment is NAMED non-production.
         // An unset name is how a real deployment looks, so it must not select a key that is in the source.
         var environmentName = FirstNonEmpty("ASPNETCORE_ENVIRONMENT", "DOTNET_ENVIRONMENT");
         if (!NonProductionEnvironments.Contains(environmentName ?? string.Empty))
@@ -927,6 +1043,15 @@ public sealed class CommercialDocumentsService : ICommercialDocumentsService
             usingFallback = false;
             error = "COMMERCIAL_LINK_SIGNING_KEY_REQUIRED: CommercialLinks:HmacKey must be configured outside Development and Test.";
             return false;
+        }
+
+        var sharedActorKey = FirstNonEmpty("ACTOR_ASSERTION_HMAC_KEY");
+        if (!string.IsNullOrWhiteSpace(sharedActorKey))
+        {
+            keyBytes = DeriveLinkKey(Encoding.UTF8.GetBytes(sharedActorKey));
+            usingFallback = true;
+            error = null;
+            return true;
         }
 
         keyBytes = DeriveLinkKey(Encoding.UTF8.GetBytes("ArdaNova:NonProd:CommercialLinkFallbackKey:v1"));
@@ -942,7 +1067,8 @@ public sealed class CommercialDocumentsService : ICommercialDocumentsService
     private static bool IsSafeTargetResourceId(string? target)
         => target is null || (target.Length <= 128 && target.All(c => !char.IsControl(c) && c != '|'));
 
-    private bool IsSameOriginOrRelativeReturnUrl(string? returnUrl)
+    // Same-origin paths under an explicit prefix allow-list, judged after percent-decoding; see Implementations/AGENTS.md §Access links.
+    private bool IsAllowedReturnUrl(string? returnUrl)
     {
         if (string.IsNullOrWhiteSpace(returnUrl))
         {
@@ -955,15 +1081,49 @@ public sealed class CommercialDocumentsService : ICommercialDocumentsService
             return false;
         }
 
+        string pathAndQuery;
         if (candidate.StartsWith('/'))
         {
-            return !candidate.StartsWith("//", StringComparison.Ordinal) && !candidate.Contains('\\');
+            pathAndQuery = candidate;
         }
-
-        return Uri.TryCreate(candidate, UriKind.Absolute, out var target)
+        else if (Uri.TryCreate(candidate, UriKind.Absolute, out var target)
             && Uri.TryCreate(ResolveAccessLinkBaseUrl(), UriKind.Absolute, out var origin)
             && target.Scheme == origin.Scheme
-            && string.Equals(target.Authority, origin.Authority, StringComparison.OrdinalIgnoreCase);
+            && string.Equals(target.Authority, origin.Authority, StringComparison.OrdinalIgnoreCase))
+        {
+            pathAndQuery = target.PathAndQuery;
+        }
+        else
+        {
+            return false;
+        }
+
+        // Encoded slashes and backslashes are refused outright; everything else is judged after decoding.
+        if (pathAndQuery.Contains("%2f", StringComparison.OrdinalIgnoreCase)
+            || pathAndQuery.Contains("%5c", StringComparison.OrdinalIgnoreCase))
+        {
+            return false;
+        }
+
+        var decoded = Uri.UnescapeDataString(pathAndQuery);
+
+        // A '%' left after one decode is layered encoding; refuse it rather than guess how many rounds a browser applies.
+        if (decoded.Contains('%')
+            || decoded.Any(c => char.IsControl(c) || c == '\\' || c == '|')
+            || !decoded.StartsWith('/')
+            || decoded.StartsWith("//", StringComparison.Ordinal))
+        {
+            return false;
+        }
+
+        var path = decoded.Split('?', '#')[0];
+        if (path.Split('/').Any(segment => segment is ".." or "."))
+        {
+            return false;
+        }
+
+        return AllowedReturnPathPrefixes.Any(prefix =>
+            path == prefix || path.StartsWith(prefix + "/", StringComparison.Ordinal));
     }
 
     private string ResolveAccessLinkBaseUrl()
@@ -1006,7 +1166,7 @@ public sealed class CommercialDocumentsService : ICommercialDocumentsService
         string rideAlongToken,
         DateTime expiresAtUtc)
     {
-        // returnUrl is signed ("" when absent); IsSameOriginOrRelativeReturnUrl refuses '|' so the fields cannot shift.
+        // returnUrl is signed ("" when absent); IsAllowedReturnUrl refuses '|' so the fields cannot shift.
         var canonical = $"{externalSubject}|{scope}|{targetResourceId ?? string.Empty}|{returnUrl ?? string.Empty}|{rideAlongToken}|{expiresAtUtc:O}";
         var hash = HMACSHA256.HashData(signingKey, Encoding.UTF8.GetBytes(canonical));
         return ToBase64Url(hash);

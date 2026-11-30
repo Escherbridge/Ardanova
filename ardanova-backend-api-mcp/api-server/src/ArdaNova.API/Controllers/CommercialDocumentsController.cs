@@ -39,11 +39,12 @@ public class CommercialDocumentsController : ControllerBase
         CancellationToken cancellationToken)
     {
         var result = await _service.MintSignedAccessLinkAsync(ActorId, request, cancellationToken);
-        return result.IsSuccess ? Ok(result.Value) : BadRequest(new { message = result.Error });
+        return ToActionResult(result);
     }
 
     [HttpPost("access-links/verify")]
-    public IActionResult VerifyAccessLink([FromBody] VerifySignedAccessLinkRequest request)
+    public async Task<IActionResult> VerifyAccessLink([FromBody] VerifySignedAccessLinkRequest request,
+        CancellationToken cancellationToken)
     {
         if (request is null)
         {
@@ -55,14 +56,15 @@ public class CommercialDocumentsController : ControllerBase
             return Forbid();
         }
 
-        var valid = _service.VerifySignedAccessLink(
+        var valid = await _service.VerifySignedAccessLinkAsync(
             ActorId,
             request.Scope,
             request.TargetResourceId,
             request.RideAlongToken,
             request.ExpiresAt,
             request.Signature,
-            request.ReturnUrl);
+            request.ReturnUrl,
+            cancellationToken);
 
         return Ok(new VerifySignedAccessLinkResponse(valid, ActorId, request.Scope));
     }

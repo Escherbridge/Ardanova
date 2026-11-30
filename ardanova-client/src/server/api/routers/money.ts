@@ -250,7 +250,12 @@ export const moneyRouter = createTRPCRouter({
           scope: contract.accessLinkScopeSchema,
           targetResourceId: z.string().max(128).optional(),
           returnUrl: z.string().max(512).optional(),
-          expiresInMinutes: z.number().int().min(1).max(10080).optional(),
+          expiresInMinutes: z
+            .number()
+            .int()
+            .min(1)
+            .max(contract.MAX_ACCESS_LINK_EXPIRY_MINUTES)
+            .optional(),
           ...subjectSchema.shape,
         })
         .strict(),
