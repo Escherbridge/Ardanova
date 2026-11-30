@@ -35,6 +35,8 @@ export const EconomicSettlementSchema = z.object({
   azoaNetBaseUnits: z.string().nullable(),
   failureCode: z.string().nullable(),
   failureDetail: z.string().nullable(),
+  valueKeyFingerprint: z.string().nullable(),
+  sendStartedAt: z.coerce.date().nullable(),
   version: z.number().int(),
   createdAt: z.coerce.date(),
   authorizedAt: z.coerce.date().nullable(),

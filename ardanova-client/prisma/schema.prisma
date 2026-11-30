@@ -681,6 +681,7 @@ enum PayoutStatus {
   COMPLETED
   FAILED
   CANCELLED
+  REVERSED
 }
 
 enum PlatformTreasuryTransactionType {
@@ -735,6 +736,7 @@ enum FundingIntentStatus {
   REJECTED
   CANCELLED
   FAILED
+  REVERSED
 }
 
 enum TaskCommerceAgreementStatus {
@@ -795,6 +797,39 @@ enum TaxonomyKind {
   PROJECT_TYPE
 }
 
+enum CashOutIntentState {
+  PENDING
+  SUBMITTED
+  PAID
+  FAILED
+  VOIDED
+  REVERSED
+}
+
+enum HoldOpenIntentState {
+  PENDING
+  ADOPTED
+  RELEASED
+  FAILED
+}
+
+enum ReleaseMandateAttemptState {
+  PENDING
+  UNKNOWN
+  RELEASED
+  REFUSED
+  NEEDS_REVIEW
+}
+
+enum AccountHandoffAttemptState {
+  REQUESTED
+  PENDING
+  APPROVING
+  APPROVED
+  DECLINED
+  EXPIRED
+}
+
 model Account {
   id                String  @id @default(cuid())
   userId            String
@@ -822,122 +857,126 @@ model Session {
 }
 
 model User {
-  id                           String                        @id @default(cuid())
-  email                        String                        @unique
-  emailVerified                DateTime?
-  name                         String?
-  image                        String?
-  bio                          String?                       @db.Text
-  location                     String?
-  phone                        String?
-  website                      String?
-  linkedIn                     String?
-  twitter                      String?
-  role                         UserRole                      @default(INDIVIDUAL)
-  userType                     UserType                      @default(INNOVATOR)
-  isVerified                   Boolean                       @default(false)
-  totalXP                      Int                           @default(0)
-  level                        Int                           @default(1)
-  tier                         UserTier                      @default(BRONZE)
-  trustScore                   Decimal                       @default(0) @db.Decimal(18, 8)
-  verificationLevel            VerificationLevel             @default(ANONYMOUS)
-  azoaAvatarId                 String?                       @unique
-  azoaWalletId                 String?
-  azoaWalletAddress            String?
-  createdAt                    DateTime                      @default(now())
-  updatedAt                    DateTime                      @updatedAt
-  accounts                     Account[]                     @relation("Account_userId")
-  sessions                     Session[]                     @relation("Session_userId")
-  userSkills                   UserSkill[]                   @relation("UserSkill_userId")
-  userExperiences              UserExperience[]              @relation("UserExperience_userId")
-  verificationTokens           VerificationToken[]           @relation("VerificationToken_identifier")
-  notifications                Notification[]                @relation("Notification_userId")
-  activities                   Activity[]                    @relation("Activity_userId")
-  xPEvents                     XPEvent[]                     @relation("XPEvent_userId")
-  userAchievements             UserAchievement[]             @relation("UserAchievement_userId")
-  leaderboardEntries           LeaderboardEntry[]            @relation("LeaderboardEntry_userId")
-  userStreaks                  UserStreak[]                  @relation("UserStreak_userId")
-  referrals                    Referral[]                    @relation("Referral_referrerId")
-  referrals1                   Referral[]                    @relation("Referral_referredId")
-  projects                     Project[]                     @relation("Project_createdById")
-  projectTasks                 ProjectTask[]                 @relation("ProjectTask_assignedToId")
-  projectMilestones            ProjectMilestone[]            @relation("ProjectMilestone_assigneeId")
-  projectSupports              ProjectSupport[]              @relation("ProjectSupport_userId")
-  projectApplications          ProjectApplication[]          @relation("ProjectApplication_userId")
-  projectInvitations           ProjectInvitation[]           @relation("ProjectInvitation_invitedById")
-  projectInvitations1          ProjectInvitation[]           @relation("ProjectInvitation_invitedUserId")
-  projectMembershipRequests    ProjectMembershipRequest[]    @relation("ProjectMembershipRequest_userId")
-  projectMembershipRequests1   ProjectMembershipRequest[]    @relation("ProjectMembershipRequest_reviewedById")
-  projectComments              ProjectComment[]              @relation("ProjectComment_userId")
-  projectUpdates               ProjectUpdate[]               @relation("ProjectUpdate_userId")
-  epics                        Epic[]                        @relation("Epic_assigneeId")
-  sprints                      Sprint[]                      @relation("Sprint_assigneeId")
-  features                     Feature[]                     @relation("Feature_assigneeId")
-  productBacklogItems          ProductBacklogItem[]          @relation("ProductBacklogItem_assigneeId")
-  projectMembers               ProjectMember[]               @relation("ProjectMember_userId")
-  taskSubmissions              TaskSubmission[]              @relation("TaskSubmission_submittedById")
-  taskSubmissions1             TaskSubmission[]              @relation("TaskSubmission_reviewedById")
-  proposals                    Proposal[]                    @relation("Proposal_creatorId")
-  votes                        Vote[]                        @relation("Vote_voterId")
-  proposalComments             ProposalComment[]             @relation("ProposalComment_userId")
-  delegatedVotes               DelegatedVote[]               @relation("DelegatedVote_delegatorId")
-  delegatedVotes1              DelegatedVote[]               @relation("DelegatedVote_delegateeId")
-  guilds                       Guild[]                       @relation("Guild_ownerId")
-  guildMembers                 GuildMember[]                 @relation("GuildMember_userId")
-  guildInvitations             GuildInvitation[]             @relation("GuildInvitation_invitedById")
-  guildInvitations1            GuildInvitation[]             @relation("GuildInvitation_invitedUserId")
-  guildApplications            GuildApplication[]            @relation("GuildApplication_userId")
-  guildApplications1           GuildApplication[]            @relation("GuildApplication_reviewedById")
-  guildReviews                 GuildReview[]                 @relation("GuildReview_userId")
-  guildUpdates                 GuildUpdate[]                 @relation("GuildUpdate_createdById")
-  products                     Product[]                     @relation("Product_userId")
-  membershipCredentials        MembershipCredential[]        @relation("MembershipCredential_userId")
-  projectEquities              ProjectEquity[]               @relation("ProjectEquity_userId")
-  shareHolders                 ShareHolder[]                 @relation("ShareHolder_userId")
-  fundraisingContributions     FundraisingContribution[]     @relation("FundraisingContribution_userId")
-  wallets                      Wallet[]                      @relation("Wallet_userId")
-  walletVerificationChallenges WalletVerificationChallenge[] @relation("WalletVerificationChallenge_userId")
-  taskEscrows                  TaskEscrow[]                  @relation("TaskEscrow_funderId")
-  shareSwaps                   ShareSwap[]                   @relation("ShareSwap_userId")
-  liquidityProviders           LiquidityProvider[]           @relation("LiquidityProvider_userId")
-  posts                        Post[]                        @relation("Post_authorId")
-  postLikes                    PostLike[]                    @relation("PostLike_userId")
-  postComments                 PostComment[]                 @relation("PostComment_authorId")
-  postBookmarks                PostBookmark[]                @relation("PostBookmark_userId")
-  postShares                   PostShare[]                   @relation("PostShare_userId")
-  conversations                Conversation[]                @relation("Conversation_createdById")
-  conversationMembers          ConversationMember[]          @relation("ConversationMember_userId")
-  chatMessages                 ChatMessage[]                 @relation("ChatMessage_userToId")
-  chatMessages1                ChatMessage[]                 @relation("ChatMessage_userFromId")
-  attachments                  Attachment[]                  @relation("Attachment_uploadedById")
-  events                       Event[]                       @relation("Event_organizerId")
-  eventAttendees               EventAttendee[]               @relation("EventAttendee_userId")
-  eventCoHosts                 EventCoHost[]                 @relation("EventCoHost_userId")
-  eventReminders               EventReminder[]               @relation("EventReminder_userId")
-  userFollows                  UserFollow[]                  @relation("UserFollow_followerId")
-  userFollows1                 UserFollow[]                  @relation("UserFollow_followingId")
-  projectFollows               ProjectFollow[]               @relation("ProjectFollow_userId")
-  guildFollows                 GuildFollow[]                 @relation("GuildFollow_userId")
-  opportunities                Opportunity[]                 @relation("Opportunity_posterId")
-  opportunityApplications      OpportunityApplication[]      @relation("OpportunityApplication_applicantId")
-  opportunityUpdates           OpportunityUpdate[]           @relation("OpportunityUpdate_userId")
-  opportunityComments          OpportunityComment[]          @relation("OpportunityComment_userId")
-  opportunityBids              OpportunityBid[]              @relation("OpportunityBid_bidderId")
-  kycSubmissions               KycSubmission[]               @relation("KycSubmission_userId")
-  kycSubmissions1              KycSubmission[]               @relation("KycSubmission_reviewerId")
-  tokenAllocations             TokenAllocation[]             @relation("TokenAllocation_recipientUserId")
-  tokenBalances                TokenBalance[]                @relation("TokenBalance_userId")
-  payoutRequests               PayoutRequest[]               @relation("PayoutRequest_userId")
-  projectInvestments           ProjectInvestment[]           @relation("ProjectInvestment_userId")
-  economicSettlements          EconomicSettlement[]          @relation("EconomicSettlement_beneficiaryUserId")
-  economicSettlements1         EconomicSettlement[]          @relation("EconomicSettlement_authorizedByUserId")
-  fundingIntents               FundingIntent[]               @relation("FundingIntent_funderUserId")
-  fundingIntentVoids           FundingIntentVoid[]           @relation("FundingIntentVoid_funderUserId")
-  taskCommerceAgreements       TaskCommerceAgreement[]       @relation("TaskCommerceAgreement_contributorUserId")
-  eligibilityDecisions         EligibilityDecision[]         @relation("EligibilityDecision_userId")
-  eligibilityDecisions1        EligibilityDecision[]         @relation("EligibilityDecision_decidedByUserId")
-  swapQuotes                   SwapQuote[]                   @relation("SwapQuote_actorUserId")
-  swapOrders                   SwapOrder[]                   @relation("SwapOrder_actorUserId")
+  id                             String                          @id @default(cuid())
+  email                          String                          @unique
+  emailVerified                  DateTime?
+  name                           String?
+  image                          String?
+  bio                            String?                         @db.Text
+  location                       String?
+  phone                          String?
+  website                        String?
+  linkedIn                       String?
+  twitter                        String?
+  role                           UserRole                        @default(INDIVIDUAL)
+  userType                       UserType                        @default(INNOVATOR)
+  isVerified                     Boolean                         @default(false)
+  totalXP                        Int                             @default(0)
+  level                          Int                             @default(1)
+  tier                           UserTier                        @default(BRONZE)
+  trustScore                     Decimal                         @default(0) @db.Decimal(18, 8)
+  verificationLevel              VerificationLevel               @default(ANONYMOUS)
+  azoaAvatarId                   String?                         @unique
+  azoaWalletId                   String?
+  azoaWalletAddress              String?
+  createdAt                      DateTime                        @default(now())
+  updatedAt                      DateTime                        @updatedAt
+  accounts                       Account[]                       @relation("Account_userId")
+  sessions                       Session[]                       @relation("Session_userId")
+  userSkills                     UserSkill[]                     @relation("UserSkill_userId")
+  userExperiences                UserExperience[]                @relation("UserExperience_userId")
+  verificationTokens             VerificationToken[]             @relation("VerificationToken_identifier")
+  notifications                  Notification[]                  @relation("Notification_userId")
+  activities                     Activity[]                      @relation("Activity_userId")
+  xPEvents                       XPEvent[]                       @relation("XPEvent_userId")
+  userAchievements               UserAchievement[]               @relation("UserAchievement_userId")
+  leaderboardEntries             LeaderboardEntry[]              @relation("LeaderboardEntry_userId")
+  userStreaks                    UserStreak[]                    @relation("UserStreak_userId")
+  referrals                      Referral[]                      @relation("Referral_referrerId")
+  referrals1                     Referral[]                      @relation("Referral_referredId")
+  projects                       Project[]                       @relation("Project_createdById")
+  projectTasks                   ProjectTask[]                   @relation("ProjectTask_assignedToId")
+  projectMilestones              ProjectMilestone[]              @relation("ProjectMilestone_assigneeId")
+  projectSupports                ProjectSupport[]                @relation("ProjectSupport_userId")
+  projectApplications            ProjectApplication[]            @relation("ProjectApplication_userId")
+  projectInvitations             ProjectInvitation[]             @relation("ProjectInvitation_invitedById")
+  projectInvitations1            ProjectInvitation[]             @relation("ProjectInvitation_invitedUserId")
+  projectMembershipRequests      ProjectMembershipRequest[]      @relation("ProjectMembershipRequest_userId")
+  projectMembershipRequests1     ProjectMembershipRequest[]      @relation("ProjectMembershipRequest_reviewedById")
+  projectComments                ProjectComment[]                @relation("ProjectComment_userId")
+  projectUpdates                 ProjectUpdate[]                 @relation("ProjectUpdate_userId")
+  epics                          Epic[]                          @relation("Epic_assigneeId")
+  sprints                        Sprint[]                        @relation("Sprint_assigneeId")
+  features                       Feature[]                       @relation("Feature_assigneeId")
+  productBacklogItems            ProductBacklogItem[]            @relation("ProductBacklogItem_assigneeId")
+  projectMembers                 ProjectMember[]                 @relation("ProjectMember_userId")
+  taskSubmissions                TaskSubmission[]                @relation("TaskSubmission_submittedById")
+  taskSubmissions1               TaskSubmission[]                @relation("TaskSubmission_reviewedById")
+  proposals                      Proposal[]                      @relation("Proposal_creatorId")
+  votes                          Vote[]                          @relation("Vote_voterId")
+  proposalComments               ProposalComment[]               @relation("ProposalComment_userId")
+  delegatedVotes                 DelegatedVote[]                 @relation("DelegatedVote_delegatorId")
+  delegatedVotes1                DelegatedVote[]                 @relation("DelegatedVote_delegateeId")
+  guilds                         Guild[]                         @relation("Guild_ownerId")
+  guildMembers                   GuildMember[]                   @relation("GuildMember_userId")
+  guildInvitations               GuildInvitation[]               @relation("GuildInvitation_invitedById")
+  guildInvitations1              GuildInvitation[]               @relation("GuildInvitation_invitedUserId")
+  guildApplications              GuildApplication[]              @relation("GuildApplication_userId")
+  guildApplications1             GuildApplication[]              @relation("GuildApplication_reviewedById")
+  guildReviews                   GuildReview[]                   @relation("GuildReview_userId")
+  guildUpdates                   GuildUpdate[]                   @relation("GuildUpdate_createdById")
+  products                       Product[]                       @relation("Product_userId")
+  membershipCredentials          MembershipCredential[]          @relation("MembershipCredential_userId")
+  projectEquities                ProjectEquity[]                 @relation("ProjectEquity_userId")
+  shareHolders                   ShareHolder[]                   @relation("ShareHolder_userId")
+  fundraisingContributions       FundraisingContribution[]       @relation("FundraisingContribution_userId")
+  wallets                        Wallet[]                        @relation("Wallet_userId")
+  walletVerificationChallenges   WalletVerificationChallenge[]   @relation("WalletVerificationChallenge_userId")
+  taskEscrows                    TaskEscrow[]                    @relation("TaskEscrow_funderId")
+  shareSwaps                     ShareSwap[]                     @relation("ShareSwap_userId")
+  liquidityProviders             LiquidityProvider[]             @relation("LiquidityProvider_userId")
+  posts                          Post[]                          @relation("Post_authorId")
+  postLikes                      PostLike[]                      @relation("PostLike_userId")
+  postComments                   PostComment[]                   @relation("PostComment_authorId")
+  postBookmarks                  PostBookmark[]                  @relation("PostBookmark_userId")
+  postShares                     PostShare[]                     @relation("PostShare_userId")
+  conversations                  Conversation[]                  @relation("Conversation_createdById")
+  conversationMembers            ConversationMember[]            @relation("ConversationMember_userId")
+  chatMessages                   ChatMessage[]                   @relation("ChatMessage_userToId")
+  chatMessages1                  ChatMessage[]                   @relation("ChatMessage_userFromId")
+  attachments                    Attachment[]                    @relation("Attachment_uploadedById")
+  events                         Event[]                         @relation("Event_organizerId")
+  eventAttendees                 EventAttendee[]                 @relation("EventAttendee_userId")
+  eventCoHosts                   EventCoHost[]                   @relation("EventCoHost_userId")
+  eventReminders                 EventReminder[]                 @relation("EventReminder_userId")
+  userFollows                    UserFollow[]                    @relation("UserFollow_followerId")
+  userFollows1                   UserFollow[]                    @relation("UserFollow_followingId")
+  projectFollows                 ProjectFollow[]                 @relation("ProjectFollow_userId")
+  guildFollows                   GuildFollow[]                   @relation("GuildFollow_userId")
+  opportunities                  Opportunity[]                   @relation("Opportunity_posterId")
+  opportunityApplications        OpportunityApplication[]        @relation("OpportunityApplication_applicantId")
+  opportunityUpdates             OpportunityUpdate[]             @relation("OpportunityUpdate_userId")
+  opportunityComments            OpportunityComment[]            @relation("OpportunityComment_userId")
+  opportunityBids                OpportunityBid[]                @relation("OpportunityBid_bidderId")
+  kycSubmissions                 KycSubmission[]                 @relation("KycSubmission_userId")
+  kycSubmissions1                KycSubmission[]                 @relation("KycSubmission_reviewerId")
+  tokenAllocations               TokenAllocation[]               @relation("TokenAllocation_recipientUserId")
+  tokenBalances                  TokenBalance[]                  @relation("TokenBalance_userId")
+  payoutRequests                 PayoutRequest[]                 @relation("PayoutRequest_userId")
+  projectInvestments             ProjectInvestment[]             @relation("ProjectInvestment_userId")
+  economicSettlements            EconomicSettlement[]            @relation("EconomicSettlement_beneficiaryUserId")
+  economicSettlements1           EconomicSettlement[]            @relation("EconomicSettlement_authorizedByUserId")
+  fundingIntents                 FundingIntent[]                 @relation("FundingIntent_funderUserId")
+  fundingIntentVoids             FundingIntentVoid[]             @relation("FundingIntentVoid_funderUserId")
+  taskCommerceAgreements         TaskCommerceAgreement[]         @relation("TaskCommerceAgreement_contributorUserId")
+  eligibilityDecisions           EligibilityDecision[]           @relation("EligibilityDecision_userId")
+  eligibilityDecisions1          EligibilityDecision[]           @relation("EligibilityDecision_decidedByUserId")
+  swapQuotes                     SwapQuote[]                     @relation("SwapQuote_actorUserId")
+  swapOrders                     SwapOrder[]                     @relation("SwapOrder_actorUserId")
+  cashOutIntents                 CashOutIntent[]                 @relation("CashOutIntent_userId")
+  disclosureAcknowledgements     DisclosureAcknowledgement[]     @relation("DisclosureAcknowledgement_userId")
+  releaseMandateAcknowledgements ReleaseMandateAcknowledgement[] @relation("ReleaseMandateAcknowledgement_acknowledgedByUserId")
+  accountHandoffAttempts         AccountHandoffAttempt[]         @relation("AccountHandoffAttempt_userId")
 }
 
 model UserSkill {
@@ -2502,6 +2541,7 @@ model ProjectTokenConfig {
   provisionedAt              DateTime?
   provisionedByUserId        String?
   provisioningFailureReason  String?                 @db.Text
+  fundingDeadlineAt          DateTime?
   project                    Project                 @relation("ProjectTokenConfig_projectId", fields: [projectId], references: [id])
   tokenAllocations           TokenAllocation[]       @relation("TokenAllocation_projectTokenConfigId")
   tokenBalances              TokenBalance[]          @relation("TokenBalance_projectTokenConfigId")
@@ -2563,32 +2603,36 @@ model TokenBalance {
 }
 
 model PayoutRequest {
-  id                         String              @id @default(cuid())
-  currencyCode               String              @default("ARDA")
-  currencyDecimals           Int                 @default(2)
-  userId                     String
-  sourceProjectTokenConfigId String?
-  sourceTokenAmount          Int
-  ardaTokenAmount            Int?
-  usdAmount                  Float?
-  ardaMinorUnits             BigInt?
-  usdReferenceMinorUnits     BigInt?
-  status                     PayoutStatus        @default(PENDING)
-  holderClass                TokenHolderClass
-  gateStatusAtRequest        ProjectGateStatus
-  conversionTxHash           String?
-  payoutTxHash               String?
-  stripePayoutId             String?
-  failureReason              String?
-  requestedAt                DateTime            @default(now())
-  processedAt                DateTime?
-  completedAt                DateTime?
-  requestKey                 String?
-  quoteId                    String?             @unique
-  exchangeAdmitBefore        DateTime?
-  exchangeCommandJson        String?             @db.Text
-  user                       User                @relation("PayoutRequest_userId", fields: [userId], references: [id])
-  sourceProjectTokenConfig   ProjectTokenConfig? @relation("PayoutRequest_sourceProjectTokenConfigId", fields: [sourceProjectTokenConfigId], references: [id])
+  id                          String              @id @default(cuid())
+  currencyCode                String              @default("ARDA")
+  currencyDecimals            Int                 @default(2)
+  userId                      String
+  sourceProjectTokenConfigId  String?
+  sourceTokenAmount           Int
+  ardaTokenAmount             Int?
+  usdAmount                   Float?
+  ardaMinorUnits              BigInt?
+  usdReferenceMinorUnits      BigInt?
+  status                      PayoutStatus        @default(PENDING)
+  holderClass                 TokenHolderClass
+  gateStatusAtRequest         ProjectGateStatus
+  conversionTxHash            String?
+  payoutTxHash                String?
+  stripePayoutId              String?
+  failureReason               String?
+  requestedAt                 DateTime            @default(now())
+  processedAt                 DateTime?
+  completedAt                 DateTime?
+  requestKey                  String?
+  quoteId                     String?             @unique
+  exchangeAdmitBefore         DateTime?
+  exchangeCommandJson         String?             @db.Text
+  reversedAt                  DateTime?
+  reversalReasonCode          String?
+  reversalReceiptReference    String?             @unique
+  reversalShortfallMinorUnits BigInt?
+  user                        User                @relation("PayoutRequest_userId", fields: [userId], references: [id])
+  sourceProjectTokenConfig    ProjectTokenConfig? @relation("PayoutRequest_sourceProjectTokenConfigId", fields: [sourceProjectTokenConfigId], references: [id])
 
   @@unique([userId, requestKey])
 }
@@ -2639,27 +2683,31 @@ model PlatformTreasury {
   totalRebalanceTransfers    Float     @default(0)
   lastRebalanceAt            DateTime?
   lastReconciliationAt       DateTime?
+  lastReconcileAttemptAt     DateTime?
+  lastReconcileOutcome       String?
   updatedAt                  DateTime  @updatedAt
 }
 
 model PlatformTreasuryTransaction {
-  id                     String                          @id @default(cuid())
-  type                   PlatformTreasuryTransactionType
-  amount                 Float
-  fromBucket             String?
-  toBucket               String?
-  relatedProjectId       String?
-  relatedPayoutRequestId String?
-  description            String?
-  balanceAfter           Float
-  amountMinorUnits       BigInt                          @default(0)
-  balanceAfterMinorUnits BigInt?
-  azoaOperationId        String?
-  azoaIdempotencyKey     String?
-  azoaReceiptReference   String?
-  chainAssetId           String?
-  projectTreasuryAddress String?
-  createdAt              DateTime                        @default(now())
+  id                      String                          @id @default(cuid())
+  type                    PlatformTreasuryTransactionType
+  amount                  Float
+  fromBucket              String?
+  toBucket                String?
+  relatedProjectId        String?
+  relatedPayoutRequestId  String?
+  description             String?
+  balanceAfter            Float
+  amountMinorUnits        BigInt                          @default(0)
+  balanceAfterMinorUnits  BigInt?
+  azoaOperationId         String?
+  azoaIdempotencyKey      String?
+  azoaReceiptReference    String?
+  chainAssetId            String?
+  projectTreasuryAddress  String?
+  platformAmountBaseUnits BigInt?
+  requestKey              String?                         @unique
+  createdAt               DateTime                        @default(now())
 }
 
 model ProjectInvestment {
@@ -2707,6 +2755,8 @@ model EconomicSettlement {
   azoaNetBaseUnits                String?
   failureCode                     String?
   failureDetail                   String?
+  valueKeyFingerprint             String?                        @db.VarChar(12)
+  sendStartedAt                   DateTime?
   version                         Int                            @default(0)
   createdAt                       DateTime                       @default(now())
   authorizedAt                    DateTime?
@@ -2747,6 +2797,7 @@ model EconomicOutbox {
   reconciliationRequiredAt DateTime?
   failureCode              String?
   failureDetail            String?
+  valueKeyFingerprint      String?              @db.VarChar(12)
   createdAt                DateTime             @default(now())
   updatedAt                DateTime             @updatedAt
   settlement               EconomicSettlement   @relation("EconomicOutbox_settlementId", fields: [settlementId], references: [id])
@@ -2799,11 +2850,17 @@ model FundingIntent {
   expiresAt                       DateTime?
   settledAt                       DateTime?
   cancelledAt                     DateTime?
+  disclosureAcknowledgementId     String?
+  reversedAt                      DateTime?
+  reversalReasonCode              String?
+  reversalReceiptReference        String?                        @unique
+  reversalShortfallBaseUnits      BigInt?
   createdAt                       DateTime                       @default(now())
   updatedAt                       DateTime                       @updatedAt
   funderUser                      User                           @relation("FundingIntent_funderUserId", fields: [funderUserId], references: [id])
   project                         Project                        @relation("FundingIntent_projectId", fields: [projectId], references: [id])
   projectTokenConfig              ProjectTokenConfig             @relation("FundingIntent_projectTokenConfigId", fields: [projectTokenConfigId], references: [id])
+  disclosureAcknowledgement       DisclosureAcknowledgement?     @relation("FundingIntent_disclosureAcknowledgementId", fields: [disclosureAcknowledgementId], references: [id], onDelete: Restrict)
   settlement                      EconomicSettlement?            @relation("FundingIntent_settlementId", fields: [settlementId], references: [id])
   paymentAssetDefinition          AssetDefinition?               @relation("FundingIntent_paymentAssetDefinitionId", fields: [paymentAssetDefinitionId], references: [id])
   awardAssetDefinition            AssetDefinition?               @relation("FundingIntent_awardAssetDefinitionId", fields: [awardAssetDefinitionId], references: [id])
@@ -2812,6 +2869,7 @@ model FundingIntent {
   eligibilityDecision             EligibilityDecision?           @relation("FundingIntent_eligibilityDecisionId", fields: [eligibilityDecisionId], references: [id])
 
   @@unique([funderUserId, idempotencyKey])
+  @@index([disclosureAcknowledgementId])
   @@index([funderUserId, status])
   @@index([projectId, status])
   @@index([projectTokenConfigId, status])
@@ -3101,4 +3159,138 @@ model AccountDocumentRecord {
   @@index([userId])
   @@index([userId, documentType])
   @@index([generatedAt])
+}
+
+model CashOutIntent {
+  id                       String             @id @default(cuid())
+  userId                   String
+  avatarId                 String
+  requestKey               String
+  amountMinorUnits         BigInt
+  currencyCode             String
+  state                    CashOutIntentState @default(PENDING)
+  nodeIntentId             String?            @unique
+  nodeStatus               String?
+  failureCode              String?
+  lastCheckedAt            DateTime?
+  paidAt                   DateTime?
+  reversedAt               DateTime?
+  reversalReasonCode       String?
+  reversalReceiptReference String?            @unique
+  resolvedAt               DateTime?
+  createdAt                DateTime           @default(now())
+  updatedAt                DateTime           @updatedAt
+  user                     User               @relation("CashOutIntent_userId", fields: [userId], references: [id])
+
+  @@unique([userId, requestKey])
+  @@index([userId, state])
+}
+
+model DisclosureVersion {
+  id                         String                      @id @default(cuid())
+  scope                      String
+  version                    String
+  textHash                   String
+  body                       String                      @db.Text
+  publishedAt                DateTime                    @default(now())
+  supersededAt               DateTime?
+  createdAt                  DateTime                    @default(now())
+  disclosureAcknowledgements DisclosureAcknowledgement[] @relation("DisclosureAcknowledgement_disclosureVersionId")
+
+  @@unique([scope, version])
+  @@index([scope, supersededAt])
+}
+
+model DisclosureAcknowledgement {
+  id                  String            @id @default(cuid())
+  userId              String
+  disclosureVersionId String
+  contextKey          String
+  acceptedAt          DateTime          @default(now())
+  fundingIntents      FundingIntent[]   @relation("FundingIntent_disclosureAcknowledgementId")
+  user                User              @relation("DisclosureAcknowledgement_userId", fields: [userId], references: [id])
+  disclosureVersion   DisclosureVersion @relation("DisclosureAcknowledgement_disclosureVersionId", fields: [disclosureVersionId], references: [id])
+
+  @@unique([userId, disclosureVersionId, contextKey])
+  @@index([disclosureVersionId])
+}
+
+model HoldOpenIntent {
+  id                      String              @id @default(cuid())
+  holdChain               String
+  holdId                  String              @unique
+  purpose                 String
+  assetId                 String
+  amountBaseUnits         String
+  reservePartition        String?
+  recipientAvatarId       String?
+  recipientUserId         String?
+  projectTokenConfigId    String?
+  taskCommerceAgreementId String?
+  tokenAllocationId       String?
+  state                   HoldOpenIntentState @default(PENDING)
+  nodeState               String?
+  sweepAttemptCount       Int                 @default(0)
+  lastSweptAt             DateTime?
+  nextSweepAt             DateTime?
+  failureCode             String?
+  resolvedAt              DateTime?
+  createdAt               DateTime            @default(now())
+  updatedAt               DateTime            @updatedAt
+
+  @@index([state, createdAt])
+  @@index([state, nextSweepAt])
+  @@index([taskCommerceAgreementId])
+  @@index([tokenAllocationId])
+}
+
+model ReleaseMandateAttempt {
+  id                   String                     @id @default(cuid())
+  tokenAllocationId    String
+  holdId               String
+  windowKey            String                     @unique
+  requestKey           String                     @unique
+  state                ReleaseMandateAttemptState @default(PENDING)
+  attemptCount         Int                        @default(0)
+  nextAttemptAt        DateTime?
+  leaseUntil           DateTime?
+  nodeReceiptReference String?                    @unique
+  mandateId            String?                    @unique
+  expiresAt            DateTime?
+  requestPayloadHash   String?
+  failureCode          String?
+  lastFailureMessage   String?                    @db.Text
+  createdAt            DateTime                   @default(now())
+  updatedAt            DateTime                   @updatedAt
+
+  @@index([state, nextAttemptAt])
+  @@index([tokenAllocationId])
+}
+
+model ReleaseMandateAcknowledgement {
+  id                   String   @id @default(cuid())
+  tokenAllocationId    String
+  mandateId            String   @unique
+  acknowledgedByUserId String
+  acknowledgedAt       DateTime @default(now())
+  note                 String?  @db.Text
+  acknowledgedByUser   User     @relation("ReleaseMandateAcknowledgement_acknowledgedByUserId", fields: [acknowledgedByUserId], references: [id])
+
+  @@index([tokenAllocationId])
+}
+
+model AccountHandoffAttempt {
+  id                String                     @id @default(cuid())
+  userId            String
+  requestId         String                     @unique
+  state             AccountHandoffAttemptState @default(REQUESTED)
+  expiresAt         DateTime?
+  previousAttemptId String?
+  lastCheckedAt     DateTime?
+  resolvedAt        DateTime?
+  createdAt         DateTime                   @default(now())
+  updatedAt         DateTime                   @updatedAt
+  user              User                       @relation("AccountHandoffAttempt_userId", fields: [userId], references: [id])
+
+  @@index([userId, createdAt])
 }

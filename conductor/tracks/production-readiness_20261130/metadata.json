@@ -35,20 +35,14 @@
       "id": "ext:gated-commerce",
       "status": "in_progress (another agent)",
       "what": "conductor/tracks/gated-commerce-and-azoa-settlement/ incl. AN-2, AN-3",
-      "locked_paths": [
-        "conductor/tracks/gated-commerce-and-azoa-settlement/"
-      ]
+      "locked_paths": ["conductor/tracks/gated-commerce-and-azoa-settlement/"]
     }
   ],
   "merge_rules": {
     "self_merge_on_green_sweep": "Lane runs its single end sweep (dotnet test / vitest / tsc / lint as touched), records a review verdict, then merges its own PR with gh pr merge --squash.",
     "held_for_review": "Money-path or security-critical: PR opened with a green sweep, then a SEPARATE review lane (different context, prompted to refute) records APPROVE before merge; the reviewer merges."
   },
-  "model_tiers_allowed": [
-    "haiku",
-    "sonnet",
-    "opus"
-  ],
+  "model_tiers_allowed": ["haiku", "sonnet", "opus"],
   "decisions": [
     {
       "id": "D-A",
@@ -143,7 +137,8 @@
           "Unbind with an open EconomicSettlement row: refused, binding unchanged; with none: succeeds",
           "createInvoice input schema rejects a client fee"
         ],
-        "depends_on": []
+        "depends_on": [],
+        "schema": "Migration 20261201000000_production_readiness_money_records (follow-up writers): PlatformTreasuryTransaction.platformAmountBaseUnits and requestKey (unique); PlatformTreasury.lastReconcileAttemptAt and lastReconcileOutcome."
       },
       {
         "id": "member-surface-honesty",
@@ -284,7 +279,7 @@
         "model": "opus",
         "merge": "held_for_review",
         "review": "/code-review high + migration rehearsal on a scratch DB",
-        "task": "ONE additive migration (the only schema writer in this track): CashOutRecord (userId, requestKey unique per user, amountMinorUnits BigInt, state, nodeIntentId, timestamps); REVERSED on FundingIntentStatus and PayoutStatus plus reversal reason/receipt columns; DisclosureVersion registry and DisclosureAcknowledgement (userId, scope, version, acceptedAt); HoldOpenIntent; idempotency key on manual treasury entries. Regenerate DBML/Zod/C# (npm run generate:dbml && npm run generate:csharp) and commit the artifacts CI asserts. Rehearse on a scratch copy.",
+        "task": "ONE additive migration (the only schema writer in this track): CashOutIntent (userId, requestKey unique per user, amountMinorUnits BigInt, state, nodeIntentId, timestamps); REVERSED on FundingIntentStatus and PayoutStatus plus reversal reason/receipt columns; DisclosureVersion registry and DisclosureAcknowledgement (userId, scope, version, acceptedAt); HoldOpenIntent; idempotency key on manual treasury entries. Regenerate DBML/Zod/C# (npm run generate:dbml && npm run generate:csharp) and commit the artifacts CI asserts. Rehearse on a scratch copy.",
         "owns": [
           "ardanova-client/prisma/schema.prisma",
           {
@@ -296,15 +291,11 @@
           "ardanova-backend-api-mcp/api-server/src/ArdaNova.Infrastructure/Data/ArdaNovaDbContext.cs",
           "ardanova-backend-api-mcp/api-server/src/ArdaNova.Infrastructure/Data/GeneratedModelConfigurations.cs"
         ],
-        "reads": [
-          "ardanova-client/prisma/migrations/"
-        ],
+        "reads": ["ardanova-client/prisma/migrations/"],
         "flow_tests": [
-          "prisma migrate deploy on an empty DB and on a copy of staging's schema both succeed; EF round-trips a CashOutRecord and a DisclosureAcknowledgement against real Postgres"
+          "prisma migrate deploy on an empty DB and on a copy of staging's schema both succeed; EF round-trips a CashOutIntent and a DisclosureAcknowledgement against real Postgres"
         ],
-        "depends_on": [
-          "ext:ops-migrations"
-        ]
+        "depends_on": ["ext:ops-migrations"]
       },
       {
         "id": "observability",
@@ -330,17 +321,12 @@
             "status": "future"
           }
         ],
-        "reads": [
-          "ardanova-client/src/server/actor-assertion.ts"
-        ],
+        "reads": ["ardanova-client/src/server/actor-assertion.ts"],
         "flow_tests": [
           "A request through the real pipeline emits one log line with the caller's correlation id; a request without one gets a generated id echoed in the response header",
           "A captured log of a money POST contains no X-Api-Key, X-Ardanova-Actor or body bytes"
         ],
-        "depends_on": [
-          "ext:ops-migrations",
-          "docs-truth"
-        ]
+        "depends_on": ["ext:ops-migrations", "docs-truth"]
       },
       {
         "id": "ci-gates",
@@ -358,10 +344,7 @@
         "flow_tests": [
           "git worktree add + npm ci + npm run typecheck is clean on a fresh tree (once, in the sweep)"
         ],
-        "depends_on": [
-          "ext:ops-migrations",
-          "quality-gate-truth"
-        ]
+        "depends_on": ["ext:ops-migrations", "quality-gate-truth"]
       },
       {
         "id": "key-rotation-guard",
@@ -389,9 +372,8 @@
           "Real outbox on Postgres, fake node: fingerprint mismatch with an open settlement -> no dispatch, parked, alert sent; once it matches -> dispatch resumes with the same key and bytes",
           "Untyped 404 on a hold read is unconfirmed; typed NOT_FOUND is absence"
         ],
-        "depends_on": [
-          "money-kill-switches"
-        ]
+        "depends_on": ["money-kill-switches"],
+        "schema": "Migration 20261201000000_production_readiness_money_records: EconomicOutbox.valueKeyFingerprint varchar(12), null on rows dispatched before it existed. Also EconomicSettlement.valueKeyFingerprint varchar(12) and sendStartedAt (the dispatch claim and the send are separate transactions)."
       },
       {
         "id": "release-mandate-client",
@@ -426,9 +408,8 @@
         "flow_tests": [
           "Matured window on real Postgres, fake node: one mandate POST with the window key; a re-run sends the same key and bytes; an immature window sends nothing"
         ],
-        "depends_on": [
-          "money-kill-switches"
-        ]
+        "depends_on": ["money-kill-switches"],
+        "schema": "Migration 20261201000000_production_readiness_money_records: table ReleaseMandateAttempt (tokenAllocationId, holdId, windowKey unique, requestKey unique, state ReleaseMandateAttemptState PENDING|UNKNOWN|RELEASED|REFUSED, attemptCount, nextAttemptAt, leaseUntil, nodeReceiptReference unique, failureCode). Also ReleaseMandateAttempt.mandateId (unique), expiresAt (fixed at the first attempt so retries send identical bytes), requestPayloadHash, lastFailureMessage, state NEEDS_REVIEW; and table ReleaseMandateAcknowledgement (tokenAllocationId, mandateId unique, acknowledgedByUserId FK User, acknowledgedAt, note): revoked/cancelled mandate ids an operator acknowledged before a new release offer."
       },
       {
         "id": "handoff-restartable",
@@ -445,15 +426,12 @@
             "status": "future"
           }
         ],
-        "reads": [
-          "uxqa/RUNBOOK.md"
-        ],
+        "reads": ["uxqa/RUNBOOK.md"],
         "flow_tests": [
           "Declined handoff then a new attempt sends a different key; a retried attempt sends the same key; delivery=email accepted"
         ],
-        "depends_on": [
-          "uxqa-ready-member"
-        ]
+        "depends_on": ["uxqa-ready-member"],
+        "schema": "Migration 20261201000000_production_readiness_money_records: table AccountHandoffAttempt (userId, requestId unique, state AccountHandoffAttemptState REQUESTED|PENDING|APPROVING|APPROVED|DECLINED|EXPIRED, expiresAt; index userId+createdAt). Latest attempt = newest row for the user. Also AccountHandoffAttempt.previousAttemptId (by id, no FK), lastCheckedAt, resolvedAt."
       },
       {
         "id": "ops-restore-drill",
@@ -462,16 +440,10 @@
         "merge": "self_merge_on_green_sweep",
         "review": "/code-review (runbook)",
         "task": "Verify Railway backups exist, restore one into a scratch database, record time-to-restore; write deploy, rollback (previous image digest), migrate, restore and 'switch money off' procedures into the conductor/RUNBOOK.md current-state block. Closes G-15 (backup half).",
-        "owns": [
-          "conductor/RUNBOOK.md"
-        ],
-        "reads": [
-          "railway.toml"
-        ],
+        "owns": ["conductor/RUNBOOK.md"],
+        "reads": ["railway.toml"],
         "flow_tests": [],
-        "depends_on": [
-          "ext:ops-migrations"
-        ]
+        "depends_on": ["ext:ops-migrations"]
       },
       {
         "id": "security-track-closeout",
@@ -492,9 +464,7 @@
         "flow_tests": [
           "Unauthenticated user.getAll returns no email/phone (real router)"
         ],
-        "depends_on": [
-          "mcp-tool-authority"
-        ]
+        "depends_on": ["mcp-tool-authority"]
       },
       {
         "id": "cashout-durable-record",
@@ -502,12 +472,12 @@
         "model": "opus",
         "merge": "held_for_review",
         "review": "/security-review + /code-review high (money path)",
-        "task": "Write a CashOutRecord before the withdraw POST (durable-before-call), adopt the node intent id after, and serve 'your cash-out in flight' from the server so a cleared browser cannot start a second withdrawal with a new key while one is unresolved. Client transport resumes from the server record. Delete PayoutService.RequestPayoutAsync (no production caller). Closes G-01, G-21, ledger P5-30.",
+        "task": "Write a CashOutIntent before the withdraw POST (durable-before-call), adopt the node intent id after, and serve 'your cash-out in flight' from the server so a cleared browser cannot start a second withdrawal with a new key while one is unresolved. Client transport resumes from the server record. Delete PayoutService.RequestPayoutAsync (no production caller). Closes G-01, G-21, ledger P5-30.",
         "owns": [
           "ardanova-backend-api-mcp/api-server/src/ArdaNova.Application/Services/Implementations/PayoutService.cs",
           "ardanova-backend-api-mcp/api-server/src/ArdaNova.Application/Services/Interfaces/IPayoutService.cs",
           {
-            "path": "ardanova-backend-api-mcp/api-server/src/ArdaNova.Application/Services/Implementations/CashOutRecordStore.cs",
+            "path": "ardanova-backend-api-mcp/api-server/src/ArdaNova.Application/Services/Implementations/CashOutIntentStore.cs",
             "status": "future"
           },
           "ardanova-client/src/lib/azoa-money/transport.ts",
@@ -515,7 +485,7 @@
           "ardanova-client/src/lib/azoa-money/transport.test.ts",
           "ardanova-client/src/server/api/routers/payouts.ts",
           {
-            "path": "ardanova-backend-api-mcp/api-server/tests/ArdaNova.API.Tests/Flows/CashOutRecordFlowTests.cs",
+            "path": "ardanova-backend-api-mcp/api-server/tests/ArdaNova.API.Tests/Flows/CashOutIntentFlowTests.cs",
             "status": "future"
           }
         ],
@@ -528,10 +498,8 @@
           "Node later shows the payout -> record adopts it; history shows one cash-out",
           "Empty browser storage resumes the open record from the server"
         ],
-        "depends_on": [
-          "money-schema",
-          "money-kill-switches"
-        ]
+        "depends_on": ["money-schema", "money-kill-switches"],
+        "schema": "Migration 20261201000000_production_readiness_money_records: table CashOutIntent (userId, requestKey unique per user, amountMinorUnits, currencyCode, state CashOutIntentState PENDING|SUBMITTED|PAID|FAILED|VOIDED|REVERSED, nodeIntentId unique, nodeStatus, failureCode, lastCheckedAt, paidAt, reversedAt, reversalReasonCode, reversalReceiptReference unique, resolvedAt). One-open-per-user is NOT a DB constraint: enforce it under a user-row lock."
       },
       {
         "id": "disclosure-acks-server",
@@ -539,7 +507,7 @@
         "model": "sonnet",
         "merge": "held_for_review",
         "review": "/code-review high",
-        "task": "Server-side disclosure version registry; the sponsor's acknowledgement recorded server-side (version, time) before a funding intent is accepted; unknown or superseded version refused with a typed code; the invest page reads the current version from the server, not a client constant. Closes G-04 (acks half).",
+        "task": "Server-side disclosure version registry; the sponsor's acknowledgement recorded server-side (version, time) before a funding intent is accepted; unknown or superseded version refused with a typed code; the invest page reads the current version from the server, not a client constant. Closes G-04 (acks half). DisclosureAcknowledgement.contextKey must name the offering acknowledged (the project or funding-intent id, e.g. funding:<projectTokenConfigId>:<idempotencyKey>), so an acknowledgement can never be reused for a different offering.",
         "owns": [
           "ardanova-backend-api-mcp/api-server/src/ArdaNova.Application/Services/Implementations/FundingIntentService.cs",
           {
@@ -561,10 +529,8 @@
         "flow_tests": [
           "Sponsorship with a stale version: refused, no FundingIntent row; with the current version: one acknowledgement row and one intent"
         ],
-        "depends_on": [
-          "money-schema",
-          "money-kill-switches"
-        ]
+        "depends_on": ["money-schema", "money-kill-switches"],
+        "schema": "Migration 20261201000000_production_readiness_money_records: tables DisclosureVersion (scope, version unique together, textHash, body, publishedAt, supersededAt) and DisclosureAcknowledgement (userId, disclosureVersionId, contextKey, acceptedAt; unique userId+disclosureVersionId+contextKey); FundingIntent.disclosureAcknowledgementId (FK, on delete restrict)."
       },
       {
         "id": "hold-and-mirror-integrity",
@@ -596,7 +562,8 @@
           "money-schema",
           "admin-ledger-guards",
           "member-surface-honesty"
-        ]
+        ],
+        "schema": "Migration 20261201000000_production_readiness_money_records: table HoldOpenIntent (holdId unique, holdChain, purpose, assetId, amountBaseUnits text, reservePartition, recipient/config/agreement/tokenAllocation references without FKs, state HoldOpenIntentState PENDING|ADOPTED|RELEASED|FAILED, nodeState, sweepAttemptCount, lastSweptAt, nextSweepAt, failureCode, resolvedAt)."
       },
       {
         "id": "reversal-channel",
@@ -625,10 +592,8 @@
           "Switch off: a reversal outcome is recorded and alerted, balances untouched",
           "Switch on (test only): a confirmed sponsorship reversed -> REVERSED, compensating debit, idempotent on re-read"
         ],
-        "depends_on": [
-          "cashout-durable-record",
-          "disclosure-acks-server"
-        ]
+        "depends_on": ["cashout-durable-record", "disclosure-acks-server"],
+        "schema": "Migration 20261201000000_production_readiness_money_records: REVERSED on FundingIntentStatus and PayoutStatus; reversedAt, reversalReasonCode, reversalReceiptReference (unique), reversalShortfallBaseUnits/reversalShortfallMinorUnits on FundingIntent/PayoutRequest; CashOutIntent reversal columns; ProjectTokenConfig.fundingDeadlineAt (raise expiry)."
       },
       {
         "id": "ux-states-sweep",
@@ -665,15 +630,11 @@
           "confidence": "none",
           "unpartitioned": "project page, router and a .NET public projection; compute at launch"
         },
-        "reads": [
-          "uxqa/study.md"
-        ],
+        "reads": ["uxqa/study.md"],
         "flow_tests": [
           "Signed-out GET of a public project renders title, summary, progress; no email/phone in the payload"
         ],
-        "depends_on": [
-          "security-track-closeout"
-        ]
+        "depends_on": ["security-track-closeout"]
       },
       {
         "id": "real-node-e2e-gate",
@@ -691,9 +652,7 @@
             "status": "future"
           }
         ],
-        "reads": [
-          "conductor/tracks/mvp-tandem-demo_20261024/spec.md"
-        ],
+        "reads": ["conductor/tracks/mvp-tandem-demo_20261024/spec.md"],
         "flow_tests": [
           "Golden path green against a real local node: provision -> add funds (test card) -> sponsor -> sale -> cash-out request"
         ],
@@ -714,9 +673,7 @@
           "conductor/tracks.md",
           "conductor/tracks/production-readiness_20261130/metadata.json"
         ],
-        "reads": [
-          "conductor/tracks/"
-        ],
+        "reads": ["conductor/tracks/"],
         "flow_tests": [],
         "depends_on": [
           "ux-states-sweep",
@@ -758,9 +715,7 @@
         "flow_tests": [
           "Boot with Algorand:Provider=Legacy is refused with a clear message in every environment"
         ],
-        "depends_on": [
-          "track-reconciliation"
-        ]
+        "depends_on": ["track-reconciliation"]
       },
       {
         "id": "member-classes-and-patron-floor",
@@ -781,11 +736,7 @@
           "A vote with no investor members voting passes on a simple member majority",
           "Adding investor members cannot push patron voting power below one half"
         ],
-        "depends_on": [
-          "track-reconciliation",
-          "ext:owner-Q16",
-          "ext:counsel"
-        ]
+        "depends_on": ["track-reconciliation", "ext:owner-Q16", "ext:counsel"]
       },
       {
         "id": "investor-share-rebase",
@@ -834,11 +785,7 @@
           "Board redemption pays face value once and only when the board authorises it",
           "A member who only contributed money gets no patronage record unless counsel's answer to Q17 says so"
         ],
-        "depends_on": [
-          "track-reconciliation",
-          "money-schema",
-          "ext:counsel"
-        ]
+        "depends_on": ["track-reconciliation", "money-schema", "ext:counsel"]
       },
       {
         "id": "retire-unit-market",
@@ -858,10 +805,7 @@
           "Existing unit holders' balances and history are preserved or migrated as counsel approved",
           "No client page offers sell-back or an automatic payout"
         ],
-        "depends_on": [
-          "investor-share-rebase",
-          "patronage-ledger"
-        ]
+        "depends_on": ["investor-share-rebase", "patronage-ledger"]
       }
     ],
     "shared_writes": [

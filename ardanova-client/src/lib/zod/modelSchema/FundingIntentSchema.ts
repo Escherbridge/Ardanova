@@ -50,6 +50,11 @@ export const FundingIntentSchema = z.object({
   expiresAt: z.coerce.date().nullable(),
   settledAt: z.coerce.date().nullable(),
   cancelledAt: z.coerce.date().nullable(),
+  disclosureAcknowledgementId: z.string().nullable(),
+  reversedAt: z.coerce.date().nullable(),
+  reversalReasonCode: z.string().nullable(),
+  reversalReceiptReference: z.string().nullable(),
+  reversalShortfallBaseUnits: z.bigint().nullable(),
   createdAt: z.coerce.date(),
   updatedAt: z.coerce.date(),
 })
