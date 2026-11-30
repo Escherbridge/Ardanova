@@ -17,6 +17,7 @@ public sealed class ReleaseMandateService : IReleaseMandateService
     /// </summary>
     public static readonly TimeSpan ClaimLease = TimeSpan.FromMinutes(15);
 
+    private const int ReviewLimit = 200;
     private const int DefaultPageSize = 50;
     private const int DefaultMaximumPerRun = 200;
     private const string TransportMissing = "No AZOA release-mandate transport is registered (value key or base URL missing).";
@@ -75,7 +76,7 @@ public sealed class ReleaseMandateService : IReleaseMandateService
 
     /// <inheritdoc />
     public async Task<ReleaseMandateRearm> RearmAsync(string allocationId, IReadOnlyCollection<string>? acknowledgedMandateIds = null,
-        string? acknowledgedByUserId = null, string? reason = null, CancellationToken ct = default)
+        string? acknowledgedByUserId = null, string? reason = null, string? windowHoldId = null, CancellationToken ct = default)
     {
         if (!_switch.Enabled)
             return new(false, ReleaseMandateRearm.SwitchedOff);
@@ -86,8 +87,12 @@ public sealed class ReleaseMandateService : IReleaseMandateService
             return new(false, ReleaseMandateRearm.AcknowledgerRequired);
         if (string.IsNullOrWhiteSpace(reason))
             return new(false, ReleaseMandateRearm.ReasonRequired);
-        return await _store.RearmAsync(allocationId, acknowledged, acknowledgedByUserId, reason.Trim(), _clock.GetUtcNow(), ct);
+        return await _store.RearmAsync(allocationId, acknowledged, acknowledgedByUserId, reason.Trim(), _clock.GetUtcNow(), windowHoldId, ct);
     }
+
+    /// <inheritdoc />
+    public async Task<ReleaseMandateReview> ListReviewAsync(CancellationToken ct = default)
+        => new(_switch.Enabled, await _store.ListReviewAsync(_limits.MaximumAttempts, ReviewLimit, ct));
 
     /// <inheritdoc />
     public async Task<ReleaseMandateSweep> SweepAsync(DateTimeOffset now, CancellationToken ct = default)

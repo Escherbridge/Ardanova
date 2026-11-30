@@ -747,7 +747,7 @@ public sealed class EfReleaseMandateStore(ArdaNovaDbContext context, IOptions<Az
 
     /// <inheritdoc />
     public async Task<ReleaseMandateRearm> RearmAsync(string allocationId, IReadOnlyCollection<string> acknowledgedMandateIds,
-        string acknowledgedByUserId, string reason, DateTimeOffset now, CancellationToken ct = default)
+        string acknowledgedByUserId, string reason, DateTimeOffset now, string? windowHoldId = null, CancellationToken ct = default)
     {
         var at = now.UtcDateTime;
         await using var transaction = await context.Database.BeginTransactionAsync(ct);
@@ -756,6 +756,9 @@ public sealed class EfReleaseMandateStore(ArdaNovaDbContext context, IOptions<Az
             .Select(item => new { item.workerHoldState, item.workerHoldId }).SingleOrDefaultAsync(ct);
         if (row?.workerHoldState != ReleaseMandateStates.NeedsReview)
             return new(false, ReleaseMandateRearm.NotInReview);
+        // The caller named a window: refuse when the allocation has moved on to another one.
+        if (windowHoldId is not null && !string.Equals(row.workerHoldId, windowHoldId, StringComparison.Ordinal))
+            return new(false, ReleaseMandateRearm.WindowMismatch);
         if (!await context.Users.AnyAsync(user => user.id == acknowledgedByUserId, ct))
             return new(false, ReleaseMandateRearm.AcknowledgerRequired);
 
@@ -780,6 +783,8 @@ public sealed class EfReleaseMandateStore(ArdaNovaDbContext context, IOptions<Az
             .ExecuteUpdateAsync(set => set
                 .SetProperty(item => item.state, ReleaseMandateAttemptState.REFUSED)
                 .SetProperty(item => item.failureCode, AzoaReleaseMandateClient.Rearmed)
+                // A fresh budget of offers; the recorded hash and expiry stay so REARMED mints a new request id.
+                .SetProperty(item => item.attemptCount, 0)
                 .SetProperty(item => item.mandateId, (string?)null)
                 .SetProperty(item => item.nextAttemptAt, (DateTime?)null)
                 .SetProperty(item => item.leaseUntil, (DateTime?)null)
@@ -787,7 +792,28 @@ public sealed class EfReleaseMandateStore(ArdaNovaDbContext context, IOptions<Az
         await context.TokenAllocations.Where(item => item.id == allocationId && item.workerHoldState == ReleaseMandateStates.NeedsReview)
             .ExecuteUpdateAsync(set => set.SetProperty(item => item.workerHoldState, AzoaHoldStates.Held).SetProperty(item => item.updatedAt, at), ct);
         await transaction.CommitAsync(ct);
-        return new(true, null);
+        return new(true, null, AzoaHoldStates.Held, ReleaseMandateAttemptState.REFUSED.ToString());
+    }
+
+    /// <inheritdoc />
+    public async Task<IReadOnlyList<ReleaseMandateReviewRow>> ListReviewAsync(int maximumAttempts, int limit, CancellationToken ct = default)
+    {
+        var rows = await (
+            from attempt in context.ReleaseMandateAttempts.AsNoTracking()
+            join allocation in context.TokenAllocations.AsNoTracking() on attempt.tokenAllocationId equals allocation.id
+            where allocation.workerHoldId == attempt.holdId
+                && (attempt.state == ReleaseMandateAttemptState.NEEDS_REVIEW
+                    || (OpenStates.Contains(attempt.state) && attempt.attemptCount > maximumAttempts))
+            orderby attempt.updatedAt, attempt.id
+            select new
+            {
+                attempt.tokenAllocationId, attempt.holdId, attempt.state, attempt.attemptCount, attempt.failureCode, attempt.lastFailureMessage,
+                attempt.mandateId, attempt.nextAttemptAt, attempt.updatedAt, allocation.workerHoldState,
+            }).Take(limit).ToListAsync(ct);
+        return rows.Select(row => new ReleaseMandateReviewRow(row.tokenAllocationId, row.holdId, row.state.ToString(), row.workerHoldState,
+            row.attemptCount, row.failureCode, row.lastFailureMessage, row.mandateId,
+            row.nextAttemptAt is { } next ? AsUtc(next) : null, AsUtc(row.updatedAt),
+            ReadOnlyReconcile: row.state != ReleaseMandateAttemptState.NEEDS_REVIEW)).ToList();
     }
 
     private Task<int> LockAsync(string allocationId, CancellationToken ct)
