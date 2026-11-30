@@ -3,6 +3,7 @@ namespace ArdaNova.API.Controllers;
 using System.Security.Claims;
 using ArdaNova.API.Middleware;
 using ArdaNova.Application.Common.Results;
+using ArdaNova.Application.DTOs;
 using ArdaNova.Application.Services.Interfaces;
 using ArdaNova.Infrastructure.Azoa;
 using Microsoft.AspNetCore.Authorization;
@@ -37,7 +38,23 @@ public sealed class AzoaCustodialAccountController : ControllerBase
 
     [HttpGet("status")]
     public async Task<IActionResult> Status(CancellationToken ct)
-        => ToActionResult(await _accounts.GetStatusAsync(ActorId, ct));
+    {
+        var status = await _accounts.GetStatusAsync(ActorId, ct);
+
+        // A READ that the node answered "no such account" is a definite "set up needed", not an
+        // unknown payment outcome. A 404 without the node's own code (proxy, route) stays a failure.
+        return status.Type == ResultType.NotFound && status.Code == UpstreamFailureCodes.NotFound
+            ? Ok(NoAccountYet)
+            : ToActionResult(status);
+    }
+
+    /// <summary>Status of a member with no custodial account yet: nothing is ready, and no platform fault is claimed.</summary>
+    private static readonly AzoaCustodialAccountStatusDto NoAccountYet = new()
+    {
+        Ownership = "custodial",
+        Consent = "none",
+        KycStatus = AzoaKycStatus.Unknown,
+    };
 
     [HttpPost("kyc/session")]
     public async Task<IActionResult> BeginKyc(CancellationToken ct)

@@ -50,9 +50,18 @@ public class CommerceActorBoundaryTests
         var result = await controller.AcceptSaleQuote(new("key", "quote"), CancellationToken.None);
         result.Should().BeOfType<OkObjectResult>();
         sales.VerifyAll();
-        var legacy = await controller.RequestPayout(new CreatePayoutRequestDto
-            { SourceProjectTokenConfigId = "config-1", SourceTokenAmount = 10, HolderClass = TokenHolderClass.CONTRIBUTOR }, CancellationToken.None);
-        legacy.Should().BeOfType<BadRequestObjectResult>();
+    }
+
+    /// <summary>The keyless legacy sale route is gone: every sale POST names a quote and carries a request key.</summary>
+    [Fact]
+    public void NoKeylessSalePostRemainsOnThePayoutsController()
+    {
+        var bareRoot = typeof(PayoutsController).GetMethods()
+            .Where(method => method.GetCustomAttributes(typeof(Microsoft.AspNetCore.Mvc.HttpPostAttribute), false)
+                .Cast<Microsoft.AspNetCore.Mvc.HttpPostAttribute>().Any(post => post.Template is null))
+            .Select(method => method.Name);
+
+        bareRoot.Should().BeEmpty();
     }
 
     /// <summary>

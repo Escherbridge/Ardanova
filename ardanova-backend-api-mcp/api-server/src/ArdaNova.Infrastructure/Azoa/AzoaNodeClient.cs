@@ -21,6 +21,10 @@ public sealed class AzoaNodeClient : IAzoaNodeClient
     /// <summary>The node checkout's own unfinished-KYC sentence (oasis-sleek <c>FiatRailProvider.BeginCheckoutAsync</c>), coded only FORBIDDEN.</summary>
     private const string CheckoutKycMarker = "has to finish identity verification";
 
+    /// <summary>Sentences the node sends on a bare <c>FORBIDDEN</c> 403 that name a specific refusal; matched only when no specific code came.</summary>
+    private const string AccountHolderMarker = "only be done by the account holder";
+    private const string ConsentMarker = "Consent for this subject is not in force";
+
     /// <summary>The node's own not-found discriminator (<c>AzoaErrorCodes.NotFound</c>).</summary>
     internal const string NodeNotFoundCode = "NOT_FOUND";
 
@@ -147,10 +151,12 @@ public sealed class AzoaNodeClient : IAzoaNodeClient
             if (envelope is { IsError: true } || !response.IsSuccessStatusCode)
             {
                 logger.LogWarning(
-                    "AZOA node rejected {Method} {Path} with status {StatusCode}",
+                    "AZOA node rejected {Method} {Path} with status {StatusCode} code {NodeCode}: {NodeMessage}",
                     msg.Method,
                     msg.RequestUri,
-                    (int)response.StatusCode);
+                    (int)response.StatusCode,
+                    envelope?.Code,
+                    envelope?.Message);
 
                 // A proxy page or an unrouted path also answers 404; only the node's own envelope
                 // is an absence the caller may act on (see AGENTS.md, "Settlement gateway").
@@ -212,8 +218,31 @@ public sealed class AzoaNodeClient : IAzoaNodeClient
     {
         var code = status == (HttpStatusCode)429
             ? UpstreamFailureCodes.UpstreamRateLimited
-            : string.IsNullOrWhiteSpace(nodeCode) ? null : nodeCode.Trim();
+            : NamedCode(status, providerMessage, nodeCode);
         return CollapseError<T>(status, providerMessage).WithCode(code);
+    }
+
+    /// <summary>
+    /// The node's own code when it sent a specific one. A 403 coded only <c>FORBIDDEN</c> (or nothing)
+    /// is named from its sentence when that sentence is a known refusal; the match is on the code
+    /// FIRST, so a node that starts sending <c>account_holder_required</c> needs no change here.
+    /// </summary>
+    private static string? NamedCode(HttpStatusCode status, string? providerMessage, string? nodeCode)
+    {
+        var code = string.IsNullOrWhiteSpace(nodeCode) ? null : nodeCode.Trim();
+        if (status != HttpStatusCode.Forbidden
+            || (code is not null && !string.Equals(code, "FORBIDDEN", StringComparison.OrdinalIgnoreCase)))
+        {
+            return code;
+        }
+
+        if (providerMessage?.Contains(AccountHolderMarker, StringComparison.OrdinalIgnoreCase) == true)
+            return UpstreamFailureCodes.AccountHolderRequired;
+
+        if (providerMessage?.Contains(ConsentMarker, StringComparison.OrdinalIgnoreCase) == true)
+            return UpstreamFailureCodes.ConsentRequired;
+
+        return code;
     }
 
     private static Result<T> CollapseError<T>(HttpStatusCode status, string? providerMessage)

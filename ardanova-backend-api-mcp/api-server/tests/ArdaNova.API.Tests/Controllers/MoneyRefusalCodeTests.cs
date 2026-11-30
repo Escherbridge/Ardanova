@@ -330,6 +330,38 @@ public sealed class MoneyRefusalCodeTests
         AsBody(response).Code.Should().Be(MoneyRefusalCodes.PaymentsNotConfigured);
     }
 
+    // -- Account status READ: "no account yet" is an answer, not an unknown payment ------------------
+
+    [Fact]
+    public async Task Status_NodeSaysNoSuchAccount_IsADefiniteSetupNeededStateNotAFailure()
+    {
+        var controller = CreateCustodialController(_ => NodeError(404, "NOT_FOUND", "No such account."));
+
+        var result = await controller.Status(CancellationToken.None);
+
+        var status = result.Should().BeOfType<OkObjectResult>().Subject.Value
+            .Should().BeOfType<AzoaCustodialAccountStatusDto>().Subject;
+        status.Ready.Should().BeFalse();
+        status.KycStatus.Should().Be(AzoaKycStatus.Unknown);
+        status.UnavailableReason.Should().BeNull("nothing is broken: the member just has not set up yet");
+    }
+
+    [Theory]
+    [InlineData(404, "")]
+    [InlineData(500, "")]
+    [InlineData(503, "DEPENDENCY_UNAVAILABLE")]
+    public async Task Status_UnanswerableRead_StaysAFailureTheClientShowsAsUnavailable(int nodeStatus, string nodeCode)
+    {
+        // A route/proxy 404 carries no node code, so it must NOT be read as "no account".
+        var controller = CreateCustodialController(_ => string.IsNullOrEmpty(nodeCode)
+            ? new HttpResponseMessage((HttpStatusCode)nodeStatus)
+            : NodeError(nodeStatus, nodeCode, "Unavailable."));
+
+        var result = await controller.Status(CancellationToken.None);
+
+        result.Should().BeAssignableTo<ObjectResult>().Which.Should().NotBeOfType<OkObjectResult>();
+    }
+
     // -- Payouts: through the controller, the real PayoutService and the real cash-out client -----
 
     [Fact]
@@ -373,6 +405,140 @@ public sealed class MoneyRefusalCodeTests
         var response = result.Should().BeAssignableTo<ObjectResult>().Subject;
         response.StatusCode.Should().Be(503);
         AsBody(response).Code.Should().Be(MoneyRefusalCodes.Unconfirmed);
+    }
+
+    // -- P5-30: an ambiguous cash-out is UNKNOWN, never "nothing was sent" -------------------------
+
+    private const string StartedCashOut =
+        """{"isError":false,"result":{"id":"c1","status":"requested","statusMessage":"On its way.","amountMinorUnits":500,"currencyCode":"USD","requestedAt":"2026-01-01T00:00:00Z"}}""";
+
+    private static WithdrawRequestDto Cash(string key) => new() { RequestKey = key, AmountMinorUnits = 500 };
+
+    /// <summary>Answers where AZOA may already have admitted the payout: no definite "no" was received.</summary>
+    public static TheoryData<string> AmbiguousCashOutAnswers => new()
+    {
+        "timeout", "dropped", "500-no-body", "502-html", "200-empty",
+    };
+
+    private static HttpResponseMessage Ambiguous(string kind) => kind switch
+    {
+        "timeout" => throw new TaskCanceledException("AZOA did not answer in time."),
+        "dropped" => throw new HttpRequestException("Connection reset."),
+        "500-no-body" => new HttpResponseMessage(HttpStatusCode.InternalServerError),
+        "502-html" => Json(HttpStatusCode.BadGateway, "<html>Bad gateway</html>"),
+        _ => new HttpResponseMessage(HttpStatusCode.OK),
+    };
+
+    [Theory]
+    [MemberData(nameof(AmbiguousCashOutAnswers))]
+    public async Task Withdraw_AmbiguousAnswer_IsUnknownAndNeverSaysNothingWasSent(string kind)
+    {
+        var controller = CreatePayoutsController(_ => Ambiguous(kind));
+
+        var result = await controller.Withdraw(Cash("key-1"), CancellationToken.None);
+
+        var response = result.Should().BeAssignableTo<ObjectResult>().Subject;
+        response.StatusCode.Should().Be(503);
+        var body = AsBody(response);
+        body.Code.Should().Be(MoneyRefusalCodes.Unconfirmed);
+        body.Message.Should().NotContainEquivalentOf("nothing was sent");
+        body.Message.Should().Contain("could not confirm whether this withdrawal was sent");
+    }
+
+    [Fact]
+    public async Task Withdraw_TimesOutAfterAdmission_RetryUnderTheSameKeyResumesAndNeverPaysTwice()
+    {
+        // AZOA admits the payout, then the answer is lost. It dedupes on requestKey, as the real node does.
+        var keysSeen = new List<string>();
+        var payouts = new HashSet<string>();
+        var controller = CreatePayoutsController(request =>
+        {
+            var key = System.Text.Json.JsonDocument.Parse(
+                request.Content!.ReadAsStringAsync().GetAwaiter().GetResult())
+                .RootElement.GetProperty("requestKey").GetString()!;
+            keysSeen.Add(key);
+            payouts.Add(key);
+            return keysSeen.Count == 1
+                ? throw new TaskCanceledException("AZOA did not answer in time.")
+                : Json(HttpStatusCode.OK, StartedCashOut);
+        });
+
+        var lost = await controller.Withdraw(Cash("key-1"), CancellationToken.None);
+        var retried = await controller.Withdraw(Cash("key-1"), CancellationToken.None);
+
+        AsBody(lost.Should().BeAssignableTo<ObjectResult>().Subject).Code.Should().Be(MoneyRefusalCodes.Unconfirmed);
+        retried.Should().BeOfType<OkObjectResult>();
+        keysSeen.Should().Equal("key-1", "key-1");
+        payouts.Should().HaveCount(1, "the retry resumed the admitted request instead of opening a second one");
+    }
+
+    /// <summary>A response AZOA actually sent saying no: only these are "nothing was sent".</summary>
+    public static TheoryData<int, string, string, string> DefiniteCashOutRefusals => new()
+    {
+        { 422, "REQUEST_DECLINED", "Declined.", MoneyRefusalCodes.Definite },
+        { 400, "INVALID_REQUEST", "Amount is below the minimum.", MoneyRefusalCodes.Definite },
+    };
+
+    [Theory]
+    [MemberData(nameof(DefiniteCashOutRefusals))]
+    public async Task Withdraw_DefiniteRefusalFromAzoa_IsReportedAsNotSent(
+        int status, string nodeCode, string nodeMessage, string moneyCode)
+    {
+        var controller = CreatePayoutsController(_ => NodeError(status, nodeCode, nodeMessage));
+
+        var result = await controller.Withdraw(Cash("key-1"), CancellationToken.None);
+
+        var body = AsBody(result.Should().BeAssignableTo<ObjectResult>().Subject);
+        body.Code.Should().Be(moneyCode);
+        body.Message.Should().Contain("nothing was sent");
+    }
+
+    // -- Refusal mapping: known codes explicit, unrecognised 403/400 neither consent nor final ---
+
+    /// <summary>Node status, node code, node message -> money code, AZOA code carried through, key may be treated as final.</summary>
+    public static TheoryData<int, string, string, string, string?, bool> RefusalMapping => new()
+    {
+        { 403, "FORBIDDEN", "Consent for this subject is not in force.", MoneyRefusalCodes.ConsentRevoked, null, false },
+        { 403, "FORBIDDEN", "Payout account setup can only be done by the account holder.", MoneyRefusalCodes.AccountHolderRequired, null, false },
+        { 403, "account_holder_required", "Not allowed.", MoneyRefusalCodes.AccountHolderRequired, null, false },
+        { 403, "ACCOUNT_HOLDER_REQUIRED", "Not allowed.", MoneyRefusalCodes.AccountHolderRequired, null, false },
+        { 403, "COUNSEL_APPROVAL_REQUIRED", "Needs sign-off.", MoneyRefusalCodes.CounselApprovalRequired, null, false },
+        { 403, "counsel_approval_required", "Needs sign-off.", MoneyRefusalCodes.CounselApprovalRequired, null, false },
+        // Unrecognised: not consent, carries AZOA's code, never final.
+        { 403, "FORBIDDEN", "Something this app has never heard of.", MoneyRefusalCodes.Refused, null, false },
+        { 403, "BROKER_MODE_MISMATCH", "Wrong sub-product.", MoneyRefusalCodes.Refused, "BROKER_MODE_MISMATCH", false },
+        { 400, "BRAND_NOT_ALLOWED", "Brand refused.", MoneyRefusalCodes.Refused, "BRAND_NOT_ALLOWED", false },
+        // 400s the doctrine already knows are raised before any claim stay final.
+        { 400, "INVALID_REQUEST", "A request key is required.", MoneyRefusalCodes.Definite, null, true },
+        { 422, "REQUEST_DECLINED", "Declined.", MoneyRefusalCodes.Definite, null, true },
+    };
+
+    [Theory]
+    [MemberData(nameof(RefusalMapping))]
+    public async Task Begin_Refusal_IsMappedByCodeAndOnlyKnownFinalRefusalsMayDropTheKey(
+        int nodeStatus, string nodeCode, string nodeMessage, string moneyCode, string? upstreamCode, bool final)
+    {
+        var controller = CreateAddFundsController(RealFiatRail(_ => NodeError(nodeStatus, nodeCode, nodeMessage)));
+
+        var body = AsBody(await Begin(controller));
+
+        body.Code.Should().Be(moneyCode);
+        body.UpstreamCode.Should().Be(upstreamCode);
+        (body.Code is MoneyRefusalCodes.Definite).Should().Be(final);
+        if (moneyCode == MoneyRefusalCodes.Refused)
+            body.Message.Should().NotContainEquivalentOf("consent");
+    }
+
+    [Fact]
+    public async Task Withdraw_UnfamiliarCodedRefusal_IsRefusedByAzoaNotAccountSetup()
+    {
+        var controller = CreatePayoutsController(_ => NodeError(403, "BROKER_MODE_MISMATCH", "Wrong sub-product."));
+
+        var result = await controller.Withdraw(Cash("key-1"), CancellationToken.None);
+
+        var body = AsBody(result.Should().BeAssignableTo<ObjectResult>().Subject);
+        body.Code.Should().Be(MoneyRefusalCodes.Refused);
+        body.UpstreamCode.Should().Be("BROKER_MODE_MISMATCH");
     }
 
     [Fact]
@@ -484,7 +650,8 @@ public sealed class MoneyRefusalCodeTests
             (string)type.GetProperty("message")!.GetValue(value)!,
             (int?)type.GetProperty("retryAfterSeconds")!.GetValue(value),
             (string?)type.GetProperty("reason")!.GetValue(value),
-            (string?)type.GetProperty("intentId")!.GetValue(value));
+            (string?)type.GetProperty("intentId")!.GetValue(value),
+            (string?)type.GetProperty("upstreamCode")!.GetValue(value));
     }
 
     private static HttpResponseMessage NodeError(int status, string code, string message)

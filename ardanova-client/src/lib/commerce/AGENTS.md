@@ -118,3 +118,13 @@ state), not proof.
 
 **Session.** Invest's Support, Try again and Cancel are disabled until the session resolves; with
 no subject there is nowhere to save a key, and a silent no-op reads as a broken button.
+
+## Legacy keyless money procedures are removed
+
+`payouts.sellUnits` (-> `POST /api/Payouts`, no request key) and `payouts.beginWithdrawDestinationSetup`
+had no UI caller; the backend sale route already refused keyless sales, and payout setup is the
+account holder's own act (`account_holder_required`). Both are gone with `PayoutsEndpoint.requestPayout`
+and the backend `POST /api/Payouts` stub. A sale is `money.sell` under a saved, quote-bound key. The BFF codes
+`refused` and `counsel_approval_required` never release a key; the SDK transport shows them as
+`unconfirmed` with their own text (`azoa-money/transport.ts`).
+

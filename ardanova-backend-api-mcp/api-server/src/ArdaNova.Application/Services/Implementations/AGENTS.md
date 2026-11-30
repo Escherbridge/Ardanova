@@ -104,6 +104,10 @@ reconciliation can name. A withdrawal is a node-owned cash-out that ArdaNova REA
 rather than mirrors: duplicating it would make two records of one movement of real money,
 the ledger-of-record shape D47 rejected for stake.
 
+A withdrawal whose answer is lost (timeout, drop, 5xx, unreadable 2xx) is UNKNOWN, not "nothing was
+sent": the caller's saved request key stays the one identity, and a retry under it resumes at the node
+(P5-30; wording in `Infrastructure/Azoa/AzoaCashOutClient.RefusedWithdrawal`).
+
 Units move only against terminal node evidence. HTTP refusals alone do not unlock: a
 receipt read can lose permission after a send, and an absent receipt can precede a late send.
 Only a terminal failed receipt or the immutable admission proof below returns units.

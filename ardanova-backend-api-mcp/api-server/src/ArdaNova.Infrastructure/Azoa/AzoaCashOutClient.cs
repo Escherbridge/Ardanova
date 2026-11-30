@@ -107,7 +107,7 @@ public sealed class AzoaCashOutClient : IAzoaCashOutNode
 
         var wire = await SendAsync<CashOutViewWire>(message, IsSubjectPath(path), ct);
         return wire.IsFailure
-            ? Refused<CashOutRecord, CashOutViewWire>(wire)
+            ? RefusedWithdrawal(wire)
             : ToRecord(wire.Value!);
     }
 
@@ -228,6 +228,34 @@ public sealed class AzoaCashOutClient : IAzoaCashOutNode
     /// <summary>ArdaNova's own words for a refusal, chosen by KIND; the node's machine code survives. See the class remarks.</summary>
     private static Result<T> Refused<T, TWire>(Result<TWire> wire) => Reworded<T>(wire.Type).WithCode(wire.Code);
 
+    /// <summary>
+    /// The answer to the withdraw POST. "Nothing was sent" is said ONLY for a refusal AZOA actually
+    /// answered and that is final (see <see cref="IsFinalRefusal"/>); a timeout, a dropped connection,
+    /// an unreadable 2xx or an unfamiliar 400 may follow an admitted payout, so those say the outcome
+    /// is not known. The request key is the caller's and stays saved: a retry resumes, it never re-sends.
+    /// </summary>
+    private static Result<CashOutRecord> RefusedWithdrawal(Result<CashOutViewWire> wire)
+    {
+        if (wire.Type is ResultType.Forbidden or ResultType.Unauthorized or ResultType.Conflict
+            || IsFinalRefusal(wire))
+        {
+            return Refused<CashOutRecord, CashOutViewWire>(wire);
+        }
+
+        return Result<CashOutRecord>.Failure(WithdrawalOutcomeUnknown).WithCode(wire.Code);
+    }
+
+    /// <summary>A 400/422 is final only when AZOA's answer is one it raises BEFORE claiming a key.</summary>
+    private static bool IsFinalRefusal(Result<CashOutViewWire> wire)
+        => wire.Type is ResultType.ValidationError or ResultType.BadRequest
+            && (string.IsNullOrWhiteSpace(wire.Code)
+                || string.Equals(wire.Code, UpstreamFailureCodes.InvalidRequest, StringComparison.OrdinalIgnoreCase)
+                || string.Equals(wire.Code, UpstreamFailureCodes.RequestDeclined, StringComparison.OrdinalIgnoreCase));
+
+    private const string WithdrawalOutcomeUnknown =
+        "We could not confirm whether this withdrawal was sent. Your request stays saved; "
+        + "check again before starting another.";
+
     private static Result<T> Reworded<T>(ResultType type) => type switch
     {
         ResultType.NotFound => Result<T>.NotFound(
@@ -241,8 +269,9 @@ public sealed class AzoaCashOutClient : IAzoaCashOutNode
         ResultType.Conflict => Result<T>.Conflict(
             "We could not confirm this withdrawal just now, so it stays open. "
             + "Support checks open withdrawals; nothing more is needed from you."),
+        // A read, or a call whose caller says more (RefusedWithdrawal): no claim about money moving.
         _ => Result<T>.Failure(
-            "We could not reach the service that sends your money. Nothing was sent — try again shortly."),
+            "We could not reach the service that sends your money. Try again shortly."),
     };
 
     /// <summary>GET/POST target: exactly one person's payout account.</summary>

@@ -17,6 +17,15 @@ public static class MoneyRefusalCodes
     public const string PaymentsNotConfigured = "payments_not_configured";
     public const string RailBusy = "rail_busy";
 
+    /// <summary>The operation needs an approval that has not been given. Keeps a saved key (it proves nothing was admitted).</summary>
+    public const string CounselApprovalRequired = "counsel_approval_required";
+
+    /// <summary>
+    /// AZOA answered with a refusal this table does not know. Never releases a key, never says
+    /// consent was revoked; <see cref="MoneyRefusalBody.UpstreamCode"/> carries AZOA's own code.
+    /// </summary>
+    public const string Refused = "refused";
+
     /// <summary>
     /// The ONLY code a caller may release its saved request key on: nothing was, or ever will be,
     /// admitted under that key for this request.
@@ -73,8 +82,10 @@ public static class MoneyRefusalReasons
 /// <param name="RetryAfterSeconds">Set only when the BFF actually knows a wait is warranted (rail busy); null otherwise - never guessed.</param>
 /// <param name="Reason">One of <see cref="MoneyRefusalReasons"/> when an upstream code named the outcome; null otherwise.</param>
 /// <param name="IntentId">The held payment's id, set exactly when <paramref name="Code"/> is <c>needs_review</c> and the node named it.</param>
+/// <param name="UpstreamCode">AZOA's own code, set exactly when <paramref name="Code"/> is <c>refused</c> and AZOA sent a printable one.</param>
 public sealed record MoneyRefusalBody(
-    string Code, string Message, int? RetryAfterSeconds = null, string? Reason = null, string? IntentId = null);
+    string Code, string Message, int? RetryAfterSeconds = null, string? Reason = null, string? IntentId = null,
+    string? UpstreamCode = null);
 
 /// <summary>
 /// Narrows which of several plausible node-side refusals a generic <see cref="ResultType.Forbidden"/>
@@ -108,6 +119,11 @@ public static class MoneyRefusal
     private const string SwitchedOnMarker = "switched on";
     private const string TransportNotConfiguredMarker = "transport is not configured";
 
+    private const string AccountHolderRequiredMessage = "Only the account holder can do this, signed in to their own AZOA account.";
+    private const string CounselApprovalRequiredMessage = "This needs an approval that has not been given yet.";
+    private const string RefusedMessage = "AZOA refused this request.";
+    private const int MaxUpstreamCodeLength = 64;
+
     /// <summary>Fixed hint for a busy rail; AZOA's 429 carries no Retry-After through this transport today.</summary>
     private const int RailBusyRetryAfterSeconds = 30;
 
@@ -116,11 +132,40 @@ public static class MoneyRefusal
         Result<T> result, MoneyRefusalContext context = MoneyRefusalContext.General, string? fallbackMessage = null)
     {
         var message = result.Error ?? fallbackMessage ?? "The request could not be completed.";
-        var (code, reason) = FromUpstreamCode(result.Code)
-            ?? (ResolveByType(result.Type, result.Code, message, context), (string?)null);
+        var upstreamCode = NormaliseCode(result.Code);
+        string code;
+        string? reason = null;
+        string? carriedCode = null;
+        if (FromUpstreamCode(upstreamCode) is { } known)
+        {
+            (code, reason) = known;
+            // The node's own code, not a call-site guess: our wording replaces the collapsed (or reworded) sentence.
+            if (code == MoneyRefusalCodes.AccountHolderRequired)
+                message = AccountHolderRequiredMessage;
+        }
+        else if (IsUnrecognisedRefusal(result.Type, upstreamCode))
+        {
+            // AZOA said no in words this table does not know: say so, and carry its code.
+            code = MoneyRefusalCodes.Refused;
+            carriedCode = PrintableCode(result.Code);
+        }
+        else
+        {
+            code = ResolveByType(result.Type, upstreamCode, message, context);
+        }
+
         var intentId = code == MoneyRefusalCodes.NeedsReview ? result.Reference : null;
-        return new MoneyRefusalBody(code, message, RetryAfterFor(code), reason, intentId);
+        return new MoneyRefusalBody(
+            code, MessageFor(code, message), RetryAfterFor(code), reason, intentId, carriedCode);
     }
+
+    /// <summary>Our own wording where the node's collapsed sentence would be wrong or empty for the code.</summary>
+    private static string MessageFor(string code, string message) => code switch
+    {
+        MoneyRefusalCodes.CounselApprovalRequired => CounselApprovalRequiredMessage,
+        MoneyRefusalCodes.Refused => RefusedMessage,
+        _ => message,
+    };
 
     /// <summary>Builds a refusal body directly for a local branch that never produced a <see cref="Result{T}"/>.</summary>
     public static MoneyRefusalBody For(string code, string message) => new(code, message, RetryAfterFor(code));
@@ -151,6 +196,7 @@ public static class MoneyRefusal
         retryAfterSeconds = refusal.RetryAfterSeconds,
         reason = refusal.Reason,
         intentId = refusal.IntentId,
+        upstreamCode = refusal.UpstreamCode,
     };
 
     private static int? RetryAfterFor(string code) =>
@@ -166,7 +212,11 @@ public static class MoneyRefusal
     /// </remarks>
     private static (string Code, string? Reason)? FromUpstreamCode(string? upstreamCode) => upstreamCode switch
     {
-        "CONSENT_REQUIRED" => (MoneyRefusalCodes.ConsentRevoked, null),
+        UpstreamFailureCodes.ConsentRequired => (MoneyRefusalCodes.ConsentRevoked, null),
+        UpstreamFailureCodes.AccountHolderRequired => (MoneyRefusalCodes.AccountHolderRequired, null),
+        UpstreamFailureCodes.CounselApprovalRequired => (MoneyRefusalCodes.CounselApprovalRequired, null),
+        // Raised before the node claims any key: the two 400s the doctrine already calls final.
+        UpstreamFailureCodes.InvalidRequest or UpstreamFailureCodes.RequestDeclined => (MoneyRefusalCodes.Definite, null),
         UpstreamFailureCodes.KybRequired => (MoneyRefusalCodes.KybRequired, null),
         UpstreamFailureCodes.RequestVoided => (MoneyRefusalCodes.Definite, MoneyRefusalReasons.Voided),
         UpstreamFailureCodes.IntentExpired => (MoneyRefusalCodes.Definite, MoneyRefusalReasons.Expired),
@@ -181,6 +231,32 @@ public static class MoneyRefusal
         UpstreamFailureCodes.UnitsNotSellable => (MoneyRefusalCodes.NotSellable, null),
         _ => null,
     };
+
+    /// <summary>Upper-cased and trimmed, so <c>account_holder_required</c> and <c>ACCOUNT_HOLDER_REQUIRED</c> are one code; null when blank.</summary>
+    private static string? NormaliseCode(string? code)
+        => string.IsNullOrWhiteSpace(code) ? null : code.Trim().ToUpperInvariant();
+
+    /// <summary>
+    /// A 403 or 400 that names a code no table here knows. A bare <c>FORBIDDEN</c> names nothing, and a
+    /// code-less 400 is a local input check (see Controllers/AGENTS.md); neither is "unrecognised".
+    /// </summary>
+    private static bool IsUnrecognisedRefusal(ResultType type, string? upstreamCode) => upstreamCode switch
+    {
+        null => false,
+        "FORBIDDEN" => false,
+        _ => type is ResultType.Forbidden or ResultType.BadRequest or ResultType.ValidationError,
+    };
+
+    /// <summary>The code as AZOA wrote it when it is short and printable, else null (it reaches a log or a screen).</summary>
+    private static string? PrintableCode(string? code)
+    {
+        var trimmed = code?.Trim();
+        return !string.IsNullOrEmpty(trimmed)
+            && trimmed.Length <= MaxUpstreamCodeLength
+            && trimmed.All(c => char.IsAsciiLetterOrDigit(c) || c is '_' or '-' or '.' or ':')
+            ? trimmed
+            : null;
+    }
 
     private static string ResolveByType(ResultType type, string? upstreamCode, string message, MoneyRefusalContext context)
         => type switch
@@ -211,7 +287,9 @@ public static class MoneyRefusal
 
         return context switch
         {
-            MoneyRefusalContext.TenantConsentProbe => MoneyRefusalCodes.ConsentRevoked,
+            // Consent is named by the node's code or sentence (the transport turns the sentence into
+            // CONSENT_REQUIRED before it gets here), so a bare 403 on this route is NOT assumed to be it.
+            MoneyRefusalContext.TenantConsentProbe => MoneyRefusalCodes.Refused,
             // The node codes its custodial KYB gate (KYB_REQUIRED, handled above), so a coded 403
             // that is NOT it is the tenant's own authorization - operator configuration. Only an
             // uncoded 403 (an older node, a proxy) still falls back to the KYB inference.

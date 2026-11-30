@@ -32,6 +32,24 @@ public static class UpstreamFailureCodes
     /// <summary>The deployment has no payment rail configured at all (oasis-sleek <c>FiatConsumerErrors.PaymentsNotConfiguredCode</c>).</summary>
     public const string PaymentsNotConfigured = "PAYMENTS_NOT_CONFIGURED";
 
+    /// <summary>The node's own not-found envelope code: the node ANSWERED that the thing does not exist (a proxy 404 carries none).</summary>
+    public const string NotFound = "NOT_FOUND";
+
+    /// <summary>The caller's consent for this subject is missing or lapsed.</summary>
+    public const string ConsentRequired = "CONSENT_REQUIRED";
+
+    /// <summary>The node refuses a partner acting for a person (payout setup is the account holder's own act).</summary>
+    public const string AccountHolderRequired = "ACCOUNT_HOLDER_REQUIRED";
+
+    /// <summary>The operation needs an approval that has not been given. Meaning beyond the name is unverified.</summary>
+    public const string CounselApprovalRequired = "COUNSEL_APPROVAL_REQUIRED";
+
+    /// <summary>The node read the request, found it invalid, and raised this BEFORE claiming any key.</summary>
+    public const string InvalidRequest = "INVALID_REQUEST";
+
+    /// <summary>The node's 422 decline: it read the request, said no, and created nothing.</summary>
+    public const string RequestDeclined = "REQUEST_DECLINED";
+
     /// <summary>
     /// 409 on an exchange: this attempt arrived after its <c>Admit-Before</c>, so THIS attempt admitted nothing.
     /// Not proof the key is unused while another attempt may be in flight (Implementations/AGENTS.md §Node proof).

@@ -168,6 +168,24 @@ it) or 200 `revealed` (keep the key, follow the named payment / sponsorship). Bo
   DEPENDENCY_UNAVAILABLE / RAIL_BUSY, 409 INTENT_NEEDS_REVIEW / REQUEST_KEY_IN_USE, a 400, and a 200
   with an unknown outcome word all keep the key.
 
+**Unrecognised refusals** (`refused`, `counsel_approval_required`). A 403/400 that names a code the
+table does not know is `refused`: AZOA's code is carried in `upstreamCode` (printable, 64 chars) and
+logged by the transport, the text is our own ("AZOA refused this request."), the code is never
+`consent_revoked`, never `definite`, so the browser keeps its saved key. Codes match
+case-insensitively. AZOA signals `account_holder_required` today as a bare `FORBIDDEN` 403 whose
+sentence says the setup "can only be done by the account holder" (SDK `refusal.ts` matches the
+same text), and consent likewise ("Consent for this subject is not in force"); `AzoaNodeClient.NamedCode`
+turns those sentences into `ACCOUNT_HOLDER_REQUIRED` / `CONSENT_REQUIRED` only when no specific
+code came, so a node that sends the code itself needs no change. `counsel_approval_required` text is
+minimal on purpose: its meaning beyond the name is unverified with AZOA.
+
+**Cash-out ambiguity** (ledger P5-30). The withdraw POST says "nothing was sent" only for a refusal
+AZOA answered and that is final (403, 409 handled separately, 400 with no code / `INVALID_REQUEST` /
+`REQUEST_DECLINED`). A timeout, dropped connection, 5xx, unreadable 2xx or an unfamiliar 400 is
+UNKNOWN: code `unconfirmed`, 503, "We could not confirm whether this withdrawal was sent". There is no
+local withdrawal row (AZOA owns the cash-out); the saved request key IS the in-progress state, and a
+retry under the same key resumes at AZOA.
+
 **Resolution order** (`MoneyRefusal.From`): the upstream `Result<T>.Code` first, then the
 `ResultType`, then message markers, then the call-site context as a last fallback.
 
@@ -182,11 +200,14 @@ it) or 200 `revealed` (keep the key, follow the named payment / sponsorship). Bo
 | BFF `ARDANOVA_UPSTREAM_RATE_LIMITED` (a real node 429)                                                                       | `rail_busy`, `retryAfterSeconds` 30                                        |
 | `Unauthorized`                                                                                                               | `unauthenticated`                                                          |
 | `NotFound`, `Conflict`                                                                                                       | `unconfirmed`                                                              |
-| `ValidationError`, `BadRequest`                                                                                              | `definite`                                                                 |
+| `ValidationError`, `BadRequest`, no code (a local input check) or `INVALID_REQUEST` / `REQUEST_DECLINED` (422)                | `definite`                                                                 |
+| `Forbidden`/`BadRequest` carrying a code NO row here knows (e.g. `BROKER_MODE_MISMATCH`)                                     | `refused`, body `upstreamCode` = AZOA's code; never final, never consent  |
+| `ACCOUNT_HOLDER_REQUIRED` (or a bare `FORBIDDEN` 403 whose sentence says "only be done by the account holder")              | `account_holder_required`                                                  |
+| `COUNSEL_APPROVAL_REQUIRED`                                                                                                  | `counsel_approval_required`                                                |
 | `Failure` (timeout, empty/unparseable/no-payload 2xx, dropped connection)                                                    | `unconfirmed`, HTTP 503                                                    |
 | `Forbidden` + "review team is finishing one last check"                                                                      | `under_review`                                                             |
 | `Forbidden` + `KYC_FORBIDDEN:` (also never-finished KYC, and the node checkout's "has to finish identity verification", L-4) | `setup_required`                                                           |
-| `Forbidden`, add-funds checkout (units:issue consent probe)                                                                  | `consent_revoked`                                                          |
+| `Forbidden`, add-funds checkout (units:issue consent probe), only with `CONSENT_REQUIRED` or the node's consent sentence; a bare 403 there | `refused`                                                                  |
 | `Forbidden`, custodial lifecycle, UNCODED                                                                                    | `kyb_required`; coded non-KYB → `payments_not_configured`                  |
 | `Forbidden`, payout destination SETUP (F-H8, POST only)                                                                      | `account_holder_required`                                                  |
 | `Forbidden`, any other cash-out call (incl. withdraw, destination read)                                                      | `setup_required`                                                           |
