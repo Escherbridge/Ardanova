@@ -32,19 +32,27 @@ public class ExceptionHandlingMiddleware
         {
             var (statusCode, message) = Classify(ex);
             if (statusCode >= StatusCodes.Status500InternalServerError)
-                _logger.LogError(ex, "Unhandled exception for {Method} {Path}", context.Request.Method, context.Request.Path);
+                _logger.LogError("Unhandled {ExceptionType} (root {RootExceptionType}) for {Method} {Route} correlation {CorrelationId}{StackTrace}", ex.GetType().Name, RootType(ex), RequestLoggingMiddleware.NormalizeMethod(context.Request.Method), RequestLoggingMiddleware.RouteTemplate(context), CorrelationIdMiddleware.Current(context), Environment.NewLine + ex.StackTrace);
             else
-                _logger.LogWarning(ex, "Rejected request for {Method} {Path} with {StatusCode}", context.Request.Method, context.Request.Path, statusCode);
+                _logger.LogWarning("Rejected request ({ExceptionType}) for {Method} {Route} with {StatusCode} correlation {CorrelationId}", ex.GetType().Name, RequestLoggingMiddleware.NormalizeMethod(context.Request.Method), RequestLoggingMiddleware.RouteTemplate(context), statusCode, CorrelationIdMiddleware.Current(context));
 
             if (context.Response.HasStarted)
             {
-                _logger.LogWarning("Response already started for {Method} {Path}; aborting instead of writing an error envelope", context.Request.Method, context.Request.Path);
+                _logger.LogWarning("Response already started for {Method} {Route} correlation {CorrelationId}; aborting instead of writing an error envelope", RequestLoggingMiddleware.NormalizeMethod(context.Request.Method), RequestLoggingMiddleware.RouteTemplate(context), CorrelationIdMiddleware.Current(context));
                 throw;
             }
 
             context.Response.Clear();
             await ApiErrorEnvelope.WriteAsync(context, statusCode, message);
         }
+    }
+
+    /// <summary>Exception messages can carry request data (Enum.Parse values, database row detail), so logs get types and the stack only.</summary>
+    private static string RootType(Exception exception)
+    {
+        while (exception.InnerException is not null)
+            exception = exception.InnerException;
+        return exception.GetType().Name;
     }
 
     /// <summary>Maps an escaped exception to a status and a fixed message; exception text is never echoed.</summary>

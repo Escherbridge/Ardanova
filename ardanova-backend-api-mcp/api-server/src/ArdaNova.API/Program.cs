@@ -84,6 +84,7 @@ builder.Services.AddControllers(options => options.AddArdaNovaEndpointPolicies()
     .AddJsonOptions(options => ArdaNovaJson.Configure(options.JsonSerializerOptions))
     .AddArdaNovaErrorEnvelope();
 builder.Services.AddArdaNovaActorRateLimiting(builder.Configuration);
+builder.Services.AddArdaNovaObservability();
 builder.Services.AddSingleton(sp => new ReadinessSummaryCache(sp.GetService<TimeProvider>() ?? TimeProvider.System));
 builder.Services.AddEndpointsApiExplorer();
 builder.Services.AddArdaNovaAuthentication();
@@ -124,7 +125,11 @@ EconomyModeResolution.ThrowIfNotLiveInProduction(economyMode, app.Environment.Is
 EconomyModeHealthCheck.LogStartupBanner(app.Logger, economyMode, app.Environment.IsProduction());
 
 // Configure the HTTP request pipeline
+// Correlation and request logging wrap the exception handler so even a 500 gets its log line and id.
+app.UseCorrelationId();
+app.UseRequestLogging();
 app.UseExceptionHandling();
+app.UseUnhandledExceptionReporting();
 app.UseArdaNovaStatusEnvelope();
 
 if (app.Environment.IsDevelopment())
@@ -278,13 +283,17 @@ app.MapGet("/ready", async (
 
     var databaseReady = false;
     var releaseSchemaReady = false;
+    MigrationState? migrationState = null;
     try
     {
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
         timeout.CancelAfter(TimeSpan.FromMilliseconds(2500));
         databaseReady = await dbContext.Database.CanConnectAsync(timeout.Token);
         if (databaseReady)
+        {
             releaseSchemaReady = await ReleaseSchemaReadiness.CheckAsync(dbContext, timeout.Token);
+            migrationState = await ReadMigrationStateAsync(dbContext, timeout.Token);
+        }
     }
     catch (Exception) when (!cancellationToken.IsCancellationRequested)
     {
@@ -310,6 +319,10 @@ app.MapGet("/ready", async (
             configuration = new { ready = configurationReady },
             database = new { ready = databaseReady },
             releaseSchema = new { ready = releaseSchemaReady },
+            // Informational: counts Prisma's own ledger; the shipped-file diff is /api/health's `schema` on the client.
+            migrations = migrationState is null
+                ? new { known = false, applied = 0, unfinished = 0 }
+                : new { known = true, applied = migrationState.Applied, unfinished = migrationState.Unfinished },
             azoa = new
             {
                 enabled = azoaEnabled,
@@ -332,3 +345,40 @@ app.MapGet("/ready", async (
 }).AllowAnonymous();
 
 app.Run();
+
+// Counts Prisma's ledger rows: applied, and unfinished (failed or interrupted, not rolled back). Null when unreadable.
+static async Task<MigrationState?> ReadMigrationStateAsync(ArdaNovaDbContext dbContext, CancellationToken cancellationToken)
+{
+    try
+    {
+        var connection = dbContext.Database.GetDbConnection();
+        var openedHere = connection.State != System.Data.ConnectionState.Open;
+        if (openedHere)
+            await connection.OpenAsync(cancellationToken);
+        try
+        {
+            await using var command = connection.CreateCommand();
+            command.CommandText = """
+                SELECT
+                    COUNT(*) FILTER (WHERE finished_at IS NOT NULL AND rolled_back_at IS NULL),
+                    COUNT(*) FILTER (WHERE finished_at IS NULL AND rolled_back_at IS NULL)
+                FROM _prisma_migrations
+                """;
+            await using var reader = await command.ExecuteReaderAsync(cancellationToken);
+            return await reader.ReadAsync(cancellationToken)
+                ? new MigrationState(Convert.ToInt32(reader.GetValue(0)), Convert.ToInt32(reader.GetValue(1)))
+                : null;
+        }
+        finally
+        {
+            if (openedHere)
+                await connection.CloseAsync();
+        }
+    }
+    catch (Exception) when (!cancellationToken.IsCancellationRequested)
+    {
+        return null;
+    }
+}
+
+internal sealed record MigrationState(int Applied, int Unfinished);

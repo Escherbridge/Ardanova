@@ -46,7 +46,7 @@ public class ApiKeyMiddleware
 
         if (!context.Request.Headers.TryGetValue(ApiKeyHeaderName, out var extractedApiKey))
         {
-            _logger.LogWarning("API Key was not provided for {Path}", context.Request.Path);
+            _logger.LogWarning("API Key was not provided for {Route} correlation {CorrelationId}", RequestLoggingMiddleware.RouteTemplate(context), CorrelationIdMiddleware.Current(context));
             await ApiErrorEnvelope.WriteAsync(context, 401, "API Key was not provided");
             return;
         }
@@ -65,7 +65,7 @@ public class ApiKeyMiddleware
 
         if (!MatchesSecret(apiKey, extractedApiKey.ToString()))
         {
-            _logger.LogWarning("Invalid API Key provided for {Path}", context.Request.Path);
+            _logger.LogWarning("Invalid API Key provided for {Route} correlation {CorrelationId}", RequestLoggingMiddleware.RouteTemplate(context), CorrelationIdMiddleware.Current(context));
             await ApiErrorEnvelope.WriteAsync(context, 401, "Invalid API Key");
             return;
         }

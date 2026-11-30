@@ -63,6 +63,9 @@ export class BaseApiClient {
       headers.set(name, value),
     );
     headers.delete("X-Ardanova-Actor");
+    // One id per call, echoed by the API in logs and the X-Correlation-Id response header.
+    const correlationId = crypto.randomUUID();
+    headers.set(CORRELATION_HEADER, correlationId);
     const hasActorAssertion = isActorAssertionActive();
     const actorBody = hasActorAssertion
       ? materializeActorRequestBody(options.body)
@@ -92,6 +95,7 @@ export class BaseApiClient {
       clearTimeout(timeoutId);
 
       if (!response.ok) {
+        logApiFailure(options.method ?? "GET", response.status, correlationId);
         return failed(response.status, await response.text());
       }
 
@@ -104,6 +108,12 @@ export class BaseApiClient {
       const data = JSON.parse(text) as T;
       return { data, status: response.status };
     } catch (error) {
+      logApiFailure(
+        options.method ?? "GET",
+        error instanceof Error && error.name === "AbortError" ? 408 : 500,
+        correlationId,
+        error instanceof Error ? error.name : "UnknownError",
+      );
       if (error instanceof Error && error.name === "AbortError") {
         return {
           error: "Request timeout",
@@ -150,6 +160,20 @@ export class BaseApiClient {
   delete<T>(endpoint: string): Promise<ApiResponse<T>> {
     return this.request<T>(endpoint, { method: "DELETE" });
   }
+}
+
+const CORRELATION_HEADER = "X-Correlation-Id";
+
+/** Method, status and correlation id only: never the URL (ids), headers or bodies. */
+function logApiFailure(
+  method: string,
+  status: number,
+  correlationId: string,
+  errorName?: string,
+) {
+  console.warn(
+    `[api] ${method} failed status=${status}${errorName ? ` error=${errorName}` : ""} correlation=${correlationId}`,
+  );
 }
 
 function materializeActorRequestBody(
