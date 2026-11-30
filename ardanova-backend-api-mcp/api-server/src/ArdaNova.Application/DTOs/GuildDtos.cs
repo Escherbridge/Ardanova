@@ -24,6 +24,37 @@ public record GuildDto
     public string OwnerId { get; init; }
 }
 
+/// <summary>Fields the public guild page renders; no email, phone or street address.</summary>
+public record GuildPublicDto
+{
+    public string Id { get; init; } = null!;
+    public string Name { get; init; } = null!;
+    public string Slug { get; init; } = null!;
+    public string Description { get; init; } = null!;
+    public string? Logo { get; init; }
+    public string? Specialties { get; init; }
+    public bool IsVerified { get; init; }
+    public decimal? Rating { get; init; }
+    public int ProjectsCount { get; init; }
+    public DateTime CreatedAt { get; init; }
+    public string OwnerId { get; init; } = null!;
+
+    public static GuildPublicDto From(GuildDto guild) => new()
+    {
+        Id = guild.Id,
+        Name = guild.Name,
+        Slug = guild.Slug,
+        Description = guild.Description,
+        Logo = guild.Logo,
+        Specialties = guild.Specialties,
+        IsVerified = guild.IsVerified,
+        Rating = guild.Rating,
+        ProjectsCount = guild.ProjectsCount,
+        CreatedAt = guild.CreatedAt,
+        OwnerId = guild.OwnerId
+    };
+}
+
 /// <summary>One row of GET /api/guilds/mine: what the composer's attach picker and a card's subject need.</summary>
 public record GuildMembershipDto
 {

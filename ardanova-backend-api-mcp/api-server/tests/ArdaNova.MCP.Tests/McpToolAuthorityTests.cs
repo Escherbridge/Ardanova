@@ -22,6 +22,7 @@ public sealed class McpToolAuthorityTests : IAsyncLifetime
     private readonly Mock<IUserStreakService> _streaks = new();
     private readonly Mock<IReferralService> _referrals = new();
     private readonly Mock<IUserService> _users = new();
+    private readonly Mock<IGuildService> _guilds = new();
     private IHost _host = null!;
     private IMcpClient _client = null!;
 
@@ -35,10 +36,9 @@ public sealed class McpToolAuthorityTests : IAsyncLifetime
         builder.Services.AddSingleton(_notifications.Object);
         builder.Services.AddSingleton(_streaks.Object);
         builder.Services.AddSingleton(_referrals.Object);
-        builder.Services.AddSingleton(Mock.Of<IGuildService>());
+        builder.Services.AddSingleton(_guilds.Object);
         builder.Services.AddSingleton(Mock.Of<IMembershipCredentialService>());
         builder.Services.AddSingleton(_users.Object);
-        builder.Services.AddSingleton(Mock.Of<IWalletService>());
         builder.Services.AddSingleton(Mock.Of<IProjectVisibility>());
         // The same extension Program.cs calls, over in-memory pipes instead of stdio.
         builder.Services.AddArdaNovaMcpServer(mcp =>
@@ -64,13 +64,12 @@ public sealed class McpToolAuthorityTests : IAsyncLifetime
         "guild_get_by_id", "guild_get_by_owner", "guild_get_by_slug", "guild_get_paged", "guild_get_verified",
         "membership_credential_check", "membership_credential_get_active_by_project", "membership_credential_get_by_id",
         "membership_credential_get_by_project", "membership_credential_get_by_user",
-        "notification_get_by_id", "notification_get_summary",
+        "notification_get_summary",
         "project_get_all", "project_get_by_category", "project_get_by_id", "project_get_by_slug",
         "project_get_by_user", "project_get_featured", "project_get_paged",
         "referral_get_by_code", "referral_get_by_id", "referral_get_by_referrer",
         "streak_get_by_user_id",
         "user_get_by_id", "user_get_paged",
-        "wallet_get_by_address", "wallet_get_by_id",
     ];
 
     [Fact]
@@ -114,6 +113,36 @@ public sealed class McpToolAuthorityTests : IAsyncLifetime
 
         result.Content[0].Text.Should().Contain("Name u1");
         AssertNoPrivateFields(result.Content[0].Text!);
+    }
+
+    private static GuildDto SampleGuild(string id) => new()
+    {
+        Id = id, Name = $"Guild {id}", Slug = $"guild-{id}", Description = "d", OwnerId = "owner",
+        Email = $"{id}@guild-private.example", Phone = "+15550199", Address = "1 Secret Street",
+    };
+
+    [Fact]
+    public async Task Guild_tools_expose_no_contact_fields_and_the_paged_list_is_capped_at_50()
+    {
+        _guilds.Setup(service => service.GetPagedAsync(It.IsAny<int>(), It.IsAny<int>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync((int page, int size, CancellationToken _) => Result<PagedResult<GuildDto>>.Success(
+                new PagedResult<GuildDto>(Enumerable.Range(0, Math.Min(size, 10_000)).Select(i => SampleGuild($"g{i}")).ToList(), 10_000, page, size)));
+        _guilds.Setup(service => service.GetBySlugAsync("guild-g1", It.IsAny<CancellationToken>()))
+            .ReturnsAsync(Result<GuildDto>.Success(SampleGuild("g1")));
+
+        var paged = await _client.CallToolAsync("guild_get_paged", new Dictionary<string, object?> { ["page"] = 1, ["pageSize"] = 10_000 });
+        var bySlug = await _client.CallToolAsync("guild_get_by_slug", new Dictionary<string, object?> { ["slug"] = "guild-g1" });
+
+        using var document = JsonDocument.Parse(paged.Content[0].Text!);
+        document.RootElement.GetProperty("items").GetArrayLength().Should().BeLessOrEqualTo(50);
+        bySlug.Content[0].Text.Should().Contain("Guild g1");
+        foreach (var text in new[] { paged.Content[0].Text!, bySlug.Content[0].Text! })
+        {
+            foreach (var forbidden in new[] { "email", "phone", "address", "guild-private.example", "+15550199", "Secret Street" })
+            {
+                text.Should().NotContainEquivalentOf(forbidden);
+            }
+        }
     }
 
     private static void AssertNoPrivateFields(string json)

@@ -91,7 +91,7 @@ MCP_TOOL_REGISTRY: dict[str, list[tuple[str, str]]] = {
         ("user_get_paged", "Get paginated public profiles (page size capped at 50)"),
     ],
     "guild": [
-        ("guild_get_by_id", "Get a guild by its ID"),
+        ("guild_get_by_id", "Get a guild public profile by its ID"),
         ("guild_get_by_slug", "Get a guild by its URL slug"),
         ("guild_get_paged", "Get paginated list of guilds"),
         ("guild_get_by_owner", "Get the guild owned by a specific user"),
@@ -103,7 +103,6 @@ MCP_TOOL_REGISTRY: dict[str, list[tuple[str, str]]] = {
         ("activity_get_by_project_id", "Get activities for a specific project"),
     ],
     "notification": [
-        ("notification_get_by_id", "Get a notification by its ID"),
         ("notification_get_summary", "Get total and unread notification counts for a user"),
     ],
     "membership": [
@@ -112,10 +111,6 @@ MCP_TOOL_REGISTRY: dict[str, list[tuple[str, str]]] = {
         ("membership_credential_get_active_by_project", "Get active membership credentials for a project"),
         ("membership_credential_get_by_user", "Get membership credentials for a user"),
         ("membership_credential_check", "Check a user's credential for a project"),
-    ],
-    "wallet": [
-        ("wallet_get_by_id", "Get a wallet by its ID"),
-        ("wallet_get_by_address", "Get a wallet by its address"),
     ],
     "gamification": [
         ("streak_get_by_user_id", "Get a user's activity streak"),

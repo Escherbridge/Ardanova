@@ -15,7 +15,7 @@ platform state or financial credentials itself.
   `ardanova-backend-api-mcp/api-server/src/ArdaNova.MCP/Tools/AGENTS.md`), so MCP tools are
   discovery-only. Value-, role-, credential-, and governance-mutating actions are out of scope for
   anything this service can call — not a missing feature, a deliberate boundary.
-- `MCP_TOOL_REGISTRY` in `src/core/tools/mcp_tool.py` lists exactly the 30 read-only tools the host
+- `MCP_TOOL_REGISTRY` in `src/core/tools/mcp_tool.py` lists exactly the 27 read-only tools the host
   exposes. The source of truth is the allow-list in `ArdaNova.MCP.Tests/McpToolAuthorityTests.cs`;
   write, escrow, swap, pool and delegation tools were removed server-side for lacking a verified
   principal and must not be re-added here until the backend reintroduces them.

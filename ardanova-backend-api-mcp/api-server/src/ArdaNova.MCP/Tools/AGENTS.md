@@ -31,7 +31,7 @@ non-read tool exposes an identity parameter. A new mutating tool needs a
 verified principal from the transport first, with the acting identity taken
 from it and never from an argument.
 
-## Read surface (30 tools, all `ReadOnly = true`)
+## Read surface (27 tools, all `ReadOnly = true`)
 
 `McpToolAuthorityTests.AllowedTools` is the exact allow-list; adding a tool is a
 reviewed edit there. Registration lives once in `McpServerRegistration.cs`,
@@ -46,7 +46,15 @@ what the public profile page renders; no email, phone, role, emailVerified,
 trustScore). `user_get_paged` clamps `pageSize` to 50 server-side.
 `notification_get_summary` stays (counts only).
 
+Also removed (closeout): `notification_get_by_id` (title, message, data, action
+URL for any id), `wallet_get_by_id` and `wallet_get_by_address` (address plus
+owner user id maps a public address to a platform user; `WalletTools` deleted).
+Guild tools return `GuildPublicDto` (id, name, slug, description, logo,
+specialties, isVerified, rating, projectsCount, createdAt, ownerId: what
+`app/guilds/[slug]` renders; no email, phone, address, website, portfolio) and
+`guild_get_paged` clamps `pageSize` to 50.
+
 Open (planned `security-track-closeout`): `membership_credential_get_by_user` /
 `_check` (scope to a verified principal), `referral_get_by_referrer` (drop code
 and equity fields), `activity_get_by_user_id` (redact Metadata),
-`wallet_get_by_id` / `_by_address` (return addresses and owner ids), `project_get_by_user`.
+`project_get_by_user`.
