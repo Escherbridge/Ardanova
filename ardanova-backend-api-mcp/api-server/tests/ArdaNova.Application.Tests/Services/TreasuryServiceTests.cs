@@ -402,7 +402,7 @@ public class TreasuryServiceTests
         var result = await ChainBackedSut().ReconcileAsync(CancellationToken.None);
 
         result.IsSuccess.Should().BeFalse();
-        result.Error.Should().Contain("could not read");
+        result.Error.Should().Contain("Could not read");
         _treasuryRepo.Verify(
             r => r.UpdateAsync(It.IsAny<PlatformTreasury>(), It.IsAny<CancellationToken>()),
             Times.Never);

@@ -44,7 +44,7 @@ controllers had to guess the cause from which call site they were in.
 - `Treasury:EnableTrustProtection` gates the 50% failure payout. `ProjectTokenService.ProcessInvestorTrustProtectionAsync` is a successful no-op when off, so `ProjectGateService.FailProjectAsync` (founder burn, status change) still works; the admin route refuses with 403. When on it queues PENDING payouts only: `protectionPaidOut` is never set without a payment-rail receipt, and the treasury debit is still only logged.
 - `CommercialDocuments:AllowIssuerAttestedPay` gates `MarkInvoicePaidAsync`: the caller is always the issuer, so without it no one can mark an invoice paid. Invoice fee and currency are server-derived (0 and USD); request fields are ignored.
 - Unbinding an AZOA account (`AdminAzoaBindingController`) refuses with 409 while the user has an open settlement, an unreleased hold or a PENDING/PROCESSING payout.
-- `TreasuryService.ReconcileAsync` always answers unavailable: the node refuses tenant balance and holdings reads.
+- `TreasuryService.ReconcileAsync` answers an explicit "unavailable" (the route maps it to 503) whenever the node cannot be read: the node refuses tenant balance and holdings reads, so the check cannot succeed today.
 
 ## Resource authority
 
