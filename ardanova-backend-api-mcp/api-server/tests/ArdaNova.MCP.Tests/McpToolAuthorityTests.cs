@@ -7,6 +7,7 @@ using ArdaNova.Application.Services.Interfaces;
 using ArdaNova.MCP.Tools;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
+using ArdaNova.MCP.Tools;
 using ModelContextProtocol.Client;
 using ModelContextProtocol.Protocol;
 using Moq;
@@ -20,6 +21,7 @@ public sealed class McpToolAuthorityTests : IAsyncLifetime
     private readonly Mock<INotificationService> _notifications = new();
     private readonly Mock<IUserStreakService> _streaks = new();
     private readonly Mock<IReferralService> _referrals = new();
+    private readonly Mock<IUserService> _users = new();
     private IHost _host = null!;
     private IMcpClient _client = null!;
 
@@ -35,14 +37,12 @@ public sealed class McpToolAuthorityTests : IAsyncLifetime
         builder.Services.AddSingleton(_referrals.Object);
         builder.Services.AddSingleton(Mock.Of<IGuildService>());
         builder.Services.AddSingleton(Mock.Of<IMembershipCredentialService>());
-        builder.Services.AddSingleton(Mock.Of<IUserService>());
+        builder.Services.AddSingleton(_users.Object);
         builder.Services.AddSingleton(Mock.Of<IWalletService>());
         builder.Services.AddSingleton(Mock.Of<IProjectVisibility>());
-        // Same registration as ArdaNova.MCP/Program.cs, over in-memory pipes instead of stdio.
-        builder.Services
-            .AddMcpServer()
-            .WithStreamServerTransport(clientToServer.Reader.AsStream(), serverToClient.Writer.AsStream())
-            .WithToolsFromAssembly(typeof(UserTools).Assembly);
+        // The same extension Program.cs calls, over in-memory pipes instead of stdio.
+        builder.Services.AddArdaNovaMcpServer(mcp =>
+            mcp.WithStreamServerTransport(clientToServer.Reader.AsStream(), serverToClient.Writer.AsStream()));
         _host = builder.Build();
         await _host.StartAsync();
 
@@ -57,65 +57,71 @@ public sealed class McpToolAuthorityTests : IAsyncLifetime
         _host.Dispose();
     }
 
-    private static readonly string[] IdentityParameterNames =
-        ["userid", "ownerid", "referrerid", "actorid", "memberid", "creatorid", "authorid", "recipientid", "delegatorid", "delegateid", "accountid"];
-
-    private static bool IsReadOnlyName(string name) => name.Contains("_get_") || name.EndsWith("_check");
-
-    [Fact]
-    public async Task No_mutating_tool_in_the_listed_surface_accepts_an_identity_argument()
-    {
-        var tools = await _client.ListToolsAsync();
-        tools.Should().NotBeEmpty();
-
-        var offenders = tools
-            .Where(tool => !IsReadOnlyName(tool.Name))
-            .SelectMany(tool => PropertyNames(tool.JsonSchema)
-                .Where(property => IdentityParameterNames.Contains(property.ToLowerInvariant()))
-                .Select(property => $"{tool.Name}({property})"))
-            .ToList();
-
-        offenders.Should().BeEmpty("a stdio caller is unauthenticated, so an identity argument on a mutating tool is forgeable authority");
-    }
+    // Exact allow-list: adding or removing any tool must be a reviewed edit to this set.
+    private static readonly string[] AllowedTools =
+    [
+        "activity_get_by_id", "activity_get_by_project_id", "activity_get_by_user_id",
+        "guild_get_by_id", "guild_get_by_owner", "guild_get_by_slug", "guild_get_paged", "guild_get_verified",
+        "membership_credential_check", "membership_credential_get_active_by_project", "membership_credential_get_by_id",
+        "membership_credential_get_by_project", "membership_credential_get_by_user",
+        "notification_get_by_id", "notification_get_summary",
+        "project_get_all", "project_get_by_category", "project_get_by_id", "project_get_by_slug",
+        "project_get_by_user", "project_get_featured", "project_get_paged",
+        "referral_get_by_code", "referral_get_by_id", "referral_get_by_referrer",
+        "streak_get_by_user_id",
+        "user_get_by_id", "user_get_paged",
+        "wallet_get_by_address", "wallet_get_by_id",
+    ];
 
     [Fact]
-    public async Task The_surface_is_discovery_only()
+    public async Task The_registered_tool_set_equals_the_allow_list_and_every_tool_is_read_only()
     {
         var tools = await _client.ListToolsAsync();
 
-        tools.Select(tool => tool.Name).Where(name => !IsReadOnlyName(name))
-            .Should().BeEmpty("every MCP tool must be a read until the transport carries a verified principal");
+        tools.Select(tool => tool.Name).Should().BeEquivalentTo(AllowedTools);
+        tools.Where(tool => tool.ProtocolTool.Annotations?.ReadOnlyHint != true).Select(tool => tool.Name)
+            .Should().BeEmpty("every tool must be declared ReadOnly");
     }
 
-    [Theory]
-    [InlineData("activity_create", """{"userId":"user-b","type":"PROJECT_CREATED","entityType":"Project","entityId":"p1","action":"x"}""")]
-    [InlineData("notification_create", """{"userId":"user-b","type":"SYSTEM","title":"t","message":"m"}""")]
-    [InlineData("notification_mark_read", """{"id":"n1"}""")]
-    [InlineData("notification_mark_all_read", """{"userId":"user-b"}""")]
-    [InlineData("streak_record_activity", """{"userId":"user-b"}""")]
-    [InlineData("streak_reset", """{"userId":"user-b"}""")]
-    [InlineData("referral_complete", """{"id":"r1"}""")]
-    public async Task A_removed_mutating_tool_cannot_be_called_as_another_user_and_reaches_no_service(string tool, string argumentsJson)
+    private static UserDto SampleUser(string id) => new()
     {
-        var arguments = JsonSerializer.Deserialize<Dictionary<string, object?>>(argumentsJson)!;
+        Id = id, Email = $"{id}@private.example", Phone = "+15550100", Name = $"Name {id}", Bio = "bio",
+        Role = ArdaNova.Domain.Models.Enums.UserRole.ADMIN, EmailVerified = DateTime.UtcNow, TrustScore = 9.5m,
+    };
 
-        var refused = false;
-        try
-        {
-            var result = await _client.CallToolAsync(tool, arguments);
-            refused = result.IsError == true;
-        }
-        catch (Exception)
-        {
-            refused = true;
-        }
+    [Fact]
+    public async Task User_paged_is_capped_at_50_and_exposes_no_contact_or_role_data()
+    {
+        _users.Setup(service => service.GetPagedAsync(It.IsAny<int>(), It.IsAny<int>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync((int page, int size, CancellationToken _) => Result<PagedResult<UserDto>>.Success(
+                new PagedResult<UserDto>(Enumerable.Range(0, Math.Min(size, 10_000)).Select(i => SampleUser($"u{i}")).ToList(), 10_000, page, size)));
 
-        refused.Should().BeTrue();
-        // Loose mocks record any call that reached a service, even one that then fails.
-        _activities.VerifyNoOtherCalls();
-        _notifications.VerifyNoOtherCalls();
-        _streaks.VerifyNoOtherCalls();
-        _referrals.VerifyNoOtherCalls();
+        var result = await _client.CallToolAsync("user_get_paged", new Dictionary<string, object?> { ["page"] = 1, ["pageSize"] = 10_000 });
+
+        var text = result.Content[0].Text!;
+        using var document = JsonDocument.Parse(text);
+        document.RootElement.GetProperty("items").GetArrayLength().Should().BeLessOrEqualTo(50);
+        AssertNoPrivateFields(text);
+    }
+
+    [Fact]
+    public async Task User_by_id_returns_the_public_profile_only()
+    {
+        _users.Setup(service => service.GetByIdAsync("u1", It.IsAny<CancellationToken>()))
+            .ReturnsAsync(Result<UserDto>.Success(SampleUser("u1")));
+
+        var result = await _client.CallToolAsync("user_get_by_id", new Dictionary<string, object?> { ["id"] = "u1" });
+
+        result.Content[0].Text.Should().Contain("Name u1");
+        AssertNoPrivateFields(result.Content[0].Text!);
+    }
+
+    private static void AssertNoPrivateFields(string json)
+    {
+        foreach (var forbidden in new[] { "email", "phone", "role", "trustScore", "private.example", "+15550100" })
+        {
+            json.Should().NotContainEquivalentOf(forbidden);
+        }
     }
 
     [Fact]
@@ -131,9 +137,4 @@ public sealed class McpToolAuthorityTests : IAsyncLifetime
         result.Content[0].Text.Should().Contain("\"unreadCount\":1");
         _notifications.Verify(service => service.GetSummaryAsync("user-a", It.IsAny<CancellationToken>()), Times.Once);
     }
-
-    private static IEnumerable<string> PropertyNames(JsonElement schema) =>
-        schema.ValueKind == JsonValueKind.Object && schema.TryGetProperty("properties", out var properties)
-            ? properties.EnumerateObject().Select(property => property.Name)
-            : [];
 }

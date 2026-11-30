@@ -15,7 +15,7 @@ public class ActivityTools
         _activityService = activityService;
     }
 
-    [McpServerTool(Name = "activity_get_by_id")]
+    [McpServerTool(Name = "activity_get_by_id", ReadOnly = true)]
     [Description("Retrieves an activity by its unique identifier")]
     public async Task<ActivityDto?> GetActivityById(
         [Description("The activity ID")] string id,
@@ -25,7 +25,7 @@ public class ActivityTools
         return result.IsSuccess ? result.Value : null;
     }
 
-    [McpServerTool(Name = "activity_get_by_user_id")]
+    [McpServerTool(Name = "activity_get_by_user_id", ReadOnly = true)]
     [Description("Retrieves all activities for a user")]
     public async Task<IReadOnlyList<ActivityDto>?> GetActivitiesByUserId(
         [Description("The user ID")] string userId,
@@ -35,7 +35,7 @@ public class ActivityTools
         return result.IsSuccess ? result.Value : null;
     }
 
-    [McpServerTool(Name = "activity_get_by_project_id")]
+    [McpServerTool(Name = "activity_get_by_project_id", ReadOnly = true)]
     [Description("Retrieves all activities for a project")]
     public async Task<IReadOnlyList<ActivityDto>?> GetActivitiesByProjectId(
         [Description("The project ID")] string projectId,

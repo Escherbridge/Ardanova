@@ -15,7 +15,7 @@ public class GuildTools
         _guildService = guildService;
     }
 
-    [McpServerTool(Name = "guild_get_by_id")]
+    [McpServerTool(Name = "guild_get_by_id", ReadOnly = true)]
     [Description("Retrieves a guild by its unique identifier")]
     public async Task<GuildDto?> GetGuildById(
         [Description("The unique identifier of the guild")] string id,
@@ -25,7 +25,7 @@ public class GuildTools
         return result.IsSuccess ? result.Value : null;
     }
 
-    [McpServerTool(Name = "guild_get_by_slug")]
+    [McpServerTool(Name = "guild_get_by_slug", ReadOnly = true)]
     [Description("Retrieves a guild by its URL slug")]
     public async Task<GuildDto?> GetGuildBySlug(
         [Description("The URL-friendly slug of the guild")] string slug,
@@ -35,7 +35,7 @@ public class GuildTools
         return result.IsSuccess ? result.Value : null;
     }
 
-    [McpServerTool(Name = "guild_get_paged")]
+    [McpServerTool(Name = "guild_get_paged", ReadOnly = true)]
     [Description("Retrieves guilds with pagination")]
     public async Task<object?> GetPagedGuilds(
         [Description("Page number (1-based)")] int page = 1,
@@ -46,7 +46,7 @@ public class GuildTools
         return result.IsSuccess ? result.Value : null;
     }
 
-    [McpServerTool(Name = "guild_get_by_owner")]
+    [McpServerTool(Name = "guild_get_by_owner", ReadOnly = true)]
     [Description("Retrieves a guild by its owner's user ID")]
     public async Task<GuildDto?> GetGuildByOwner(
         [Description("The unique identifier of the owner user")] string ownerId,
@@ -56,7 +56,7 @@ public class GuildTools
         return result.IsSuccess ? result.Value : null;
     }
 
-    [McpServerTool(Name = "guild_get_verified")]
+    [McpServerTool(Name = "guild_get_verified", ReadOnly = true)]
     [Description("Retrieves all verified guilds")]
     public async Task<IReadOnlyList<GuildDto>?> GetVerifiedGuilds(CancellationToken ct = default)
     {

@@ -31,7 +31,22 @@ non-read tool exposes an identity parameter. A new mutating tool needs a
 verified principal from the transport first, with the acting identity taken
 from it and never from an argument.
 
-Open: read tools still take a user id (`notification_get_*`, `activity_get_by_user_id`,
-`wallet_get_*`, `membership_credential_get_by_user`, `user_get_by_email`). They
-disclose another user's data to any stdio caller; scope or remove them with the
-same principal work.
+## Read surface (30 tools, all `ReadOnly = true`)
+
+`McpToolAuthorityTests.AllowedTools` is the exact allow-list; adding a tool is a
+reviewed edit there. Registration lives once in `McpServerRegistration.cs`,
+called by `Program.cs` and the tests.
+
+Removed as personal-data disclosure: `user_get_by_email`,
+`notification_get_by_user_id`, `notification_get_unread` (message bodies),
+`wallet_get_by_user_id`, `wallet_get_primary` (no documented read use).
+Redacted: `user_get_by_id` / `user_get_paged` return `UserPublicProfileDto`
+(id, name, image, bio, userType, level, totalXP, verificationLevel, createdAt:
+what the public profile page renders; no email, phone, role, emailVerified,
+trustScore). `user_get_paged` clamps `pageSize` to 50 server-side.
+`notification_get_summary` stays (counts only).
+
+Open (planned `security-track-closeout`): `membership_credential_get_by_user` /
+`_check` (scope to a verified principal), `referral_get_by_referrer` (drop code
+and equity fields), `activity_get_by_user_id` (redact Metadata),
+`wallet_get_by_id` / `_by_address` (return addresses and owner ids), `project_get_by_user`.

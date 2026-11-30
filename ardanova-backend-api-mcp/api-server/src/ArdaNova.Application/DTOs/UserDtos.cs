@@ -28,6 +28,33 @@ public record UserDto
     public DateTime UpdatedAt { get; init; }
 }
 
+/// <summary>Fields the public profile page already shows; no contact, role or trust data.</summary>
+public record UserPublicProfileDto
+{
+    public string Id { get; init; } = null!;
+    public string? Name { get; init; }
+    public string? Image { get; init; }
+    public string? Bio { get; init; }
+    public UserType UserType { get; init; }
+    public int Level { get; init; }
+    public int TotalXP { get; init; }
+    public VerificationLevel VerificationLevel { get; init; }
+    public DateTime CreatedAt { get; init; }
+
+    public static UserPublicProfileDto From(UserDto user) => new()
+    {
+        Id = user.Id,
+        Name = user.Name,
+        Image = user.Image,
+        Bio = user.Bio,
+        UserType = user.UserType,
+        Level = user.Level,
+        TotalXP = user.TotalXP,
+        VerificationLevel = user.VerificationLevel,
+        CreatedAt = user.CreatedAt
+    };
+}
+
 public record CreateUserDto
 {
     public required string Email { get; init; }
