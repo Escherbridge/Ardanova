@@ -587,6 +587,26 @@ public sealed class ReleaseMandateFlowTests : IAsyncLifetime
     }
 
     [PostgresFact]
+    public async Task AtTheCeilingAnAmbiguousReadNeverResumesSendingEvenWhenTheNodeLaterFreesTheHold()
+    {
+        var limits = new ReleaseMandateLimits(1, 1000, 24, TimeSpan.FromSeconds(1));
+        var at = Window.AddMinutes(1);
+        _azoa.TimeOutNextAccept = true;
+        await SweepAsync(at, Service(limits: limits));
+        var posts = _azoa.Calls.Count(call => call.StartsWith("POST"));
+
+        _azoa.SetStatus("Suspended");
+        await SweepAsync(at.AddHours(7), Service(limits: limits));
+        (await AttemptsAsync()).Single().failureCode.Should().Be("MANDATE_STATUS_UNRECOGNISED", "the read ended with a different code");
+
+        _azoa.SetStatus("Expired");
+        await SweepAsync(at.AddHours(14), Service(limits: limits));
+
+        _azoa.Calls.Count(call => call.StartsWith("POST")).Should().Be(posts, "past the ceiling the row only reads, whatever the last code was");
+        (await AttemptsAsync()).Single().state.Should().Be(ReleaseMandateAttemptState.UNKNOWN);
+    }
+
+    [PostgresFact]
     public async Task CappedAttemptWithNoMandateOnTheNodeKeepsReadingThenReviewsOnlyOnceTheRequestExpired()
     {
         var limits = new ReleaseMandateLimits(1, 1000, 24, TimeSpan.FromSeconds(1));

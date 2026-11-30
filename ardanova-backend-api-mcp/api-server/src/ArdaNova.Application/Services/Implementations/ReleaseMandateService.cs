@@ -144,8 +144,8 @@ public sealed class ReleaseMandateService : IReleaseMandateService
                 intentRecorded = true;
             }
             // At the ceiling with a request already recorded, the node may hold that mandate: read, never send.
-            var reconciling = !polling && attempt.AttemptCount >= _limits.MaximumAttempts && attempt.FailureCode == AttemptsExhausted
-                && attempt.PayloadHash is not null;
+            // Sticky by count alone: whatever the last outcome was, a row at the ceiling with a recorded request only reads.
+            var reconciling = attempt.AttemptCount >= _limits.MaximumAttempts && attempt.PayloadHash is not null;
             ReleaseMandateOutcome outcome;
             try
             {
