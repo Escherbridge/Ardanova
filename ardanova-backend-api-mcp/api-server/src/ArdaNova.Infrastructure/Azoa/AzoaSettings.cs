@@ -69,6 +69,15 @@ public class AzoaSettings
     /// </summary>
     public bool EnableFundingCheckout { get; set; }
 
+    /// <summary>Off-switch for selling project units back for funds (quote and accept). Default off.</summary>
+    public bool EnableSaleBack { get; set; }
+
+    /// <summary>Off-switch for sending funds to a member's bank (withdraw). Default off.</summary>
+    public bool EnableCashOut { get; set; }
+
+    /// <summary>Runs <c>FinancialAuthorizationPolicy.TryValidateFundingAuthorization</c> before a sponsorship is written. Default on.</summary>
+    public bool EnforceFundingAuthorization { get; set; } = true;
+
     /// <summary>
     /// Immutable identifier of the node authorized to settle collected funding.
     /// Configuration alone is insufficient; it must match the gateway capability.
@@ -129,16 +138,18 @@ public static class AzoaCredentialSelection
     public static string ResolveQuestKey(AzoaSettings settings, bool isProduction)
         => Resolve(settings.QuestApiKey, settings.TenantApiKey, isProduction);
 
+    /// <summary>Production requires every configured key of custody, value, quest and issuance to be distinct.</summary>
     public static bool AreCredentialsSeparated(
         string custodyApiKey,
         string valueApiKey,
         string questApiKey,
-        bool isProduction)
+        bool isProduction,
+        string issuanceApiKey = "")
     {
         if (!isProduction)
             return true;
 
-        var configured = new[] { custodyApiKey, valueApiKey, questApiKey }
+        var configured = new[] { custodyApiKey, valueApiKey, questApiKey, issuanceApiKey }
             .Where(key => !string.IsNullOrWhiteSpace(key))
             .ToArray();
         return configured.Distinct(StringComparer.Ordinal).Count() == configured.Length;
@@ -150,6 +161,30 @@ public static class AzoaCredentialSelection
             : isProduction
                 ? string.Empty
                 : legacyKey;
+}
+
+/// <summary>
+/// The four independent money off-switches, read once at boot. Each defaults off; see Azoa/AGENTS.md §Money switches.
+/// </summary>
+public sealed record MoneySwitches(bool Sponsorship, bool SaleBack, bool OnRamp, bool CashOut)
+{
+    public const string SponsorshipKey = "Azoa:EnableFundingCheckout";
+    public const string SaleBackKey = "Azoa:EnableSaleBack";
+    public const string OnRampKey = "Azoa:OnRamp:Enabled";
+    public const string CashOutKey = "Azoa:EnableCashOut";
+
+    /// <summary>Anything but a literal true (absent, blank, malformed) reads as off.</summary>
+    public static MoneySwitches FromConfiguration(IConfiguration configuration)
+    {
+        ArgumentNullException.ThrowIfNull(configuration);
+        return new MoneySwitches(
+            IsOn(configuration[SponsorshipKey]),
+            IsOn(configuration[SaleBackKey]),
+            IsOn(configuration[OnRampKey]),
+            IsOn(configuration[CashOutKey]));
+    }
+
+    private static bool IsOn(string? value) => bool.TryParse(value, out var parsed) && parsed;
 }
 
 /// <summary>

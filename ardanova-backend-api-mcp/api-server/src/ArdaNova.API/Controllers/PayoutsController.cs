@@ -7,6 +7,7 @@ using ArdaNova.Application.Common.Results;
 using ArdaNova.Application.DTOs;
 using ArdaNova.Application.Services.Interfaces;
 using ArdaNova.Domain.Models.Enums;
+using ArdaNova.Infrastructure.Azoa;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
@@ -45,17 +46,27 @@ public class PayoutsController : ControllerBase
     private const string CashOutUnavailableMessage =
         "Sending money to a bank account is not switched on for this deployment.";
 
+    private const string CashOutOffMessage =
+        "Sending money to a bank account isn't switched on for this site yet. Nothing was sent.";
+
+    private const string SaleBackOffMessage =
+        "Selling units back isn't switched on for this site yet. Nothing was sold.";
+
     private readonly IPayoutService _payoutService;
     private readonly ICashOutService? _cashOut;
+    private readonly MoneySwitches? _switches;
 
     /// <param name="cashOut">
     /// The money half of cashing out. Optional so the type still constructs without a container;
     /// a null is a deployment whose payout service does not offer it, which is a stated 503.
     /// </param>
-    public PayoutsController(IPayoutService payoutService, ICashOutService? cashOut = null)
+    /// <param name="switches">The money off-switches; null (a bare test host) is ungated.</param>
+    public PayoutsController(
+        IPayoutService payoutService, ICashOutService? cashOut = null, MoneySwitches? switches = null)
     {
         _payoutService = payoutService;
         _cashOut = cashOut;
+        _switches = switches;
     }
 
     // -- Step one: sell units for funds --------------------------------------
@@ -63,16 +74,16 @@ public class PayoutsController : ControllerBase
     [HttpPost("sale/quotes")]
     [Authorize(Policy = AuthorizationPolicies.ActorAssertion)]
     public async Task<IActionResult> CreateSaleQuote([FromBody] CreateUnitSaleQuote dto, CancellationToken ct)
-        => _payoutService is IQuotedSaleService sales
+        => SaleBackOff() ?? (_payoutService is IQuotedSaleService sales
             ? QuoteAction(await sales.CreateSaleQuoteAsync(ActorId, dto, ct))
-            : ServiceUnavailable(CashOutUnavailableMessage);
+            : ServiceUnavailable(CashOutUnavailableMessage));
 
     [HttpPost("sale")]
     [Authorize(Policy = AuthorizationPolicies.ActorAssertion)]
     public async Task<IActionResult> AcceptSaleQuote([FromBody] AcceptUnitSaleQuote dto, CancellationToken ct)
-        => _payoutService is IQuotedSaleService sales
+        => SaleBackOff() ?? (_payoutService is IQuotedSaleService sales
             ? SaleAction(await sales.AcceptSaleQuoteAsync(ActorId, dto, ct))
-            : ServiceUnavailable(CashOutUnavailableMessage);
+            : ServiceUnavailable(CashOutUnavailableMessage));
 
     [HttpGet("sale/{id}")]
     [Authorize(Policy = AuthorizationPolicies.ActorAssertion)]
@@ -144,6 +155,8 @@ public class PayoutsController : ControllerBase
         [FromQuery] int units,
         CancellationToken ct)
     {
+        if (SaleBackOff() is { } saleBackOff)
+            return saleBackOff;
         if (CashOut is null)
             return ServiceUnavailable(CashOutUnavailableMessage);
 
@@ -157,6 +170,8 @@ public class PayoutsController : ControllerBase
     [Authorize(Policy = AuthorizationPolicies.ActorAssertion)]
     public async Task<IActionResult> GetSellableUnits(CancellationToken ct)
     {
+        if (SaleBackOff() is { } saleBackOff)
+            return saleBackOff;
         if (CashOut is null)
             return ServiceUnavailable(CashOutUnavailableMessage);
 
@@ -205,6 +220,8 @@ public class PayoutsController : ControllerBase
     [Authorize(Policy = AuthorizationPolicies.ActorAssertion)]
     public async Task<IActionResult> GetWithdrawAvailability(CancellationToken ct)
     {
+        if (CashOutOff() is { } cashOutOff)
+            return cashOutOff;
         if (CashOut is null)
             return ServiceUnavailable(CashOutUnavailableMessage);
 
@@ -216,6 +233,8 @@ public class PayoutsController : ControllerBase
     [Authorize(Policy = AuthorizationPolicies.ActorAssertion)]
     public async Task<IActionResult> GetWithdrawDestination(CancellationToken ct)
     {
+        if (CashOutOff() is { } cashOutOff)
+            return cashOutOff;
         if (CashOut is null)
             return ServiceUnavailable(CashOutUnavailableMessage);
 
@@ -261,6 +280,8 @@ public class PayoutsController : ControllerBase
                 MoneyRefusal.For(MoneyRefusalCodes.Definite, "Enter how much you want to send.")));
         }
 
+        if (CashOutOff() is { } cashOutOff)
+            return cashOutOff;
         if (CashOut is null)
             return ServiceUnavailable(CashOutUnavailableMessage);
 
@@ -286,6 +307,19 @@ public class PayoutsController : ControllerBase
     private ICashOutService? CashOut => _cashOut;
 
     private string ActorId => User.FindFirstValue(ClaimTypes.NameIdentifier)!;
+
+    /// <summary>A 403 payments_not_configured when the sell-back switch is off; null when it is on.</summary>
+    private IActionResult? SaleBackOff()
+        => _switches is { SaleBack: false } ? SwitchOff(SaleBackOffMessage) : null;
+
+    /// <summary>A 403 payments_not_configured when the cash-out switch is off; null when it is on.</summary>
+    private IActionResult? CashOutOff()
+        => _switches is { CashOut: false } ? SwitchOff(CashOutOffMessage) : null;
+
+    private IActionResult SwitchOff(string message)
+        => StatusCode(
+            StatusCodes.Status403Forbidden,
+            MoneyRefusal.ToErrorBody(MoneyRefusal.For(MoneyRefusalCodes.PaymentsNotConfigured, message)));
 
     private IActionResult ServiceUnavailable(string message)
         => StatusCode(

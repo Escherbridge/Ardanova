@@ -111,7 +111,11 @@ public static class DependencyInjection
             configuration[AzoaCredentialIssuanceRegistration.IssuanceApiKeyPath]?.Trim() ?? string.Empty;
         ValidateAzoaMode(azoaSettings.Mode);
         ValidateAzoaTransportSettings(azoaSettings, isProduction);
-        ValidateCredentialSeparation(custodyApiKey, valueApiKey, questApiKey, isProduction);
+        ValidateCredentialSeparation(custodyApiKey, valueApiKey, questApiKey, issuanceApiKey, isProduction);
+        // The four money off-switches and the sponsorship authorization toggle; see Azoa/AGENTS.md §Money switches.
+        services.AddSingleton(MoneySwitches.FromConfiguration(configuration));
+        services.AddSingleton(new ArdaNova.Application.Services.Implementations.FundingAuthorizationOptions(
+            azoaSettings.EnforceFundingAuthorization));
         ValidateCustodialAccounts(azoaSettings, custodyApiKey, isProduction);
         ValidateValueFeatures(azoaSettings, valueApiKey, isProduction);
         ValidateQuestCredential(azoaSettings, questApiKey, isProduction);
@@ -380,16 +384,18 @@ public static class DependencyInjection
         string custodyApiKey,
         string valueApiKey,
         string questApiKey,
+        string issuanceApiKey,
         bool isProduction)
     {
         if (!AzoaCredentialSelection.AreCredentialsSeparated(
                 custodyApiKey,
                 valueApiKey,
                 questApiKey,
-                isProduction))
+                isProduction,
+                issuanceApiKey))
         {
             throw new InvalidOperationException(
-                "Production AZOA custody, value, and quest credentials must be different scoped API keys.");
+                "Production AZOA custody, value, quest, and issuance credentials must be different scoped API keys.");
         }
     }
 

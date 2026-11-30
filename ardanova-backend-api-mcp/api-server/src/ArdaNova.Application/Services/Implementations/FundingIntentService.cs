@@ -18,6 +18,9 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 
+/// <summary>Whether sponsorship runs the funding authorization policy. Absent (null) means not enforced, for hosts that never registered it.</summary>
+public sealed record FundingAuthorizationOptions(bool Enforce);
+
 /// <summary>
 /// Sponsorship is an exchange: the sponsor's platform units become real project units on the node.
 /// </summary>
@@ -110,6 +113,9 @@ public sealed class FundingIntentService : IFundingIntentService
     private readonly IEconomicOutboxLeaseStore _outboxLeases;
     private readonly ExchangeAdmissionPolicy _admission;
     private readonly ILogger<FundingIntentService> _logger;
+    private readonly IRepository<AssetDefinition>? _assetRepository;
+    private readonly IRepository<ProjectTokenPolicy>? _policyRepository;
+    private readonly FundingAuthorizationOptions? _authorization;
 
     /// <summary>The failure code a sponsor's own void stamps on the settlement and outbox it cancelled.</summary>
     public const string VoidedBySponsorCode = "VOIDED_BY_SPONSOR";
@@ -144,8 +150,14 @@ public sealed class FundingIntentService : IFundingIntentService
         IRepository<FundingIntentVoid> voidRepository,
         IEconomicOutboxLeaseStore outboxLeases,
         ILogger<FundingIntentService>? logger = null,
-        ExchangeAdmissionPolicy? admission = null)
+        ExchangeAdmissionPolicy? admission = null,
+        IRepository<AssetDefinition>? assetRepository = null,
+        IRepository<ProjectTokenPolicy>? policyRepository = null,
+        FundingAuthorizationOptions? authorization = null)
     {
+        _assetRepository = assetRepository;
+        _policyRepository = policyRepository;
+        _authorization = authorization;
         _logger = logger ?? NullLogger<FundingIntentService>.Instance;
         _admission = admission ?? ExchangeAdmissionPolicy.Default;
         _voidRepository = voidRepository;
@@ -261,6 +273,12 @@ public sealed class FundingIntentService : IFundingIntentService
             requestedBaseUnits,
             quote,
             declaredRate.Value!);
+
+        // Pure check on the unsaved intent: a refusal here leaves no row and makes no node call.
+        if (_authorization is { Enforce: true }
+            && await RefuseUnauthorizedFundingAsync(intent, config, quote.Quantity, ct) is { } unauthorized)
+            return unauthorized;
+
         var settlement = BuildExchangeSettlement(intent);
         var outbox = BuildOutbox(settlement.id, intent.createdAt);
         intent.settlementId = settlement.id;
@@ -571,6 +589,63 @@ public sealed class FundingIntentService : IFundingIntentService
         intent.termsSnapshot = CreateTermsSnapshot(intent, config, quote, rate, releaseNotBefore);
         intent.termsHash = Hash(intent.termsSnapshot);
         return intent;
+    }
+
+    private const string FundingNotAuthorizedMessage =
+        "This project is not authorised to take sponsorship yet, so nothing was taken.";
+
+    /// <summary>
+    /// Resolves the payment asset, award asset and utility policy, stamps them on the unsaved intent,
+    /// and runs <see cref="FinancialAuthorizationPolicy.TryValidateFundingAuthorization"/>. Any missing
+    /// fact refuses (fail closed); returns null only when the policy passes.
+    /// </summary>
+    private async Task<Result<FundingCheckoutDto>?> RefuseUnauthorizedFundingAsync(
+        FundingIntent intent,
+        ProjectTokenConfig config,
+        long awardQuantity,
+        CancellationToken ct)
+    {
+        Result<FundingCheckoutDto> Refuse(string reason)
+        {
+            _logger.LogWarning(
+                "Sponsorship of project {ProjectId} refused by the funding authorization policy: {Reason}",
+                config.projectId,
+                reason);
+            return Result<FundingCheckoutDto>.ValidationError(FundingNotAuthorizedMessage);
+        }
+
+        if (_assetRepository is null || _policyRepository is null)
+            return Refuse("asset or policy store unavailable");
+        if (string.IsNullOrWhiteSpace(config.assetDefinitionId))
+            return Refuse("the project has no canonical asset definition");
+
+        var awardAsset = await _assetRepository.GetByIdAsync(config.assetDefinitionId, ct);
+        var paymentCandidates = await _assetRepository.FindAsync(
+            asset => asset.kind == AssetDefinitionKind.ECOSYSTEM_UTILITY && asset.symbol == ProjectFundingUnits.Arda,
+            ct);
+        var superseded = paymentCandidates
+            .Select(asset => asset.supersedesAssetDefinitionId)
+            .Where(id => id is not null)
+            .ToHashSet(StringComparer.Ordinal);
+        var current = paymentCandidates.Where(asset => !superseded.Contains(asset.id)).ToList();
+        if (current.Count != 1)
+            return Refuse("the platform payment asset is missing or ambiguous");
+        var paymentAsset = current[0];
+
+        var policies = await _policyRepository.FindAsync(
+            policy => policy.projectId == config.projectId && policy.assetDefinitionId == config.assetDefinitionId,
+            ct);
+        var utilityPolicy = policies.OrderByDescending(policy => policy.version).FirstOrDefault();
+
+        intent.paymentAssetDefinitionId = paymentAsset.id;
+        intent.awardAssetDefinitionId = awardAsset?.id;
+        intent.awardAmountAtoms = awardQuantity.ToString(CultureInfo.InvariantCulture);
+        intent.projectTokenPolicyId = utilityPolicy?.id;
+
+        return FinancialAuthorizationPolicy.TryValidateFundingAuthorization(
+                intent, config, paymentAsset, awardAsset, utilityPolicy, null, null, DateTime.UtcNow, out var error)
+            ? null
+            : Refuse(error);
     }
 
     /// <summary>The one key a sponsorship is ever settled under, everywhere.</summary>

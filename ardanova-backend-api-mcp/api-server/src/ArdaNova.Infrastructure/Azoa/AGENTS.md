@@ -33,9 +33,9 @@ not own.
 
 `Azoa:TenantApiKey` is a migration fallback only outside Production. Production
 ignores it, requires explicit keys for enabled capabilities, and rejects the
-same secret across custody, value, quest and issuance clients. The fourth-key
-separation check currently lives in `Infrastructure/DependencyInjection.cs`, not in
-`AzoaCredentialSelection.AreCredentialsSeparated`, which still compares three. Redirect following stays disabled
+same secret across custody, value, quest and issuance clients. `AzoaCredentialSelection.AreCredentialsSeparated`
+compares all four keys (the issuance key is an optional trailing argument, so the three-key `/ready` call in
+`Program.cs` still compiles) and `DependencyInjection.cs` refuses to boot in Production on any equal pair. Redirect following stays disabled
 for every client so a scoped key cannot cross origins.
 
 Production credentials also pass the shared generated-secret policy: at least
@@ -264,3 +264,20 @@ Tolerance: an absent `available` is true when either readiness flag is present; 
 back to ArdaNova's own sentence ("Finish payout setup in AZOA. ArdaNova cannot do it for you."). `available:
 false` is the rail being off and is worded as such, never as "finish setup". Partner setup POST stays a local
 403 `account_holder_required`; ArdaNova cannot set up a payout account for a member.
+
+## Money switches
+
+Four independent server off-switches, read once at boot into the `MoneySwitches` singleton (anything but a
+literal `true` is off): `Azoa:EnableFundingCheckout` (sponsorship), `Azoa:EnableSaleBack`, `Azoa:OnRamp:Enabled`,
+`Azoa:EnableCashOut`. All default off in base `appsettings.json`, as does `Azoa:ClaimInvites:Enabled`; a deployment
+turns each on explicitly. Switched off means the controller answers 403 `payments_not_configured` before the service
+or node is reached (no row, zero AZOA calls); the client already renders that code as "not available". Only routes
+that start new money movement are gated: reads and voids of work already in flight stay open so a member can resolve
+saved keys. `GET /api/add-funds/capabilities` reports all four under `switches`.
+
+Sponsorship is switched off pending counsel, not removed: the investor member class stays (see the track spec 0).
+`Azoa:EnforceFundingAuthorization` (default true) runs `FinancialAuthorizationPolicy.TryValidateFundingAuthorization`
+inside `FundingIntentService.CreateCheckoutAsync` on the unsaved intent. It needs an `ARDA` ecosystem asset definition,
+the project's award asset definition and an effective `ProjectTokenPolicy`; nothing in code creates those rows yet, so
+until a later slice seeds them every sponsorship is refused (`definite`, nothing written). Setting it false restores
+today's behaviour.
