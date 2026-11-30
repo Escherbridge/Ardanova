@@ -817,4 +817,17 @@ that subtracts them: an award with a hold id is restricted unless its window has
   `RestrictedUnits` from the same read, so a displayed amount and a refusal cannot disagree.
 - **Display:** `TokenBalanceDto.RestrictedUnits` and `PendingReleaseUnits` (matured, awaiting release; no future date is published for them).
 - `TokenBalanceService` takes the allocation reader as a required argument: an absent reader would read as "nothing held".
-- Known gap: the restriction read is not filtered by holder class, as before.
+- **Holder class.** `UnitWindow.ReadAsync` filters held awards by the balance row's class, so held CONTRIBUTOR units do not restrict INVESTOR units.
+  A row with no class (legacy) reads every class, so held awards of unknown class stay restricted.
+- **`DebitAsync` has no held-units guard.** Its only caller is sale settlement (`PayoutService.cs:863`), which runs `UnlockAsync` then `DebitAsync`
+  AFTER the node has paid; refusing there would leave the member paid with units still on the row. `LockAsync` under the admission lock is the gate.
+  Any future debit without a prior lock must add its own guard (or reserve through `LockAsync` first).
+- **Refunded** held units stay restricted but are not "awaiting release". They still sit on the balance row: a refund debit is owed work.
+- **Revoked/burned awards** are still counted as restricted: `RevokeAllocationAsync` (`ProjectTokenService.cs:~1597`) changes status and supply counters
+  but does not touch the balance row. Burn only zeroes FOUNDER rows, which carry no worker hold.
+- **Owed:** legacy `RequestPayoutAsync` (`PayoutService.cs:~334-355`) locks with no transaction and no admission lock (lost-update race, predates this);
+  balance rows are never reconciled against node wallets.
+- **Ordering with PR #56:** this must be live before #56's release-mandate switch is turned on, and #56 must write `Released` only once the node confirms
+  the units reached the wallet, never at mandate time.
+- **Deploy check:** no sale should be admitted-but-unsettled at deploy. Query `"PayoutRequest"` for `status IN ('PENDING','PROCESSING')` with a
+  `sourceProjectTokenConfigId`, and `"TokenBalance"` for `lockedBalance > 0`; both should be empty.

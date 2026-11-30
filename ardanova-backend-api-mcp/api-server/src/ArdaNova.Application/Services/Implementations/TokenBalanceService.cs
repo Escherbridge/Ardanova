@@ -126,7 +126,9 @@ public static class UnitWindow
             // A matured-but-unreleased award has no future date to publish; it is pending release.
             if (HasElapsed(award, now))
             {
-                pendingReleaseUnits += award.tokenAmount;
+                // A refunded hold is restricted but is not awaiting any release.
+                if (!string.Equals(award.workerHoldState, AzoaHoldStates.Refunded, StringComparison.OrdinalIgnoreCase))
+                    pendingReleaseUnits += award.tokenAmount;
                 continue;
             }
 
@@ -149,12 +151,15 @@ public static class UnitWindow
         string userId,
         string projectTokenConfigId,
         DateTimeOffset now,
-        CancellationToken ct)
+        CancellationToken ct,
+        TokenHolderClass? holderClass = null)
     {
+        // A null class (legacy balance row) reads every class: held awards of unknown class stay restricted.
         var held = await awards.FindAsync(
             award => award.recipientUserId == userId
                 && award.projectTokenConfigId == projectTokenConfigId
-                && award.workerHoldId != null,
+                && award.workerHoldId != null
+                && (holderClass == null || award.holderClass == holderClass),
             ct);
 
         return Restrict(held, now);
@@ -401,13 +406,8 @@ public class TokenBalanceService : ITokenBalanceService
             return Result<TokenBalanceDto>.Failure($"Insufficient balance. Available: {balance.balance}, Required: {amount}");
         }
 
-        // What remains after the debit must still cover every held unit.
-        var restriction = await ReadWindowAsync(userId, projectTokenConfigId, ct);
-        if (balance.balance - amount < restriction.RestrictedUnits)
-        {
-            return Result<TokenBalanceDto>.Failure(HeldUnitsRefusal(balance.balance, restriction)).WithCode(UnitsHeldCode);
-        }
-
+        // No held-units guard here: this only settles a unit LockAsync already reserved (sole caller:
+        // PayoutService settlement, after the node paid). See Services/Implementations/AGENTS.md.
         balance.balance -= amount;
         balance.updatedAt = DateTime.UtcNow;
 
@@ -449,7 +449,7 @@ public class TokenBalanceService : ITokenBalanceService
         }
 
         // Re-read at the point of reservation, in the caller's transaction: held units are never spendable.
-        var restriction = await ReadWindowAsync(userId, projectTokenConfigId, ct);
+        var restriction = await ReadWindowAsync(userId, projectTokenConfigId, holderClass, ct);
         if (availableBalance - amount < restriction.RestrictedUnits)
         {
             return Result<TokenBalanceDto>.Failure(HeldUnitsRefusal(availableBalance, restriction)).WithCode(UnitsHeldCode);
@@ -562,7 +562,7 @@ public class TokenBalanceService : ITokenBalanceService
             return Result<HoldingLiquidity>.Failure("Project token configuration not found");
         }
 
-        var restriction = await ReadWindowAsync(userId, projectTokenConfigId, ct);
+        var restriction = await ReadWindowAsync(userId, projectTokenConfigId, holderClass, ct);
 
         // The date is decided by the SAME predicate that decides the flag, so a gate hold can
         // never leave here carrying a window date.
@@ -590,9 +590,9 @@ public class TokenBalanceService : ITokenBalanceService
 
     /// <summary>This holder's restricted window for one project's units.</summary>
     private Task<UnitWindowRestriction> ReadWindowAsync(
-        string userId, string projectTokenConfigId, CancellationToken ct)
+        string userId, string projectTokenConfigId, TokenHolderClass holderClass, CancellationToken ct)
         => UnitWindow.ReadAsync(
-            _allocationRepository, userId, projectTokenConfigId, DateTimeOffset.UtcNow, ct);
+            _allocationRepository, userId, projectTokenConfigId, DateTimeOffset.UtcNow, ct, holderClass);
 
     /// <summary>The refusal for a spend that would reach into units held on the node.</summary>
     private static string HeldUnitsRefusal(long available, UnitWindowRestriction restriction)

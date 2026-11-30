@@ -347,8 +347,7 @@ public class TaskCommerceService : ITaskCommerceService
             WorkerHoldReleasesAt = award?.workerHoldReleasesAt,
             // Same rule that gates spending: held on the node stays restricted until released.
             IsRestricted = award is null
-                || award.workerHoldReleasesAt is null
-                || !award.IsAwaitingWorkerWindow
+                || award.status != AllocationStatus.DISTRIBUTED
                 || UnitWindow.IsAwardRestricted(award, DateTimeOffset.UtcNow),
         });
     }

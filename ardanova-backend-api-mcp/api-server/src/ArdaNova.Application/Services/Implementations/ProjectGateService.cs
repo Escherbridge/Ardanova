@@ -287,7 +287,7 @@ namespace ArdaNova.Application.Services.Implementations
             }
 
             var restriction = UnitWindow.Restrict(
-                awards.Where(award => award.recipientUserId == holding.userId), now);
+                awards.Where(award => award.recipientUserId == holding.userId && award.holderClass == holderClass), now);
 
             return restriction.RestrictedUnits < holding.balance;
         }

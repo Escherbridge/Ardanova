@@ -87,10 +87,6 @@ public sealed class HeldAwardSpendabilityFlowTests : IAsyncLifetime
         locked.IsSuccess.Should().BeFalse();
         locked.Code.Should().Be(TokenBalanceService.UnitsHeldCode);
 
-        var debited = await Service().DebitAsync(Worker, ConfigId, 10, TokenHolderClass.CONTRIBUTOR);
-        debited.IsSuccess.Should().BeFalse();
-        debited.Code.Should().Be(TokenBalanceService.UnitsHeldCode);
-
         var row = await StoredBalanceAsync();
         row.balance.Should().Be(100);
         row.lockedBalance.Should().Be(0);
@@ -169,6 +165,61 @@ public sealed class HeldAwardSpendabilityFlowTests : IAsyncLifetime
             .Should().BeFalse("spendability also needs the node's release");
     }
 
+    [PostgresFact]
+    public async Task SaleSettlement_UnlockThenDebit_CompletesEvenWhileAnotherAwardIsHeld()
+    {
+        // 150 units, one 100-unit award still held; 50 free units are reserved, the node pays, settlement debits.
+        await SeedAsync(balance: 150, awardUnits: 100, workerHoldId: "worker-hold-1", state: "Held", matured: true);
+        (await Service().LockAsync(Worker, ConfigId, 50, TokenHolderClass.CONTRIBUTOR)).IsSuccess.Should().BeTrue();
+
+        (await Service().UnlockAsync(Worker, ConfigId, 50, TokenHolderClass.CONTRIBUTOR)).IsSuccess.Should().BeTrue();
+        var debited = await Service().DebitAsync(Worker, ConfigId, 50, TokenHolderClass.CONTRIBUTOR);
+
+        debited.IsSuccess.Should().BeTrue(debited.Error);
+        var row = await StoredBalanceAsync(TokenHolderClass.CONTRIBUTOR);
+        row.balance.Should().Be(100);
+        row.lockedBalance.Should().Be(0);
+    }
+
+    [PostgresFact]
+    public async Task SaleAdmittedBeforeTheUnitsBecameRestricted_StillSettles()
+    {
+        // A pre-deploy admission: 40 units already locked while the whole balance is now held.
+        await SeedAsync(balance: 100, awardUnits: 100, workerHoldId: "worker-hold-1", state: "Held", matured: true, lockedBalance: 40);
+
+        (await Service().UnlockAsync(Worker, ConfigId, 40, TokenHolderClass.CONTRIBUTOR)).IsSuccess.Should().BeTrue();
+        var debited = await Service().DebitAsync(Worker, ConfigId, 40, TokenHolderClass.CONTRIBUTOR);
+
+        debited.IsSuccess.Should().BeTrue(debited.Error);
+        var row = await StoredBalanceAsync(TokenHolderClass.CONTRIBUTOR);
+        row.balance.Should().Be(60);
+        row.lockedBalance.Should().Be(0);
+    }
+
+    [PostgresFact]
+    public async Task HeldContributorAward_DoesNotRestrictTheMembersInvestorUnits()
+    {
+        await SeedAsync(balance: 100, awardUnits: 100, workerHoldId: "worker-hold-1", state: "Held", matured: true, investorBalance: 100);
+
+        (await Service().LockAsync(Worker, ConfigId, 100, TokenHolderClass.INVESTOR)).IsSuccess.Should().BeTrue();
+        (await StoredBalanceAsync(TokenHolderClass.INVESTOR)).lockedBalance.Should().Be(100);
+
+        (await Service().LockAsync(Worker, ConfigId, 1, TokenHolderClass.CONTRIBUTOR)).IsSuccess.Should().BeFalse();
+        (await StoredBalanceAsync(TokenHolderClass.CONTRIBUTOR)).lockedBalance.Should().Be(0);
+    }
+
+    [PostgresFact]
+    public async Task RefundedHeldAward_IsRestricted_ButIsNotReportedAsAwaitingRelease()
+    {
+        await SeedAsync(balance: 100, awardUnits: 100, workerHoldId: "worker-hold-1", state: AzoaHoldStates.Refunded, matured: true);
+
+        var read = await Service().GetBalanceAsync(Worker, ConfigId, TokenHolderClass.CONTRIBUTOR);
+
+        read.Value!.RestrictedUnits.Should().Be(100);
+        read.Value.PendingReleaseUnits.Should().Be(0);
+        (await Service().LockAsync(Worker, ConfigId, 1, TokenHolderClass.CONTRIBUTOR)).IsSuccess.Should().BeFalse();
+    }
+
     private TokenBalanceService Service(ArdaNovaDbContext? context = null)
     {
         context ??= NewContext();
@@ -180,15 +231,16 @@ public sealed class HeldAwardSpendabilityFlowTests : IAsyncLifetime
             new Repository<TokenAllocation>(context));
     }
 
-    private async Task<TokenBalance> StoredBalanceAsync()
+    private async Task<TokenBalance> StoredBalanceAsync(TokenHolderClass holderClass = TokenHolderClass.CONTRIBUTOR)
     {
         await using var context = NewContext();
-        return await context.TokenBalances.AsNoTracking().SingleAsync(b => b.userId == Worker);
+        return await context.TokenBalances.AsNoTracking().SingleAsync(b => b.userId == Worker && b.holderClass == holderClass);
     }
 
     private ArdaNovaDbContext NewContext() => new(_options!);
 
-    private async Task SeedAsync(long balance, int awardUnits, string? workerHoldId, string? state, bool matured)
+    private async Task SeedAsync(long balance, int awardUnits, string? workerHoldId, string? state, bool matured,
+        long lockedBalance = 0, long investorBalance = 0)
     {
         var now = DateTime.UtcNow;
         await using var context = NewContext();
@@ -215,8 +267,16 @@ public sealed class HeldAwardSpendabilityFlowTests : IAsyncLifetime
         context.TokenBalances.Add(new TokenBalance
         {
             id = "balance-held", userId = Worker, projectTokenConfigId = ConfigId, holderClass = TokenHolderClass.CONTRIBUTOR,
-            balance = balance, lockedBalance = 0, updatedAt = now,
+            balance = balance, lockedBalance = lockedBalance, updatedAt = now,
         });
+        if (investorBalance > 0)
+        {
+            context.TokenBalances.Add(new TokenBalance
+            {
+                id = "balance-investor", userId = Worker, projectTokenConfigId = ConfigId, holderClass = TokenHolderClass.INVESTOR,
+                balance = investorBalance, lockedBalance = 0, updatedAt = now,
+            });
+        }
         await context.SaveChangesAsync();
     }
 }
