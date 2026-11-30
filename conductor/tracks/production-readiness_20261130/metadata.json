@@ -4,7 +4,7 @@
   "type": "track",
   "status": "planned",
   "created_at": "2026-11-30T00:00:00Z",
-  "updated_at": "2026-11-30T00:00:00Z",
+  "updated_at": "2026-11-30T18:00:00Z",
   "goal": "Release candidate meeting the definition of done in spec.md section 1 with the economy Simulated and every money switch off; real money is an owner gate (plan Phase 6), not part of this track.",
   "related_tracks": [
     "gated-commerce-and-azoa-settlement",
@@ -49,6 +49,21 @@
     "sonnet",
     "opus"
   ],
+  "decisions": [
+    {
+      "id": "D-A",
+      "date": "2026-11-30",
+      "status": "chosen direction, pending formation and counsel",
+      "text": "ArdaNova launches as a Colorado limited cooperative association (C.R.S. Title 7, Article 58). Owner: \"leaning on that we are definitely launching as a Colorado cooperative association\"."
+    },
+    {
+      "id": "D-B",
+      "date": "2026-11-30",
+      "status": "owner decision; supersedes any goal of renaming investor language away",
+      "text": "ArdaNova keeps an investor member class as a feature. Owner: \"for ardanova we want to have an investor member class and keep that as a feature\". The INVESTOR holder class, ProjectInvestment and the invest flow are kept and re-based onto a real investor share."
+    }
+  ],
+  "decision_notes": "See spec.md section 0. Safe default unchanged: economy Simulated, every money switch off, nothing offered for real until counsel and a registered intermediary are in place. New owner question Q16 (investor membership level) blocks the investor slices design. Existing wave-1 slices are not changed by these decisions.",
   "partitions": {
     "computed_at": "2026-11-30T15:01:19.942Z",
     "computed_at_commit": "c7b01d2f2c9a7e6076c40e8cc910978c76e0d2b5",
@@ -745,6 +760,107 @@
         ],
         "depends_on": [
           "track-reconciliation"
+        ]
+      },
+      {
+        "id": "member-classes-and-patron-floor",
+        "phase": 5.5,
+        "model": "opus",
+        "merge": "held_for_review",
+        "review": "/code-review high + critic (governance integrity)",
+        "blocked_on": "owner question Q16 and counsel",
+        "task": "Put a membership class (patron: worker, user, project founder; investor) on the member record and make governance class-aware. The existing credential-based one-member-one-vote stays as the member vote; the new part is representing member classes and enforcing the patron floor (patrons hold at least half of all voting power) on any vote where investor members also vote, using the dual-majority rule of C.R.S. 7-58-514: a measure passes only with a majority of all votes and a majority of patron votes. Counsel confirms the class structure and bylaws before this starts.",
+        "owns": {
+          "confidence": "none",
+          "unpartitioned": "file lists are computed with /slice when this slice starts"
+        },
+        "reads": [],
+        "flow_tests": [
+          "A vote that wins overall but loses among patrons fails",
+          "A vote that wins among patrons but loses overall fails",
+          "A vote with no investor members voting passes on a simple member majority",
+          "Adding investor members cannot push patron voting power below one half"
+        ],
+        "depends_on": [
+          "track-reconciliation",
+          "ext:owner-Q16",
+          "ext:counsel"
+        ]
+      },
+      {
+        "id": "investor-share-rebase",
+        "phase": 5.5,
+        "model": "opus",
+        "merge": "held_for_review",
+        "review": "/security-review + /code-review high (securities and money path)",
+        "blocked_on": "owner question Q16 and counsel (exemption and intermediary)",
+        "task": "Re-base the invest flow, ProjectInvestment records and the INVESTOR holder class onto a real investor share, all behind a switch that defaults off. Server-stored disclosure acknowledgement against a versioned text before investing (builds on disclosure-acks-server); per-investor limits and eligibility enforced in code by wiring FinancialAuthorizationPolicy.TryValidateFundingAuthorization; a transfer lock for the required period; distributions limited by bylaws-configurable caps; investor return never fixed or guaranteed in code or copy. The exemption and intermediary (Regulation Crowdfunding via a registered funding portal or broker-dealer, Rule 506(c) accredited-only, a Colorado intrastate offering, Regulation A later) are counsel's call. Until Q16 is answered, investor membership is modelled at the cooperative level only and project-level sponsorship stays off.",
+        "owns": {
+          "confidence": "none",
+          "unpartitioned": "file lists are computed with /slice when this slice starts"
+        },
+        "reads": [],
+        "flow_tests": [
+          "Invest without the current disclosure version acknowledged: refused, no ProjectInvestment row; with it: one acknowledgement row and one investment",
+          "An investor over the per-investor limit, or ineligible for the chosen offering, is refused",
+          "Transfer of an investor share inside the lock period is refused; after it, allowed",
+          "A distribution above the bylaws cap is refused",
+          "With the switch off every invest route answers payments_not_configured and records nothing"
+        ],
+        "depends_on": [
+          "money-schema",
+          "disclosure-acks-server",
+          "member-classes-and-patron-floor",
+          "ext:owner-Q16",
+          "ext:counsel"
+        ]
+      },
+      {
+        "id": "patronage-ledger",
+        "phase": 5.5,
+        "model": "opus",
+        "merge": "held_for_review",
+        "review": "/code-review high",
+        "blocked_on": "counsel (Q17 patron status, Q21 worker-member treatment); does not depend on Q16",
+        "task": "A contributor's stake becomes a non-transferable patronage record for work and use, not a tradable unit; contributor pay is in dollars. Per-member patronage records, a year-end allocation, and redemption at face value at the board's discretion. Planned now as a design consequence of D-A; built when counsel confirms patron status and worker-member treatment.",
+        "owns": {
+          "confidence": "none",
+          "unpartitioned": "file lists are computed with /slice when this slice starts"
+        },
+        "reads": [],
+        "flow_tests": [
+          "Patronage recorded for a completed task cannot be transferred or sold",
+          "Year-end allocation divides the surplus by recorded patronage and is idempotent on re-run",
+          "Board redemption pays face value once and only when the board authorises it",
+          "A member who only contributed money gets no patronage record unless counsel's answer to Q17 says so"
+        ],
+        "depends_on": [
+          "track-reconciliation",
+          "money-schema",
+          "ext:counsel"
+        ]
+      },
+      {
+        "id": "retire-unit-market",
+        "phase": 5.5,
+        "model": "sonnet",
+        "merge": "held_for_review",
+        "review": "/code-review high + /security-review",
+        "blocked_on": "investor-share-rebase and patronage-ledger landing",
+        "task": "Remove the platform-run buy-back of units and the success-unlocked resale paths, with their switches, routes and client surfaces, once the investor share and the patronage ledger exist to replace them. Also removes the automatic 50% trust-protection payout and the 8% index-fund return code that wave 1 only gates, once counsel confirms Q3 and Q4.",
+        "owns": {
+          "confidence": "none",
+          "unpartitioned": "file lists are computed with /slice when this slice starts"
+        },
+        "reads": [],
+        "flow_tests": [
+          "Buy-back and resale routes no longer exist: calls answer 404 and write no row",
+          "Existing unit holders' balances and history are preserved or migrated as counsel approved",
+          "No client page offers sell-back or an automatic payout"
+        ],
+        "depends_on": [
+          "investor-share-rebase",
+          "patronage-ledger"
         ]
       }
     ],

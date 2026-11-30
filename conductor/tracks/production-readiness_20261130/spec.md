@@ -27,6 +27,63 @@ Path prefixes: `B/` = `ardanova-backend-api-mcp/api-server/src/`, `T/` = `ardano
 
 ---
 
+## 0. Owner decisions, 2026-11-30 (cooperative direction)
+
+Two decisions arrived after the wave-1 slices were cut. They change the end state, not the safe default:
+**the economy stays simulated, every money switch stays off, and nothing is offered for real until counsel
+and a registered intermediary are in place.** Wave-1 slices are unchanged by them.
+
+- **D-A.** ArdaNova will launch as a Colorado limited cooperative association (C.R.S. Title 7, Article 58).
+  Owner: "leaning on that we are definitely launching as a Colorado cooperative association". Chosen direction,
+  pending formation and counsel.
+- **D-B.** ArdaNova keeps an investor member class as a feature. Owner: "for ardanova we want to have an
+  investor member class and keep that as a feature".
+
+Consequences (design direction; none is built by wave 1):
+
+1. **Patron floor.** Patron members (workers, users, project founders) hold at least half of all voting power;
+   one member one vote. The existing credential-based one-member-one-vote governance is the member vote.
+   Governance code must represent member classes and enforce the floor on any vote where investor members also
+   vote (§ 7-58-514: passes only with a majority of all votes and a majority of patron votes).
+2. **Investor shares are securities.** Sold under an exemption (Regulation Crowdfunding through a registered
+   funding portal or broker-dealer; Rule 506(c) accredited-only; a Colorado intrastate offering; Regulation A
+   later). The cooperative securities exemption covers patrons only. So the `INVESTOR` holder class,
+   `ProjectInvestment` records and the invest flow are **kept** (no renaming away) and re-based onto a real
+   investor share: server-stored disclosure acknowledgement against a versioned text; per-investor limits and
+   eligibility enforced in code (wire `FinancialAuthorizationPolicy.TryValidateFundingAuthorization`, already
+   planned in `money-kill-switches`); a transfer lock for the required period; distributions capped by
+   bylaws-configurable limits; investor return never fixed or guaranteed.
+3. **Mechanics that do not carry over** and stay refused/off: platform-run buy-back of units, resale unlocked by
+   project success, the automatic 50% "trust protection" payout, and the 8% pooled "index fund return". Wave 1
+   already gates the last two; removal is now the intended end state (Q3, Q4 stay open only for counsel's
+   confirmation). Buy-back and resale are removed by `retire-unit-market`.
+4. **Patronage record.** Contributors' stake becomes a non-transferable patronage record, redeemable at face
+   value at the board's discretion, not a tradable unit; contributor pay is in dollars. Design consequence, to be
+   planned (`patronage-ledger`), not built now.
+5. **ARDA.** It cannot remain a redeemable dollar-backed token after about 18 January 2027 (payment stablecoin
+   law). The money layer becomes dollars through the processor, or a non-redeemable, non-transferable credit.
+   On-ramp and cash-out stay off.
+6. **Open fork (Q16).** Do investor members invest in the cooperative as a whole, in individual projects, or
+   both? Under the statute an investor member is a member of the cooperative; investing in one project makes
+   that project its own issuer (a subsidiary or its own cooperative with its own offering). Default until
+   answered: investor membership at the cooperative level only; project-level sponsorship switched off. Q16
+   blocks the design of the investor slices.
+
+**Supersedes any rename goal.** If an earlier note or slice treats renaming investor language as a goal, D-B
+supersedes it: keep investor naming for real investor shares. No wave-1 slice entry in `metadata.json` states a
+rename goal. One wave-1 sentence is in tension with D-B and should be softened by its lane: `docs-truth` is told
+to "strike the dividends claim" at `product-guidelines.md:47` ("Shares grant Economic Rights (Dividends)"). Under
+D-B investor shares do carry capped, bylaws-governed distributions. Striking the unqualified claim is still
+right (return is never fixed or guaranteed), but the line should be reworded to say distributions are capped and
+set by bylaws rather than deleted outright, and must not assert a return. No other wave-1 slice conflicts.
+
+**Reference briefings** (research for counsel, **not legal advice**; several statute points in them are marked
+unverified and must be checked by counsel before anyone relies on them):
+[cooperative blueprint](https://claude.ai/artifact/LowQyHCrVXw9osXUJYhfyp) and
+[legal launch path](https://claude.ai/artifact/1XJcGVW1d7tzZ3XtPd8cz1).
+
+---
+
 ## 1. Definition of done
 
 "Production ready and dev complete" means **all** of the following are true on `main` and on the deployed
@@ -46,6 +103,13 @@ staging services, each with recorded evidence (a commit, a CI run, a QA verdict 
 | D10 | End-to-end QA | A seeded QA member **with a claimed AZOA account** exists, so the "ready" payout branch and the reduced four-field status are verified on the deployed build; the signed-in uxqa pass runs after every deploy with a recorded verdict; a real-node E2E (local AZOA node, Stripe test mode) runs green as a pre-release gate. |
 | D11 | Documentation | Directory `AGENTS.md` notes are true for every directory a slice touched; `conductor/RUNBOOK.md` current-state block is updated; `tracks.md` reflects real status; stale specs that describe direct Stripe or Connect are corrected. |
 | D12 | Dev complete | Every track in `conductor/tracks.md` is either closed with evidence, explicitly descoped with a reason, or listed as post-launch with an owner. |
+
+**Cooperative model (D13), gated before the real-money owner gate** (plan Phase 6). Not part of the release
+candidate (D1-D12); it must be met before any real-money switch is considered:
+
+| # | Area | Exit criterion (verifiable) |
+|---|---|---|
+| D13 | Cooperative model | Member classes exist on the member record and the patron floor and dual-majority rule (§ 7-58-514) are enforced in code on any mixed vote; the invest flow is re-based onto investor shares with server-stored disclosure acknowledgement, per-investor limits and eligibility, transfer lock and capped distributions, behind a switch that defaults off; a non-transferable patronage ledger exists; buy-back and success-unlocked resale are removed; counsel has answered Q16 and the exemption/intermediary question on record. |
 
 **Not part of done:** real money (any live Stripe key on AZOA, any money switch on in production), and every
 item in §6 that is owner- or counsel-gated.
@@ -185,18 +249,18 @@ Inventory items **closed today** (no slice): CB-H2, CB-M1, BE-H2 (wording), BE-M
 
 ---
 
-## 6. Owner and counsel questions (none blocks engineering)
+## 6. Owner and counsel questions (none blocks wave-1 engineering; Q16 blocks the investor slices)
 
 | # | Question | Who | Safe default applied now | Engineering built regardless |
 |---|---|---|---|---|
-| Q1 | Is a project unit a security / investment contract? | counsel | Economy stays `Simulated`; sponsorship switch off in base config; no live Stripe key on AZOA; GC5 holds | switches, server disclosure acks, authorization policy wired |
-| Q2 | Is ARDA stored value / virtual currency (money transmission, Stripe restricted list)? | counsel | on-ramp and cash-out switches off in base config | switches, cash-out record |
-| Q3 | Is the 50% failure "trust protection" payout a promise? | owner + counsel | refused unless `Treasury:EnableTrustProtection` (default off); never marked paid without a receipt | the guard |
-| Q4 | Is the 8% "index fund return" real? | owner + counsel | `apply-index-return` refused (default off); copy does not state a return | the guard |
+| Q1 | Is a project unit a security / investment contract? (D-B: an investor share is treated as a security; counsel confirms the exemption, and whether any contributor unit is one) | counsel | Economy stays `Simulated`; sponsorship switch off in base config; no live Stripe key on AZOA; GC5 holds | switches, server disclosure acks, authorization policy wired |
+| Q2 | Is ARDA stored value / virtual currency (money transmission, Stripe restricted list)? D-A note: a redeemable dollar-backed ARDA cannot continue after about 18 Jan 2027; target is dollars through the processor or a non-redeemable, non-transferable credit | counsel | on-ramp and cash-out switches off in base config | switches, cash-out record |
+| Q3 | The 50% failure "trust protection" payout does not carry over (D-A/D-B); removal is the intended end state. Counsel to confirm | counsel (confirmation) | refused unless `Treasury:EnableTrustProtection` (default off); never marked paid without a receipt; removed by `retire-unit-market` | the guard |
+| Q4 | The 8% pooled "index fund return" does not carry over (D-A/D-B); removal is the intended end state. Counsel to confirm | counsel (confirmation) | `apply-index-return` refused (default off); copy does not state a return; removed by `retire-unit-market` | the guard |
 | Q5 | KYB for issuers before raising? | counsel | sponsorship off; KYB stays "before first cash-out" as today | authorization policy hook can carry a KYB rule |
-| Q6 | Jurisdictions, limits, accreditation? | counsel | none enabled; sponsorship off | `FinancialAuthorizationPolicy` wired so rules land in one place |
+| Q6 | Jurisdictions, per-investor limits, accreditation (feeds the investor-share eligibility rules)? | counsel | none enabled; sponsorship off | `FinancialAuthorizationPolicy` wired so rules land in one place |
 | Q7 | Who absorbs a chargeback after the ARDA was spent on a sponsorship? | owner | reversal channel designed and built behind a switch, off | `reversal-channel` |
-| Q8 | Delete the unused equity/share schema? | owner | keep | ready-to-run deletion is not planned until answered |
+| Q8 | Delete the unused equity/share schema? (D-B: the investor share may reuse it; decide when `investor-share-rebase` is partitioned) | owner | keep | ready-to-run deletion is not planned until answered |
 | Q9 | Does ArdaNova move to its own Stripe account (own-keys)? | owner | broker mode, test key only | nothing ArdaNova-side until AZOA own-keys ships |
 | Q10 | Role of member self-custody wallets? | owner | wallet connect stays as is; no ARC-60 change | — |
 | Q11 | Delete the legacy signer and empty `contracts/` folders? | owner | keep quarantined | `legacy-signer-removal` ready to run |
@@ -204,6 +268,15 @@ Inventory items **closed today** (no slice): CB-H2, CB-M1, BE-H2 (wording), BE-M
 | Q13 | Is the 120-day lock node-only, or also enforced in ArdaNova? | owner | node-only; ArdaNova renders server dates, never a hard-coded period | lock-code mapping once AZOA names the code |
 | Q14 | Strike "Shares grant Economic Rights (Dividends)" from `product-guidelines.md`? | owner + counsel | struck by `docs-truth` (reversal: one line) | — |
 | Q15 | Error-reporting vendor (Sentry vs log-only) | owner | structured logs + operator alert webhook, no new vendor | `observability` keeps the reporter behind an interface |
+| Q16 | **Blocks investor-slice design.** Do investor members invest in the cooperative as a whole, in individual projects, or both? Under the statute an investor member is a member of the cooperative; investing in one project means that project is its own issuer (a subsidiary or its own cooperative with its own offering) | owner + counsel | investor membership at the cooperative level only; project-level sponsorship switched off | nothing investor-facing until answered; `member-classes-and-patron-floor` and `investor-share-rebase` are blocked on this |
+| Q17 | Can a person who only contributes money be a patron (§ 7-58-102)? | counsel | no patronage record for money-only contributors | `patronage-ledger` design |
+| Q18 | Limit on investors' share of profit (§§ 7-58-1004, 1007) | counsel | distributions off; cap configurable by bylaws | capped-distribution hook in `investor-share-rebase` |
+| Q19 | Does the § 7-56-509 exemption reach an Article 58 association (§ 7-58-1009)? | counsel | assume it covers patrons only | none |
+| Q20 | Which offering exemption and which registered intermediary (Reg CF portal or broker-dealer, Rule 506(c), Colorado intrastate, Reg A later)? | counsel + owner | nothing offered | eligibility and limits live in one policy so the exemption lands in one place |
+| Q21 | Employment status of worker-members (employee, contractor, member-worker) | counsel | contributor pay stays dollars, off | `patronage-ledger` design |
+| Q22 | Can votes or membership be recorded on-chain? | counsel | no; records stay in the database | none |
+| Q23 | Is the cooperative, by handling member payments, a money transmitter in Colorado? | counsel | money switches stay off | none |
+| Q24 | Formation cost and time for the Colorado limited cooperative association | owner + counsel | formation not started by this track | none |
 
 ---
 
@@ -226,7 +299,7 @@ Inventory items **closed today** (no slice): CB-H2, CB-M1, BE-H2 (wording), BE-M
 
 ## 8. Out of scope
 
-Going live with real money; turning any money switch on in any environment; changing AZOA; creating Stripe
+Building the cooperative model slices (plan Phase 5b; they are planned, blocked on Q16 and counsel); forming the cooperative; going live with real money; turning any money switch on in any environment; changing AZOA; creating Stripe
 objects; deleting the legacy signer or `contracts/` folders before the owner answers Q11; deleting equity
 schema before Q8; Nova AI rollout (own tracks); content/marketing pages beyond honest economy copy; the
 workspace `C:/Users/atooz/Programming/ArdaNova` edits listed in AZOA §21.3 items 4-13.

@@ -11,6 +11,16 @@ Slices, file ownership, model tier, required flow tests and merge rule for each 
 `partitions.slices` (machine source of truth). The spec's gap IDs (G-xx) and questions (Qx) are referenced
 here. Waves come from `depends_on`; the table below was derived at `c7b01d2`.
 
+## Owner decisions, 2026-11-30 (see spec §0)
+
+D-A: launch as a Colorado limited cooperative association (C.R.S. Title 7, Art. 58), pending formation and
+counsel. D-B: keep an investor member class as a feature (investor naming kept, re-based onto real investor
+shares; this supersedes any rename goal). Safe default unchanged: Simulated, every money switch off. Wave 1 is
+untouched. New later-phase slices (Phase 5b) are blocked on owner question Q16 (investor membership at the
+cooperative level, per project, or both) and counsel. Briefings, research for counsel and not legal advice, with
+several statute points marked unverified: [cooperative blueprint](https://claude.ai/artifact/LowQyHCrVXw9osXUJYhfyp),
+[legal launch path](https://claude.ai/artifact/1XJcGVW1d7tzZ3XtPd8cz1).
+
 ## Workflow for this track
 
 1. **One lane per slice**, own worktree off `origin/main`, re-verify `owns` with a real grep first (HEAD moves).
@@ -35,6 +45,7 @@ here. Waves come from `depends_on`; the table below was derived at `c7b01d2`.
 | 3 | cashout-durable-record, disclosure-acks-server, hold-and-mirror-integrity, public-project-preview | money-schema merged |
 | 4 | reversal-channel, ux-states-sweep, real-node-e2e-gate | wave 3 |
 | 5 | track-reconciliation (integration slice) | everything |
+| 5b | member-classes-and-patron-floor, patronage-ledger (needs track-reconciliation, money-schema), investor-share-rebase (after member-classes + disclosure-acks-server), retire-unit-market (after investor-share-rebase + patronage-ledger) | blocked on Q16 and counsel; not started by this track |
 | 6 | legacy-signer-removal | owner answers Q11 |
 
 ## Phase 1: safety rails and honesty (2-3 days; wave 1)
@@ -109,14 +120,33 @@ of done (spec §1) checked item by item with evidence links.
 Review: final `critic` + `/security-review` across the whole track diff. QA: full uxqa regression on the
 release candidate. Verdict: _pending_.
 
+## Phase 5b: cooperative model (blocked on Q16 and counsel; about 12-15 lane-days)
+
+Slices (all `held_for_review`, `owns` = `{"confidence":"none"}`, file lists computed with `/slice` when each
+starts): `member-classes-and-patron-floor` (opus, 3-4 days), `investor-share-rebase` (opus, 4-5 days),
+`patronage-ledger` (opus, 3-4 days; needs counsel on Q17/Q21 but not Q16), `retire-unit-market` (sonnet, 1-2 days).
+Order: member classes and patronage ledger in parallel, then investor share rebase, then retire the unit market.
+
+Exit criteria: spec D13. Review: `critic` on governance and patronage design, `/security-review` plus
+`/code-review high` on the investor-share and retire slices. QA: signed-in flows with the investor switch off
+(everything refused, nothing recorded) and, in Simulated mode only, with it on. This phase is gated **before**
+the Phase 6 real-money owner gate and is not part of the release candidate. Verdict: _pending_.
+
 ## Phase 6: owner gates (not estimated; not engineering defaults)
 
 - Q11 answered yes → run `legacy-signer-removal` (ready).
-- Q1-Q7, Q12-Q14 answered by owner/counsel → each answer becomes its own track; until then the safe defaults hold.
+- Q1-Q7, Q12-Q14, Q16-Q24 answered by owner/counsel → each answer becomes its own track; until then the safe defaults hold.
+- **Cooperative model** (Phase 5b, spec D13) complete and counsel's answers on record before the next item is considered.
 - **Real money** (live Stripe key on AZOA, any money switch on in production, `Azoa:Mode=Live`) is a separate,
   explicit owner authorisation with GC5 counsel approval on record. Out of scope here.
 
 ## Estimate
 
-About 16-20 lane-days; with parallel lanes, about 10-12 calendar days to a release candidate, assuming
-ops-migrations merges within a day (AS1) and held slices get same-day review (AS10).
+Phases 1-5 (release candidate, Simulated): about 16-20 lane-days; with parallel lanes, about 10-12 calendar days,
+assuming ops-migrations merges within a day (AS1) and held slices get same-day review (AS10). Unchanged by the
+2026-11-30 decisions.
+
+Phase 5b (cooperative model): about 12-15 further lane-days, about 8-10 calendar days with two parallel lanes,
+**after** counsel answers Q16 and the exemption/intermediary question. Total to a cooperative-model-complete
+build, still Simulated: about 28-35 lane-days. Calendar time is dominated by counsel and formation (Q24), not
+engineering. Real money is not estimated.

@@ -106,3 +106,12 @@ over in `f2e4bc5`). ArdaNova is a **tenant** on that node, never its operator: t
 node operator owns custody, compliance policy, and completeness (D48); ArdaNova
 provisions its own users as tenant-custodial child users and never holds a key,
 a seed phrase, or a payment-provider secret.
+
+## Decision note, 2026-11-30: cooperative direction
+
+The owner decided that ArdaNova will launch as a Colorado limited cooperative association (C.R.S. Title 7,
+Article 58), pending formation and counsel, and that it keeps an investor member class as a feature. Patron
+members (workers, users, project founders) hold at least half of all voting power, one member one vote;
+investor shares are securities sold under an exemption through a registered intermediary. The economy stays
+Simulated and every money switch stays off until counsel and an intermediary are in place. Details, open
+questions (Q16-Q24) and slices: `tracks/production-readiness_20261130/spec.md` section 0 and plan Phase 5b.
