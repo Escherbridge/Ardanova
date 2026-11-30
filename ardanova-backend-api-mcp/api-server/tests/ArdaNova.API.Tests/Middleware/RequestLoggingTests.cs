@@ -100,13 +100,30 @@ public sealed class RequestLoggingTests : IAsyncLifetime
     [Fact]
     public async Task UnhandledFault_ReturnsCorrelatedEnvelopeAndReportsTypeOnly()
     {
-        var response = await SendAsync(HttpMethod.Get, "/boom", correlationId: "boom-corr-0001");
+        var response = await SendAsync(HttpMethod.Get, "/boom?token=" + SentinelSecret, correlationId: "boom-corr-0001");
 
         response.StatusCode.Should().Be(HttpStatusCode.InternalServerError);
         response.Headers.GetValues(CorrelationIdMiddleware.HeaderName).Should().Equal("boom-corr-0001");
         var reported = _logs.Lines.Single(entry => entry.StartsWith("Unhandled InvalidOperationException on GET /boom"));
         reported.Should().Contain("correlation boom-corr-0001");
         _logs.Lines.Should().Contain(entry => entry.Contains("HTTP GET /boom responded 500") && entry.Contains("boom-corr-0001"));
+        // Every line, including the exception handler's: neither the exception message nor the query reaches a log.
+        string.Join("\n", _logs.Lines).Should().NotContain(SentinelSecret);
+    }
+
+    [Fact]
+    public async Task RejectedApiKey_LogsRouteAndCorrelationNotPathQueryOrKey()
+    {
+        var request = new HttpRequestMessage(HttpMethod.Post, "/api/funding-intents/abc-123/checkout?email=" + SentinelSecret);
+        request.Headers.Add("X-Api-Key", "wrong-" + SentinelActor);
+        request.Headers.TryAddWithoutValidation(CorrelationIdMiddleware.HeaderName, "reject-corr-0001");
+
+        var response = await _client.SendAsync(request);
+
+        response.StatusCode.Should().Be(HttpStatusCode.Unauthorized);
+        var everything = string.Join("\n", _logs.Lines);
+        everything.Should().Contain("Invalid API Key provided for /api/funding-intents/{intentId}/checkout correlation reject-corr-0001");
+        everything.Should().NotContain(SentinelSecret).And.NotContain(SentinelActor).And.NotContain("abc-123");
     }
 
     [Fact]
@@ -127,8 +144,7 @@ public sealed class RequestLoggingTests : IAsyncLifetime
         _webhook.Posts.Should().BeLessThanOrEqualTo(LogAndWebhookExceptionReporter.MaxAlertsPerMinute);
         var reporter = (LogAndWebhookExceptionReporter)_app.Services.GetRequiredService<IUnhandledExceptionReporter>();
         reporter.TrackedKeyCount.Should().BeLessThanOrEqualTo(LogAndWebhookExceptionReporter.MaxTrackedKeys);
-        // This slice's own lines only: ExceptionHandlingMiddleware and ApiKeyMiddleware (outside this slice) still log raw method and path.
-        var everything = string.Join("\n", _logs.Lines.Where(line => line.StartsWith("HTTP ") || line.StartsWith("Unhandled InvalidOperationException on")));
+        var everything = string.Join("\n", _logs.Lines);
         everything.Should().NotContain("BOGUS").And.NotContain("/nowhere/");
         everything.Should().Contain("HTTP OTHER ");
     }
