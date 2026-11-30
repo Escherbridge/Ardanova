@@ -1,10 +1,73 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
+import Link from "next/link";
 import { useSession } from "next-auth/react";
 import { useCustodialAccount, useMoneyContext } from "azoa-sdk/react";
 import { api } from "~/trpc/react";
 import { Button } from "~/components/ui/button";
-import type { MemberHandoff, SignedAccessLink } from "./contracts";
+import { moneyCodeOf } from "~/lib/commerce/money-refusal";
+import {
+  handoffSchema,
+  type MemberHandoff,
+  type SignedAccessLink,
+} from "./contracts";
+
+export const VERIFICATION_PATH = "/settings/verification";
+const SETUP_FIRST_TEXT =
+  "Finish account setup first: verify your email and complete your profile.";
+const NOT_STARTED_TEXT = "Setup could not be started. Try again in a moment.";
+const UNCONFIRMED_TEXT =
+  "Setup could not be confirmed. Keep the current reference and check again.";
+
+export type StepErrorSource = "begin" | "status" | "mint";
+
+/** Member line for a failed step call, chosen by typed money code, never one sentence for all (see AGENTS.md section Setup-needed vs unavailable). */
+export function describeStepError(
+  error: unknown,
+  source: StepErrorSource,
+  hasReference: boolean,
+): { message: string; needsSetup: boolean } {
+  const code = moneyCodeOf(error);
+  const serverText =
+    error instanceof Error &&
+    error.message.length > 0 &&
+    error.message.length <= 200
+      ? error.message
+      : null;
+  // Until the backend labels the refusal setup_required, a handoff refusal arrives as kyb_required.
+  if (code === "setup_required")
+    return { message: serverText ?? SETUP_FIRST_TEXT, needsSetup: true };
+  if (code === "kyb_required" && source === "begin")
+    return { message: SETUP_FIRST_TEXT, needsSetup: true };
+  if (code === "account_holder_required")
+    return {
+      message: "Continue account access on the secure account page.",
+      needsSetup: false,
+    };
+  if (code === "payments_not_configured")
+    return {
+      message: "Account setup isn't available here yet.",
+      needsSetup: false,
+    };
+  if (code === "unauthenticated")
+    return { message: "Sign in again to continue.", needsSetup: false };
+  // Only an unconfirmed (or uncoded) outcome with a saved reference says "keep the reference".
+  if ((code === "unconfirmed" || code === null) && hasReference)
+    return { message: UNCONFIRMED_TEXT, needsSetup: false };
+  // Any other coded refusal is a definite answer, not an unconfirmed outcome.
+  if (code !== null && hasReference)
+    return {
+      message:
+        "That could not be done right now. Your saved reference stays; check again shortly.",
+      needsSetup: false,
+    };
+  if (source === "mint")
+    return {
+      message: "The access link could not be created. Try again in a moment.",
+      needsSetup: false,
+    };
+  return { message: NOT_STARTED_TEXT, needsSetup: false };
+}
 
 function safeAccessHref(value: string | null | undefined): string | null {
   if (typeof value !== "string") return null;
@@ -54,7 +117,13 @@ export function AccountAccessStep({
       );
     }
   }, [keyStore]);
-  const accept = (value: MemberHandoff) => {
+  const accept = (value: MemberHandoff | undefined) => {
+    // An empty or malformed success is a failure, never a no-op.
+    if (!handoffSchema.shape.requestId.safeParse(value?.requestId).success) {
+      setProblem(NOT_STARTED_TEXT);
+      return;
+    }
+    if (!value) return;
     try {
       keyStore.write("member-handoff", value.requestId);
       setRequestId(value.requestId);
@@ -115,6 +184,22 @@ export function AccountAccessStep({
       }
     }
   };
+  const hasReference = Boolean(requestId);
+  const failure = problem
+    ? { message: problem, needsSetup: false }
+    : begin.error
+      ? describeStepError(begin.error, "begin", hasReference)
+      : resend.error
+        ? describeStepError(resend.error, "begin", hasReference)
+        : mintAccessLink.error
+          ? describeStepError(mintAccessLink.error, "mint", hasReference)
+          : status.error
+            ? describeStepError(status.error, "status", hasReference)
+            : null;
+  const verificationHref =
+    typeof window === "undefined"
+      ? VERIFICATION_PATH
+      : `${VERIFICATION_PATH}?returnTo=${encodeURIComponent(window.location.pathname)}`;
   return (
     <section
       className="border-border space-y-3 border p-5"
@@ -264,15 +349,18 @@ export function AccountAccessStep({
           ) : null}
         </>
       )}
-      {problem ||
-      begin.error ||
-      resend.error ||
-      status.error ||
-      mintAccessLink.error ? (
-        <p role="alert">
-          {problem ??
-            "Setup could not be confirmed. Keep the current reference and check again."}
-        </p>
+      {failure ? (
+        <div role="alert" className="space-y-2">
+          <p>{failure.message}</p>
+          {failure.needsSetup ? (
+            <Link
+              className="inline-flex min-h-11 items-center underline"
+              href={verificationHref}
+            >
+              Open account verification
+            </Link>
+          ) : null}
+        </div>
       ) : null}
     </section>
   );

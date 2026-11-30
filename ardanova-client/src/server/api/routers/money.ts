@@ -72,7 +72,9 @@ export const moneyRouter = createTRPCRouter({
   checkoutCapabilities: subjectProcedure.query(() =>
     read(
       apiClient.get("/api/add-funds/capabilities"),
-      contract.capabilitiesSchema,
+      contract.backendCapabilitiesSchema.transform(
+        contract.toMemberCapabilities,
+      ),
     ),
   ),
   beginCheckout: subjectProcedure

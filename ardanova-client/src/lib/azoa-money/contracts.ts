@@ -64,10 +64,54 @@ export const revokeSchema = z.object({
   revoked: z.literal(true),
   revokedAt: z.string().datetime({ offset: true }),
 });
+/** The money switches the browser may see: booleans only. */
+export const moneySwitchesSchema = z.object({
+  sponsorship: z.boolean(),
+  saleBack: z.boolean(),
+  onRamp: z.boolean(),
+  cashOut: z.boolean(),
+  accountHandoff: z.boolean(),
+});
+/** Why adding funds is unavailable, as a code; the member text is chosen from it, never from backend prose. */
+export const unavailableCodeSchema = z.enum(["on_ramp_off", "not_ready"]);
+export type UnavailableCode = z.infer<typeof unavailableCodeSchema>;
+/** What the backend sends: free-text reason plus the switches (its extra fields are not forwarded). */
+export const backendCapabilitiesSchema = z.object({
+  available: z.boolean(),
+  unavailableReason: z.string().nullish(),
+  switches: moneySwitchesSchema.partial().optional(),
+});
+/** What the browser gets: a typed subset. New fields are optional so an older BFF still parses. */
 export const capabilitiesSchema = z.object({
   available: z.boolean(),
   unavailableReason: z.string().nullable(),
+  unavailableCode: unavailableCodeSchema.nullish(),
+  switches: moneySwitchesSchema.partial().optional(),
 });
+
+export const ADD_FUNDS_UNAVAILABLE_TEXT: Record<UnavailableCode, string> = {
+  on_ramp_off: "Adding funds isn't switched on for this site yet.",
+  not_ready: "Adding funds isn't available yet.",
+};
+
+/** Backend capabilities to the member-safe view: code from switches, text from code. */
+export function toMemberCapabilities(
+  raw: z.infer<typeof backendCapabilitiesSchema>,
+): z.infer<typeof capabilitiesSchema> {
+  const unavailableCode: UnavailableCode | null = raw.available
+    ? null
+    : raw.switches?.onRamp === false
+      ? "on_ramp_off"
+      : "not_ready";
+  return {
+    available: raw.available,
+    unavailableReason: unavailableCode
+      ? ADD_FUNDS_UNAVAILABLE_TEXT[unavailableCode]
+      : null,
+    unavailableCode,
+    switches: raw.switches ?? {},
+  };
+}
 export const checkoutSchema = z.object({
   paymentId: recordIdSchema,
   status: z.enum([

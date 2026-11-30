@@ -166,7 +166,11 @@ function SubjectMoney({
       slots={ardaMoneySlots}
       messages={{
         // Also the code every unanswered READ arrives as (transport.ts READ_UNAVAILABLE_MESSAGE).
-        refusal: { rail_busy: READ_UNAVAILABLE_MESSAGE },
+        refusal: {
+          rail_busy: READ_UNAVAILABLE_MESSAGE,
+          // The platform's own business verification is not the member's to finish.
+          kyb_required: "This isn't available here yet.",
+        },
         balance: {
           title: "Cash-out balance",
           availableLabel: "Available to cash out",
