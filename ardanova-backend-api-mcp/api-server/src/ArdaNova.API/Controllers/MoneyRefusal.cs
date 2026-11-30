@@ -136,7 +136,7 @@ public static class MoneyRefusal
         string code;
         string? reason = null;
         string? carriedCode = null;
-        if (FromUpstreamCode(upstreamCode) is { } known)
+        if (FromUpstreamCode(upstreamCode, result.Type) is { } known)
         {
             (code, reason) = known;
             // The node's own code, not a call-site guess: our wording replaces the collapsed (or reworded) sentence.
@@ -210,16 +210,20 @@ public static class MoneyRefusal
     /// <c>finished</c>; a post-claim rail refusal is <c>unconfirmed</c>; a payment held for a manual
     /// check is <c>needs_review</c> (keep the key, stop resending). See AGENTS.md §Money refusal codes.
     /// </remarks>
-    private static (string Code, string? Reason)? FromUpstreamCode(string? upstreamCode) => upstreamCode switch
+    private static (string Code, string? Reason)? FromUpstreamCode(string? upstreamCode, ResultType type) => upstreamCode switch
     {
         UpstreamFailureCodes.ConsentRequired => (MoneyRefusalCodes.ConsentRevoked, null),
         UpstreamFailureCodes.AccountHolderRequired => (MoneyRefusalCodes.AccountHolderRequired, null),
         UpstreamFailureCodes.CounselApprovalRequired => (MoneyRefusalCodes.CounselApprovalRequired, null),
         // Raised before the node claims any key: the two 400s the doctrine already calls final.
-        UpstreamFailureCodes.InvalidRequest or UpstreamFailureCodes.RequestDeclined => (MoneyRefusalCodes.Definite, null),
+        // `definite` is the only key-release code, so it needs the status family the node raises it with:
+        // a 5xx/404/409 carrying these words may follow an admitted request and falls through to the type.
+        UpstreamFailureCodes.InvalidRequest or UpstreamFailureCodes.RequestDeclined
+            when type is ResultType.BadRequest or ResultType.ValidationError => (MoneyRefusalCodes.Definite, null),
         UpstreamFailureCodes.KybRequired => (MoneyRefusalCodes.KybRequired, null),
-        UpstreamFailureCodes.RequestVoided => (MoneyRefusalCodes.Definite, MoneyRefusalReasons.Voided),
-        UpstreamFailureCodes.IntentExpired => (MoneyRefusalCodes.Definite, MoneyRefusalReasons.Expired),
+        // Both are sent only as a 409 (node) or a local Conflict (FundingIntent/PayoutService sale admission).
+        UpstreamFailureCodes.RequestVoided when type is ResultType.Conflict => (MoneyRefusalCodes.Definite, MoneyRefusalReasons.Voided),
+        UpstreamFailureCodes.IntentExpired when type is ResultType.Conflict => (MoneyRefusalCodes.Definite, MoneyRefusalReasons.Expired),
         UpstreamFailureCodes.IntentFinished => (MoneyRefusalCodes.Finished, MoneyRefusalReasons.Finished),
         UpstreamFailureCodes.RequestKeyInUse => (MoneyRefusalCodes.Finished, MoneyRefusalReasons.KeyInUse),
         UpstreamFailureCodes.RailRefused => (MoneyRefusalCodes.Unconfirmed, MoneyRefusalReasons.RailRefused),

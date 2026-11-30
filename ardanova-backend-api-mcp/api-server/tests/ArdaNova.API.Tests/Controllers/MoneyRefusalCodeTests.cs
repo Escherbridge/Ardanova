@@ -529,6 +529,32 @@ public sealed class MoneyRefusalCodeTests
             body.Message.Should().NotContainEquivalentOf("consent");
     }
 
+    /// <summary>A code that is final on its own status family must NOT release a key when it rides any other status.</summary>
+    public static TheoryData<int, string> FinalCodeOnTheWrongStatus
+    {
+        get
+        {
+            var data = new TheoryData<int, string>();
+            foreach (var code in new[] { "INVALID_REQUEST", "REQUEST_DECLINED", "REQUEST_VOIDED", "INTENT_EXPIRED" })
+                foreach (var status in new[] { 500, 502, 404, 409 })
+                    if (!((code is "REQUEST_VOIDED" or "INTENT_EXPIRED") && status == 409))
+                        data.Add(status, code);
+            return data;
+        }
+    }
+
+    [Theory]
+    [MemberData(nameof(FinalCodeOnTheWrongStatus))]
+    public async Task Begin_FinalCodeOnANonFinalStatus_KeepsTheKey(int nodeStatus, string nodeCode)
+    {
+        var controller = CreateAddFundsController(RealFiatRail(_ => NodeError(nodeStatus, nodeCode, "Words only.")));
+
+        var body = AsBody(await Begin(controller));
+
+        body.Code.Should().NotBe(MoneyRefusalCodes.Definite);
+        body.Code.Should().Be(MoneyRefusalCodes.Unconfirmed);
+    }
+
     [Fact]
     public async Task Withdraw_UnfamiliarCodedRefusal_IsRefusedByAzoaNotAccountSetup()
     {
