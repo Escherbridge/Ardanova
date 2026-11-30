@@ -43,7 +43,8 @@ public sealed class AzoaCustodialAccountController : ControllerBase
 
         // A READ that the node answered "no such account" is a definite "set up needed", not an
         // unknown payment outcome. A 404 without the node's own code (proxy, route) stays a failure.
-        return status.Type == ResultType.NotFound && status.Code == UpstreamFailureCodes.NotFound
+        return status.Type == ResultType.NotFound
+            && status.Code is UpstreamFailureCodes.NotFound or UpstreamFailureCodes.TenantNotFound
             ? Ok(NoAccountYet)
             : ToActionResult(status);
     }

@@ -35,6 +35,9 @@ public static class UpstreamFailureCodes
     /// <summary>The node's own not-found envelope code: the node ANSWERED that the thing does not exist (a proxy 404 carries none).</summary>
     public const string NotFound = "NOT_FOUND";
 
+    /// <summary>The node has no account for this external subject yet (live: a 404 whose message starts <c>TENANT_NOT_FOUND:</c>).</summary>
+    public const string TenantNotFound = "TENANT_NOT_FOUND";
+
     /// <summary>The caller's consent for this subject is missing or lapsed.</summary>
     public const string ConsentRequired = "CONSENT_REQUIRED";
 
