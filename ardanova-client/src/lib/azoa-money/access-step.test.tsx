@@ -342,7 +342,9 @@ describe("members who cannot begin, or are told to wait, are not left guessing",
     const alert = await screen.findByRole("alert");
     expect(alert.textContent).toContain("about an hour");
     expect(alert.textContent).not.toContain("moment");
-    const button = screen.getByRole("button", { name: "Continue secure setup" });
+    const button = screen.getByRole("button", {
+      name: "Continue secure setup",
+    });
     await waitFor(() => expect(button.hasAttribute("disabled")).toBe(true));
     fireEvent.click(button);
     expect(requests.filter(isCreate)).toHaveLength(1);
@@ -352,7 +354,9 @@ describe("members who cannot begin, or are told to wait, are not left guessing",
     const requests = fakeDotNetApi((r) => {
       if (isEligibility(r)) return dotNetAnswer(200, { eligible: true });
       if (r.method === "POST")
-        return dotNetAnswer(429, { error: "Too many requests. Try again shortly." });
+        return dotNetAnswer(429, {
+          error: "Too many requests. Try again shortly.",
+        });
       return dotNetAnswer(200, handoff);
     });
     renderStep({ savedReference: "request-one" });
