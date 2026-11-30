@@ -9,6 +9,7 @@ using ArdaNova.Domain.Models.Enums;
 namespace ArdaNova.Domain.Models.Entities;
 
 [Index(nameof(quoteId), IsUnique = true)]
+[Index(nameof(reversalReceiptReference), IsUnique = true)]
 [Table("PayoutRequest")]
 public partial class PayoutRequest
 {
@@ -71,6 +72,14 @@ public partial class PayoutRequest
 
     [Column(TypeName = "text")]
     public string? exchangeCommandJson { get; set; }
+
+    public DateTime? reversedAt { get; set; }
+
+    public string? reversalReasonCode { get; set; }
+
+    public string? reversalReceiptReference { get; set; }
+
+    public long? reversalShortfallMinorUnits { get; set; }
 
     [ForeignKey("userId")]
     public virtual User? User { get; set; }

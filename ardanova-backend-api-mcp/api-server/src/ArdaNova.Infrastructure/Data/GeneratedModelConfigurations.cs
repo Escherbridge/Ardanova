@@ -70,6 +70,15 @@ public static class GeneratedModelConfigurations
         modelBuilder.Entity<TaxonomyTerm>().HasIndex(e => new { e.kind, e.slug }).IsUnique();
         modelBuilder.Entity<CommercialInvoice>().HasIndex(e => new { e.userId, e.status });
         modelBuilder.Entity<AccountDocumentRecord>().HasIndex(e => new { e.userId, e.documentType });
+        modelBuilder.Entity<CashOutIntent>().HasIndex(e => new { e.userId, e.requestKey }).IsUnique();
+        modelBuilder.Entity<CashOutIntent>().HasIndex(e => new { e.userId, e.state });
+        modelBuilder.Entity<DisclosureVersion>().HasIndex(e => new { e.scope, e.version }).IsUnique();
+        modelBuilder.Entity<DisclosureVersion>().HasIndex(e => new { e.scope, e.supersededAt });
+        modelBuilder.Entity<DisclosureAcknowledgement>().HasIndex(e => new { e.userId, e.disclosureVersionId, e.contextKey }).IsUnique();
+        modelBuilder.Entity<HoldOpenIntent>().HasIndex(e => new { e.state, e.createdAt });
+        modelBuilder.Entity<HoldOpenIntent>().HasIndex(e => new { e.state, e.nextSweepAt });
+        modelBuilder.Entity<ReleaseMandateAttempt>().HasIndex(e => new { e.state, e.nextAttemptAt });
+        modelBuilder.Entity<AccountHandoffAttempt>().HasIndex(e => new { e.userId, e.createdAt });
 
         // Bidirectional FK disambiguation
         // ProjectTask.opportunityId -> Opportunity

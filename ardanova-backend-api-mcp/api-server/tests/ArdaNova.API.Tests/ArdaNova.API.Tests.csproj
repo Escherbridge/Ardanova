@@ -29,6 +29,7 @@
        of duplicating it. -->
   <ItemGroup>
     <Compile Include="..\ArdaNova.Application.Tests\Support\PostgresFactAttribute.cs" Link="Support\PostgresFactAttribute.cs" />
+    <Compile Include="..\ArdaNova.Application.Tests\Support\CompositionRootWarnings.cs" Link="Support\CompositionRootWarnings.cs" />
   </ItemGroup>
 
   <!-- Link EventBus and WebSocket source files, excluding Extensions which have extra ASP.NET dependencies -->
@@ -82,6 +83,7 @@
     <Compile Include="..\..\src\ArdaNova.API\Middleware\CorrelationIdMiddleware.cs" Link="Middleware\CorrelationIdMiddleware.cs" />
     <Compile Include="..\..\src\ArdaNova.API\Middleware\RequestLoggingMiddleware.cs" Link="Middleware\RequestLoggingMiddleware.cs" />
     <Compile Include="..\..\src\ArdaNova.API\Readiness\ReadinessSummaryCache.cs" Link="Readiness\ReadinessSummaryCache.cs" />
+    <Compile Include="..\..\src\ArdaNova.API\Readiness\RequiredMigrationReadiness.cs" Link="Readiness\RequiredMigrationReadiness.cs" />
     <Compile Include="..\..\src\ArdaNova.API\EventBus\Abstractions\*.cs" Link="EventBus\Abstractions\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\ArdaNova.API\EventBus\Events\*.cs" Link="EventBus\Events\%(Filename)%(Extension)" />
     <Compile Include="..\..\src\ArdaNova.API\EventBus\Implementation\*.cs" Link="EventBus\Implementation\%(Filename)%(Extension)" />

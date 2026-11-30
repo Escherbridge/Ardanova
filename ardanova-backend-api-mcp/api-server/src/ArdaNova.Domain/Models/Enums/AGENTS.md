@@ -21,6 +21,8 @@ press Support, so the intent goes straight from DRAFT to the node. See
 - `REJECTED` - refused by policy before any node call.
 - `CANCELLED` - withdrawn by the sponsor before settlement.
 - `FAILED` - the node refused, or the platform gave up; no value moved.
+- `REVERSED` - settled, then reversed by the payment rail (refund, chargeback) or a raise that
+  expired; the reversal columns on `FundingIntent` say which and what was not recovered.
 
 # EconomicSettlementKind
 
@@ -29,3 +31,14 @@ The two newest kinds also carry DBML value notes.
 - `EXCHANGE` - a sponsor's ARDA exchanged for project units in one node operation.
 - `HOLD_RELEASE` - units already held on the node released to their beneficiary when the window
   elapses.
+
+# PayoutStatus
+
+- `REVERSED` - completed, then reversed by the payment rail; see `PayoutRequest`'s reversal
+  columns.
+
+# CashOutIntentState, HoldOpenIntentState, ReleaseMandateAttemptState and AccountHandoffAttemptState
+
+Meanings with their tables in `../Entities/AGENTS.md`, "Money records". `PENDING` in the first two is an
+UNKNOWN outcome, never a definite "nothing happened"; so are `ReleaseMandateAttemptState.UNKNOWN` and
+`AccountHandoffAttemptState.REQUESTED`.

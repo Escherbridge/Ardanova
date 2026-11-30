@@ -8,6 +8,7 @@ using ArdaNova.Domain.Models.Enums;
 
 namespace ArdaNova.Domain.Models.Entities;
 
+[Index(nameof(requestKey), IsUnique = true)]
 [Table("PlatformTreasuryTransaction")]
 public partial class PlatformTreasuryTransaction
 {
@@ -49,6 +50,10 @@ public partial class PlatformTreasuryTransaction
     public string? chainAssetId { get; set; }
 
     public string? projectTreasuryAddress { get; set; }
+
+    public long? platformAmountBaseUnits { get; set; }
+
+    public string? requestKey { get; set; }
 
     [Required]
     public DateTime createdAt { get; set; }

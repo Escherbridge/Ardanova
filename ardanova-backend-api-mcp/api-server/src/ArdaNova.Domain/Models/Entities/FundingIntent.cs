@@ -11,6 +11,7 @@ namespace ArdaNova.Domain.Models.Entities;
 [Index(nameof(semanticKey), IsUnique = true)]
 [Index(nameof(exchangeIdempotencyKey), IsUnique = true)]
 [Index(nameof(settlementId), IsUnique = true)]
+[Index(nameof(reversalReceiptReference), IsUnique = true)]
 [Table("FundingIntent")]
 public partial class FundingIntent
 {
@@ -129,6 +130,16 @@ public partial class FundingIntent
 
     public DateTime? cancelledAt { get; set; }
 
+    public string? disclosureAcknowledgementId { get; set; }
+
+    public DateTime? reversedAt { get; set; }
+
+    public string? reversalReasonCode { get; set; }
+
+    public string? reversalReceiptReference { get; set; }
+
+    public long? reversalShortfallBaseUnits { get; set; }
+
     [Required]
     public DateTime createdAt { get; set; }
 
@@ -143,6 +154,9 @@ public partial class FundingIntent
 
     [ForeignKey("projectTokenConfigId")]
     public virtual ProjectTokenConfig? ProjectTokenConfig { get; set; }
+
+    [ForeignKey("disclosureAcknowledgementId")]
+    public virtual DisclosureAcknowledgement? DisclosureAcknowledgement { get; set; }
 
     [ForeignKey("settlementId")]
     public virtual EconomicSettlement? Settlement { get; set; }

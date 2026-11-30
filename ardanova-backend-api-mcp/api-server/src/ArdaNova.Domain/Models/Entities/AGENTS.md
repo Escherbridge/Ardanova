@@ -338,3 +338,103 @@ exists. `PayoutRequest.stripePayoutId` is a DIFFERENT rail and is deliberately u
 exchangeAdmitBefore is assigned once before a new sale can send; null legacy rows cannot
 acquire negative receipt proof. exchangeCommandJson copies the quote, never a new rate.
 Currency defaults use PayoutSaleDenomination to match the exchange's ARDA scale.
+
+# Money records (migration `20261201000000_production_readiness_money_records`)
+
+One additive migration carries every table and column the money-durability slices
+(`cashout-durable-record`, `disclosure-acks-server`, `hold-and-mirror-integrity`,
+`reversal-channel`) write, so none of them adds a migration. Until those slices land nothing
+writes these columns: every new column is nullable or defaulted and every new table starts empty.
+
+## Cash-out intent
+
+`CashOutIntent` (the track's "CashOutRecord"; renamed because `PayoutService.CashOutRecord` is the
+person-facing read model and the two names collided in `PayoutService.cs`) is ArdaNova's record
+that it ASKED for a withdrawal, written before the withdraw call (durable-before-call). The node stays the record of the money movement; this row holds the
+one request key the node sees, so a cleared browser cannot start a second withdrawal with a new
+key while one is unresolved. It narrows, not reverses, the "read back, never copy" rule in
+"Payout request" above: amounts here are what was asked; what was paid is read from the node.
+
+- `requestKey` - unique per user; a retry under it resumes at the node.
+- `state` - `PENDING` means the outcome is UNKNOWN, never "nothing was sent". Open means
+  `PENDING` or `SUBMITTED`; the writer that refuses a second open record must lock the user row.
+- `nodeIntentId` - the node's cash-out id, adopted after the call answers; unique.
+- `nodeStatus` - last node status, verbatim, for support; `state` is the mapped reading.
+- `resolvedAt` - when the record left an open state.
+
+## Disclosure registry and acknowledgements
+
+`DisclosureVersion` is one immutable disclosure text per `(scope, version)`; `textHash` is the
+SHA-256 hex of `body`, so an acknowledgement proves which bytes were shown. The current version of
+a scope is the row with `supersededAt` null; publishing a new one sets the old row's
+`supersededAt` in the same transaction.
+
+`DisclosureAcknowledgement` is one person's acceptance of one version for one request:
+`contextKey` names the request (for a sponsorship, `funding:<idempotencyKey>`), and the unique
+`(userId, disclosureVersionId, contextKey)` makes a replayed request record one row.
+`FundingIntent.disclosureAcknowledgementId` points at the acknowledgement an intent was admitted
+under; it is null on intents admitted before acknowledgements were recorded, which is why
+`FundingIntent.disclosureVersion` (the client-sent string) stays.
+
+## Hold write-ahead
+
+`HoldOpenIntent` is written before a node hold is opened, keyed by the `holdId` sent to the node
+(unique), so a crash between the node call and the local `TokenAllocation` leaves a row the
+sweeper can find by key. `PENDING` means the hold may or may not exist; the sweeper reads the
+node by `holdId` and moves the row to `ADOPTED` (links `tokenAllocationId`), `RELEASED` (released
+an orphan) or `FAILED` (no hold under the key). `amountBaseUnits` is the base-unit string sent to
+the node, as the hold API takes it. Storing base-unit amounts as TEXT is deliberate: a project asset's
+base units can exceed 2^53 (and `bigint`), and a decimal string stays exact end to end. `nextSweepAt`
+is when the sweeper may read the row again; null means now. Reference columns carry no foreign keys on purpose: the
+write-ahead row must outlive whatever its subject becomes.
+
+## Reversals
+
+`FundingIntent` and `PayoutRequest` gain status `REVERSED` and `reversedAt`,
+`reversalReasonCode`, `reversalReceiptReference` (unique, so a re-read of the same rail receipt
+records once) and a shortfall column (`reversalShortfallBaseUnits` /
+`reversalShortfallMinorUnits`): what the compensating debit could not recover. Who absorbs a
+shortfall is owner question Q7; the column records it, nothing decides it.
+`ProjectTokenConfig.fundingDeadlineAt` is when an unfinished raise expires (G-22); null means no
+deadline, and nothing reads it until `reversal-channel`.
+
+## Treasury additions
+
+- `PlatformTreasuryTransaction.platformAmountBaseUnits` - the platform-unit base units a receipt
+  moved, so reconciliation compares like with like (`amountMinorUnits` is USD cents). Null on
+  rows written before it existed; reconcile keeps matching those by `azoaIdempotencyKey`.
+- `PlatformTreasuryTransaction.requestKey` - caller replay key of a manual admin entry; unique,
+  null on older rows (Postgres allows many nulls), so legacy rows never collide.
+- `PlatformTreasury.lastReconcileAttemptAt` / `lastReconcileOutcome` - every run, whatever the
+  outcome (`clean`, `drift`, `cannot_verify`, `node_unavailable`); `lastReconciliationAt` stays
+  the time of the last CLEAN, fully-read run.
+
+## Release mandates
+
+`ReleaseMandateAttempt` is one release mandate per matured worker-hold window, written before the node
+call. `windowKey` (unique) means one mandate per window; `requestKey` (unique) is the only key the node
+sees, so a retry resumes rather than repeats. `UNKNOWN` means sent with no definite answer, distinct
+from `RELEASED` and `REFUSED`. `leaseUntil` is the worker lease, `nextAttemptAt` the backoff, and
+`nodeReceiptReference` (unique) the node's receipt. `mandateId` (unique) is the node's mandate id,
+adopted after the call. `expiresAt` and `requestPayloadHash` are fixed at the first attempt, so
+every retry sends identical bytes; `NEEDS_REVIEW` stops automatic retries for an operator.
+
+`ReleaseMandateAcknowledgement` records a revoked or cancelled `mandateId` (unique) an operator
+acknowledged, and who, before a new release offer is allowed for that allocation.
+
+## Account handoff attempts
+
+`AccountHandoffAttempt` is one custodial-account handoff attempt per row, keyed by the per-attempt
+`requestId` (unique) sent to the node; a declined or expired attempt is followed by a new row, so a
+handoff can restart (G-20). The member's latest attempt is the newest row by `(userId, createdAt)`; `previousAttemptId` names
+the attempt it restarts (by id, no foreign key), and `lastCheckedAt` / `resolvedAt` track the last
+node read and when it reached a final state.
+A table rather than columns on `User`: it keeps the history of attempts, makes `requestId` unique on
+its own, and leaves the hot `User` row (which EF selects everywhere) unchanged.
+
+## Outbox value key
+
+`EconomicOutbox.valueKeyFingerprint` (12 chars) records which AZOA value key a dispatch used, so a key
+rotation with an open settlement can be detected (G-10). Null on rows dispatched before it existed.
+`EconomicSettlement` carries the same `valueKeyFingerprint` plus `sendStartedAt`, because the dispatch
+claim (outbox) and the node send are separate transactions.

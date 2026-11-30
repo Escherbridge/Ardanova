@@ -168,6 +168,16 @@ public class ArdaNovaDbContext : DbContext
     public DbSet<CommercialInvoice> CommercialInvoices => Set<CommercialInvoice>();
     public DbSet<OwnershipReceiptRecord> OwnershipReceiptRecords => Set<OwnershipReceiptRecord>();
     public DbSet<AccountDocumentRecord> AccountDocumentRecords => Set<AccountDocumentRecord>();
+    public DbSet<CashOutIntent> CashOutIntents => Set<CashOutIntent>();
+    public DbSet<DisclosureVersion> DisclosureVersions => Set<DisclosureVersion>();
+    public DbSet<DisclosureAcknowledgement> DisclosureAcknowledgements => Set<DisclosureAcknowledgement>();
+    public DbSet<HoldOpenIntent> HoldOpenIntents => Set<HoldOpenIntent>();
+    public DbSet<ReleaseMandateAttempt> ReleaseMandateAttempts => Set<ReleaseMandateAttempt>();
+    public DbSet<AccountHandoffAttempt> AccountHandoffAttempts => Set<AccountHandoffAttempt>();
+    public DbSet<ReleaseMandateAcknowledgement> ReleaseMandateAcknowledgements => Set<ReleaseMandateAcknowledgement>();
+
+
+
 
 
 
@@ -227,6 +237,19 @@ public class ArdaNovaDbContext : DbContext
         modelBuilder.Entity<AccountDocumentRecord>().Property(d => d.periodStart).HasColumnType("timestamp(3)").HasConversion(utcTimestamp);
         modelBuilder.Entity<AccountDocumentRecord>().Property(d => d.periodEnd).HasColumnType("timestamp(3)").HasConversion(utcTimestamp);
         modelBuilder.Entity<AccountDocumentRecord>().Property(d => d.generatedAt).HasColumnType("timestamp(3)").HasConversion(utcTimestamp);
+        modelBuilder.Entity<PayoutRequest>().Property(p => p.reversedAt).HasColumnType("timestamp(3)").HasConversion(utcTimestamp);
+
+        // Money records (Domain/Models/Entities/AGENTS.md, "Money records"): every timestamp is UTC in timestamp(3).
+        foreach (var moneyRecord in new[] { typeof(CashOutIntent), typeof(DisclosureVersion), typeof(DisclosureAcknowledgement), typeof(HoldOpenIntent),
+                     typeof(ReleaseMandateAttempt), typeof(AccountHandoffAttempt), typeof(ReleaseMandateAcknowledgement) })
+        {
+            foreach (var property in modelBuilder.Entity(moneyRecord).Metadata.GetProperties()
+                         .Where(property => property.ClrType == typeof(DateTime) || property.ClrType == typeof(DateTime?)))
+            {
+                property.SetValueConverter(utcTimestamp);
+                property.SetColumnType("timestamp(3)");
+            }
+        }
 
         // Composite indexes and other generated configurations
         modelBuilder.ApplyGeneratedConfigurations();
