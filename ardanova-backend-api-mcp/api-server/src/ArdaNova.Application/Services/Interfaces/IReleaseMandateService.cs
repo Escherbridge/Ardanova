@@ -13,16 +13,29 @@ public interface IReleaseMandateService
     Task<ReleaseMandateSweep> SweepAsync(DateTimeOffset now, CancellationToken ct = default);
 
     /// <summary>
-    /// Operator re-arm: moves a NeedsReview window back to Held so the next sweep looks again. No public route.
+    /// Operator re-arm: moves a NeedsReview window back to Held so the next sweep looks again; the admin route is the caller.
     /// Acknowledged revoked/cancelled mandate ids are recorded with who acknowledged them; only then may the window offer again.
+    /// <paramref name="windowHoldId"/>, when given, must be the allocation's current window.
     /// </summary>
     Task<ReleaseMandateRearm> RearmAsync(string allocationId, IReadOnlyCollection<string>? acknowledgedMandateIds = null,
-        string? acknowledgedByUserId = null, string? reason = null, CancellationToken ct = default);
+        string? acknowledgedByUserId = null, string? reason = null, string? windowHoldId = null, CancellationToken ct = default);
+
+    /// <summary>Windows an operator must look at: in review, or past the attempt ceiling and only reading the node. Reads work with the switch off.</summary>
+    Task<ReleaseMandateReview> ListReviewAsync(CancellationToken ct = default);
 }
 
-/// <summary>Re-arm answer: done, or refused with the reason.</summary>
-public sealed record ReleaseMandateRearm(bool Rearmed, string? Refusal)
+/// <summary>The review read: the switch as the worker sees it, and the rows needing attention.</summary>
+public sealed record ReleaseMandateReview(bool SwitchEnabled, IReadOnlyList<ReleaseMandateReviewRow> Rows);
+
+/// <summary>One window needing attention; <see cref="Message"/> is the operator text the sweep recorded.</summary>
+public sealed record ReleaseMandateReviewRow(
+    string AllocationId, string HoldId, string AttemptState, string? MirrorState, int AttemptCount, string? Code, string? Message,
+    string? MandateId, DateTimeOffset? NextAttemptAt, DateTimeOffset UpdatedAt, bool ReadOnlyReconcile);
+
+/// <summary>Re-arm answer: done (with the state the window is now in), or refused with the reason.</summary>
+public sealed record ReleaseMandateRearm(bool Rearmed, string? Refusal, string? MirrorState = null, string? AttemptState = null)
 {
+    public const string WindowMismatch = "The window named is not the allocation's current window.";
     public const string ReasonRequired = "A re-arm needs a reason, recorded with the acknowledgement.";
     public const string MandateIdsRequired = "A re-arm needs the revoked or cancelled mandate ids it acknowledges; it never resets a window by default.";
     public const string AcknowledgedElsewhere = "A mandate id is already acknowledged under another allocation.";
@@ -207,7 +220,10 @@ public interface IReleaseMandateStore
 
     /// <summary>Operator re-arm under the row lock: records acknowledgements, resets the current window's attempt, returns the mirror to Held.</summary>
     Task<ReleaseMandateRearm> RearmAsync(string allocationId, IReadOnlyCollection<string> acknowledgedMandateIds,
-        string acknowledgedByUserId, string reason, DateTimeOffset now, CancellationToken ct = default);
+        string acknowledgedByUserId, string reason, DateTimeOffset now, string? windowHoldId = null, CancellationToken ct = default);
+
+    /// <summary>Current-window attempts in review, or past <paramref name="maximumAttempts"/> and still open (read-only reconcile). Oldest first.</summary>
+    Task<IReadOnlyList<ReleaseMandateReviewRow>> ListReviewAsync(int maximumAttempts, int limit, CancellationToken ct = default);
 }
 
 /// <summary>A held claim: the state it was taken from, the state it now holds, and the order it carries.</summary>

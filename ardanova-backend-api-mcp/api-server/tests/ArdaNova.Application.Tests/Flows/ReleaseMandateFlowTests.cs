@@ -508,6 +508,32 @@ public sealed class ReleaseMandateFlowTests : IAsyncLifetime
     }
 
     [PostgresFact]
+    public async Task RearmGivesACappedWindowAFreshBudget_TheNextSweepOffersUnderANewRequestId()
+    {
+        _azoa.AlwaysRefuseOffer = (HttpStatusCode.Conflict, "HOLD_BUSY");
+        var limits = new ReleaseMandateLimits(3, 1000, 24);
+        var at = Window.AddMinutes(1);
+        for (var round = 0; round < 3; round++)
+            await SweepAsync(at + AfterLease * round, Service(limits: limits));
+        (await AttemptsAsync()).Single().attemptCount.Should().Be(3);
+        var spentRequest = (await AttemptsAsync()).Single().requestKey;
+        _azoa.Offers.Should().HaveCount(3);
+
+        _azoa.AlwaysRefuseOffer = null;
+        (await Service(limits: limits).RearmAsync("alloc-1", ["checked-on-the-node"], "operator", "Node shows nothing live; busy hold cleared")).Rearmed.Should().BeTrue();
+        (await AttemptsAsync()).Single().attemptCount.Should().Be(0);
+
+        await SweepAsync(at + AfterLease * 6, Service(limits: limits));
+
+        _azoa.Offers.Should().HaveCount(4, "a re-armed window sends again instead of only reading");
+        var attempt = (await AttemptsAsync()).Single();
+        attempt.attemptCount.Should().Be(1);
+        attempt.requestKey.Should().NotBe(spentRequest, "re-arm never replays the spent request");
+        JsonDocument.Parse(_azoa.Offers[3]).RootElement.GetProperty("requestId").GetGuid().ToString("N").Should().Be(attempt.requestKey);
+        (await StateAsync()).Should().Be(ReleaseMandateStates.Active);
+    }
+
+    [PostgresFact]
     public async Task SweepStopsAtItsNodeCallBudgetAndLeavesTheRestUntouched()
     {
         await AddAsync(Allocation("alloc-2", Window.AddDays(1)));
