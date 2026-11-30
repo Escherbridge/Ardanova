@@ -5,7 +5,11 @@ import { AzoaMoneyProvider } from "azoa-sdk/react";
 import { safeRedirectUrl } from "azoa-sdk/money";
 import type { KeyStore } from "azoa-sdk/money";
 import { api } from "~/trpc/react";
-import { createArdaMoneyTransport, type MoneyHost } from "./transport";
+import {
+  createArdaMoneyTransport,
+  READ_UNAVAILABLE_MESSAGE,
+  type MoneyHost,
+} from "./transport";
 import { durableMoneyStore } from "./storage";
 import { ardaMoneySlots } from "./slots";
 import type { MoneyHolding } from "./contracts";
@@ -161,6 +165,8 @@ function SubjectMoney({
       keyStore={storage}
       slots={ardaMoneySlots}
       messages={{
+        // Also the code every unanswered READ arrives as (transport.ts READ_UNAVAILABLE_MESSAGE).
+        refusal: { rail_busy: READ_UNAVAILABLE_MESSAGE },
         balance: {
           title: "Cash-out balance",
           availableLabel: "Available to cash out",

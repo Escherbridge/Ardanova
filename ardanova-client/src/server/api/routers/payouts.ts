@@ -21,14 +21,6 @@ import { getAdminApiClient } from "~/server/admin-api-client";
 
 const TokenHolderClassSchema = z.enum(["CONTRIBUTOR", "INVESTOR", "FOUNDER"]);
 
-const sellUnitsInputSchema = z
-  .object({
-    sourceProjectTokenConfigId: z.string().min(1),
-    sourceTokenAmount: z.number().int().positive(),
-    holderClass: TokenHolderClassSchema,
-  })
-  .strict();
-
 const quoteSaleInputSchema = z
   .object({
     projectTokenConfigId: z.string().min(1),
@@ -171,27 +163,7 @@ function parsed<T>(schema: z.ZodType<T>, payload: unknown, label: string): T {
 // ---------------------------------------------------------------------------
 
 export const payoutsRouter = createTRPCRouter({
-  // ---- Step one: sell units for funds ----
-
-  /** Sells project units for platform funds. */
-  sellUnits: protectedProcedure
-    .input(sellUnitsInputSchema)
-    .mutation(async ({ input }) => {
-      const response = await apiClient.payouts.requestPayout({
-        sourceProjectTokenConfigId: input.sourceProjectTokenConfigId,
-        sourceTokenAmount: input.sourceTokenAmount,
-        holderClass: input.holderClass,
-      });
-
-      if (response.error || !response.data) {
-        throw refusal(
-          response,
-          "That sale could not be completed, so nothing was moved.",
-        );
-      }
-
-      return response.data;
-    }),
+  // ---- Step one: read what a sale would pay (the sale itself is `money.sell`, under a saved key) ----
 
   /** What a sale would pay, checked against the same gates the sale itself faces. */
   quoteSale: protectedProcedure
@@ -340,27 +312,6 @@ export const payoutsRouter = createTRPCRouter({
     );
   }),
 
-  /** Starts or resumes setting up where this person's money goes. */
-  beginWithdrawDestinationSetup: protectedProcedure.mutation(async () => {
-    const response = await apiClient.post<unknown>(
-      "/api/Payouts/withdraw/destination",
-      {},
-    );
-
-    if (response.error || response.data === undefined) {
-      throw refusal(
-        response,
-        "We could not start setting up where your money goes.",
-      );
-    }
-
-    return parsed(
-      withdrawDestinationSchema,
-      response.data,
-      "withdrawal destination",
-    );
-  }),
-
   /** Sends money to this person's own bank. The same request key never sends twice. */
   withdraw: protectedProcedure
     .input(withdrawInputSchema)
@@ -371,9 +322,10 @@ export const payoutsRouter = createTRPCRouter({
       });
 
       if (response.error || response.data === undefined) {
+        // No "nothing was sent": a 2xx with no body or a timeout may follow an admitted payout.
         throw refusal(
           response,
-          "That withdrawal could not be started, so nothing was sent.",
+          "We could not confirm this withdrawal. Keep your saved request and check again before starting another.",
         );
       }
 

@@ -254,7 +254,6 @@ export type {
 } from "./endpoints/token-balances";
 export type {
   PayoutRequestDto,
-  CreatePayoutRequestDto,
   PayoutStatus,
 } from "./endpoints/payouts";
 export type {

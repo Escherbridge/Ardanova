@@ -60,12 +60,6 @@ public class PayoutsController : ControllerBase
 
     // -- Step one: sell units for funds --------------------------------------
 
-    /// <summary>Sells units for platform funds. The node moves them; this records what it did.</summary>
-    [HttpPost]
-    [Authorize(Policy = AuthorizationPolicies.ActorAssertion)]
-    public async Task<IActionResult> RequestPayout([FromBody] CreatePayoutRequestDto dto, CancellationToken ct)
-        => BadRequest(new { error = "Use a server-priced quote and a request key to start a sale." });
-
     [HttpPost("sale/quotes")]
     [Authorize(Policy = AuthorizationPolicies.ActorAssertion)]
     public async Task<IActionResult> CreateSaleQuote([FromBody] CreateUnitSaleQuote dto, CancellationToken ct)

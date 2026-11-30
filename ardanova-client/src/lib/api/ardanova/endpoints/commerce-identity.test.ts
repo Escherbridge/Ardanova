@@ -3,7 +3,6 @@ import { describe, expect, it, vi } from "vitest";
 vi.mock("server-only", () => ({}));
 import { BaseApiClient, type ApiResponse } from "../../base-client";
 import { OpportunityBidsEndpoint } from "./opportunity-bids";
-import { PayoutsEndpoint } from "./payouts";
 import { TaskEscrowsEndpoint } from "./task-escrows";
 import { TasksEndpoint } from "./tasks";
 import { TokenBalancesEndpoint } from "./token-balances";
@@ -49,11 +48,6 @@ describe("commerce self-service API contracts", () => {
 
     await new WalletsEndpoint(client).getMine();
     await new WalletsEndpoint(client).create({ address: "ALGO1" });
-    await new PayoutsEndpoint(client).requestPayout({
-      sourceProjectTokenConfigId: "config-1",
-      sourceTokenAmount: 10,
-      holderClass: "CONTRIBUTOR",
-    });
     await new TaskEscrowsEndpoint(client).getMine();
     await new TaskEscrowsEndpoint(client).create({
       taskId: "task-1",
@@ -98,15 +92,6 @@ describe("commerce self-service API contracts", () => {
     expect(client.calls).toEqual([
       { method: "GET", endpoint: "/api/wallets/me" },
       { method: "POST", endpoint: "/api/wallets", body: { address: "ALGO1" } },
-      {
-        method: "POST",
-        endpoint: "/api/Payouts",
-        body: {
-          sourceProjectTokenConfigId: "config-1",
-          sourceTokenAmount: 10,
-          holderClass: "CONTRIBUTOR",
-        },
-      },
       { method: "GET", endpoint: "/api/taskescrows/me" },
       {
         method: "POST",

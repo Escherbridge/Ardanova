@@ -177,8 +177,18 @@ describe("Arda money host transport", () => {
   });
   it("shows a reduced partner status as-is: rail off stays unavailable, not ready stays not ready", async () => {
     const answers = [
-      { available: false, opened: true, readyToReceive: false, statusMessage: "Paused." },
-      { available: true, opened: true, readyToReceive: true, statusMessage: "Ready." },
+      {
+        available: false,
+        opened: true,
+        readyToReceive: false,
+        statusMessage: "Paused.",
+      },
+      {
+        available: true,
+        opened: true,
+        readyToReceive: true,
+        statusMessage: "Ready.",
+      },
     ];
     for (const answer of answers) {
       const transport = createArdaMoneyTransport(
@@ -211,6 +221,93 @@ describe("Arda money host transport", () => {
         amountMinorUnits: 2500,
       }),
     ).toMatchObject({ ok: false, refusal: { code: "consent_revoked" } });
+  });
+  it.each(["refused", "counsel_approval_required"])(
+    "a %s cash-out refusal keeps the saved key: it reaches the SDK as unconfirmed with its own text",
+    async (moneyCode) => {
+      const transport = createArdaMoneyTransport(
+        host({
+          startCashOut: async () => {
+            throw Object.assign(new Error("AZOA refused this request."), {
+              data: { moneyCode },
+            });
+          },
+        }),
+      );
+      const answer = await transport.cashOut.start({
+        requestKey: "kept-key",
+        amountMinorUnits: 2500,
+      });
+      expect(answer).toMatchObject({
+        ok: false,
+        refusal: { code: "unconfirmed" },
+      });
+      expect(answer.ok === false && answer.refusal.message).not.toMatch(
+        /nothing was sent|did not happen/i,
+      );
+    },
+  );
+  it.each([
+    [
+      "404 with the BFF's unconfirmed code",
+      { data: { moneyCode: "unconfirmed" } },
+    ],
+    ["a timeout with no money code", {}],
+  ])(
+    "an unanswered status read (%s) is 'unavailable, try again', never 'not known whether this went through'",
+    async (_label, data) => {
+      const transport = createArdaMoneyTransport(
+        host({
+          accountStatus: async () => {
+            throw Object.assign(
+              new Error("We could not confirm the result."),
+              data,
+            );
+          },
+        }),
+      );
+      const answer = await transport.account.status();
+      expect(answer).toMatchObject({
+        ok: false,
+        refusal: { code: "rail_busy" },
+      });
+      expect(answer.ok === false && answer.refusal.code).not.toBe(
+        "unconfirmed",
+      );
+    },
+  );
+  it("a value operation that goes unanswered is still unconfirmed", async () => {
+    const transport = createArdaMoneyTransport(
+      host({
+        startCashOut: async () => {
+          throw new Error("timeout");
+        },
+      }),
+    );
+    expect(
+      await transport.cashOut.start({ requestKey: "k", amountMinorUnits: 100 }),
+    ).toMatchObject({ ok: false, refusal: { code: "unconfirmed" } });
+  });
+  it("a status read answered 'set up needed' is an ordinary not-ready account", async () => {
+    const transport = createArdaMoneyTransport(
+      host({
+        accountStatus: async () => ({
+          ownership: "custodial",
+          consentExpiresAt: null,
+          consent: "none",
+          consentScopes: [],
+          kycStatus: "Unknown",
+          identityReady: false,
+          kycReady: false,
+          walletReady: false,
+          ready: false,
+        }),
+      }),
+    );
+    expect(await transport.account.status()).toMatchObject({
+      ok: true,
+      value: { ready: false, kycStatus: "Unknown", unavailableReason: null },
+    });
   });
   it("sends the backend's durable quote id and key without recomputing quantity or price", async () => {
     const sell = vi.fn(async () => ({

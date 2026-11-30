@@ -28,20 +28,8 @@ export interface PayoutRequestDto {
   completedAt: string | null;
 }
 
-export interface CreatePayoutRequestDto {
-  sourceProjectTokenConfigId: string;
-  sourceTokenAmount: number;
-  holderClass: TokenHolderClass;
-}
-
 export class PayoutsEndpoint {
   constructor(private client: BaseApiClient) {}
-
-  requestPayout(
-    dto: CreatePayoutRequestDto,
-  ): Promise<ApiResponse<PayoutRequestDto>> {
-    return this.client.post<PayoutRequestDto>("/api/Payouts", dto);
-  }
 
   processPayout(
     payoutRequestId: string,

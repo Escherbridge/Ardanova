@@ -20,6 +20,10 @@ export const MONEY_REFUSAL_CODES = [
   "unauthenticated",
   /** Units cannot be sold on this attempt. Not account setup, and not a key release. */
   "not_sellable",
+  /** AZOA refused in words this app does not know; `error.data.moneyCode` only, never a key release. */
+  "refused",
+  /** AZOA needs an approval that has not been given. Not a key release. */
+  "counsel_approval_required",
 ] as const;
 
 export type MoneyRefusalCode = (typeof MONEY_REFUSAL_CODES)[number];

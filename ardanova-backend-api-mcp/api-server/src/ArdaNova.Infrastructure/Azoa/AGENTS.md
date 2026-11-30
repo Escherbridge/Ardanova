@@ -67,6 +67,10 @@ sentence says the account "has to finish identity verification" collapses to the
 refusing to send is `ARDANOVA_ROUTE_NOT_ALLOWED` - a configuration fault, never a person's KYB.
 An empty, unparseable or payload-less 2xx, a timeout and a dropped connection carry NO code: the
 request may have been admitted, so they surface as `unconfirmed`, never as busy or final.
+`NamedCode` also names a bare `FORBIDDEN` 403 from its sentence (account holder -> `ACCOUNT_HOLDER_REQUIRED`,
+consent -> `CONSENT_REQUIRED`); a specific code from the node always wins. `AzoaCashOutClient.RefusedWithdrawal`
+words the withdraw POST: "nothing was sent" only for a final refusal, otherwise "could not confirm whether
+this withdrawal was sent" (see `Controllers/AGENTS.md` §Money refusal codes).
 
 Production accepts AZOA as intentionally disabled only when no capability or
 scoped credential is configured. Any partial capability configuration requires

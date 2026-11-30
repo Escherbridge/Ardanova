@@ -42,13 +42,31 @@ async function result<T, U>(
   call: () => Promise<unknown>,
   schema: z.ZodType<T>,
   map: (value: T) => U,
+  kind: "read" | "value" = "value",
 ): Promise<MoneyResult<U>> {
   try {
     return { ok: true, value: map(schema.parse(await call())) };
   } catch (error) {
     const known = moneyCodeOf(error);
+    // A plain read moves no value, so "not known whether this went through" can never be true of it:
+    // an unanswered read is "unavailable, try again" (the SDK's retry-later code), never `unconfirmed`.
+    if (kind === "read" && (known === null || known === "unconfirmed")) {
+      return {
+        ok: false,
+        refusal: { code: "rail_busy", message: READ_UNAVAILABLE_MESSAGE },
+      };
+    }
+    // BFF-only codes the SDK has no word for: shown with our text, kept as "unconfirmed" so the key stays.
+    const ownText =
+      known === "refused" || known === "counsel_approval_required"
+        ? bffOnlyText[known]
+        : undefined;
     const code: MoneyRefusalCode =
-      known && known !== "finished" && known !== "not_sellable"
+      known &&
+      known !== "finished" &&
+      known !== "not_sellable" &&
+      known !== "refused" &&
+      known !== "counsel_approval_required"
         ? known
         : "unconfirmed";
     return {
@@ -56,13 +74,23 @@ async function result<T, U>(
       refusal: {
         code,
         message:
-          code === "unconfirmed"
+          ownText ??
+          (code === "unconfirmed"
             ? "We could not confirm the result. The request stays saved; check again before starting another."
-            : refusalText[code],
+            : refusalText[code]),
       },
     };
   }
 }
+
+export const READ_UNAVAILABLE_MESSAGE =
+  "This is unavailable right now. Try again shortly. Anything you saved stays saved.";
+
+const bffOnlyText = {
+  refused: "AZOA refused this request. The request stays saved.",
+  counsel_approval_required:
+    "This needs an approval that has not been given yet. The request stays saved.",
+} as const;
 
 const refusalText: Record<MoneyRefusalCode, string> = {
   setup_required: "Finish account setup first.",
@@ -129,6 +157,7 @@ export function createArdaMoneyTransport(
             kycAvailable: value.kycAvailable,
             unavailableReason: value.unavailableReason ?? null,
           }),
+          "read",
         ),
       status: () =>
         result(
@@ -141,6 +170,7 @@ export function createArdaMoneyTransport(
             unavailableReason: value.unavailableReason ?? null,
             reviewDueAt: value.reviewDueAt ?? null,
           }),
+          "read",
         ),
       ensure: () =>
         result(
@@ -180,6 +210,7 @@ export function createArdaMoneyTransport(
           () => host.checkoutCapabilities(),
           c.capabilitiesSchema,
           (value) => value,
+          "read",
         ),
       begin: (request) =>
         result(
@@ -217,6 +248,7 @@ export function createArdaMoneyTransport(
             ...value,
             accountReady: value.destinationReady,
           }),
+          "read",
         ),
       destination: () =>
         result(
@@ -231,6 +263,7 @@ export function createArdaMoneyTransport(
             setupUrl: null,
             setupUrlExpiresAt: null,
           }),
+          "read",
         ),
       beginDestinationSetup: () =>
         Promise.resolve({
@@ -251,6 +284,7 @@ export function createArdaMoneyTransport(
           () => host.cashOutHistory(),
           z.array(c.withdrawalSchema),
           (value) => value,
+          "read",
         ),
     },
     balance: {
@@ -264,6 +298,7 @@ export function createArdaMoneyTransport(
             currencyCode: value.currencyCode,
             availableFrom: value.availableFrom,
           }),
+          "read",
         ),
     },
     ...(holding
@@ -304,6 +339,7 @@ export function createArdaMoneyTransport(
                     statusMessage: row.statusMessage,
                   };
                 },
+                "read",
               ),
             quote: (request: { quantityBaseUnits: string }) =>
               result(
