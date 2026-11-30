@@ -64,19 +64,22 @@ public sealed class AzoaSettlementGateway : IAzoaSettlementGateway, ISelectedNod
     private readonly AzoaSettlementGatewayCapability _capability;
     private readonly TimeProvider _timeProvider;
     private readonly ILogger<AzoaSettlementGateway> _logger;
+    private readonly ISettlementValueKeyGuard _valueKeyGuard;
 
     public AzoaSettlementGateway(
         IAzoaExchangeNode exchange,
         IAzoaValueEligibilityService valueEligibility,
         AzoaSettlementGatewayCapability capability,
         TimeProvider timeProvider,
-        ILogger<AzoaSettlementGateway> logger)
+        ILogger<AzoaSettlementGateway> logger,
+        ISettlementValueKeyGuard valueKeyGuard)
     {
         _exchange = exchange;
         _valueEligibility = valueEligibility;
         _capability = capability;
         _timeProvider = timeProvider;
         _logger = logger;
+        _valueKeyGuard = valueKeyGuard;
     }
 
     /// <inheritdoc/>
@@ -104,6 +107,30 @@ public sealed class AzoaSettlementGateway : IAzoaSettlementGateway, ISelectedNod
     private bool IsTransportUsable
         => _capability.TransportConfigured && !string.IsNullOrWhiteSpace(_capability.SelectedNodeId);
 
+    /// <summary>Nothing is sent or read for a row stamped under another key, or under none; a Retry because nothing moved.</summary>
+    private async Task<AzoaSettlementGatewayResult?> RefuseUnlessValueKeyMatchesAsync(
+        AzoaSettlementRequest request,
+        string operation,
+        CancellationToken ct)
+    {
+        var verdict = await _valueKeyGuard.CheckAsync(request.SettlementId, ct);
+        if (verdict == ValueKeyVerdict.Matches)
+            return null;
+
+        _logger.LogCritical(
+            "Settlement {SettlementId}: {Operation} refused by the value-key guard ({Verdict}); nothing was sent or read.",
+            request.SettlementId,
+            operation,
+            verdict);
+        return verdict == ValueKeyVerdict.Mismatch
+            ? AzoaSettlementGatewayResult.Retry(
+                EconomicSettlementFailureCodes.ValueKeyMismatch,
+                "This settlement was prepared under a different AZOA value key than the one running, so nothing was sent or read.")
+            : AzoaSettlementGatewayResult.Retry(
+                EconomicSettlementFailureCodes.ValueKeyUnproven,
+                "This settlement records no AZOA value key (it predates key stamping), so no key can be shown to have sent it; nothing was sent or read.");
+    }
+
     /// <inheritdoc/>
     public async Task<AzoaSettlementGatewayResult> DispatchAsync(
         AzoaSettlementRequest request,
@@ -112,6 +139,10 @@ public sealed class AzoaSettlementGateway : IAzoaSettlementGateway, ISelectedNod
         var refusal = RefuseUnusableCapability("dispatch");
         if (refusal is not null)
             return refusal;
+
+        var keyRefusal = await RefuseUnlessValueKeyMatchesAsync(request, "dispatch", ct);
+        if (keyRefusal is not null)
+            return keyRefusal;
 
         if (IsFiatAssetCode(request.AssetCode))
         {
@@ -198,6 +229,10 @@ public sealed class AzoaSettlementGateway : IAzoaSettlementGateway, ISelectedNod
         var refusal = RefuseUnusableCapability("reconciliation");
         if (refusal is not null)
             return refusal;
+
+        var keyRefusal = await RefuseUnlessValueKeyMatchesAsync(request, "reconciliation", ct);
+        if (keyRefusal is not null)
+            return keyRefusal;
 
         var receipt = await _exchange.GetReceiptAsync(request.IdempotencyKey, ct);
         if (receipt.Type == ResultType.NotFound)

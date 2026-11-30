@@ -571,7 +571,8 @@ public sealed class MoneySwitchSponsorshipFlowTests : IAsyncLifetime
             eligibility.Object,
             new AzoaSettlementGatewayCapability("node-switch", true, DateTimeOffset.UtcNow.AddDays(1)),
             TimeProvider.System,
-            NullLogger<AzoaSettlementGateway>.Instance);
+            NullLogger<AzoaSettlementGateway>.Instance,
+            ValueKeyFixture.GuardFor(context));
         var rate = new Mock<IProjectUnitRateSource>();
         rate.Setup(source => source.GetDeclaredRateAsync(ConfigId, It.IsAny<CancellationToken>()))
             .ReturnsAsync(Result<DeclaredProjectUnitRate>.Success(new DeclaredProjectUnitRate(
@@ -600,7 +601,7 @@ public sealed class MoneySwitchSponsorshipFlowTests : IAsyncLifetime
             eligibility.Object,
             new ArdaNova.Infrastructure.UnitOfWork.UnitOfWork(context),
             new Repository<FundingIntentVoid>(context),
-            new EconomicOutboxLeaseStore(context),
+            new EconomicOutboxLeaseStore(context, ValueKeyFixture.Identity),
             new Repository<AssetDefinition>(context),
             new Repository<ProjectTokenPolicy>(context),
             new FundingAuthorizationOptions(enforce));

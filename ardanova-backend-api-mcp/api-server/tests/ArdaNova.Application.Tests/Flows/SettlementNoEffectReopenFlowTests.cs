@@ -98,7 +98,7 @@ public sealed class SettlementNoEffectReopenFlowTests : IAsyncLifetime
         // A reconciliation worker claims the row and dies mid-read; its lease outlives nobody.
         await using (var crashed = NewContext())
         {
-            var abandoned = await new EconomicOutboxLeaseStore(crashed).TryClaimAsync(
+            var abandoned = await new EconomicOutboxLeaseStore(crashed, ValueKeyFixture.Identity).TryClaimAsync(
                 EconomicOutboxClaimKind.Reconciliation, DateTime.UtcNow, TimeSpan.FromMinutes(5));
             abandoned.Should().NotBeNull();
         }
@@ -285,9 +285,10 @@ public sealed class SettlementNoEffectReopenFlowTests : IAsyncLifetime
             readiness.Object,
             new AzoaSettlementGatewayCapability("node-f29", true, DateTimeOffset.UtcNow.AddDays(1)),
             TimeProvider.System,
-            NullLogger<AzoaSettlementGateway>.Instance);
+            NullLogger<AzoaSettlementGateway>.Instance,
+            ValueKeyFixture.GuardFor(context));
         return new EconomicOutboxDispatchService(
-            new EconomicOutboxLeaseStore(context),
+            new EconomicOutboxLeaseStore(context, ValueKeyFixture.Identity),
             gateway,
             readiness.Object,
             maximumAttempts: maximumAttempts,

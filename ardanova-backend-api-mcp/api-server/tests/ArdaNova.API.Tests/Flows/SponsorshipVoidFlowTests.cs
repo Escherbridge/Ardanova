@@ -219,7 +219,7 @@ public sealed partial class SponsorshipVoidFlowTests : IAsyncLifetime
             BeforeCancelUnleased = async () =>
             {
                 await using var worker = NewContext();
-                var lease = await new EconomicOutboxLeaseStore(worker).TryClaimAsync(
+                var lease = await new EconomicOutboxLeaseStore(worker, ValueKeyFixture.Identity).TryClaimAsync(
                     EconomicOutboxClaimKind.Dispatch, DateTime.UtcNow.AddMinutes(5), TimeSpan.FromMinutes(5));
                 lease.Should().NotBeNull();
             },
@@ -627,7 +627,7 @@ public sealed partial class SponsorshipVoidFlowTests : IAsyncLifetime
         return readiness.Object;
     }
 
-    private AzoaSettlementGateway NewGateway(IAzoaValueEligibilityService readiness)
+    private AzoaSettlementGateway NewGateway(IAzoaValueEligibilityService readiness, ArdaNovaDbContext context)
         => new(
             new AzoaExchangeClient(
                 new HttpClient(_node) { BaseAddress = new Uri("https://node.test") },
@@ -636,7 +636,8 @@ public sealed partial class SponsorshipVoidFlowTests : IAsyncLifetime
             readiness,
             new AzoaSettlementGatewayCapability("node-void", true, DateTimeOffset.UtcNow.AddDays(1)),
             TimeProvider.System,
-            NullLogger<AzoaSettlementGateway>.Instance);
+            NullLogger<AzoaSettlementGateway>.Instance,
+            ValueKeyFixture.GuardFor(context));
 
     private FundingIntentsController NewController(ArdaNovaDbContext context, HookedLeaseStore? leases)
         => new(NewService(context, leases), new MoneySwitches(true, true, true, true, true))
@@ -653,9 +654,9 @@ public sealed partial class SponsorshipVoidFlowTests : IAsyncLifetime
     private FundingIntentService NewService(ArdaNovaDbContext context, HookedLeaseStore? leases)
     {
         var readiness = Readiness();
-        var store = new EconomicOutboxLeaseStore(context);
+        var store = new EconomicOutboxLeaseStore(context, ValueKeyFixture.Identity);
         IEconomicOutboxLeaseStore outboxLeases = leases is null ? store : leases.Wrapping(store);
-        var gateway = NewGateway(readiness);
+        var gateway = NewGateway(readiness, context);
 
         var rate = new Mock<IProjectUnitRateSource>();
         rate.Setup(source => source.GetDeclaredRateAsync(ConfigId, It.IsAny<CancellationToken>()))

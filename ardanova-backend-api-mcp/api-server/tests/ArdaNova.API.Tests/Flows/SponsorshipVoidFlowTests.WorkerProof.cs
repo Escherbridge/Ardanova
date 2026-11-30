@@ -220,7 +220,7 @@ public sealed partial class SponsorshipVoidFlowTests
 
         // A worker claims and dies mid-attempt: whether its send left is unknown, and nothing recorded it.
         await using (var crashed = NewContext())
-            (await new EconomicOutboxLeaseStore(crashed).TryClaimAsync(
+            (await new EconomicOutboxLeaseStore(crashed, ValueKeyFixture.Identity).TryClaimAsync(
                 EconomicOutboxClaimKind.Dispatch, DateTime.UtcNow, TimeSpan.FromMinutes(5))).Should().NotBeNull();
         await SeedAsync(key, (_, _, outbox) =>
         {
@@ -299,7 +299,7 @@ public sealed partial class SponsorshipVoidFlowTests
         await MakeOutboxDueAsync(key);
         EconomicOutboxLease? lease;
         await using (var claim = NewContext())
-            lease = await new EconomicOutboxLeaseStore(claim).TryClaimAsync(
+            lease = await new EconomicOutboxLeaseStore(claim, ValueKeyFixture.Identity).TryClaimAsync(
                 EconomicOutboxClaimKind.Dispatch, DateTime.UtcNow, TimeSpan.FromMinutes(5));
         lease.Should().NotBeNull();
         _node.OnReceipt(AcceptedUnderTheKey);
@@ -313,7 +313,7 @@ public sealed partial class SponsorshipVoidFlowTests
                 workerFinalize = Task.Run(async () =>
                 {
                     await using var worker = NewContext();
-                    return await new EconomicOutboxLeaseStore(worker).FinalizeAsync(
+                    return await new EconomicOutboxLeaseStore(worker, ValueKeyFixture.Identity).FinalizeAsync(
                         lease!,
                         new EconomicOutboxFinalization(
                             EconomicOutboxRecordedOutcome.Accepted, DateTime.UtcNow, Guid.NewGuid().ToString("D"), null, true, null, null),
@@ -463,7 +463,7 @@ public sealed partial class SponsorshipVoidFlowTests
             BeforeCancelUnleased = async () =>
             {
                 await using var worker = NewContext();
-                var store = new EconomicOutboxLeaseStore(worker);
+                var store = new EconomicOutboxLeaseStore(worker, ValueKeyFixture.Identity);
                 var at = DateTime.UtcNow.AddMinutes(5);
                 var lease = await store.TryClaimAsync(EconomicOutboxClaimKind.Dispatch, at, TimeSpan.FromMinutes(5));
                 lease.Should().NotBeNull();
@@ -527,8 +527,8 @@ public sealed partial class SponsorshipVoidFlowTests
     {
         var readiness = Readiness();
         return new EconomicOutboxDispatchService(
-            new EconomicOutboxLeaseStore(context),
-            NewGateway(readiness),
+            new EconomicOutboxLeaseStore(context, ValueKeyFixture.Identity),
+            NewGateway(readiness, context),
             readiness,
             maximumAttempts: maximumAttempts,
             operatorAlerts: _alerts,
