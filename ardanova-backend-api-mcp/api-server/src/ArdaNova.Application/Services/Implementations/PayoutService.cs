@@ -50,7 +50,11 @@ namespace ArdaNova.Application.Services.Interfaces
         string CurrencyCode,
         DateTimeOffset RequestedAt,
         DateTimeOffset? PaidAt,
-        DateTimeOffset? ReversedAt);
+        DateTimeOffset? ReversedAt,
+        string? IntentId = null,
+        string? RequestKey = null,
+        string? IntentState = null,
+        bool NeedsReview = false);
 
     public sealed record CashOutRequestResolution(string Outcome, CashOutRecord? CashOut = null);
 
@@ -174,9 +178,9 @@ namespace ArdaNova.Application.Services.Interfaces
         Task<Result<CashOutRequestResolution>> VoidWithdrawalAsync(string userId, string requestKey, CancellationToken ct = default)
             => Task.FromResult(Result<CashOutRequestResolution>.Conflict("This request could not be resolved."));
 
-        /// <summary>This person's own withdrawals, newest first.</summary>
+        /// <summary>This person's own withdrawals, newest first. <paramref name="mayResend"/> lets the read replay an unanswered request under its saved key.</summary>
         Task<Result<IReadOnlyList<CashOutRecord>>> GetWithdrawalsAsync(
-            string userId, CancellationToken ct = default);
+            string userId, CancellationToken ct = default, bool mayResend = false);
     }
 }
 
@@ -242,6 +246,7 @@ namespace ArdaNova.Application.Services.Implementations
         private readonly TimeProvider _timeProvider;
         private readonly IPayoutSaleStore? _saleStore;
         private readonly ExchangeAdmissionPolicy _admission;
+        private readonly CashOutIntentStore? _cashOutIntents;
 
         /// <param name="exchangeService">
         /// Kept in the signature, and deliberately unused: pricing a sale now goes through
@@ -272,8 +277,10 @@ namespace ArdaNova.Application.Services.Implementations
             IRepository<TokenAllocation>? allocationRepository = null,
             TimeProvider? timeProvider = null,
             IPayoutSaleStore? saleStore = null,
-            ExchangeAdmissionPolicy? admission = null)
+            ExchangeAdmissionPolicy? admission = null,
+            CashOutIntentStore? cashOutIntents = null)
         {
+            _cashOutIntents = cashOutIntents;
             _payoutRepository = payoutRepository;
             _projectTokenConfigRepository = projectTokenConfigRepository;
             _unitOfWork = unitOfWork;
@@ -657,7 +664,19 @@ namespace ArdaNova.Application.Services.Implementations
             if (avatar.Refusal is not null)
                 return avatar.Refusal;
 
-            return await _cashOutNode!.GetAvailabilityAsync(avatar.AvatarId, ct);
+            var availability = await _cashOutNode!.GetAvailabilityAsync(avatar.AvatarId, ct);
+            if (availability.IsSuccess && _cashOutIntents is not null
+                && await _cashOutIntents.ReadOpenAsync(userId, ct) is not null)
+            {
+                // Same predicate as the admission refusal: an open cash-out blocks a new one.
+                return Result<CashOutAvailability>.Success(availability.Value! with
+                {
+                    Available = false,
+                    StatusMessage = CashOutIntentStore.InFlightMessage,
+                });
+            }
+
+            return availability;
         }
 
         /// <inheritdoc />
@@ -687,10 +706,15 @@ namespace ArdaNova.Application.Services.Implementations
         }
 
         /// <inheritdoc />
+        /// <remarks>Intent first: the request is written (PENDING) under a per-member lock BEFORE the node is asked; see AGENTS.md §Cash-out intent.</remarks>
         public async Task<Result<CashOutRecord>> WithdrawAsync(
             string userId, string requestKey, long amountMinorUnits, CancellationToken ct = default)
         {
-            if (!IsAcceptableRequestKey(requestKey))
+            // Absent store means no durable record, so no send: refuse rather than call the node unrecorded.
+            if (_cashOutIntents is null)
+                return Result<CashOutRecord>.Failure(NoCashOutConfigured);
+
+            if (!string.IsNullOrWhiteSpace(requestKey) && !IsAcceptableRequestKey(requestKey))
             {
                 return Result<CashOutRecord>.ValidationError(
                     "This request could not be identified, so nothing was sent. Please try again.");
@@ -703,28 +727,146 @@ namespace ArdaNova.Application.Services.Implementations
             if (avatar.Refusal is not null)
                 return avatar.Refusal;
 
-            return await _cashOutNode!.RequestAsync(
-                avatar.AvatarId, requestKey.Trim(), amountMinorUnits, ct);
+            var key = string.IsNullOrWhiteSpace(requestKey) ? "cashout-" + Guid.NewGuid().ToString("N") : requestKey.Trim();
+            var admission = await _cashOutIntents.AdmitAsync(userId, avatar.AvatarId, key, amountMinorUnits, ct);
+            switch (admission.Kind)
+            {
+                case CashOutAdmissionKind.KeyNamesAnotherAmount:
+                    return Result<CashOutRecord>.Conflict("This request key already names a different withdrawal. Keep its original request.")
+                        .WithCode(UpstreamFailureCodes.RequestKeyInUse);
+                case CashOutAdmissionKind.AnotherOpen:
+                    // Declined, nothing sent: a definite refusal that releases the caller's new key.
+                    return Result<CashOutRecord>.ValidationError(CashOutIntentStore.InFlightMessage)
+                        .WithCode(UpstreamFailureCodes.RequestDeclined);
+            }
+
+            return await ContinueAsync(admission.Intent, avatar.AvatarId, ct);
         }
+
+        /// <summary>Answers for an intent: a stored final answer, or a send under its stored key whose outcome is recorded.</summary>
+        private async Task<Result<CashOutRecord>> ContinueAsync(CashOutIntent intent, Guid avatarId, CancellationToken ct)
+        {
+            switch (intent.state)
+            {
+                case CashOutIntentState.PAID:
+                case CashOutIntentState.REVERSED:
+                    return Result<CashOutRecord>.Success(CashOutIntentStore.ViewOf(intent, null));
+                case CashOutIntentState.VOIDED:
+                    return Result<CashOutRecord>.Conflict("This request key was withdrawn. Nothing can start under it.")
+                        .WithCode(UpstreamFailureCodes.RequestVoided);
+                case CashOutIntentState.FAILED:
+                    return Result<CashOutRecord>.BadRequest(CashOutIntentStore.ViewOf(intent, null).StatusMessage)
+                        .WithCode(UpstreamFailureCodes.RequestDeclined);
+            }
+
+            var answer = await _cashOutNode!.RequestAsync(avatarId, intent.requestKey, intent.amountMinorUnits, ct);
+            var recorded = await _cashOutIntents!.RecordAsync(intent.id, CashOutNodeAnswer.From(answer), ct);
+            if (!CashOutIntentStore.IsOpen(recorded))
+                return await ContinueAsync(recorded, avatarId, ct);
+
+            return answer.IsSuccess
+                ? Result<CashOutRecord>.Success(CashOutIntentStore.ViewOf(recorded, answer.Value))
+                // Not known: said as such (never "nothing was sent"); the intent stays open and its saved key replays it.
+                : Result<CashOutRecord>.Failure(CashOutIntentStore.NeedsReview(recorded)
+                        ? CashOutIntentStore.NeedsReviewMessage : WithdrawalOutcomeUnknown)
+                    .WithCode(answer.Code);
+        }
+
+        private const string WithdrawalOutcomeUnknown =
+            "We could not confirm whether this withdrawal was sent. Your request stays saved; "
+            + "check again before starting another.";
 
         public async Task<Result<CashOutRequestResolution>> VoidWithdrawalAsync(string userId, string requestKey, CancellationToken ct = default)
         {
             if (!IsAcceptableRequestKey(requestKey))
                 return Result<CashOutRequestResolution>.ValidationError("A valid saved request key is required.");
             var avatar = await ResolveAvatarAsync<CashOutRequestResolution>(userId, ct);
-            return avatar.Refusal is not null ? avatar.Refusal
-                : await _cashOutNode!.VoidRequestAsync(avatar.AvatarId, requestKey, ct);
+            if (avatar.Refusal is not null)
+                return avatar.Refusal;
+
+            var resolved = await _cashOutNode!.VoidRequestAsync(avatar.AvatarId, requestKey, ct);
+            if (resolved.IsSuccess && _cashOutIntents is not null)
+            {
+                // Only a node that proved the outcome (void or reveal) changes the intent.
+                await _cashOutIntents.RecordVoidAsync(
+                    userId, requestKey.Trim(), resolved.Value!.Outcome == "revealed" ? resolved.Value.CashOut : null, ct);
+            }
+
+            return resolved;
         }
 
         /// <inheritdoc />
         public async Task<Result<IReadOnlyList<CashOutRecord>>> GetWithdrawalsAsync(
-            string userId, CancellationToken ct = default)
+            string userId, CancellationToken ct = default, bool mayResend = false)
         {
             var avatar = await ResolveAvatarAsync<IReadOnlyList<CashOutRecord>>(userId, ct);
             if (avatar.Refusal is not null)
                 return avatar.Refusal;
 
-            return await _cashOutNode!.ListAsync(avatar.AvatarId, WithdrawalHistoryLimit, ct);
+            var history = await _cashOutNode!.ListAsync(avatar.AvatarId, WithdrawalHistoryLimit, ct);
+            if (_cashOutIntents is null)
+                return history;
+
+            var intents = await _cashOutIntents.ListAsync(userId, WithdrawalHistoryLimit, ct);
+            if (intents.Count == 0)
+                return history;
+
+            IReadOnlyList<CashOutRecord> nodeRows = history.IsSuccess ? history.Value! : [];
+            var resolved = new List<CashOutIntent>();
+            foreach (var intent in intents)
+                resolved.Add(await ResolveOpenAsync(intent, avatar.AvatarId, nodeRows, mayResend, ct));
+
+            // Each node row is shown once, as the intent that owns it. An unanswered intent has no node id yet, so it shows the one
+            // unclaimed node row of the same amount raised since it was written (display only; the replay is what adopts it).
+            var owned = resolved.Where(i => i.nodeIntentId is not null).Select(i => i.nodeIntentId!).ToHashSet();
+            var shown = new List<CashOutRecord>();
+            foreach (var intent in resolved)
+            {
+                var row = intent.nodeIntentId is not null
+                    ? nodeRows.FirstOrDefault(r => r.Id == intent.nodeIntentId)
+                    : CashOutIntentStore.IsOpen(intent)
+                        ? nodeRows.Where(r => !owned.Contains(r.Id) && r.AmountMinorUnits == intent.amountMinorUnits
+                                && r.RequestedAt.UtcDateTime >= intent.createdAt - TimeSpan.FromMinutes(5))
+                            .OrderBy(r => r.RequestedAt).FirstOrDefault()
+                        : null;
+                if (row is not null)
+                    owned.Add(row.Id);
+                shown.Add(CashOutIntentStore.ViewOf(intent, row));
+            }
+
+            var view = shown
+                .Concat(nodeRows.Where(r => !owned.Contains(r.Id)))
+                .OrderByDescending(r => r.RequestedAt)
+                .ToList();
+            return Result<IReadOnlyList<CashOutRecord>>.Success(view);
+        }
+
+        /// <summary>
+        /// Moves one open intent toward an answer: a submitted one from the node's history (a read); an unanswered one by replaying its
+        /// stored key, only when sending is allowed and the backoff has elapsed. Past the window it stops and asks for review.
+        /// </summary>
+        private async Task<CashOutIntent> ResolveOpenAsync(
+            CashOutIntent intent, Guid avatarId, IReadOnlyList<CashOutRecord> nodeRows, bool mayResend, CancellationToken ct)
+        {
+            if (!CashOutIntentStore.IsOpen(intent))
+                return intent;
+
+            if (intent.nodeIntentId is not null)
+            {
+                var row = nodeRows.FirstOrDefault(r => r.Id == intent.nodeIntentId);
+                return row is null || string.Equals(row.Status, intent.nodeStatus, StringComparison.Ordinal)
+                    ? intent
+                    : await _cashOutIntents!.RecordAsync(intent.id, new(CashOutAnswerKind.Admitted, row), ct);
+            }
+
+            if (!mayResend || !_cashOutIntents!.IsDueForRecheck(intent))
+                return intent;
+
+            if (_cashOutIntents.IsPastWindow(intent))
+                return await _cashOutIntents.MarkNeedsReviewAsync(intent.id, ct);
+
+            var answer = await _cashOutNode!.RequestAsync(avatarId, intent.requestKey, intent.amountMinorUnits, ct);
+            return await _cashOutIntents.RecordAsync(intent.id, CashOutNodeAnswer.From(answer), ct);
         }
 
         // -- Applying what the node answered --------------------------------------

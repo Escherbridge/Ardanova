@@ -296,7 +296,22 @@ public sealed class MoneySwitchFlowTests
                 ConsentScopes = ["transfer:sign"], ConsentExpiresAt = DateTimeOffset.UtcNow.AddHours(1),
             })),
             cashOutNode: cashOutNode,
-            userRepository: users.Object);
+            userRepository: users.Object,
+            cashOutIntents: new CashOutIntentStore(IntentRepository(), new Mock<IUnitOfWork>().Object,
+                new Mock<ICashOutIntentLock>().Object, TimeProvider.System, NullLogger<CashOutIntentStore>.Instance));
+    }
+
+    /// <summary>A list-backed intent repository: the switch tests have no database, only a store that exists.</summary>
+    private static IRepository<CashOutIntent> IntentRepository()
+    {
+        var rows = new List<CashOutIntent>();
+        var repository = new Mock<IRepository<CashOutIntent>>();
+        repository.Setup(r => r.AddAsync(It.IsAny<CashOutIntent>(), It.IsAny<CancellationToken>()))
+            .Callback<CashOutIntent, CancellationToken>((row, _) => rows.Add(row))
+            .ReturnsAsync((CashOutIntent row, CancellationToken _) => row);
+        repository.Setup(r => r.FindOneAsync(It.IsAny<System.Linq.Expressions.Expression<Func<CashOutIntent, bool>>>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync((System.Linq.Expressions.Expression<Func<CashOutIntent, bool>> predicate, CancellationToken _) => rows.FirstOrDefault(predicate.Compile()));
+        return repository.Object;
     }
 
     private static DefaultHttpContext HttpContextFor() => new()

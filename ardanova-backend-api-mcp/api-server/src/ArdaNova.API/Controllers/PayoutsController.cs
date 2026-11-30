@@ -297,7 +297,7 @@ public class PayoutsController : ControllerBase
         if (CashOut is null)
             return ServiceUnavailable(CashOutUnavailableMessage);
 
-        return ToActionResult(await CashOut.GetWithdrawalsAsync(ActorId, ct), MoneyRefusalContext.CashOutGeneral);
+        return ToActionResult(await CashOut.GetWithdrawalsAsync(ActorId, ct, mayResend: _switches.CashOut), MoneyRefusalContext.CashOutGeneral);
     }
 
     // -- Plumbing -------------------------------------------------------------

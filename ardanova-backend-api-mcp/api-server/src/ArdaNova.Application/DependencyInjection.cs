@@ -142,6 +142,7 @@ public static class DependencyInjection
         // caller that only needs the rate does not take a dependency on the whole exchange.
         services.AddScoped<IProjectUnitRateSource>(sp => (IProjectUnitRateSource)sp.GetRequiredService<IExchangeService>());
         services.AddScoped<ISwapService, SwapService>();
+        services.AddScoped<CashOutIntentStore>();
         services.AddScoped<IPayoutService, PayoutService>();
         // Cashing out is the same scoped instance under its own interface, so the payouts route
         // injects the cash-out surface directly rather than probing the payout service with `as`.
