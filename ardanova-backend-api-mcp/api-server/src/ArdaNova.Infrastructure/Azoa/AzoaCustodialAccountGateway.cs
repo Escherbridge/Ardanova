@@ -199,7 +199,7 @@ public sealed class AzoaCustodialAccountGateway
     }
 
     /// <summary>Most restarts ONE call walks (2 AZOA calls each); a bound per request, never a lifetime cap.</summary>
-    private const int MaximumWalkSteps = 4;
+    private const int MaximumWalkSteps = 8;
 
     /// <summary>Slack before this server's clock calls a pending handoff expired; AZOA's clock decides.</summary>
     private static readonly TimeSpan ExpiryLeeway = TimeSpan.FromMinutes(2);

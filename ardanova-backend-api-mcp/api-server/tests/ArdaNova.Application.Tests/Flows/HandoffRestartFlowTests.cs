@@ -5,6 +5,7 @@ using System.Text;
 using System.Text.Json;
 using ArdaNova.Application.Common.Results;
 using ArdaNova.Application.Services.Implementations;
+using ArdaNova.Application.Services.Interfaces;
 using ArdaNova.Application.Tests.Support;
 using ArdaNova.Domain.Models.Entities;
 using ArdaNova.Infrastructure.Azoa;
@@ -193,14 +194,41 @@ public sealed class HandoffRestartFlowTests : IAsyncLifetime
             seen.Add(result.Value!.RequestId).Should().BeTrue("each restart is a new handoff");
             latest = result.Value.RequestId;
         }
+        // The page: a bare first click, then it carries the id it got; the walk bound means a few requests, never a dead end.
         rig.Clock.Advance(TimeSpan.FromHours(2));
-        var callsBefore = rig.Azoa.Calls;
-        var bare = await rig.Service.BeginAsync("a", null);
-        bare.IsSuccess.Should().BeTrue(bare.Error);
-        (rig.Azoa.Calls - callsBefore).Should().BeLessThanOrEqualTo(10);
-        var fresh = await rig.Service.BeginAsync("a", latest);
-        fresh.Value!.Status.Should().Be("pending");
-        seen.Should().NotContain(fresh.Value.RequestId);
+        string? carried = null;
+        AccountHandoff? reached = null;
+        var requests = 0;
+        for (; requests < 5; requests++)
+        {
+            var callsBefore = rig.Azoa.Calls;
+            var step = await rig.Service.BeginAsync("a", carried);
+            step.IsSuccess.Should().BeTrue(step.Error);
+            (rig.Azoa.Calls - callsBefore).Should().BeLessThanOrEqualTo(20);
+            reached = step.Value!;
+            carried = reached.RequestId;
+            if (reached.Status == "pending" && reached.ExpiresAt > rig.Clock.GetUtcNow()) break;
+        }
+        reached!.ExpiresAt.Should().BeAfter(rig.Clock.GetUtcNow());
+        requests.Should().BeLessThanOrEqualTo(4);
+        seen.Should().NotContain(reached.RequestId);
+    }
+
+    [PostgresFact]
+    public async Task AzoaThatNeverReplaysKeysIsResumedByIdAndNeverDuplicatedByAnIdCarryingBegin()
+    {
+        // Evidence: AZOA's MemberHandoffController ignores Idempotency-Key, so every create is a new handoff.
+        var rig = Rig();
+        rig.Azoa.ReplayKeys = false;
+        var first = (await rig.Service.BeginAsync("a", null)).Value!;
+        var resumed = await rig.Service.BeginAsync("a", first.RequestId);
+        resumed.Value!.RequestId.Should().Be(first.RequestId);
+        rig.Azoa.Created.Should().Be(1);
+        rig.Clock.Advance(TimeSpan.FromHours(2));
+        var restarted = (await rig.Service.BeginAsync("a", first.RequestId)).Value!;
+        restarted.RequestId.Should().NotBe(first.RequestId);
+        restarted.Status.Should().Be("pending");
+        rig.Azoa.Created.Should().Be(2);
     }
 
     [PostgresFact]
@@ -314,6 +342,7 @@ public sealed class HandoffRestartFlowTests : IAsyncLifetime
         public List<string> CreateKeys { get; } = [];
         public List<string?> DeliveryEmails { get; } = [];
         public bool RefuseRestart { get; set; }
+        public bool ReplayKeys { get; set; } = true;
         public bool ForeignDeclinedSecond { get; set; }
 
         public void SetStatus(string id, string status) => _rows[id] = _rows[id] with { Status = status };
@@ -333,7 +362,7 @@ public sealed class HandoffRestartFlowTests : IAsyncLifetime
             var key = request.Headers.GetValues("Idempotency-Key").Single();
             using (var sent = JsonDocument.Parse(await request.Content!.ReadAsStringAsync(ct)))
                 DeliveryEmails.Add(sent.RootElement.GetProperty("deliveryEmail").GetString());
-            if (_replays.TryGetValue(key, out var replay)) return Ok(replay);
+            if (ReplayKeys && _replays.TryGetValue(key, out var replay)) return Ok(replay);
             string body;
             if (parts.Length == 7)
             {

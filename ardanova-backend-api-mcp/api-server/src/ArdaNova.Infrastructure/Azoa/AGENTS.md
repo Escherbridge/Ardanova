@@ -299,15 +299,22 @@ refused (`definite`, nothing written). Setting it false restores today's behavio
 
 ## Handoff attempts
 
-The idempotency key is per attempt, not per member: `ardanova-handoff:<subject>:first`, then
-`...:after:<previousRequestId>` once the previous handoff is declined or past its recorded deadline plus a 2 minute
-leeway. AZOA replays each key, so the chain needs no stored state. Approved is final. One call walks at most 4
-restarts (2 AZOA calls each) and returns the last handoff reached, never an error, so there is no lifetime cap. Every
-handoff reached must name the member's avatar. If AZOA refuses a restart because the previous is still open, that
-previous handoff is returned. Begin and resend are limited per member by the `account-handoff` policy
-(`API/Middleware/AGENTS.md` section Rate limiting).
+**AZOA does not deduplicate handoff begins.** Read of AZOA `main` (`Controllers/MemberHandoffController.cs`,
+`Services/Auth/MemberHandoffService.cs`): the begin route never reads `Idempotency-Key`, and every bare
+`POST .../handoff` mints a new handoff (default lifetime 72 h; older pending ones stay pending). So the key we send
+is a no-op today, there is no retention window to reason about, and the only protection against duplicates is that
+the client carries the request id it saved: a begin or resend WITH an id reads that handoff first, returns an approved
+one untouched (approved is final), resends a live one, and creates a new one only when it is declined or past its
+deadline plus a 2 minute leeway. A bare begin always creates one; the page must therefore send its saved id.
+
+The keys are still per attempt, `ardanova-handoff:<subject>:first` then `...:after:<previousRequestId>`, so if AZOA
+later replays keys the same code resumes instead of duplicating, and a replayed dead handoff is walked past: one call
+walks at most 8 restarts (2 AZOA calls each) and returns the last handoff reached, which the page continues from by
+its id. There is no lifetime cap. Every handoff reached must name the member's avatar. If AZOA refuses a restart
+because the previous is still open, that previous handoff is returned. A handoff for an already-claimed member is
+AZOA's re-consent flow (ownership `claimed`), so begin is not refused for claimed members. Begin and resend are limited
+per member by the `account-handoff` policy (`API/Middleware/AGENTS.md` section Rate limiting).
 
 Follow-up (not built): the schema slice's `AccountHandoffAttempt` table is not on main yet. Once it is, a bare begin
 should start from the member's latest stored attempt instead of walking from `:first`; that removes the residual case
 where a client with more than four dead attempts must pass its saved request id to continue.
-
