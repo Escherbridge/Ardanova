@@ -245,7 +245,7 @@ on the builder's platform when it drifts (commit `e54e9c9`):
 - **Credentials**: Soulbound ASAs (ARC-19 metadata, `defaultFrozen=true`, clawback-only)
 - **Execution path**: `Algorand:Provider` config selects the `IAlgorandService` implementation
   (`ArdaNova.Infrastructure/Algorand/AlgorandProviderSelection.cs`): `Azoa` (routes through
-  Tier 3, `AzoaBackedAlgorandService`), `Legacy` (direct Algorand SDK), or `Simulated`
+  Tier 3, `AzoaBackedAlgorandService`), `Legacy` (quarantined: signer not implemented, value operations refused), or `Simulated`
   (fabricates proofs — unset defaults here, and Production rejects it). Azoa is the real
   financial-workflow execution path; Legacy/Simulated exist for environments without an Azoa
   tenant.

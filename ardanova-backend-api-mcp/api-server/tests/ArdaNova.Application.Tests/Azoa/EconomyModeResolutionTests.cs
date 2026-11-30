@@ -13,7 +13,6 @@ public class EconomyModeResolutionTests
 {
     private const string SimulatedProvider = "Simulated";
     private const string AzoaProvider = "Azoa";
-    private const string LegacyProvider = "Legacy";
 
     private static AzoaSettings Settings(
         string mode = "Simulated",
@@ -151,7 +150,7 @@ public class EconomyModeResolutionTests
     [Fact]
     public void A_simulated_node_behind_a_chain_backed_provider_is_simulated_and_flagged_partially_real()
     {
-        var report = EconomyModeResolution.Resolve(Settings(), LegacyProvider, algorandIsNoChain: false);
+        var report = EconomyModeResolution.Resolve(Settings(), AzoaProvider, algorandIsNoChain: false);
 
         report.Mode.Should().Be(EconomyMode.Simulated);
         report.NodeValueMovesAreReal.Should().BeFalse();

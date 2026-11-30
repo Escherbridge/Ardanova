@@ -14,7 +14,7 @@ using Moq;
 using Moq.Protected;
 
 /// <summary>
-/// Unit tests for AlgorandService.
+/// Read-only tests for the quarantined Legacy AlgorandService (value operations: LegacyProviderQuarantineTests).
 /// Uses a mocked HttpMessageHandler to intercept HTTP calls to Algorand REST APIs.
 /// </summary>
 public class AlgorandServiceTests
@@ -34,7 +34,6 @@ public class AlgorandServiceTests
             Network = "testnet",
             NodeUrl = "https://testnet-api.algonode.cloud",
             IndexerUrl = "https://testnet-idx.algonode.cloud",
-            PlatformMnemonic = "abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon abandon invest",
             PlatformAddress = "PLATFORMADDRESS"
         };
         _loggerMock = new Mock<ILogger<AlgorandService>>();
@@ -115,132 +114,10 @@ public class AlgorandServiceTests
         description.Should().Contain("TestGuild");
     }
 
-    // ========================================================================
-    // MintSoulboundASAAsync
-    // ========================================================================
 
-    [Fact]
-    public async Task MintSoulboundASAAsync_WhenNodeReturnsSuccess_ReturnsMintResult()
-    {
-        // Arrange
-        var input = CreateTestMetadataInput();
-        var recipientAddress = "RECIPIENTADDRESS";
 
-        // Mock TransactionParams response
-        SetupTransactionParamsResponse();
 
-        // Mock ASA creation transaction response
-        SetupSubmitTransactionResponse("TXID123");
 
-        // Mock waiting for transaction confirmation with asset ID
-        SetupPendingTransactionResponse("TXID123", assetIndex: 12345);
-
-        // Act
-        var result = await _sut.MintSoulboundASAAsync(recipientAddress, input);
-
-        // Assert
-        result.IsSuccess.Should().BeTrue();
-        result.Value.Should().NotBeNull();
-        result.Value!.AssetId.Should().Be("12345");
-        result.Value!.TxHash.Should().Be("TXID123");
-    }
-
-    [Fact]
-    public async Task MintSoulboundASAAsync_WhenNodeIsUnreachable_ReturnsFailure()
-    {
-        // Arrange
-        var input = CreateTestMetadataInput();
-        var recipientAddress = "RECIPIENTADDRESS";
-
-        _httpHandlerMock
-            .Protected()
-            .Setup<Task<HttpResponseMessage>>(
-                "SendAsync",
-                ItExpr.IsAny<HttpRequestMessage>(),
-                ItExpr.IsAny<CancellationToken>())
-            .ThrowsAsync(new HttpRequestException("Connection refused"));
-
-        // Act
-        var result = await _sut.MintSoulboundASAAsync(recipientAddress, input);
-
-        // Assert
-        result.IsSuccess.Should().BeFalse();
-        result.Type.Should().Be(ResultType.Failure);
-        // The service wraps the HTTP error inside "Failed to get transaction parameters"
-        // which is correct graceful degradation behavior
-        result.Error.Should().NotBeNullOrEmpty();
-    }
-
-    [Fact]
-    public async Task MintSoulboundASAAsync_WhenNodeReturnsError_ReturnsFailure()
-    {
-        // Arrange
-        var input = CreateTestMetadataInput();
-        var recipientAddress = "RECIPIENTADDRESS";
-
-        // Mock TransactionParams response to return 500
-        _httpHandlerMock
-            .Protected()
-            .Setup<Task<HttpResponseMessage>>(
-                "SendAsync",
-                ItExpr.IsAny<HttpRequestMessage>(),
-                ItExpr.IsAny<CancellationToken>())
-            .ReturnsAsync(new HttpResponseMessage(HttpStatusCode.InternalServerError)
-            {
-                Content = new StringContent("{\"message\": \"Internal error\"}")
-            });
-
-        // Act
-        var result = await _sut.MintSoulboundASAAsync(recipientAddress, input);
-
-        // Assert
-        result.IsSuccess.Should().BeFalse();
-        result.Type.Should().Be(ResultType.Failure);
-    }
-
-    // ========================================================================
-    // BurnASAAsync
-    // ========================================================================
-
-    [Fact]
-    public async Task BurnASAAsync_WhenNodeReturnsSuccess_ReturnsTxHash()
-    {
-        // Arrange
-        var assetId = "12345";
-
-        SetupTransactionParamsResponse();
-        SetupSubmitTransactionResponse("BURN_TX_HASH");
-        SetupPendingTransactionResponse("BURN_TX_HASH");
-
-        // Act
-        var result = await _sut.BurnASAAsync(assetId);
-
-        // Assert
-        result.IsSuccess.Should().BeTrue();
-        result.Value.Should().Be("BURN_TX_HASH");
-    }
-
-    [Fact]
-    public async Task BurnASAAsync_WhenNodeFails_ReturnsFailure()
-    {
-        // Arrange
-        var assetId = "12345";
-
-        _httpHandlerMock
-            .Protected()
-            .Setup<Task<HttpResponseMessage>>(
-                "SendAsync",
-                ItExpr.IsAny<HttpRequestMessage>(),
-                ItExpr.IsAny<CancellationToken>())
-            .ThrowsAsync(new HttpRequestException("Network error"));
-
-        // Act
-        var result = await _sut.BurnASAAsync(assetId);
-
-        // Assert
-        result.IsSuccess.Should().BeFalse();
-        result.Type.Should().Be(ResultType.Failure);
-    }
 
     // ========================================================================
     // GetASAInfoAsync
@@ -421,86 +298,9 @@ public class AlgorandServiceTests
         result.Value.Should().BeFalse();
     }
 
-    // ========================================================================
-    // CreateFungibleASAAsync (Track 09 support)
-    // ========================================================================
 
-    [Fact]
-    public async Task CreateFungibleASAAsync_WhenSuccess_ReturnsAssetIdAndTxHash()
-    {
-        // Arrange
-        SetupTransactionParamsResponse();
-        SetupSubmitTransactionResponse("FUNGIBLE_TX");
-        SetupPendingTransactionResponse("FUNGIBLE_TX", assetIndex: 67890);
 
-        // Act
-        var result = await _sut.CreateFungibleASAAsync("ARDA Token", "ARDA", 1_000_000_000, "project-token-genesis:cfg-1");
 
-        // Assert
-        result.IsSuccess.Should().BeTrue();
-        result.Value.Should().NotBeNull();
-        result.Value!.AssetId.Should().Be("67890");
-        result.Value!.TxHash.Should().Be("FUNGIBLE_TX");
-    }
-
-    [Fact]
-    public async Task CreateFungibleASAAsync_WhenNetworkFails_ReturnsFailure()
-    {
-        // Arrange
-        _httpHandlerMock
-            .Protected()
-            .Setup<Task<HttpResponseMessage>>(
-                "SendAsync",
-                ItExpr.IsAny<HttpRequestMessage>(),
-                ItExpr.IsAny<CancellationToken>())
-            .ThrowsAsync(new HttpRequestException("Timeout"));
-
-        // Act
-        var result = await _sut.CreateFungibleASAAsync("ARDA Token", "ARDA", 1_000_000_000, "project-token-genesis:cfg-1");
-
-        // Assert
-        result.IsSuccess.Should().BeFalse();
-        result.Type.Should().Be(ResultType.Failure);
-    }
-
-    // ========================================================================
-    // TransferASAAsync (Track 09 support)
-    // ========================================================================
-
-    [Fact]
-    public async Task TransferASAAsync_WhenSuccess_ReturnsTxHash()
-    {
-        // Arrange
-        SetupTransactionParamsResponse();
-        SetupSubmitTransactionResponse("TRANSFER_TX");
-        SetupPendingTransactionResponse("TRANSFER_TX");
-
-        // Act
-        var result = await _sut.TransferASAAsync("12345", "RECIPIENTADDR", 100);
-
-        // Assert
-        result.IsSuccess.Should().BeTrue();
-        result.Value.Should().Be("TRANSFER_TX");
-    }
-
-    [Fact]
-    public async Task TransferASAAsync_WhenNetworkFails_ReturnsFailure()
-    {
-        // Arrange
-        _httpHandlerMock
-            .Protected()
-            .Setup<Task<HttpResponseMessage>>(
-                "SendAsync",
-                ItExpr.IsAny<HttpRequestMessage>(),
-                ItExpr.IsAny<CancellationToken>())
-            .ThrowsAsync(new HttpRequestException("Connection error"));
-
-        // Act
-        var result = await _sut.TransferASAAsync("12345", "RECIPIENTADDR", 100);
-
-        // Assert
-        result.IsSuccess.Should().BeFalse();
-    }
 
     // ========================================================================
     // GetASABalanceAsync (Track 09 support)
@@ -556,44 +356,7 @@ public class AlgorandServiceTests
         result.Value.Should().Be(0UL);
     }
 
-    // ========================================================================
-    // ClawbackASAAsync (Track 09 support)
-    // ========================================================================
 
-    [Fact]
-    public async Task ClawbackASAAsync_WhenSuccess_ReturnsTxHash()
-    {
-        // Arrange
-        SetupTransactionParamsResponse();
-        SetupSubmitTransactionResponse("CLAWBACK_TX");
-        SetupPendingTransactionResponse("CLAWBACK_TX");
-
-        // Act
-        var result = await _sut.ClawbackASAAsync("12345", "FROMADDRESS", 50);
-
-        // Assert
-        result.IsSuccess.Should().BeTrue();
-        result.Value.Should().Be("CLAWBACK_TX");
-    }
-
-    [Fact]
-    public async Task ClawbackASAAsync_WhenNetworkFails_ReturnsFailure()
-    {
-        // Arrange
-        _httpHandlerMock
-            .Protected()
-            .Setup<Task<HttpResponseMessage>>(
-                "SendAsync",
-                ItExpr.IsAny<HttpRequestMessage>(),
-                ItExpr.IsAny<CancellationToken>())
-            .ThrowsAsync(new HttpRequestException("Network error"));
-
-        // Act
-        var result = await _sut.ClawbackASAAsync("12345", "FROMADDRESS", 50);
-
-        // Assert
-        result.IsSuccess.Should().BeFalse();
-    }
 
     // ========================================================================
     // Helpers
@@ -615,73 +378,6 @@ public class AlgorandServiceTests
             GrantedVia = "FOUNDER",
             GrantedAt = new DateTime(2025, 1, 15, 0, 0, 0, DateTimeKind.Utc)
         };
-    }
-
-    private void SetupTransactionParamsResponse()
-    {
-        var transParamsJson = @"{
-            ""consensus-version"": ""v38"",
-            ""fee"": 1000,
-            ""genesis-hash"": ""SGO1GKSzyE7IEPItTxCByw9x8FmnrCDexi9/cOUJOiI="",
-            ""genesis-id"": ""testnet-v1.0"",
-            ""last-round"": 30000000,
-            ""min-fee"": 1000
-        }";
-
-        _httpHandlerMock
-            .Protected()
-            .Setup<Task<HttpResponseMessage>>(
-                "SendAsync",
-                ItExpr.Is<HttpRequestMessage>(r =>
-                    r.RequestUri != null && r.RequestUri.ToString().Contains("/v2/transactions/params")),
-                ItExpr.IsAny<CancellationToken>())
-            .ReturnsAsync(new HttpResponseMessage(HttpStatusCode.OK)
-            {
-                Content = new StringContent(transParamsJson, Encoding.UTF8, "application/json")
-            });
-    }
-
-    private void SetupSubmitTransactionResponse(string txId)
-    {
-        var submitJson = $"{{\"txId\": \"{txId}\"}}";
-
-        _httpHandlerMock
-            .Protected()
-            .Setup<Task<HttpResponseMessage>>(
-                "SendAsync",
-                ItExpr.Is<HttpRequestMessage>(r =>
-                    r.RequestUri != null && r.RequestUri.ToString().Contains("/v2/transactions") &&
-                    r.Method == HttpMethod.Post),
-                ItExpr.IsAny<CancellationToken>())
-            .ReturnsAsync(new HttpResponseMessage(HttpStatusCode.OK)
-            {
-                Content = new StringContent(submitJson, Encoding.UTF8, "application/json")
-            });
-    }
-
-    private void SetupPendingTransactionResponse(string txId, ulong? assetIndex = null)
-    {
-        var assetIndexJson = assetIndex.HasValue
-            ? $", \"asset-index\": {assetIndex.Value}"
-            : "";
-
-        var pendingJson = $@"{{
-            ""confirmed-round"": 30000001,
-            ""pool-error"": """"
-            {assetIndexJson}
-        }}";
-
-        _httpHandlerMock
-            .Protected()
-            .Setup<Task<HttpResponseMessage>>(
-                "SendAsync",
-                ItExpr.Is<HttpRequestMessage>(r =>
-                    r.RequestUri != null && r.RequestUri.ToString().Contains($"/v2/transactions/pending/{txId}")),
-                ItExpr.IsAny<CancellationToken>())
-            .ReturnsAsync(new HttpResponseMessage(HttpStatusCode.OK)
-            {
-                Content = new StringContent(pendingJson, Encoding.UTF8, "application/json")
-            });
     }
 
     private void SetupIndexerResponse(string pathContains, string jsonResponse)

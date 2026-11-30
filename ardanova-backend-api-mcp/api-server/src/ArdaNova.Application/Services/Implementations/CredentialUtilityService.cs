@@ -80,8 +80,7 @@ public class CredentialUtilityService : ICredentialUtilityService
             return await IssueThroughNodeAsync(credential, ct);
 
         // No transport, no proof, and no mint. The address-based fallback that used to run here
-        // minted to the PLATFORM's own address: under the Legacy provider that is a real asset
-        // proving nothing about the member, and under the shipped Simulated provider the asset id
+        // minted to the PLATFORM's own address: under the Legacy provider that mint is refused (no signer), and under the shipped Simulated provider the asset id
         // and transaction hash were fabricated outright - while the member's card reads any
         // recorded reference as "Verified - independently verifiable outside ArdaNova".
         // Recording nothing leaves the card reading "Verification pending", which is the truth.

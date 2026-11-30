@@ -149,8 +149,8 @@ public sealed class AzoaCredentialIsolationTests
     [Fact]
     public void ProductionStartup_RejectsScopedCredentialWithoutBaseUrl()
     {
-        var values = CreateDisabledProductionConfiguration();
-        values["Azoa:CustodyApiKey"] = "custody-random-0123456789abcdef0123456789";
+        var values = CreateProductionConfiguration();
+        values.Remove("Azoa:BaseUrl");
         var configuration = new ConfigurationBuilder()
             .AddInMemoryCollection(values)
             .Build();
@@ -161,26 +161,6 @@ public sealed class AzoaCredentialIsolationTests
         act.Should().Throw<InvalidOperationException>()
             .WithMessage("*HTTPS Azoa:BaseUrl*");
     }
-
-    [Fact]
-    public void ProductionStartup_AllowsAzoaToBeFullyDisabled()
-    {
-        var configuration = new ConfigurationBuilder()
-            .AddInMemoryCollection(CreateDisabledProductionConfiguration())
-            .Build();
-
-        var act = () => new ServiceCollection()
-            .AddInfrastructure(configuration, "Production");
-
-        act.Should().NotThrow();
-    }
-
-    /// <summary>Structurally a 25-word mnemonic; never a funded account. Only presence is
-    /// checked by the Legacy break-glass guard, which is what these tests exercise.</summary>
-    private const string PlaceholderPlatformMnemonic =
-        "abandon abandon abandon abandon abandon abandon abandon abandon abandon "
-        + "abandon abandon abandon abandon abandon abandon abandon abandon abandon "
-        + "abandon abandon abandon abandon abandon abandon invalid";
 
     private static Dictionary<string, string?> CreateProductionConfiguration()
         => new()
@@ -195,19 +175,5 @@ public sealed class AzoaCredentialIsolationTests
             ["Azoa:CustodyApiKey"] = "custody-random-0123456789abcdef0123456789",
             ["Azoa:ValueApiKey"] = "value-random-abcdef0123456789abcdef012345",
             ["Azoa:QuestApiKey"] = "quest-random-9876543210fedcba9876543210fed",
-        };
-
-    private static Dictionary<string, string?> CreateDisabledProductionConfiguration()
-        => new()
-        {
-            ["ConnectionStrings:DefaultConnection"] = "Host=localhost;Database=ardanova_test;Username=postgres;Password=test",
-            // With Azoa transport off and Simulated refused in Production, the only remaining
-            // Production-legal provider is the acknowledged Legacy break-glass.
-            ["Algorand:Provider"] = "Legacy",
-            ["Algorand:AllowLegacyCustodialSignerInProduction"] = "true",
-            ["Algorand:PlatformMnemonic"] = PlaceholderPlatformMnemonic,
-            ["Algorand:PlatformAddress"] = "PLATFORM",
-            ["Azoa:Mode"] = "Simulated",
-            ["Azoa:TimeoutSeconds"] = "30",
         };
 }
