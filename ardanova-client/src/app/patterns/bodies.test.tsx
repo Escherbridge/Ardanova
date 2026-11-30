@@ -1,6 +1,20 @@
 // @vitest-environment jsdom
 import { render } from "@testing-library/react";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
+
+// The live notice reads /health; these tests pin the simulated wording.
+vi.mock("~/components/brand/simulation-notice", async (importOriginal) => {
+  const original =
+    await importOriginal<
+      typeof import("~/components/brand/simulation-notice")
+    >();
+  return {
+    ...original,
+    SimulationNotice: (
+      props: Parameters<typeof original.SimulationNotice>[0],
+    ) => original.SimulationNoticeView({ mode: "simulated", ...props }),
+  };
+});
 
 import { patterns, researchedPatterns } from "~/lib/writing";
 

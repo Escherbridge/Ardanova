@@ -153,7 +153,9 @@ export const ADD_FUNDS_UNCONFIRMED_MESSAGE =
  * The fallback for a failed add-funds call, chosen by the server's money code. Only a code that
  * proves nothing could charge may say so; an unknown or missing code gets the unconfirmed sentence.
  */
-export function addFundsFallbackMessage(moneyCode: MoneyRefusalCode | null): string {
+export function addFundsFallbackMessage(
+  moneyCode: MoneyRefusalCode | null,
+): string {
   switch (moneyCode) {
     case "payments_not_configured":
       return ADD_FUNDS_UNAVAILABLE_MESSAGE;
@@ -167,8 +169,9 @@ export function addFundsFallbackMessage(moneyCode: MoneyRefusalCode | null): str
       return "The payment service is busy right now. Your payment stays saved - try again in a moment and it picks up the same one.";
     case "setup_required":
     case "kyb_required":
-    case "account_holder_required":
       return "Finish setting up your account before adding funds.";
+    case "account_holder_required":
+      return "Only you can continue this, signed in to your own AZOA account.";
     case "under_review":
       return "Your account is being reviewed, so adding funds is paused until that check is done.";
     case "consent_revoked":

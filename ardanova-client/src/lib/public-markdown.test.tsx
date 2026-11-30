@@ -4,6 +4,19 @@ import type { ReactNode } from "react";
 import { describe, expect, it, vi } from "vitest";
 
 vi.mock("server-only", () => ({}));
+// jsdom cannot await the server-only /health read; render the neutral notice instead.
+vi.mock("~/components/brand/simulation-notice", async (importOriginal) => {
+  const original =
+    await importOriginal<
+      typeof import("~/components/brand/simulation-notice")
+    >();
+  return {
+    ...original,
+    SimulationNotice: (
+      props: Parameters<typeof original.SimulationNotice>[0],
+    ) => original.SimulationNoticeView({ mode: "unknown", ...props }),
+  };
+});
 vi.mock("~/server/auth", () => ({
   authForPage: async () => null,
 }));
