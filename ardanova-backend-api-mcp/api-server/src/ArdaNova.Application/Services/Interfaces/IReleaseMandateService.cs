@@ -1,0 +1,119 @@
+namespace ArdaNova.Application.Services.Interfaces;
+
+using Microsoft.Extensions.Configuration;
+
+/// <summary>Releases matured worker windows by asking AZOA for a release mandate (contract A16, ledger P4-04).</summary>
+public interface IReleaseMandateService
+{
+    /// <summary>What the running configuration will do; agrees with what <see cref="SweepAsync"/> enforces.</summary>
+    ReleaseMandateCapability Capability { get; }
+
+    /// <summary>One bounded pass over worker windows: claim, call AZOA, record its answer. Off = no reads, no calls.</summary>
+    Task<ReleaseMandateSweep> SweepAsync(DateTimeOffset now, CancellationToken ct = default);
+}
+
+/// <summary>The release-mandate switch, read once at boot. Anything but a literal true is off.</summary>
+public sealed record ReleaseMandateSwitch(bool Enabled)
+{
+    public const string Key = "Azoa:EnableReleaseMandates";
+
+    /// <summary>The fail-closed value.</summary>
+    public static readonly ReleaseMandateSwitch Off = new(false);
+
+    public static ReleaseMandateSwitch FromConfiguration(IConfiguration configuration)
+    {
+        ArgumentNullException.ThrowIfNull(configuration);
+        return new(bool.TryParse(configuration[Key], out var on) && on);
+    }
+}
+
+/// <summary>Capabilities entry: switched on, and whether a node transport is bound behind it.</summary>
+public sealed record ReleaseMandateCapability(bool Enabled, bool TransportBound, string? UnavailableReason)
+{
+    public bool Available => Enabled && TransportBound;
+}
+
+/// <summary>Counts from one sweep, for logs and tests.</summary>
+public sealed record ReleaseMandateSweep(int Claimed, int Activated, int Released, int Refused, int Ambiguous, int NotReady)
+{
+    public static readonly ReleaseMandateSweep Nothing = new(0, 0, 0, 0, 0, 0);
+}
+
+/// <summary>Local mirror states written to <c>TokenAllocation.workerHoldState</c> by the mandate flow.</summary>
+public static class ReleaseMandateStates
+{
+    /// <summary>Claimed durably before any call; an ambiguous outcome leaves the row here.</summary>
+    public const string Pending = "ReleaseMandatePending";
+
+    /// <summary>AZOA accepted the mandate; its worker releases at the window. Not yet released.</summary>
+    public const string Active = "ReleaseMandateActive";
+
+    /// <summary>AZOA definitely refused (or cancelled) the mandate. Recorded once; an operator re-arms it.</summary>
+    public const string Refused = "ReleaseMandateRefused";
+
+    /// <summary>AZOA's receipt says the window was released to the worker's wallet.</summary>
+    public const string Released = "Released";
+}
+
+/// <summary>One worker window a claim handed to the node port. Built only from the locked row.</summary>
+public sealed record ReleaseMandateOrder(
+    string AllocationId,
+    string ChainType,
+    string WorkerHoldId,
+    DateTimeOffset NotBefore,
+    string? RecipientAvatarId,
+    string? RecipientWalletId,
+    string? RecipientWalletAddress);
+
+/// <summary>What the node said, sorted by what the local mirror may do with it.</summary>
+public enum ReleaseMandateOutcomeKind
+{
+    /// <summary>Mandate accepted and Active; release still to come.</summary>
+    Active,
+
+    /// <summary>AZOA's receipt: mandate completed with an operation id.</summary>
+    Released,
+
+    /// <summary>Definite refusal; nothing was created by this request.</summary>
+    Refused,
+
+    /// <summary>Unknown whether AZOA acted (timeout, 5xx, rate limit, auth). Retry with the same key.</summary>
+    Ambiguous,
+
+    /// <summary>Refused before any call (missing wallet, settings, or node terms). Nothing was sent.</summary>
+    NotReady,
+}
+
+/// <summary>The node port's answer for one window.</summary>
+public sealed record ReleaseMandateOutcome(ReleaseMandateOutcomeKind Kind, string? MandateId, string? OperationId, string? Reason)
+{
+    public static ReleaseMandateOutcome NotReady(string reason) => new(ReleaseMandateOutcomeKind.NotReady, null, null, reason);
+    public static ReleaseMandateOutcome Ambiguous(string? mandateId, string reason) => new(ReleaseMandateOutcomeKind.Ambiguous, mandateId, null, reason);
+    public static ReleaseMandateOutcome Refused(string? mandateId, string reason) => new(ReleaseMandateOutcomeKind.Refused, mandateId, null, reason);
+}
+
+/// <summary>AZOA's <c>api/hold-release-mandates</c> door. Every call for a window carries the same request id and bytes.</summary>
+public interface IReleaseMandateNode
+{
+    /// <summary>Adopts an existing mandate for the window, else offers and accepts one.</summary>
+    Task<ReleaseMandateOutcome> EnsureMandateAsync(ReleaseMandateOrder order, CancellationToken ct = default);
+
+    /// <summary>Reads the window's mandate for AZOA's receipt.</summary>
+    Task<ReleaseMandateOutcome> ReadAsync(ReleaseMandateOrder order, CancellationToken ct = default);
+}
+
+/// <summary>Row-locked claims and transitions over worker windows.</summary>
+public interface IReleaseMandateStore
+{
+    /// <summary>Candidate allocation ids by state only, earliest window first; maturity is re-checked under the lock.</summary>
+    Task<IReadOnlyList<string>> ListCandidatesAsync(int limit, CancellationToken ct = default);
+
+    /// <summary>Locks the row, re-checks maturity, state and lease, and stamps the claim. Null when not claimable.</summary>
+    Task<ReleaseMandateClaim?> TryClaimAsync(string allocationId, DateTimeOffset now, TimeSpan lease, CancellationToken ct = default);
+
+    /// <summary>Locks the row and moves it from <paramref name="expectedState"/> only. False when the row moved on.</summary>
+    Task<bool> TransitionAsync(string allocationId, string expectedState, string? nextState, DateTimeOffset now, bool synced, CancellationToken ct = default);
+}
+
+/// <summary>A held claim: the state it was taken from, the state it now holds, and the order it carries.</summary>
+public sealed record ReleaseMandateClaim(string? PreviousState, string ClaimedState, ReleaseMandateOrder Order);
