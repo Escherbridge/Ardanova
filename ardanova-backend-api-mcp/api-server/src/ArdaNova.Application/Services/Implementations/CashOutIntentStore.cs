@@ -1,0 +1,344 @@
+namespace ArdaNova.Application.Services.Implementations;
+
+using ArdaNova.Application.Common.Interfaces;
+using ArdaNova.Application.Common.Results;
+using ArdaNova.Application.Services.Interfaces;
+using ArdaNova.Domain.Models.Entities;
+using ArdaNova.Domain.Models.Enums;
+using Microsoft.Extensions.Logging;
+
+/// <summary>Serialises one member's cash-out admission inside the open transaction; see Implementations/AGENTS.md §Cash-out intent.</summary>
+public interface ICashOutIntentLock
+{
+    Task AcquireAsync(string userId, CancellationToken ct);
+}
+
+/// <summary>Codes stored in <c>CashOutIntent.failureCode</c>; data for operators, never member copy.</summary>
+public static class CashOutIntentCodes
+{
+    public const string NeedsReview = "NEEDS_REVIEW";
+    public const string NodeRefused = "NODE_REFUSED";
+    public const string NodeReturned = "NODE_RETURNED";
+}
+
+/// <summary>Timing for resolving an unanswered cash-out: re-check spacing grows with age, and age bounds the tries.</summary>
+public sealed record CashOutIntentPolicy(TimeSpan ResolutionWindow, TimeSpan MinimumRecheck, TimeSpan MaximumRecheck)
+{
+    public static readonly CashOutIntentPolicy Default = new(TimeSpan.FromHours(24), TimeSpan.FromSeconds(15), TimeSpan.FromMinutes(30));
+
+    /// <summary>Half the intent's age, clamped: geometric backoff without an attempt counter (the table has none).</summary>
+    public TimeSpan RecheckAfter(TimeSpan age)
+        => age / 2 < MinimumRecheck ? MinimumRecheck : age / 2 > MaximumRecheck ? MaximumRecheck : age / 2;
+}
+
+public enum CashOutAdmissionKind { Created, Existing, KeyNamesAnotherAmount, AnotherOpen }
+
+public sealed record CashOutAdmission(CashOutAdmissionKind Kind, CashOutIntent Intent);
+
+public enum CashOutAnswerKind { Admitted, Refused, Unconfirmed, Voided }
+
+/// <summary>What the node's answer to a cash-out call means for the intent; the only place that decision is made.</summary>
+public sealed record CashOutNodeAnswer(CashOutAnswerKind Kind, CashOutRecord? Record = null, string? Code = null, ResultType? Type = null)
+{
+    /// <summary>
+    /// Gate refusals the node raises before any key lookup: the real node sends the plain FORBIDDEN (OffRampService.cs:328-331 KYC,
+    /// :336-340 tenant verification; FiatPayoutController.cs:165-176 authorises before RequestAsync); the specific codes are the
+    /// ones AzoaNodeClient lifts from a 403's wording (consent, account holder, KYB prefix).
+    /// </summary>
+    public static readonly IReadOnlySet<string> GateCodes = new HashSet<string>
+    {
+        "FORBIDDEN",
+        UpstreamFailureCodes.ConsentRequired, UpstreamFailureCodes.KybRequired, UpstreamFailureCodes.AccountHolderRequired,
+        UpstreamFailureCodes.CounselApprovalRequired,
+    };
+
+    /// <summary>Definite only on a 400/422 with INVALID_REQUEST or REQUEST_DECLINED, or a 409 REQUEST_VOIDED; anything else is not known.</summary>
+    public static CashOutNodeAnswer From(Result<CashOutRecord> result)
+    {
+        if (result.IsSuccess && result.Value is { } record)
+            return new(CashOutAnswerKind.Admitted, record);
+
+        var code = string.IsNullOrWhiteSpace(result.Code) ? null : result.Code.Trim().ToUpperInvariant();
+        var definite = code is not null && (
+            (result.Type is ResultType.BadRequest or ResultType.ValidationError
+                && code is UpstreamFailureCodes.InvalidRequest or UpstreamFailureCodes.RequestDeclined)
+            || (result.Type is ResultType.Conflict && code == UpstreamFailureCodes.RequestVoided)
+            || (result.Type is ResultType.Forbidden && GateCodes.Contains(code)));
+        return new(definite ? CashOutAnswerKind.Refused : CashOutAnswerKind.Unconfirmed, null, code, result.Type);
+    }
+}
+
+/// <summary>
+/// ArdaNova's durable record that a member asked for a cash-out (durable-before-call). Admission is one
+/// transaction under a per-member lock; outcomes are recorded under the same lock, only onto an open row.
+/// </summary>
+public sealed class CashOutIntentStore(
+    IRepository<CashOutIntent> intents,
+    IUnitOfWork unitOfWork,
+    ICashOutIntentLock memberLock,
+    TimeProvider clock,
+    ILogger<CashOutIntentStore> logger,
+    CashOutIntentPolicy? policy = null)
+{
+    public const string Currency = "USD";
+
+    public CashOutIntentPolicy Policy { get; } = policy ?? CashOutIntentPolicy.Default;
+
+    public static bool IsOpen(CashOutIntent intent)
+        => intent.state is CashOutIntentState.PENDING or CashOutIntentState.SUBMITTED;
+
+    public static bool NeedsReview(CashOutIntent intent)
+        => IsOpen(intent) && intent.failureCode == CashOutIntentCodes.NeedsReview;
+
+    /// <summary>Writes the intent (state PENDING) before any node call, or returns what already stands in its way.</summary>
+    public async Task<CashOutAdmission> AdmitAsync(
+        string userId, Guid avatarId, string requestKey, long amountMinorUnits, CancellationToken ct)
+    {
+        await unitOfWork.BeginTransactionAsync(ct);
+        try
+        {
+            await memberLock.AcquireAsync(userId, ct);
+
+            var existing = await intents.FindOneAsync(row => row.userId == userId && row.requestKey == requestKey, ct);
+            if (existing is not null)
+            {
+                await unitOfWork.CommitTransactionAsync(ct);
+                return new(existing.amountMinorUnits == amountMinorUnits
+                    ? CashOutAdmissionKind.Existing : CashOutAdmissionKind.KeyNamesAnotherAmount, existing);
+            }
+
+            // Deny by default: one unresolved cash-out per member, whatever key a new request carries.
+            var open = await intents.FindOneAsync(
+                row => row.userId == userId
+                    && (row.state == CashOutIntentState.PENDING || row.state == CashOutIntentState.SUBMITTED), ct);
+            if (open is not null)
+            {
+                await unitOfWork.CommitTransactionAsync(ct);
+                return new(CashOutAdmissionKind.AnotherOpen, open);
+            }
+
+            var now = clock.GetUtcNow().UtcDateTime;
+            var intent = new CashOutIntent
+            {
+                id = Guid.NewGuid().ToString("N"),
+                userId = userId,
+                avatarId = avatarId.ToString("D"),
+                requestKey = requestKey,
+                amountMinorUnits = amountMinorUnits,
+                currencyCode = Currency,
+                state = CashOutIntentState.PENDING,
+                createdAt = now,
+                updatedAt = now,
+            };
+            await intents.AddAsync(intent, ct);
+            await unitOfWork.SaveChangesAsync(ct);
+            await unitOfWork.CommitTransactionAsync(ct);
+            return new(CashOutAdmissionKind.Created, intent);
+        }
+        catch
+        {
+            await unitOfWork.RollbackTransactionAsync(CancellationToken.None);
+            unitOfWork.ClearTrackedChanges();
+            throw;
+        }
+    }
+
+    /// <summary>Applies a node answer to the intent under the member lock; a row that already left its open states is returned untouched.</summary>
+    public async Task<CashOutIntent> RecordAsync(string intentId, CashOutNodeAnswer answer, CancellationToken ct, bool firstSend = false)
+    {
+        unitOfWork.ClearTrackedChanges();
+        var owner = await intents.FindOneAsync(row => row.id == intentId, ct)
+            ?? throw new InvalidOperationException("A cash-out intent vanished after it was written.");
+        await unitOfWork.BeginTransactionAsync(ct);
+        try
+        {
+            await memberLock.AcquireAsync(owner.userId, ct);
+            unitOfWork.ClearTrackedChanges();
+            var row = await intents.FindOneAsync(item => item.id == intentId, ct);
+            // The node is the authority: a positive answer reopens a refused intent; no refusal ever closes a settled one.
+            if (row is not null && (IsOpen(row) || (row.state == CashOutIntentState.FAILED && answer.Kind == CashOutAnswerKind.Admitted)))
+            {
+                // A refusal proves "nothing sent" only for the first send of an intent no earlier call could have touched: the node
+                // refuses amount limits, account readiness, quotes and every gate BEFORE it looks the key up (AZOA OffRampService.cs:306-347,
+                // claim at :382), so on a replay such an answer would hide an original that landed. Only REQUEST_VOIDED describes the stored
+                // key. lastCheckedAt is null until some answer was recorded.
+                var describesStoredKey = answer.Code == UpstreamFailureCodes.RequestVoided;
+                var preLookupRefusal = answer.Kind == CashOutAnswerKind.Refused && !describesStoredKey
+                    && !(firstSend && row.lastCheckedAt is null);
+                Apply(row, preLookupRefusal ? answer with { Kind = CashOutAnswerKind.Unconfirmed } : answer, clock.GetUtcNow().UtcDateTime);
+                await unitOfWork.SaveChangesAsync(ct);
+            }
+
+            await unitOfWork.CommitTransactionAsync(ct);
+            return row!;
+        }
+        catch
+        {
+            await unitOfWork.RollbackTransactionAsync(CancellationToken.None);
+            unitOfWork.ClearTrackedChanges();
+            throw;
+        }
+    }
+
+    /// <summary>A node void that proved nothing can be sent under the key ends the intent; a reveal adopts the node's cash-out.</summary>
+    public async Task<CashOutIntent?> RecordVoidAsync(string userId, string requestKey, CashOutRecord? revealed, CancellationToken ct)
+    {
+        var intent = await ReadByKeyAsync(userId, requestKey, ct);
+        if (intent is null)
+            return null;
+
+        return await RecordAsync(
+            intent.id, revealed is null ? new(CashOutAnswerKind.Voided) : new(CashOutAnswerKind.Admitted, revealed), ct);
+    }
+
+    public Task<CashOutIntent?> ReadOpenAsync(string userId, CancellationToken ct)
+        => intents.FindOneAsync(
+            row => row.userId == userId
+                && (row.state == CashOutIntentState.PENDING || row.state == CashOutIntentState.SUBMITTED), ct);
+
+    public Task<CashOutIntent?> ReadByKeyAsync(string userId, string requestKey, CancellationToken ct)
+        => intents.FindOneAsync(row => row.userId == userId && row.requestKey == requestKey, ct);
+
+    public async Task<IReadOnlyList<CashOutIntent>> ListAsync(string userId, int limit, CancellationToken ct)
+        => (await intents.FindAsync(row => row.userId == userId, ct))
+            .OrderByDescending(row => row.createdAt).Take(limit).ToList();
+
+    /// <summary>Open intents past the resolution window, for the operator's review read.</summary>
+    public async Task<IReadOnlyList<CashOutIntent>> ListNeedingReviewAsync(CancellationToken ct)
+        => (await intents.FindAsync(row => row.failureCode == CashOutIntentCodes.NeedsReview
+                && (row.state == CashOutIntentState.PENDING || row.state == CashOutIntentState.SUBMITTED), ct))
+            .OrderBy(row => row.createdAt).ToList();
+
+    public TimeSpan AgeOf(CashOutIntent intent) => clock.GetUtcNow().UtcDateTime - intent.createdAt;
+
+    /// <summary>True once the spacing for this intent's age has passed since it was last checked.</summary>
+    public bool IsDueForRecheck(CashOutIntent intent)
+        => !NeedsReview(intent)
+            && clock.GetUtcNow().UtcDateTime - (intent.lastCheckedAt ?? intent.createdAt) >= Policy.RecheckAfter(AgeOf(intent));
+
+    public bool IsPastWindow(CashOutIntent intent) => AgeOf(intent) >= Policy.ResolutionWindow;
+
+    /// <summary>Stops automatic resolution of an unanswered intent without touching what it may have sent.</summary>
+    public async Task<CashOutIntent> MarkNeedsReviewAsync(string intentId, CancellationToken ct)
+        => await RecordAsync(intentId, new(CashOutAnswerKind.Unconfirmed), ct);
+
+    private void Apply(CashOutIntent row, CashOutNodeAnswer answer, DateTime now)
+    {
+        row.lastCheckedAt = now;
+        row.updatedAt = now;
+        switch (answer.Kind)
+        {
+            case CashOutAnswerKind.Admitted:
+                var node = answer.Record!;
+                row.nodeIntentId ??= node.Id;
+                row.nodeStatus = node.Status;
+                row.currencyCode = node.CurrencyCode;
+                row.failureCode = null;
+                switch (node.Status.Trim().ToLowerInvariant())
+                {
+                    case "paid":
+                        row.state = CashOutIntentState.PAID;
+                        row.resolvedAt = now;
+                        row.paidAt = node.PaidAt?.UtcDateTime ?? now;
+                        break;
+                    case "reversed":
+                        row.state = CashOutIntentState.REVERSED;
+                        row.reversedAt = node.ReversedAt?.UtcDateTime ?? now;
+                        row.resolvedAt = now;
+                        break;
+                    case "refused":
+                        Fail(row, CashOutIntentCodes.NodeRefused, now);
+                        break;
+                    case "returned":
+                        Fail(row, CashOutIntentCodes.NodeReturned, now);
+                        break;
+                    default:
+                        row.state = CashOutIntentState.SUBMITTED;
+                        row.resolvedAt = null;
+                        break;
+                }
+
+                break;
+            case CashOutAnswerKind.Refused:
+                Fail(row, answer.Code, now);
+                break;
+            case CashOutAnswerKind.Voided:
+                row.state = CashOutIntentState.VOIDED;
+                row.failureCode = UpstreamFailureCodes.RequestVoided;
+                row.resolvedAt = now;
+                break;
+            default:
+                if (answer.Type is ResultType.Unauthorized or ResultType.Forbidden)
+                {
+                    // An unrecognised 401/403 (the client folds a rejected credential into Forbidden) goes to operators; the member is only told "not yet known".
+                    logger.LogError("AZOA refused cash-out intent {IntentId} (user {UserId}) with an unrecognised 401/403; the intent stays open for review.", row.id, row.userId);
+                }
+
+                // Not known: stays open. Only a request the node never answered ages into review.
+                if (row.state == CashOutIntentState.PENDING
+                    && row.failureCode is null
+                    && now - row.createdAt >= Policy.ResolutionWindow)
+                {
+                    row.failureCode = CashOutIntentCodes.NeedsReview;
+                    logger.LogError(
+                        "Cash-out intent {IntentId} for user {UserId} is unresolved after {Window}; operator review needed.",
+                        row.id, row.userId, Policy.ResolutionWindow);
+                }
+
+                break;
+        }
+    }
+
+    private static void Fail(CashOutIntent row, string? code, DateTime now)
+    {
+        row.state = CashOutIntentState.FAILED;
+        row.failureCode = code;
+        row.resolvedAt = now;
+    }
+
+    // -- what the member reads --------------------------------------------------------------------
+
+    public const string PendingMessage = "We are confirming this cash-out. Nothing more is needed from you.";
+    public const string NeedsReviewMessage = "We could not confirm whether this cash-out was sent. Support has been notified and must resolve it; please do not start another.";
+    public const string RefusedMessage = "This cash-out did not go through, so nothing was sent.";
+    public const string ReturnedMessage = "This cash-out did not go through and your balance was restored.";
+    public const string VoidedMessage = "This request was cancelled, so nothing was sent.";
+    public const string SubmittedMessage = "Your cash-out was accepted and is on its way.";
+    public const string GateRefusedMessage = "Your account setup or permission is incomplete, so nothing was sent. Finish the verification step on your payouts page, then try again.";
+    public const string GateOpenMessage = "Your account setup or permission is incomplete right now. Your request stays saved; finish the verification step on your payouts page and check again before starting another.";
+    public const string PaidMessage = "Sent to your bank.";
+    public const string ReversedMessage = "Your bank sent this payment back. Support is looking into it.";
+    public const string InFlightMessage = "You already have a cash-out in progress. Wait for it to finish before starting another.";
+
+    /// <summary>The member's view of one intent: the node's own record when it has one, else ArdaNova's plain words for the state.</summary>
+    public static CashOutRecord ViewOf(CashOutIntent intent, CashOutRecord? node)
+    {
+        var state = intent.state.ToString().ToLowerInvariant();
+        var review = NeedsReview(intent);
+        if (node is not null)
+        {
+            var seen = node with { IntentId = intent.id, RequestKey = intent.requestKey, IntentState = state, NeedsReview = review };
+            return review ? seen with { Status = "NeedsReview", StatusMessage = NeedsReviewMessage } : seen;
+        }
+
+        var (status, message) = intent.state switch
+        {
+            CashOutIntentState.PENDING when review => ("NeedsReview", NeedsReviewMessage),
+            CashOutIntentState.PENDING => ("Pending", PendingMessage),
+            CashOutIntentState.SUBMITTED when review => ("NeedsReview", NeedsReviewMessage),
+            CashOutIntentState.SUBMITTED => (intent.nodeStatus ?? "Requested", SubmittedMessage),
+            CashOutIntentState.PAID => ("Paid", PaidMessage),
+            CashOutIntentState.REVERSED => ("Reversed", ReversedMessage),
+            CashOutIntentState.VOIDED => ("Voided", VoidedMessage),
+            _ when intent.failureCode == CashOutIntentCodes.NodeReturned => ("Returned", ReturnedMessage),
+            _ when intent.failureCode is not null && CashOutNodeAnswer.GateCodes.Contains(intent.failureCode) => ("Refused", GateRefusedMessage),
+            _ => ("Refused", RefusedMessage),
+        };
+        return new CashOutRecord(
+            intent.id, status, message, intent.amountMinorUnits, intent.currencyCode,
+            new DateTimeOffset(DateTime.SpecifyKind(intent.createdAt, DateTimeKind.Utc)),
+            intent.paidAt is { } paid ? new DateTimeOffset(DateTime.SpecifyKind(paid, DateTimeKind.Utc)) : null,
+            intent.reversedAt is { } reversed ? new DateTimeOffset(DateTime.SpecifyKind(reversed, DateTimeKind.Utc)) : null,
+            intent.id, intent.requestKey, state, review);
+    }
+}
