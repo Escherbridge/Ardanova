@@ -61,7 +61,7 @@ interface JsonSchemaContract {
   };
 }
 
-// CI checks out no submodules, so the schema is vendored beside this test; when the gitlink is present the two must match.
+// Vendored copy must equal the pinned azoa-upstream submodule; see AGENTS.md "Contract drift check".
 const vendoredContractPath = path.resolve(
   __dirname,
   "commercial-primitives.v1.json",
@@ -70,14 +70,11 @@ const upstreamGitlinkPath = path.resolve(
   process.cwd(),
   "../contracts/azoa-upstream/contracts/commercial-primitives.v1.json",
 );
+const upstreamPresent = fs.existsSync(upstreamGitlinkPath);
+const upstreamRequired =
+  process.env.REQUIRE_AZOA_UPSTREAM === "1" || process.env.CI === "true";
 
-function loadUpstreamContract(): JsonSchemaContract {
-  if (fs.existsSync(upstreamGitlinkPath)) {
-    expect(
-      JSON.parse(fs.readFileSync(vendoredContractPath, "utf8")),
-      "the vendored schema drifted from the azoa-upstream gitlink; copy it over",
-    ).toEqual(JSON.parse(fs.readFileSync(upstreamGitlinkPath, "utf8")));
-  }
+function loadVendoredContract(): JsonSchemaContract {
   return JSON.parse(
     fs.readFileSync(vendoredContractPath, "utf8"),
   ) as JsonSchemaContract;
@@ -204,9 +201,31 @@ const sampleDeferral = {
   status: "deferred" as const,
 };
 
+describe("vendored contract matches the azoa-upstream submodule", () => {
+  // Missing submodule: fail where required (CI), otherwise report skipped with the reason.
+  it.runIf(upstreamRequired && !upstreamPresent)(
+    "requires the submodule to be checked out",
+    () => {
+      expect.fail(
+        `contracts/azoa-upstream is not checked out (looked for ${upstreamGitlinkPath}); run "git submodule update --init contracts/azoa-upstream" or check out with submodules: true`,
+      );
+    },
+  );
+
+  it.skipIf(!upstreamPresent)(
+    "has no drift from the pinned upstream schema",
+    () => {
+      expect(
+        loadVendoredContract(),
+        "the vendored schema drifted from the azoa-upstream gitlink; copy it over",
+      ).toEqual(JSON.parse(fs.readFileSync(upstreamGitlinkPath, "utf8")));
+    },
+  );
+});
+
 describe("shared commercial-primitives.v1.json contract parity", () => {
-  it("keeps Zod enums aligned with upstream gitlink schema and azoa-sdk", () => {
-    const schema = loadUpstreamContract();
+  it("keeps Zod enums aligned with the vendored schema and azoa-sdk", () => {
+    const schema = loadVendoredContract();
     expect(accessLinkScopeSchema.options).toEqual(
       schema.$defs.AccessLinkScope.enum,
     );

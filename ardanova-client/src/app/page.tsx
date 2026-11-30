@@ -2,18 +2,19 @@ import { ArrowRight, Check, FileText, Handshake, Scale } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 
+import { EconomyBanner } from "~/components/brand/economy-banner";
 import { SiteFooter } from "~/components/brand/site-footer";
 import { JsonLd } from "~/components/brand/json-ld";
 import { ArdaNovaWordmark } from "~/components/brand/wordmark";
 import { SignalCanvas } from "~/components/brand/signal-canvas";
 import { HomePrimaryNavMenu } from "~/components/marketing/home-primary-nav";
-import { Badge } from "~/components/ui/badge";
 import { Button } from "~/components/ui/button";
 import { Card, CardContent } from "~/components/ui/card";
 import { HOME_DESCRIPTION, HOME_TITLE } from "~/lib/public-copy";
 import { itemList } from "~/lib/schema";
 import { publicCanonical, shareImage } from "~/lib/site";
 import { authForPage } from "~/server/auth";
+import { readEconomyMode } from "~/lib/health/economy-mode";
 import { HydrateClient } from "~/trpc/server";
 
 const homeCanonical = "https://ardanova.com/";
@@ -95,7 +96,10 @@ const trustCues = [
 ];
 
 export default async function Home() {
-  const session = await authForPage();
+  const [session, economyMode] = await Promise.all([
+    authForPage(),
+    readEconomyMode(process.env.API_URL),
+  ]);
   const workspaceHref = session ? "/dashboard" : "/auth/signin";
   const signupHref = session
     ? "/dashboard"
@@ -201,8 +205,8 @@ export default async function Home() {
                       Solutionary Action · Shared Ownership · Social Ecology
                     </p>
                     <p className="mt-4 text-lg leading-relaxed md:text-xl">
-                      Not an endless scroll of outrage. ArdaNova is where
-                      people who care about a real-world problem bring together
+                      Not an endless scroll of outrage. ArdaNova is where people
+                      who care about a real-world problem bring together
                       collaborators, guilds, and community sponsors to plan it,
                       build it, govern it together, and agree terms for what is
                       shared.
@@ -369,37 +373,7 @@ export default async function Home() {
                 </article>
               </div>
 
-              <div className="grid gap-5 border-x border-b border-black/70 p-6 md:grid-cols-[auto_1fr] md:items-center md:p-8">
-                <Badge variant="warning">Sandbox &amp; legal boundary</Badge>
-                <div className="text-muted-foreground max-w-4xl space-y-3 text-sm leading-relaxed">
-                  <p>
-                    <strong className="text-foreground font-mono">
-                      Sandbox / Demo Environment (ECONOMY: SIMULATED):
-                    </strong>{" "}
-                    Balances, unit counts, and funding records are bookkeeping
-                    inside the workspace, not a payment and not a transfer of
-                    property. Platform records do not automatically create legal
-                    ownership, equity, or payment rights—project agreements,
-                    participant review, and governing Idaho law determine their
-                    effect. A recorded vote does not, by itself, move funds,
-                    change who is a member, or rewrite a project&apos;s terms.
-                  </p>
-                  <p className="flex flex-wrap gap-x-4 gap-y-1">
-                    <Link
-                      className="underline underline-offset-4"
-                      href="/patterns/a-record-is-not-a-right"
-                    >
-                      Pattern: A record is not a right
-                    </Link>
-                    <a
-                      className="underline underline-offset-4"
-                      href="https://azoa.ardanova.com/workflows"
-                    >
-                      Inspect workflow execution on AZOA
-                    </a>
-                  </p>
-                </div>
-              </div>
+              <EconomyBanner mode={economyMode} />
             </div>
           </section>
 
