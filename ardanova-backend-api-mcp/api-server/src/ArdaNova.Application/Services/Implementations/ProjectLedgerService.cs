@@ -603,8 +603,12 @@ public class ProjectLedgerService : IProjectLedgerService
         if (!award.IsNodeHeld)
             return "Recorded here; the funds account has not confirmed it yet.";
 
-        return award.workerHoldReleasesAt is { } releasesAt && releasesAt > DateTime.UtcNow
-            ? $"Theirs to move from {FormatDate(releasesAt)}."
+        if (award.workerHoldReleasesAt is { } releasesAt && releasesAt > DateTime.UtcNow)
+            return $"Theirs to move from {FormatDate(releasesAt)}.";
+
+        // Matured but not yet released by the funds account: same rule as spending.
+        return UnitWindow.IsAwardRestricted(award, DateTimeOffset.UtcNow)
+            ? "Waiting for the funds account to release it."
             : null;
     }
 

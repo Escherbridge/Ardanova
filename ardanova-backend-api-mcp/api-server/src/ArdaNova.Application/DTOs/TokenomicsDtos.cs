@@ -154,6 +154,12 @@ public record TokenBalanceDto
     /// </remarks>
     public DateTimeOffset? RestrictedUntil { get; init; }
 
+    /// <summary>Units ArdaNova will not let this member spend right now (the one <c>UnitWindow.IsAwardRestricted</c> rule).</summary>
+    public long RestrictedUnits { get; init; }
+
+    /// <summary>Of <see cref="RestrictedUnits"/>, units whose window ended but the node has not released them yet.</summary>
+    public long PendingReleaseUnits { get; init; }
+
     /// <summary>The on-chain asset these units count; null when the row is internal bookkeeping.</summary>
     public string? AssetId { get; init; }
 

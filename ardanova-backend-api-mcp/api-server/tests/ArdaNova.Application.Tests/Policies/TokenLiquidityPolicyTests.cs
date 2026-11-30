@@ -93,7 +93,8 @@ public class UnitWindowTests
     {
         var running = WorkerWindowFixtures.HeldAward(tokenAmount: 100, releasesAt: Now.AddDays(45));
         var later = WorkerWindowFixtures.HeldAward(tokenAmount: 25, releasesAt: Now.AddDays(60));
-        var elapsed = WorkerWindowFixtures.HeldAward(tokenAmount: 40, releasesAt: Now.AddDays(-1));
+        var elapsed = WorkerWindowFixtures.HeldAward(
+            tokenAmount: 40, releasesAt: Now.AddDays(-1), workerHoldState: AzoaHoldStates.Released);
         var neverHeld = WorkerWindowFixtures.FreeAward(tokenAmount: 500);
 
         var restriction = UnitWindow.Restrict(new[] { running, later, elapsed, neverHeld }, Now);
@@ -366,7 +367,9 @@ public class WorkerWindowSpendSeamTests
                 It.IsAny<Expression<Func<TokenAllocation, bool>>>(), It.IsAny<CancellationToken>()))
             .ReturnsAsync(new List<TokenAllocation>
             {
-                WorkerWindowFixtures.HeldAward(awardUnits, releasesAt, WorkerId),
+                WorkerWindowFixtures.HeldAward(
+                    awardUnits, releasesAt, WorkerId,
+                    releasesAt is { } at ? WorkerWindowFixtures.StateAt(at) : null),
             });
 
         // The DTO the read path stamps. Deliberately stamped liquid on the way in, so the flag
@@ -414,7 +417,8 @@ public class WorkerWindowSpendSeamTests
                     It.IsAny<Expression<Func<TokenAllocation, bool>>>(), It.IsAny<CancellationToken>()))
                 .ReturnsAsync(new List<TokenAllocation>
                 {
-                    WorkerWindowFixtures.HeldAward(100, releasesAt, WorkerId),
+                    WorkerWindowFixtures.HeldAward(
+                        100, releasesAt, WorkerId, WorkerWindowFixtures.StateAt(releasesAt)),
                 });
 
             Treasury.Setup(repo => repo.GetAllAsync(It.IsAny<CancellationToken>()))
@@ -653,11 +657,26 @@ public class ParkedPayoutReconcilerTests
 /// <summary>Awards shaped the way the approval path writes them.</summary>
 internal static class WorkerWindowFixtures
 {
+    /// <summary>The state a node release would have left once a window has matured, else still held.</summary>
+    internal static string StateAt(DateTimeOffset releasesAt)
+        => releasesAt <= DateTimeOffset.UtcNow ? AzoaHoldStates.Released : AzoaHoldStates.Held;
+
+    /// <summary>An allocation reader that holds no awards.</summary>
+    internal static IRepository<TokenAllocation> NoAwards()
+    {
+        var awards = new Mock<IRepository<TokenAllocation>>();
+        awards.Setup(repo => repo.FindAsync(
+                It.IsAny<Expression<Func<TokenAllocation, bool>>>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new List<TokenAllocation>());
+        return awards.Object;
+    }
+
     /// <summary>An award the node holds for its worker, released on a date (or on none at all).</summary>
     internal static TokenAllocation HeldAward(
         int tokenAmount,
         DateTimeOffset? releasesAt,
-        string recipientUserId = "worker-1") => new()
+        string recipientUserId = "worker-1",
+        string? workerHoldState = null) => new()
     {
         id = Guid.NewGuid().ToString(),
         projectTokenConfigId = "config-source",
@@ -668,6 +687,7 @@ internal static class WorkerWindowFixtures
         isLiquid = false,
         holdId = "hold-parent",
         workerHoldId = "hold-worker",
+        workerHoldState = workerHoldState,
         workerHoldReleasesAt = releasesAt?.UtcDateTime,
         createdAt = DateTime.UtcNow,
         updatedAt = DateTime.UtcNow,

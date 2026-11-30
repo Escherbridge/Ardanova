@@ -978,7 +978,7 @@ public class ProjectTokenService : IProjectTokenService, IProjectTokenProvisioni
         // because three copies of one predicate is how they come to disagree.
         allocation.recipientUserId = recipientUserId;
         allocation.status = AllocationStatus.DISTRIBUTED;
-        allocation.isLiquid = UnitWindow.IsAwardLiquid(
+        allocation.isLiquid = UnitWindow.IsAwardSpendable(
             allocation, config.gateStatus, DateTimeOffset.UtcNow);
         allocation.distributedAt = DateTime.UtcNow;
         allocation.updatedAt = DateTime.UtcNow;
@@ -1369,7 +1369,7 @@ public class ProjectTokenService : IProjectTokenService, IProjectTokenProvisioni
         // columns above, because it is computed FROM them by the one rule every other seam reads;
         // this column is a record of the answer at approval, never the authority - the window ends
         // on a date nothing revisits, so the seams re-read the award rather than trusting it.
-        leg.isLiquid = UnitWindow.IsAwardLiquid(leg, config.gateStatus, DateTimeOffset.UtcNow);
+        leg.isLiquid = UnitWindow.IsAwardSpendable(leg, config.gateStatus, DateTimeOffset.UtcNow);
         leg.holdSyncedAt = now;
         leg.distributedAt = now;
         leg.updatedAt = now;
