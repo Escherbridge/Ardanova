@@ -806,8 +806,8 @@ The signature proves who minted a link, not that using it is safe. A consumer mu
 release each matured, gate-liquid worker window. It is off unless `Azoa:EnableReleaseMandates=true` (env
 `Azoa__EnableReleaseMandates`); a missing value is off. `Capability`, `SweepAsync` and `RearmAsync` all read the one
 switch, so the flag and the enforcement cannot disagree. The node port and the store are in
-`Infrastructure/Azoa/AzoaReleaseMandateClient.cs`. There is no controller and no member route: the hosted sweep is
-the only caller, and `RearmAsync` is for an operator in a DI scope.
+`Infrastructure/Azoa/AzoaReleaseMandateClient.cs`. There is no member route: the hosted sweep is the only automatic caller; the
+only route is the administrator one in `AdminReleaseMandatesController` (see Re-arm and acknowledgements).
 
 State is two-layered. `ReleaseMandateAttempt` (one row per window, `windowKey` unique) is the durable record of the
 request and its outcome. `TokenAllocation.workerHoldState` stays the mirror other code reads.
@@ -901,10 +901,21 @@ member or admin would need one, the text is "contact the operator".
 `RearmAsync(allocationId, acknowledgedMandateIds, acknowledgedByUserId, reason)` returns `NEEDS_REVIEW` to the queue.
 It writes `ReleaseMandateAcknowledgement` rows (mandate id, who, when, the reason in `note`), which `Classify` then
 skips, resets only the current window's `NEEDS_REVIEW` attempt (`failureCode = REARMED`, forcing a new request id) and
-puts the mirror back to `Held`. It refuses when the switch is off, when no mandate ids are given (a re-arm never resets
+puts the mirror back to `Held`. It also resets `attemptCount` to 0, so a window parked at the ceiling gets a fresh budget of
+offers (otherwise the `AttemptCount > MaximumAttempts` rule keeps it read-only). It does NOT clear `requestPayloadHash` or
+`expiresAt`: a sent request stays "sent", and `REARMED` is a rebuild code, so `DecideRequest` mints a NEW request id and a
+stale request is never replayed (a window that never sent keeps its unused key). It refuses when the switch is off, when no mandate ids are given (a re-arm never resets
 a window by default, so a `RECIPIENT_MISMATCH` row cannot be reset by accident), without a known user or a reason, when
-an id is already acknowledged under another allocation, and when the window is not in review. It has no route. Exposing
-it needs an admin-only route that records the actor and the reason.
+an id is already acknowledged under another allocation, and when the window is not in review, and when the named window (`holdId`) is not the allocation's current one.
+
+Routes (`AdminReleaseMandatesController`, `api/admin/release-mandates`): both need the admin key AND a signed ADMIN actor
+(`AdminApiKey` + `ActorAdministrator`, the `Users.GetAll` pairing). `POST {allocationId}/rearm` takes `holdId`,
+`mandateIds`, `reason`; the acknowledging user is the verified actor, never a body field. Answers 200 with the state after
+(`state` = mirror, `attemptState`), 403 switch off, 409 not in review / id acknowledged elsewhere / stale window, 400
+missing reason, ids or window. `GET review` lists current-window attempts in `NEEDS_REVIEW` and capped rows still reading
+the node (`readOnlyReconcile`), with code and operator message, plus `switchEnabled`; it reads with the switch off. Only
+`NEEDS_REVIEW` rows can be re-armed: a capped row in read-only reconcile resolves itself (adopts a mandate, or reviews
+once the request expires) and is then re-armable. No UI: no admin page lists money review items today.
 
 ### Not built, and why
 
@@ -924,8 +935,9 @@ it needs an admin-only route that records the actor and the reason.
 3. Configuration: `Azoa:ReleaseMandates:NativeCurrency`, `NativeDecimals`, and non-zero cost caps
    (`MaximumNetworkFeeBaseUnits` and the others default to 0, which refuses any fee), plus the ceilings above if the
    defaults do not fit.
-4. An admin-only re-arm route recording actor and reason.
-5. The switch shown in the admin switches view (`AdminMoneySwitches`).
+4. Done: the admin re-arm route and review read above.
+5. The switch is not shown in a switches view: none exists (`AdminMoneySwitches` is constants only; no client page). The
+   review read reports `switchEnabled`. Build a view for all money switches together when one is wanted.
 
 ## Held awards and spendability
 
