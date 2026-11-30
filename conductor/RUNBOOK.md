@@ -151,37 +151,42 @@ settlement until it is turned back on, so do it only when settlement itself is t
 variables are off unless someone set them; confirm they are unset. The `TaskEscrows` routes and the admin payout routes
 `{id}/process` and `{id}/cancel` are not covered by these switches (`Azoa/AGENTS.md`).
 
-### Rotating the AZOA value key (interim; replaced when settlements record the key they were sent with)
+### Rotating the AZOA value key
 
-**Why it is dangerous.** AZOA scopes exchange idempotency to the API key: the exchange source id is
-`hash(tenant, apiKeyId, requestKey)` (AZOA `Helpers/ExchangeHoldSourceIdentity.cs:10-11`), a repeat request is matched
-on that id (`Managers/ReserveExchangeManager.cs:129-131`), and a receipt read answers NOT_FOUND when the calling key is
-not the admitting key (`:246-254`). So a settlement sent under the old key can be admitted AGAIN under the new key, and
-a receipt read under the new key cannot see the first one. Code on main does not prevent this; the boot check
-(`Azoa/AzoaExchangeProof.cs`) only logs.
+**Why it is dangerous.** AZOA scopes exchange idempotency to the API key (`hash(tenant, apiKeyId, requestKey)`, AZOA
+`Helpers/ExchangeHoldSourceIdentity.cs:10-11`; `Managers/ReserveExchangeManager.cs:129-131`), and a receipt read answers
+NOT_FOUND when the calling key is not the admitting key (`:246-254`). A settlement sent under the old key could be admitted
+AGAIN under the new one. The backend now enforces this per row: every settlement records the fingerprint of the key it was
+prepared under, and a row stamped under another key is **not sent and not read** until that key is back.
 
-**The only safe procedure with today's code:**
+**Procedure.**
 
-1. Stop new money: set `Azoa__EnableFundingCheckout`, `Azoa__OnRamp__Enabled`, `Azoa__EnableSaleBack` and
-   `Azoa__EnableCashOut` to `false` and redeploy the backend (see "Switch money off").
-2. Let the settlement worker drain (leave `Azoa__EnableSettlementOutboxWorker` on until the counts below reach zero),
-   then confirm, read-only, that nothing is open:
+1. Stop new money (`Azoa__EnableFundingCheckout`, `Azoa__OnRamp__Enabled`, `Azoa__EnableSaleBack`, `Azoa__EnableCashOut` to
+   `false`, redeploy; see "Switch money off"). Leave `Azoa__EnableSettlementOutboxWorker` on so open rows drain.
+2. Wait until nothing is open (read-only; both must return no rows):
 
    ```sql
    SELECT status, count(*) FROM "EconomicSettlement"
    WHERE status IN ('PENDING_DISPATCH', 'SUBMITTED', 'AWAITING_RECONCILIATION') GROUP BY status;
-   -- sale-back uses the same key-scoped exchange route
    SELECT status, count(*) FROM "PayoutRequest" WHERE status IN ('PENDING', 'PROCESSING') GROUP BY status;
    ```
+3. Change `Azoa__ValueApiKey` only (there is no fingerprint to pin any more), deploy, switch money back on.
 
-   Both must return no rows.
-3. Only then change `Azoa__ValueApiKey` and `Azoa__ValueKeyFingerprint` together, in one deploy (the new fingerprint is
-   the 12 hex digits the backend logs at boot as `AZOA value key fingerprint`). Then switch money back on.
-4. If any row is open, do not rotate. If a rotation already happened with open rows, restore the old key AND the old
-   pin and wait for the worker to settle them. Never resolve a held, unknown or `AWAITING_RECONCILIATION` row by hand.
-5. Other keys: the hold-command door is NOT key-scoped — its operation id is `hash(actor, tenant, requestKey)` (AZOA
-   `Helpers/HoldCommandIdentity.cs:11`), verified. Not verified: fiat checkout / payout request keys and fungible
-   creation (`Helpers/FungibleCreationIdentity.cs`) — treat them with the same caution until checked.
+**If it was rotated with rows open.** What you see: the backend logs Critical at boot ("not the key N open settlement(s) were
+stamped under"), `/ready` shows `checks.valueKey.blockedRows > 0` (`mismatched` = stamped under the old key, `unproven` = legacy
+rows with no stamp), the affected rows sit in `PENDING_DISPATCH` or `AWAITING_RECONCILIATION` with
+`failureCode = 'AZOA_VALUE_KEY_MISMATCH'`, and a Critical `AZOA_VALUE_KEY_BLOCKED` alert repeats hourly. Nothing was sent or
+refunded. What to do: **restore the previous `Azoa__ValueApiKey` and redeploy**; the blocked rows resume by themselves within
+the hour and complete under their own key; watch `blockedRows` reach 0, then rotate (steps 1-3). Never re-send, refund or
+resolve a blocked row by hand.
+
+**Rows with no stamp (`AZOA_VALUE_KEY_UNPROVEN`).** Only rows already in flight before stamping shipped. They stay blocked under
+any key. If, and only if, you can show which key sent one (your own rotation history), stamp it after confirming that key is the
+one running: `UPDATE "EconomicSettlement" SET "valueKeyFingerprint" = '<12 hex from the boot log>' WHERE id = '<id>'` and the same
+on its `"EconomicOutbox"` row (`"settlementId" = '<id>'`). Otherwise leave it for an operator to reconcile against the node.
+
+Other keys: the hold-command door is not key-scoped (`Helpers/HoldCommandIdentity.cs:11`). Fiat checkout / payout request keys and
+fungible creation (`Helpers/FungibleCreationIdentity.cs`) are not verified; treat them with the same caution.
 
 ## Current state (2026-11-27) - read this first
 
@@ -614,6 +619,6 @@ instead. Rationale: `ardanova-backend-api-mcp/api-server/src/ArdaNova.Applicatio
 - **Rolling the node back past 06abcd6c:** set the flag `false` and redeploy ArdaNova FIRST, then roll the
   node back. In the other order, a BFF still trusting NOT_FOUND talks to a node that no longer refuses late
   admissions.
-- **Value key:** never rotate it while P6-03 is open and any settlement is `PENDING_DISPATCH` or
-  `AWAITING_RECONCILIATION` (receipts are scoped to the admitting key). Pin `Azoa:ValueKeyFingerprint`; the
-  boot check logs Critical on a mismatch while settlements are open.
+- **Value key:** never rotate it while a settlement is `PENDING_DISPATCH`, `SUBMITTED` or `AWAITING_RECONCILIATION`
+  (receipts are scoped to the admitting key). Rows are stamped per row and blocked, not sent, under another key; see
+  "Rotating the AZOA value key".

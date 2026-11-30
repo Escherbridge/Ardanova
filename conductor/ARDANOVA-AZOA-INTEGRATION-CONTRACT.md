@@ -555,11 +555,10 @@ only side allowed to make that transition; the other side observes it and never 
    reopen (which would redispatch and admit a SECOND source under the new key), the
    sponsorship hold/fail/void (ArdaNova `Services/Implementations/AGENTS.md` §Node proof)
    and the outbox worker's terminal close (round 5 H1). **Interim rule: NEVER rotate the
-   value key while P6-03 is open and any settlement is open** (`PENDING_DISPATCH` or
-   `AWAITING_RECONCILIATION`). ArdaNova's boot logs the value key's fingerprint and the
-   open count, and logs Critical when the configured key no longer matches a pinned
-   `Azoa:ValueKeyFingerprint` while any is open (`Infrastructure/Azoa/AzoaExchangeProof.cs`);
-   it does not stop the rotation.
+   value key while P6-03 is open and any settlement is open** (`PENDING_DISPATCH`, `SUBMITTED` or
+   `AWAITING_RECONCILIATION`). ArdaNova enforces it per row: each settlement records the fingerprint of the
+   key it was prepared under, and a row stamped under another key is neither sent nor read
+   (`Infrastructure/Outbox/AGENTS.md` §Value-key guard); a rotation does not stop, but it blocks every open row.
 5. **Admission deadline (`Admit-Before`).** Every exchange POST carries
    `Admit-Before: <RFC 3339 UTC>` = the send's durable start stamp + W_admit (ArdaNova
    default 4 min). The header is NOT part of the intent hash (each attempt re-stamps it). The

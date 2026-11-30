@@ -116,3 +116,30 @@ the settlement's consumer-facing detail is never stamped). The claim reads it in
 `EconomicOutboxLease.NoEffectReopenCount` and every finalization re-stamps it, so it survives
 each dispatch/reconcile cycle and remains on the row after settlement as an audit note. A
 dedicated `noEffectReopenCount` column (DBML first) is owed; when it lands, delete the ledger.
+
+## Value-key guard
+
+Why: AZOA scopes exchange idempotency and receipts to the admitting API key, so a rotated key can re-admit a
+settlement the old key already sent and reads NOT_FOUND for it (ledger P6-03). The source of truth is the row, never a
+configured pin: an operator-editable pin was the earlier design's flaw (editing it silenced the guard).
+
+- **Stamp, intent-first.** `valueKeyFingerprint` (12 hex of SHA-256 over the key) is written on the settlement and
+  its outbox row in the statement that lets a send begin: `TryReleaseForDispatchAsync` (request path) or the FIRST
+  dispatch claim in `TryClaimAsync` (worker). `sendStartedAt` is written in the same statement/transaction, before the
+  outbound call, and only for a row the running key owns. A stamp is never rewritten.
+- **Enforce at use.** `AzoaSettlementGateway.DispatchAsync` and `ReconcileAsync` call `ISettlementValueKeyGuard` before any
+  HTTP; a Mismatch (stamp differs, or no running key) or Unproven (no stamp) answers `Retry` with
+  `AZOA_VALUE_KEY_MISMATCH` / `AZOA_VALUE_KEY_UNPROVEN`. The gateway is the one door for the worker, the request path and
+  the void path, so no caller can read a foreign-key NOT_FOUND as absence. `EconomicOutboxDispatchService.ValueKeyBlocked`
+  holds the row where it was (PENDING_DISPATCH or AWAITING_RECONCILIATION), re-checks hourly, raises a Critical
+  `AZOA_VALUE_KEY_BLOCKED` alert each cycle, and `FinalizeAsync` refunds the attempt so no ceiling can fire on a block.
+  Restoring the stamped key resumes the row by itself.
+- **Legacy rows (no stamp).** A row with no stamp that was ever attempted (`submittedAt`, `sendStartedAt` or
+  `lastAttemptAt` set) is in flight under a key nobody recorded: it is blocked as Unproven and the claim does NOT stamp
+  it, so neither a rotation nor a restart can adopt it. A row nothing ever tried takes the running key at its first
+  claim. An operator who can prove which key sent a legacy row stamps it by hand (RUNBOOK). Production held no
+  settlement rows when this shipped, so nothing is blocked on deploy.
+- **Count.** `CountBlockedAsync` evaluates every open row (PENDING_DISPATCH, SUBMITTED, AWAITING_RECONCILIATION) through the
+  same `ValueKeyRule.Evaluate` the gateway uses, so the count and the refusal cannot disagree. It is logged Critical at boot
+  and shown as `checks.valueKey` on `/ready` (informational: it never fails readiness, or a restart to restore the old key
+  could not deploy). New work under a new key proceeds: its rows are stamped with the new key and use distinct idempotency keys.
