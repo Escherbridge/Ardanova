@@ -14,6 +14,8 @@ public static class ActorRateLimiting
     public const string PermitsPerMinuteKey = "RateLimiting:ActorRequestsPerMinute";
     public const int DefaultPermitsPerMinute = 600;
     public const string TooManyRequestsMessage = "Too many requests. Try again shortly.";
+    public const string AccountHandoffPolicy = "account-handoff";
+    public const int AccountHandoffPermitsPerMinute = 6;
 
     public static IServiceCollection AddArdaNovaActorRateLimiting(this IServiceCollection services, IConfiguration configuration)
     {
@@ -28,6 +30,16 @@ public static class ActorRateLimiting
                     ? RateLimitPartition.GetFixedWindowLimiter(actorId, _ => new FixedWindowRateLimiterOptions
                     {
                         PermitLimit = permits,
+                        Window = TimeSpan.FromMinutes(1),
+                        QueueLimit = 0,
+                    })
+                    : RateLimitPartition.GetNoLimiter(string.Empty));
+            // Begin/resend budget per verified actor; unauthenticated callers get no shared bucket (the 401 comes first).
+            options.AddPolicy(AccountHandoffPolicy, context =>
+                ActorAssertionMiddleware.TryGetActorId(context.User, out var actorId)
+                    ? RateLimitPartition.GetFixedWindowLimiter(actorId, _ => new FixedWindowRateLimiterOptions
+                    {
+                        PermitLimit = AccountHandoffPermitsPerMinute,
                         Window = TimeSpan.FromMinutes(1),
                         QueueLimit = 0,
                     })

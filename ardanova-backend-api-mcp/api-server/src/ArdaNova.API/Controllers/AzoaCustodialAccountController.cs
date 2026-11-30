@@ -8,6 +8,7 @@ using ArdaNova.Application.Services.Interfaces;
 using ArdaNova.Infrastructure.Azoa;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
 
 [ApiController]
 [Route("api/azoa/custodial-account")]
@@ -89,11 +90,13 @@ public sealed class AzoaCustodialAccountController : ControllerBase
     }
 
     [HttpPost("handoff")]
+    [EnableRateLimiting(ActorRateLimiting.AccountHandoffPolicy)]
     public async Task<IActionResult> BeginHandoff(CancellationToken ct)
         => _handoff is null ? Conflict(new { error = "Account handoff is unavailable." })
             : ToActionResult(await _handoff.BeginAsync(ActorId, null, ct));
 
     [HttpPost("handoff/{requestId}/resend")]
+    [EnableRateLimiting(ActorRateLimiting.AccountHandoffPolicy)]
     public async Task<IActionResult> ResendHandoff(string requestId, CancellationToken ct)
         => _handoff is null ? Conflict(new { error = "Account handoff is unavailable." })
             : ToActionResult(await _handoff.BeginAsync(ActorId, requestId, ct));

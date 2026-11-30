@@ -296,3 +296,18 @@ and the declared-rate read (which may call the node) and before any row is writt
 one current `ARDA` ecosystem asset definition, the project's award asset definition and an effective
 `ProjectTokenPolicy`; nothing in code creates those rows yet, so until a later slice seeds them every sponsorship is
 refused (`definite`, nothing written). Setting it false restores today's behaviour.
+
+## Handoff attempts
+
+The idempotency key is per attempt, not per member: `ardanova-handoff:<subject>:first`, then
+`...:after:<previousRequestId>` once the previous handoff is declined or past its recorded deadline plus a 2 minute
+leeway. AZOA replays each key, so the chain needs no stored state. Approved is final. One call walks at most 4
+restarts (2 AZOA calls each) and returns the last handoff reached, never an error, so there is no lifetime cap. Every
+handoff reached must name the member's avatar. If AZOA refuses a restart because the previous is still open, that
+previous handoff is returned. Begin and resend are limited per member by the `account-handoff` policy
+(`API/Middleware/AGENTS.md` section Rate limiting).
+
+Follow-up (not built): the schema slice's `AccountHandoffAttempt` table is not on main yet. Once it is, a bare begin
+should start from the member's latest stored attempt instead of walking from `:first`; that removes the residual case
+where a client with more than four dead attempts must pass its saved request id to continue.
+
