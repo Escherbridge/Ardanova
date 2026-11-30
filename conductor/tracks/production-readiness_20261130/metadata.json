@@ -1,0 +1,789 @@
+{
+  "track_id": "production-readiness_20261130",
+  "title": "Production readiness and dev completeness (ArdaNova)",
+  "type": "track",
+  "status": "planned",
+  "created_at": "2026-11-30T00:00:00Z",
+  "updated_at": "2026-11-30T00:00:00Z",
+  "goal": "Release candidate meeting the definition of done in spec.md section 1 with the economy Simulated and every money switch off; real money is an owner gate (plan Phase 6), not part of this track.",
+  "related_tracks": [
+    "gated-commerce-and-azoa-settlement",
+    "financial-engine-domain-hardening",
+    "treasury-reward-to-azoa-allocation",
+    "mvp-readiness-loop_20261026"
+  ],
+  "cross_repo_refs": [
+    "azoa: conductor/tracks/marketplace-commerce_20261128 (spec 21, gate GC5)"
+  ],
+  "external_locks": [
+    {
+      "id": "ext:ops-migrations",
+      "status": "in_progress (another agent, 2026-11-30)",
+      "what": "apply missing 20261115000000 migration to the live DB; add migrate-on-deploy",
+      "locked_paths": [
+        "ardanova-client/prisma/migrations/",
+        "railway.toml",
+        "ardanova-backend-api-mcp/Dockerfile",
+        "ardanova-client/Dockerfile",
+        ".github/workflows/",
+        "ardanova-client/package.json",
+        "ardanova-backend-api-mcp/api-server/src/ArdaNova.API/Program.cs"
+      ],
+      "note": "Assumed footprint (spec AS1). No wave-1 slice writes these paths; re-check with git log before phase 2."
+    },
+    {
+      "id": "ext:gated-commerce",
+      "status": "in_progress (another agent)",
+      "what": "conductor/tracks/gated-commerce-and-azoa-settlement/ incl. AN-2, AN-3",
+      "locked_paths": [
+        "conductor/tracks/gated-commerce-and-azoa-settlement/"
+      ]
+    }
+  ],
+  "merge_rules": {
+    "self_merge_on_green_sweep": "Lane runs its single end sweep (dotnet test / vitest / tsc / lint as touched), records a review verdict, then merges its own PR with gh pr merge --squash.",
+    "held_for_review": "Money-path or security-critical: PR opened with a green sweep, then a SEPARATE review lane (different context, prompted to refute) records APPROVE before merge; the reviewer merges."
+  },
+  "model_tiers_allowed": [
+    "haiku",
+    "sonnet",
+    "opus"
+  ],
+  "partitions": {
+    "computed_at": "2026-11-30T15:01:19.942Z",
+    "computed_at_commit": "c7b01d2f2c9a7e6076c40e8cc910978c76e0d2b5",
+    "confidence": "planned",
+    "verification": "Script-checked at computed_at_commit: every existing owns path present; every future path absent; owns pairwise disjoint within each derived wave (directory entries treated as prefixes); no wave-1 path under an external lock. Slices whose owns is {confidence:none} are recomputed with /slice at launch.",
+    "waves_note": "Waves derive from depends_on (schema rule; not stored). ext:* dependencies resolve when that external work merges. Wave table at computed_at_commit is in plan.md.",
+    "slices": [
+      {
+        "id": "money-kill-switches",
+        "phase": 1,
+        "model": "sonnet",
+        "merge": "held_for_review",
+        "review": "/security-review + /code-review high (money path)",
+        "task": "Individual server switches for sponsorship (existing Azoa:EnableFundingCheckout), sell-back (new Azoa:EnableSaleBack), on-ramp (existing Azoa:OnRamp:Enabled) and cash-out (new Azoa:EnableCashOut); base appsettings defaults OFF for all four plus ClaimInvites (staging sets each explicitly in Railway). Each refusal reuses the existing payments_not_configured money code so the client needs no change; the capabilities read reports every switch. Wire FinancialAuthorizationPolicy.TryValidateFundingAuthorization into FundingIntentService.CreateCheckoutAsync between LoadFundableAsync and BuildIntent behind Azoa:EnforceFundingAuthorization (default true). AzoaCredentialSelection.AreCredentialsSeparated compares all four keys. Closes G-03, G-04 (policy half), G-13.",
+        "owns": [
+          "ardanova-backend-api-mcp/api-server/src/ArdaNova.Infrastructure/Azoa/AzoaSettings.cs",
+          "ardanova-backend-api-mcp/api-server/src/ArdaNova.Infrastructure/DependencyInjection.cs",
+          "ardanova-backend-api-mcp/api-server/src/ArdaNova.Infrastructure/Azoa/AGENTS.md",
+          "ardanova-backend-api-mcp/api-server/src/ArdaNova.API/appsettings.json",
+          "ardanova-backend-api-mcp/api-server/src/ArdaNova.MCP/appsettings.json",
+          "ardanova-backend-api-mcp/api-server/src/ArdaNova.API/Controllers/PayoutsController.cs",
+          "ardanova-backend-api-mcp/api-server/src/ArdaNova.API/Controllers/AddFundsController.cs",
+          "ardanova-backend-api-mcp/api-server/src/ArdaNova.API/Controllers/FundingIntentsController.cs",
+          "ardanova-backend-api-mcp/api-server/src/ArdaNova.Application/Services/Implementations/FundingIntentService.cs",
+          "ardanova-backend-api-mcp/api-server/src/ArdaNova.Domain/Policies/FinancialAuthorizationPolicy.cs",
+          {
+            "path": "ardanova-backend-api-mcp/api-server/tests/ArdaNova.API.Tests/Flows/MoneySwitchFlowTests.cs",
+            "status": "future"
+          }
+        ],
+        "reads": [
+          "ardanova-backend-api-mcp/api-server/src/ArdaNova.API/Controllers/MoneyRefusal.cs",
+          "ardanova-backend-api-mcp/api-server/src/ArdaNova.API/Program.cs",
+          "ardanova-client/src/lib/azoa-money/transport.ts",
+          "conductor/RUNBOOK.md"
+        ],
+        "flow_tests": [
+          "Each switch off: POST /api/add-funds, /api/funding-intents/checkout, /api/payouts/sale, /api/payouts/withdraw answer 403 payments_not_configured through the real controller+service with only AZOA HTTP faked, and the fake handler records zero calls",
+          "Each switch on: the same request reaches the faked node exactly once",
+          "Capabilities read reflects every switch",
+          "Sponsorship refused by the authorization policy before any DB row or node call (one table-driven test over policy outcomes)",
+          "Boot refuses Production when any two of the four keys are equal"
+        ],
+        "depends_on": []
+      },
+      {
+        "id": "admin-ledger-guards",
+        "phase": 1,
+        "model": "sonnet",
+        "merge": "held_for_review",
+        "review": "/security-review + /code-review high (money records)",
+        "task": "Stop records that claim money without a rail. funding-inflow, apply-index-return and rebalance refused unless Treasury:EnableManualLedger (absent = off; do NOT edit appsettings.json). trust-protection refused unless Treasury:EnableTrustProtection (absent = off) and never sets protectionPaidOut without a receipt key. Invoice pay refused for the issuer unless CommercialDocuments:AllowIssuerAttestedPay (absent = off); fee and currency derived server-side (drop caller feeMinorUnits and free currencyCode from tRPC input). Admin unbind refuses while the user has an open settlement, hold or payout. ReconcileAsync answers an explicit 'unavailable: node refuses tenant reads'. Closes G-05, G-06, G-07, G-25, G-26 (honest half), G-29 (float paths off).",
+        "owns": [
+          "ardanova-backend-api-mcp/api-server/src/ArdaNova.Application/Services/Implementations/TreasuryService.cs",
+          "ardanova-backend-api-mcp/api-server/src/ArdaNova.API/Controllers/TreasuryController.cs",
+          "ardanova-backend-api-mcp/api-server/src/ArdaNova.Application/Services/Implementations/ProjectTokenService.cs",
+          "ardanova-backend-api-mcp/api-server/src/ArdaNova.API/Controllers/ProjectTokensController.cs",
+          "ardanova-backend-api-mcp/api-server/src/ArdaNova.API/Controllers/AdminAzoaBindingController.cs",
+          "ardanova-backend-api-mcp/api-server/src/ArdaNova.Application/Services/Implementations/CommercialDocumentsService.cs",
+          "ardanova-backend-api-mcp/api-server/src/ArdaNova.API/Controllers/CommercialDocumentsController.cs",
+          "ardanova-client/src/server/api/routers/money.ts",
+          {
+            "path": "ardanova-backend-api-mcp/api-server/src/ArdaNova.Application/Common/AdminMoneySwitches.cs",
+            "status": "future"
+          },
+          {
+            "path": "ardanova-backend-api-mcp/api-server/tests/ArdaNova.API.Tests/Flows/AdminLedgerGuardFlowTests.cs",
+            "status": "future"
+          }
+        ],
+        "reads": [
+          "ardanova-client/src/server/api/routers/treasury.ts",
+          "ardanova-client/prisma/schema.prisma"
+        ],
+        "flow_tests": [
+          "Admin funding-inflow, apply-index-return, trust-protection and issuer invoice pay with switches absent: refused, and treasury/payout/invoice rows in real Postgres unchanged",
+          "Unbind with an open EconomicSettlement row: refused, binding unchanged; with none: succeeds",
+          "createInvoice input schema rejects a client fee"
+        ],
+        "depends_on": []
+      },
+      {
+        "id": "member-surface-honesty",
+        "phase": 1,
+        "model": "sonnet",
+        "merge": "self_merge_on_green_sweep",
+        "review": "/code-review",
+        "task": "SimulationNotice reads the backend economy mode the way the home banner does (lib/health/economy-mode.ts), so /news, /notes, /patterns stop hard-coding 'ECONOMY: SIMULATED'. getArdaBalance for a no-account member: backend returns a typed setup code instead of 400; router maps it; UI shows setup-needed. Delete the dormant lib/azoa-sdk read client (no importers). settings/payouts copy matches first-party payout setup at AZOA. add-funds copy for account_holder_required no longer says 'finish setting up' in-app. No copy hard-codes a lock period; render server dates only. Apply C:/Users/atooz/.gemini/UI-UX-guidance.md. Closes G-12, G-27 (copy half).",
+        "owns": [
+          "ardanova-client/src/components/brand/simulation-notice.tsx",
+          {
+            "path": "ardanova-client/src/components/brand/simulation-notice.test.tsx",
+            "status": "future"
+          },
+          "ardanova-client/src/server/api/routers/token-balances.ts",
+          "ardanova-backend-api-mcp/api-server/src/ArdaNova.API/Controllers/TokenBalanceController.cs",
+          "ardanova-backend-api-mcp/api-server/src/ArdaNova.Application/Services/Implementations/TokenBalanceService.cs",
+          "ardanova-client/src/lib/azoa-sdk/client.ts",
+          "ardanova-client/src/lib/azoa-sdk/queries.ts",
+          "ardanova-client/src/lib/azoa-sdk/queries.test.ts",
+          "ardanova-client/src/lib/azoa-sdk/types.ts",
+          "ardanova-client/src/app/settings/payouts/page.tsx",
+          "ardanova-client/src/lib/commerce/on-ramp-status.ts",
+          "ardanova-client/env.example"
+        ],
+        "reads": [
+          "ardanova-client/src/lib/health/economy-mode.ts",
+          "ardanova-client/src/components/brand/economy-banner.tsx",
+          "ardanova-client/src/app/news/page.tsx",
+          "ardanova-client/src/app/notes/page.tsx",
+          "ardanova-client/src/app/patterns/page.tsx",
+          "ardanova-client/src/lib/azoa-money/money-gate.tsx"
+        ],
+        "flow_tests": [
+          "Render /news with the health read answering simulated, live and unreachable: notice text follows the mode (fetch faked at the process edge only)",
+          "tokenBalances.getArdaBalance through the real router + BaseApiClient with the API answering the no-account code: caller sees setup-needed, not an error"
+        ],
+        "depends_on": []
+      },
+      {
+        "id": "quality-gate-truth",
+        "phase": 1,
+        "model": "sonnet",
+        "merge": "self_merge_on_green_sweep",
+        "review": "/code-review",
+        "task": "Make the two failing tests in server/auth/config.test.ts hermetic (no dependence on the developer env) or delete them with a reason. AzoaGoldenPathE2ETests: report Skip explicitly when AZOA_E2E is unset (no early-return pass), provision via PUT /api/tenant/custodial-accounts/{id} instead of POST /api/user/register, allocate with IssueUnits not Mint. Replace the formerly hollow destination-setup test in MoneyRefusalCodeTests with one proving the controller never calls the node. Closes G-17 (test half), BE-L5.",
+        "owns": [
+          "ardanova-client/src/server/auth/config.test.ts",
+          "ardanova-client/src/server/auth/config.ts",
+          "ardanova-backend-api-mcp/api-server/tests/ArdaNova.Application.Tests/E2E/AzoaGoldenPathE2ETests.cs",
+          "ardanova-backend-api-mcp/api-server/tests/run-azoa-e2e.ps1",
+          "ardanova-backend-api-mcp/api-server/tests/E2E/README.md",
+          "ardanova-backend-api-mcp/api-server/tests/ArdaNova.API.Tests/Controllers/MoneyRefusalCodeTests.cs"
+        ],
+        "reads": [
+          "ardanova-client/src/server/auth/AGENTS.md",
+          ".github/workflows/ardanova-client-image.yml"
+        ],
+        "flow_tests": [
+          "config.test.ts passes with an empty env and with the CI env",
+          "dotnet test lists the golden path as Skipped, not Passed, without AZOA_E2E"
+        ],
+        "depends_on": []
+      },
+      {
+        "id": "uxqa-ready-member",
+        "phase": 1,
+        "model": "sonnet",
+        "merge": "self_merge_on_green_sweep",
+        "review": "/code-review",
+        "task": "Produce a seeded QA member WITH a claimed AZOA account on the test node via the existing handoff flow (an operator performs the first-party claim on AZOA; this slice writes the procedure, a persona and the check). Add a uxqa check that, signed in as that member, reaches the 'ready' payout branch and asserts the reduced four-field status renders (available, accountOpened, readyToReceive, statusMessage). Record in uxqa/RUNBOOK.md whether a declined/expired handoff can restart on the test node (input to handoff-restartable). Closes G-18; verifies AN-1 live.",
+        "owns": [
+          "uxqa/adapter/adapter.mjs",
+          "uxqa/adapter/wait-deploy.mjs",
+          "uxqa/passes/00-setup/personas.json",
+          {
+            "path": "uxqa/checks/02-ready-payout.check.mjs",
+            "status": "future"
+          },
+          "uxqa/RUNBOOK.md",
+          "QA-TESTING-CHECKLIST.md"
+        ],
+        "reads": [
+          "uxqa/study.md",
+          "uxqa/checks/01-cash-out-edges.check.mjs",
+          "ardanova-client/src/lib/azoa-money/screens.tsx"
+        ],
+        "flow_tests": [
+          "Signed-in uxqa run on the deployed build: ready member sees the cash-out form enabled with server figures; no-account member still sees setup-needed"
+        ],
+        "depends_on": []
+      },
+      {
+        "id": "mcp-tool-authority",
+        "phase": 1,
+        "model": "sonnet",
+        "merge": "held_for_review",
+        "review": "/security-review",
+        "task": "MCP mutating tools (activity_create, notification_create, streak_reset, referral_complete, mark_read) stop taking a caller-supplied user id as authority: remove them or make them read-only per Tools/AGENTS.md (discovery-only). Correct the AI client's MCP registry note listing escrow_*/swap_create/delegation_* tools that do not exist (grep the registry file at launch; add it to owns if outside AGENTS.md). Closes G-14.",
+        "owns": [
+          "ardanova-backend-api-mcp/api-server/src/ArdaNova.MCP/Tools/AGENTS.md",
+          "ardanova-backend-api-mcp/api-server/src/ArdaNova.MCP/Tools/ActivityTools.cs",
+          "ardanova-backend-api-mcp/api-server/src/ArdaNova.MCP/Tools/GamificationExtendedTools.cs",
+          "ardanova-backend-api-mcp/api-server/src/ArdaNova.MCP/Tools/NotificationTools.cs",
+          "ardanova-ai-client/AGENTS.md"
+        ],
+        "reads": [
+          "ardanova-backend-api-mcp/api-server/src/ArdaNova.MCP/Program.cs"
+        ],
+        "flow_tests": [
+          "The MCP tool list from the real host builder contains no mutating tool that accepts a userId argument"
+        ],
+        "depends_on": []
+      },
+      {
+        "id": "docs-truth",
+        "phase": 1,
+        "model": "haiku",
+        "merge": "self_merge_on_green_sweep",
+        "review": "/code-review (docs)",
+        "task": "Contract: add ArdaNova's AZOA partner identity (sub-product, broker binding suffix ARDANOVA), the F-R5-1 reduced tenant payout status, and the real provisioning route (PUT /api/tenant/custodial-accounts/{id}) per AZOA spec 21.3 item 3; note that the orchestrator byte-copies it to AZOA. 09-tokenomics spec: mark the direct Stripe Connect interface (~844-869) superseded. product-guidelines.md:47: strike the dividends claim (Q14 default). Middleware/AGENTS.md: remove the Stripe-ingress paragraph. Delete stale error_report.txt. Add OKF frontmatter to touched conductor files lacking it. Closes G-24.",
+        "owns": [
+          "conductor/ARDANOVA-AZOA-INTEGRATION-CONTRACT.md",
+          "conductor/tracks/09-tokenomics/spec.md",
+          "conductor/product-guidelines.md",
+          "ardanova-backend-api-mcp/api-server/src/ArdaNova.API/Middleware/AGENTS.md",
+          "error_report.txt"
+        ],
+        "reads": [
+          "C:/Users/atooz/Programming/_content-wt/azoa-commerce-rev5-1/conductor/tracks/marketplace-commerce_20261128/spec.md"
+        ],
+        "flow_tests": [],
+        "depends_on": []
+      },
+      {
+        "id": "money-schema",
+        "phase": 2,
+        "model": "opus",
+        "merge": "held_for_review",
+        "review": "/code-review high + migration rehearsal on a scratch DB",
+        "task": "ONE additive migration (the only schema writer in this track): CashOutRecord (userId, requestKey unique per user, amountMinorUnits BigInt, state, nodeIntentId, timestamps); REVERSED on FundingIntentStatus and PayoutStatus plus reversal reason/receipt columns; DisclosureVersion registry and DisclosureAcknowledgement (userId, scope, version, acceptedAt); HoldOpenIntent; idempotency key on manual treasury entries. Regenerate DBML/Zod/C# (npm run generate:dbml && npm run generate:csharp) and commit the artifacts CI asserts. Rehearse on a scratch copy.",
+        "owns": [
+          "ardanova-client/prisma/schema.prisma",
+          {
+            "path": "ardanova-client/prisma/migrations/20261201000000_production_readiness_money_records/migration.sql",
+            "status": "future"
+          },
+          "ardanova-client/src/lib/zod/",
+          "ardanova-backend-api-mcp/api-server/src/ArdaNova.Domain/Models/",
+          "ardanova-backend-api-mcp/api-server/src/ArdaNova.Infrastructure/Data/ArdaNovaDbContext.cs",
+          "ardanova-backend-api-mcp/api-server/src/ArdaNova.Infrastructure/Data/GeneratedModelConfigurations.cs"
+        ],
+        "reads": [
+          "ardanova-client/prisma/migrations/"
+        ],
+        "flow_tests": [
+          "prisma migrate deploy on an empty DB and on a copy of staging's schema both succeed; EF round-trips a CashOutRecord and a DisclosureAcknowledgement against real Postgres"
+        ],
+        "depends_on": [
+          "ext:ops-migrations"
+        ]
+      },
+      {
+        "id": "observability",
+        "phase": 2,
+        "model": "sonnet",
+        "merge": "self_merge_on_green_sweep",
+        "review": "/code-review (no secret, actor assertion or API key reaches a log line)",
+        "task": "Request logging (method, route template, status, duration, correlation id; never headers or bodies) and an X-Correlation-Id middleware in the API; BFF BaseApiClient sends one per call and logs it on failure; /ready reports pending-migration count; unhandled exceptions go to one reporter interface (structured log + operator alert webhook; vendor is owner Q15). Closes G-16.",
+        "owns": [
+          "ardanova-backend-api-mcp/api-server/src/ArdaNova.API/Program.cs",
+          {
+            "path": "ardanova-backend-api-mcp/api-server/src/ArdaNova.API/Middleware/CorrelationIdMiddleware.cs",
+            "status": "future"
+          },
+          {
+            "path": "ardanova-backend-api-mcp/api-server/src/ArdaNova.API/Middleware/RequestLoggingMiddleware.cs",
+            "status": "future"
+          },
+          "ardanova-backend-api-mcp/api-server/src/ArdaNova.API/Middleware/AGENTS.md",
+          "ardanova-client/src/lib/api/base-client.ts",
+          {
+            "path": "ardanova-backend-api-mcp/api-server/tests/ArdaNova.API.Tests/Middleware/RequestLoggingTests.cs",
+            "status": "future"
+          }
+        ],
+        "reads": [
+          "ardanova-client/src/server/actor-assertion.ts"
+        ],
+        "flow_tests": [
+          "A request through the real pipeline emits one log line with the caller's correlation id; a request without one gets a generated id echoed in the response header",
+          "A captured log of a money POST contains no X-Api-Key, X-Ardanova-Actor or body bytes"
+        ],
+        "depends_on": [
+          "ext:ops-migrations",
+          "docs-truth"
+        ]
+      },
+      {
+        "id": "ci-gates",
+        "phase": 2,
+        "model": "sonnet",
+        "merge": "self_merge_on_green_sweep",
+        "review": "/code-review",
+        "task": "typecheck runs prisma generate first so a fresh worktree is clean; dotnet test fails on an unexpected skip count (allow-list the live-node E2E); npm audit and dotnet vulnerable-package checks for both tiers at high; weekly scheduled AZOA submodule drift job. Closes G-17 (gate half).",
+        "owns": [
+          ".github/workflows/ardanova-client-image.yml",
+          "ardanova-client/package.json",
+          "ardanova-client/scripts/frontend-release-check.mjs"
+        ],
+        "reads": [],
+        "flow_tests": [
+          "git worktree add + npm ci + npm run typecheck is clean on a fresh tree (once, in the sweep)"
+        ],
+        "depends_on": [
+          "ext:ops-migrations",
+          "quality-gate-truth"
+        ]
+      },
+      {
+        "id": "key-rotation-guard",
+        "phase": 2,
+        "model": "opus",
+        "merge": "held_for_review",
+        "review": "/security-review + /code-review high",
+        "task": "Value-key rotation cannot double-settle: when Azoa:ValueKeyFingerprint mismatches the running key and any settlement is PENDING_DISPATCH/SUBMITTED/AWAITING_RECONCILIATION, the outbox stops dispatching and stops trusting typed NOT_FOUND for it (park + operator alert) instead of logging only. Opt hold, fiat-session and cash-out reads into typed NOT_FOUND (contract 12.0.3). Closes G-10, BE-L1, BE-L2, contract A9/A10.",
+        "owns": [
+          "ardanova-backend-api-mcp/api-server/src/ArdaNova.Infrastructure/Azoa/AzoaExchangeProof.cs",
+          "ardanova-backend-api-mcp/api-server/src/ArdaNova.Application/Services/Implementations/EconomicOutboxDispatchService.cs",
+          "ardanova-backend-api-mcp/api-server/src/ArdaNova.Infrastructure/Azoa/AzoaHoldClient.cs",
+          "ardanova-backend-api-mcp/api-server/src/ArdaNova.Infrastructure/Azoa/AzoaFiatRailGateway.cs",
+          "ardanova-backend-api-mcp/api-server/src/ArdaNova.Infrastructure/Azoa/AzoaSettlementGateway.cs",
+          {
+            "path": "ardanova-backend-api-mcp/api-server/tests/ArdaNova.Application.Tests/Flows/KeyRotationParkFlowTests.cs",
+            "status": "future"
+          }
+        ],
+        "reads": [
+          "ardanova-backend-api-mcp/api-server/src/ArdaNova.Infrastructure/Azoa/AzoaExchangeClient.cs",
+          "conductor/ARDANOVA-AZOA-INTEGRATION-CONTRACT.md"
+        ],
+        "flow_tests": [
+          "Real outbox on Postgres, fake node: fingerprint mismatch with an open settlement -> no dispatch, parked, alert sent; once it matches -> dispatch resumes with the same key and bytes",
+          "Untyped 404 on a hold read is unconfirmed; typed NOT_FOUND is absence"
+        ],
+        "depends_on": [
+          "money-kill-switches"
+        ]
+      },
+      {
+        "id": "release-mandate-client",
+        "phase": 2,
+        "model": "opus",
+        "merge": "held_for_review",
+        "review": "/code-review high (money path); deadline 2026-12-23",
+        "task": "Contract A16 / ledger P4-04: create a release mandate (api/hold-release-mandates) for each matured worker window with a stable key per window, behind Azoa:EnableReleaseMandates (absent = off). If AZOA's route is not live, ship dark against the contract and record the miss in RUNBOOK. Closes G-11.",
+        "owns": [
+          {
+            "path": "ardanova-backend-api-mcp/api-server/src/ArdaNova.Infrastructure/Azoa/AzoaReleaseMandateClient.cs",
+            "status": "future"
+          },
+          {
+            "path": "ardanova-backend-api-mcp/api-server/src/ArdaNova.Application/Services/Implementations/ReleaseMandateService.cs",
+            "status": "future"
+          },
+          {
+            "path": "ardanova-backend-api-mcp/api-server/src/ArdaNova.Application/Services/Interfaces/IReleaseMandateService.cs",
+            "status": "future"
+          },
+          "ardanova-backend-api-mcp/api-server/src/ArdaNova.Application/DependencyInjection.cs",
+          {
+            "path": "ardanova-backend-api-mcp/api-server/tests/ArdaNova.Application.Tests/Flows/ReleaseMandateFlowTests.cs",
+            "status": "future"
+          }
+        ],
+        "reads": [
+          "ardanova-backend-api-mcp/api-server/src/ArdaNova.Infrastructure/DependencyInjection.cs",
+          "ardanova-backend-api-mcp/api-server/src/ArdaNova.Infrastructure/Azoa/AzoaHoldClient.cs"
+        ],
+        "flow_tests": [
+          "Matured window on real Postgres, fake node: one mandate POST with the window key; a re-run sends the same key and bytes; an immature window sends nothing"
+        ],
+        "depends_on": [
+          "money-kill-switches"
+        ]
+      },
+      {
+        "id": "handoff-restartable",
+        "phase": 2,
+        "model": "sonnet",
+        "merge": "held_for_review",
+        "review": "/security-review (account takeover surface)",
+        "task": "Handoff idempotency key per attempt (not constant per user) so a declined/expired handoff can restart; accept real email delivery as well as operator_stub. First confirm with gated-commerce that AN-2 does not already cover this; drop the slice if it does. Closes G-20.",
+        "owns": [
+          "ardanova-backend-api-mcp/api-server/src/ArdaNova.Infrastructure/Azoa/AzoaCustodialAccountGateway.cs",
+          "ardanova-backend-api-mcp/api-server/src/ArdaNova.Application/Services/Implementations/AzoaAccountHandoffService.cs",
+          {
+            "path": "ardanova-backend-api-mcp/api-server/tests/ArdaNova.Application.Tests/Flows/HandoffRestartFlowTests.cs",
+            "status": "future"
+          }
+        ],
+        "reads": [
+          "uxqa/RUNBOOK.md"
+        ],
+        "flow_tests": [
+          "Declined handoff then a new attempt sends a different key; a retried attempt sends the same key; delivery=email accepted"
+        ],
+        "depends_on": [
+          "uxqa-ready-member"
+        ]
+      },
+      {
+        "id": "ops-restore-drill",
+        "phase": 2,
+        "model": "sonnet",
+        "merge": "self_merge_on_green_sweep",
+        "review": "/code-review (runbook)",
+        "task": "Verify Railway backups exist, restore one into a scratch database, record time-to-restore; write deploy, rollback (previous image digest), migrate, restore and 'switch money off' procedures into the conductor/RUNBOOK.md current-state block. Closes G-15 (backup half).",
+        "owns": [
+          "conductor/RUNBOOK.md"
+        ],
+        "reads": [
+          "railway.toml"
+        ],
+        "flow_tests": [],
+        "depends_on": [
+          "ext:ops-migrations"
+        ]
+      },
+      {
+        "id": "security-track-closeout",
+        "phase": 2,
+        "model": "sonnet",
+        "merge": "held_for_review",
+        "review": "/security-review",
+        "task": "Verify, close or finish the P0 security tracks (user-directory-privacy, backend-authz-hardening_20261017, api-path-segment-safety): each acceptance criterion checked against code with a citation; remaining work done or descoped.",
+        "owns": {
+          "confidence": "none",
+          "unpartitioned": "files depend on what the audit finds; run /slice recon at launch"
+        },
+        "reads": [
+          "conductor/tracks/user-directory-privacy/spec.md",
+          "conductor/tracks/backend-authz-hardening_20261017/spec.md",
+          "conductor/tracks/api-path-segment-safety/spec.md"
+        ],
+        "flow_tests": [
+          "Unauthenticated user.getAll returns no email/phone (real router)"
+        ],
+        "depends_on": [
+          "mcp-tool-authority"
+        ]
+      },
+      {
+        "id": "cashout-durable-record",
+        "phase": 3,
+        "model": "opus",
+        "merge": "held_for_review",
+        "review": "/security-review + /code-review high (money path)",
+        "task": "Write a CashOutRecord before the withdraw POST (durable-before-call), adopt the node intent id after, and serve 'your cash-out in flight' from the server so a cleared browser cannot start a second withdrawal with a new key while one is unresolved. Client transport resumes from the server record. Delete PayoutService.RequestPayoutAsync (no production caller). Closes G-01, G-21, ledger P5-30.",
+        "owns": [
+          "ardanova-backend-api-mcp/api-server/src/ArdaNova.Application/Services/Implementations/PayoutService.cs",
+          "ardanova-backend-api-mcp/api-server/src/ArdaNova.Application/Services/Interfaces/IPayoutService.cs",
+          {
+            "path": "ardanova-backend-api-mcp/api-server/src/ArdaNova.Application/Services/Implementations/CashOutRecordStore.cs",
+            "status": "future"
+          },
+          "ardanova-client/src/lib/azoa-money/transport.ts",
+          "ardanova-client/src/lib/azoa-money/storage.ts",
+          "ardanova-client/src/lib/azoa-money/transport.test.ts",
+          "ardanova-client/src/server/api/routers/payouts.ts",
+          {
+            "path": "ardanova-backend-api-mcp/api-server/tests/ArdaNova.API.Tests/Flows/CashOutRecordFlowTests.cs",
+            "status": "future"
+          }
+        ],
+        "reads": [
+          "ardanova-backend-api-mcp/api-server/src/ArdaNova.Infrastructure/Azoa/AzoaCashOutClient.cs",
+          "ardanova-backend-api-mcp/api-server/src/ArdaNova.API/Controllers/PayoutsController.cs"
+        ],
+        "flow_tests": [
+          "Real Postgres, fake node: withdraw times out -> record stays open; a second withdraw with a NEW key while open is refused; the same key replays the same bytes",
+          "Node later shows the payout -> record adopts it; history shows one cash-out",
+          "Empty browser storage resumes the open record from the server"
+        ],
+        "depends_on": [
+          "money-schema",
+          "money-kill-switches"
+        ]
+      },
+      {
+        "id": "disclosure-acks-server",
+        "phase": 3,
+        "model": "sonnet",
+        "merge": "held_for_review",
+        "review": "/code-review high",
+        "task": "Server-side disclosure version registry; the sponsor's acknowledgement recorded server-side (version, time) before a funding intent is accepted; unknown or superseded version refused with a typed code; the invest page reads the current version from the server, not a client constant. Closes G-04 (acks half).",
+        "owns": [
+          "ardanova-backend-api-mcp/api-server/src/ArdaNova.Application/Services/Implementations/FundingIntentService.cs",
+          {
+            "path": "ardanova-backend-api-mcp/api-server/src/ArdaNova.Application/Services/Implementations/DisclosureRegistry.cs",
+            "status": "future"
+          },
+          "ardanova-client/src/app/projects/[slug]/invest/page.tsx",
+          "ardanova-client/src/lib/commerce/sponsorship-request.ts",
+          "ardanova-client/src/server/api/routers/funding-intent.ts",
+          "ardanova-client/src/lib/api/ardanova/endpoints/funding-intents.ts",
+          {
+            "path": "ardanova-backend-api-mcp/api-server/tests/ArdaNova.API.Tests/Flows/DisclosureAckFlowTests.cs",
+            "status": "future"
+          }
+        ],
+        "reads": [
+          "ardanova-backend-api-mcp/api-server/src/ArdaNova.Domain/Policies/FinancialAuthorizationPolicy.cs"
+        ],
+        "flow_tests": [
+          "Sponsorship with a stale version: refused, no FundingIntent row; with the current version: one acknowledgement row and one intent"
+        ],
+        "depends_on": [
+          "money-schema",
+          "money-kill-switches"
+        ]
+      },
+      {
+        "id": "hold-and-mirror-integrity",
+        "phase": 3,
+        "model": "opus",
+        "merge": "held_for_review",
+        "review": "/code-review high (money path)",
+        "task": "Write a HoldOpenIntent before the node hold and adopt after; a sweeper reconciles orphans by key. DistributeAsync and award release update the TokenBalance mirror in one transaction with the node-confirmed leg, never ahead of it. Closes G-08, G-09.",
+        "owns": [
+          "ardanova-backend-api-mcp/api-server/src/ArdaNova.Application/Services/Implementations/ProjectTokenService.cs",
+          "ardanova-backend-api-mcp/api-server/src/ArdaNova.Application/Services/Implementations/TokenBalanceService.cs",
+          {
+            "path": "ardanova-backend-api-mcp/api-server/src/ArdaNova.Application/Services/Implementations/HoldOrphanSweeper.cs",
+            "status": "future"
+          },
+          {
+            "path": "ardanova-backend-api-mcp/api-server/tests/ArdaNova.Application.Tests/Flows/HoldOrphanFlowTests.cs",
+            "status": "future"
+          }
+        ],
+        "reads": [
+          "ardanova-backend-api-mcp/api-server/src/ArdaNova.Infrastructure/Azoa/AzoaHoldClient.cs"
+        ],
+        "flow_tests": [
+          "Fault injected after the node hold, before the local row: sweeper adopts the hold by key; no double hold on redelivery",
+          "Node release fails: mirror balance unchanged"
+        ],
+        "depends_on": [
+          "money-schema",
+          "admin-ledger-guards",
+          "member-surface-honesty"
+        ]
+      },
+      {
+        "id": "reversal-channel",
+        "phase": 3,
+        "model": "opus",
+        "merge": "held_for_review",
+        "review": "/security-review + /code-review high + critic (design)",
+        "task": "Design (in Services/Implementations/AGENTS.md) and build behind Azoa:EnableReversals (absent = off): read refund/chargeback/payout-reversal outcomes from what AZOA exposes (receipt reads), move FundingIntent/PayoutRequest to REVERSED with a compensating local debit, plus a refund/expiry path for a raise that never completes. Who absorbs the loss is owner Q7: record the shortfall and alert, never guess. Closes G-02, G-22.",
+        "owns": [
+          "ardanova-backend-api-mcp/api-server/src/ArdaNova.Application/Services/Implementations/ProjectGateService.cs",
+          {
+            "path": "ardanova-backend-api-mcp/api-server/src/ArdaNova.Application/Services/Implementations/ReversalService.cs",
+            "status": "future"
+          },
+          "ardanova-backend-api-mcp/api-server/src/ArdaNova.Application/Services/Implementations/AGENTS.md",
+          {
+            "path": "ardanova-backend-api-mcp/api-server/tests/ArdaNova.Application.Tests/Flows/ReversalFlowTests.cs",
+            "status": "future"
+          }
+        ],
+        "reads": [
+          "ardanova-backend-api-mcp/api-server/src/ArdaNova.Application/Services/Implementations/FundingIntentService.cs",
+          "ardanova-backend-api-mcp/api-server/src/ArdaNova.Application/Services/Implementations/PayoutService.cs"
+        ],
+        "flow_tests": [
+          "Switch off: a reversal outcome is recorded and alerted, balances untouched",
+          "Switch on (test only): a confirmed sponsorship reversed -> REVERSED, compensating debit, idempotent on re-read"
+        ],
+        "depends_on": [
+          "cashout-durable-record",
+          "disclosure-acks-server"
+        ]
+      },
+      {
+        "id": "ux-states-sweep",
+        "phase": 4,
+        "model": "sonnet",
+        "merge": "self_merge_on_green_sweep",
+        "review": "/code-review + designer pass against UI-UX-guidance.md",
+        "task": "Every reachable route has loading, empty and error states and no dead end; wire shouldRetryQuery globally (the ~10 s 404 stall); axe serious/critical to zero on the uxqa route set; keyboard-only money flows at 390 px.",
+        "owns": {
+          "confidence": "none",
+          "unpartitioned": "53 routes; partition by route group with /slice at launch against the then-current HEAD"
+        },
+        "reads": [
+          "C:/Users/atooz/.gemini/UI-UX-guidance.md",
+          "conductor/tracks/design-loop4-followups_20261018/spec.md"
+        ],
+        "flow_tests": [
+          "uxqa signed-out and signed-in passes: friction and axe counts recorded; zero dead ends"
+        ],
+        "depends_on": [
+          "member-surface-honesty",
+          "cashout-durable-record",
+          "disclosure-acks-server"
+        ]
+      },
+      {
+        "id": "public-project-preview",
+        "phase": 4,
+        "model": "sonnet",
+        "merge": "self_merge_on_green_sweep",
+        "review": "/code-review + /security-review (public projection)",
+        "task": "Signed-out visitors can read a public project preview (uxqa S-05/F2) through a public DTO exposing no member PII; sign-in only for actions.",
+        "owns": {
+          "confidence": "none",
+          "unpartitioned": "project page, router and a .NET public projection; compute at launch"
+        },
+        "reads": [
+          "uxqa/study.md"
+        ],
+        "flow_tests": [
+          "Signed-out GET of a public project renders title, summary, progress; no email/phone in the payload"
+        ],
+        "depends_on": [
+          "security-track-closeout"
+        ]
+      },
+      {
+        "id": "real-node-e2e-gate",
+        "phase": 5,
+        "model": "sonnet",
+        "merge": "self_merge_on_green_sweep",
+        "review": "/code-review",
+        "task": "Pre-release gate: golden path against a local AZOA node (Simulated chain, Stripe TEST mode only), run on demand before a release tag, result recorded in RUNBOOK. Not on every PR. Closes G-19.",
+        "owns": [
+          "ardanova-backend-api-mcp/api-server/tests/ArdaNova.Application.Tests/E2E/AzoaGoldenPathE2ETests.cs",
+          "ardanova-backend-api-mcp/api-server/tests/run-azoa-e2e.ps1",
+          "ardanova-backend-api-mcp/api-server/tests/E2E/README.md",
+          {
+            "path": ".github/workflows/pre-release-e2e.yml",
+            "status": "future"
+          }
+        ],
+        "reads": [
+          "conductor/tracks/mvp-tandem-demo_20261024/spec.md"
+        ],
+        "flow_tests": [
+          "Golden path green against a real local node: provision -> add funds (test card) -> sponsor -> sale -> cash-out request"
+        ],
+        "depends_on": [
+          "quality-gate-truth",
+          "ci-gates",
+          "cashout-durable-record"
+        ]
+      },
+      {
+        "id": "track-reconciliation",
+        "phase": 5,
+        "model": "haiku",
+        "merge": "self_merge_on_green_sweep",
+        "review": "/code-review (docs)",
+        "task": "Every track in conductor/tracks.md closed with evidence, descoped with a reason, or listed post-launch with an owner (D12). Update this track's partitions with what landed.",
+        "owns": [
+          "conductor/tracks.md",
+          "conductor/tracks/production-readiness_20261130/metadata.json"
+        ],
+        "reads": [
+          "conductor/tracks/"
+        ],
+        "flow_tests": [],
+        "depends_on": [
+          "ux-states-sweep",
+          "public-project-preview",
+          "real-node-e2e-gate",
+          "reversal-channel",
+          "hold-and-mirror-integrity",
+          "ops-restore-drill",
+          "observability",
+          "key-rotation-guard",
+          "release-mandate-client",
+          "handoff-restartable",
+          "admin-ledger-guards",
+          "docs-truth"
+        ]
+      },
+      {
+        "id": "legacy-signer-removal",
+        "phase": 6,
+        "model": "haiku",
+        "merge": "held_for_review",
+        "review": "/code-review",
+        "gate": "owner answers Q11 (delete the legacy signer and empty contracts/ folders)",
+        "task": "Delete the quarantined Legacy Algorand provider, its settings and tests, and the empty contracts/{escrow,exchange,governance,ico,tokens} stubs; keep contracts/azoa-upstream and rewrite contracts/README.md to say what remains; remove its registration from Infrastructure DependencyInjection.cs.",
+        "owns": [
+          "ardanova-backend-api-mcp/api-server/src/ArdaNova.Infrastructure/Algorand/",
+          "contracts/escrow/",
+          "contracts/exchange/",
+          "contracts/governance/",
+          "contracts/ico/",
+          "contracts/tokens/",
+          "contracts/README.md",
+          "ardanova-backend-api-mcp/api-server/tests/ArdaNova.Application.Tests/Services/AlgorandServiceTests.cs",
+          "ardanova-backend-api-mcp/api-server/tests/ArdaNova.Application.Tests/Services/LegacyProviderQuarantineTests.cs"
+        ],
+        "reads": [
+          "ardanova-backend-api-mcp/api-server/src/ArdaNova.Infrastructure/DependencyInjection.cs"
+        ],
+        "flow_tests": [
+          "Boot with Algorand:Provider=Legacy is refused with a clear message in every environment"
+        ],
+        "depends_on": [
+          "track-reconciliation"
+        ]
+      }
+    ],
+    "shared_writes": [
+      {
+        "path": "ardanova-backend-api-mcp/api-server/src/ArdaNova.Infrastructure/DependencyInjection.cs",
+        "owner": "money-kill-switches",
+        "reason": "release-mandate-client, key-rotation-guard and legacy-signer-removal register services here; each depends on money-kill-switches and edits it only after that merges"
+      },
+      {
+        "path": "ardanova-backend-api-mcp/api-server/src/ArdaNova.Application/Services/Implementations/FundingIntentService.cs",
+        "owner": "money-kill-switches",
+        "reason": "then disclosure-acks-server (phase 3), then reversal-channel hooks; serialised by depends_on"
+      },
+      {
+        "path": "ardanova-backend-api-mcp/api-server/src/ArdaNova.Application/Services/Implementations/ProjectTokenService.cs",
+        "owner": "admin-ledger-guards",
+        "reason": "phase 1 trust-protection region only; hold-and-mirror-integrity takes the file in phase 3"
+      },
+      {
+        "path": "ardanova-backend-api-mcp/api-server/src/ArdaNova.API/Middleware/AGENTS.md",
+        "owner": "docs-truth",
+        "reason": "observability adds middleware notes after docs-truth merges"
+      },
+      {
+        "path": "conductor/RUNBOOK.md",
+        "owner": "ops-restore-drill",
+        "reason": "other slices put findings in their PR body; ops-restore-drill and track-reconciliation write the file"
+      }
+    ],
+    "tripwires": [
+      "Only money-schema writes prisma/schema.prisma, migrations, or the generated Domain/Models, Zod and DbContext artifacts in this track.",
+      "No slice turns a money switch on in any environment, changes AZOA, or creates Stripe objects; base appsettings defaults stay off.",
+      "admin-ledger-guards reads its switches with absent = off and must not edit appsettings.json (owned by money-kill-switches).",
+      "Do not write any ext:ops-migrations locked path until it merges; re-check its real footprint with git log first.",
+      "Never edit conductor/tracks/gated-commerce-and-azoa-settlement/.",
+      "Switch refusals reuse payments_not_configured so the client and the azoa-sdk refusal mirror need no new code.",
+      "HEAD has moved since computed_at_commit whenever another lane merged: re-verify every owns list with a real grep before launching a wave."
+    ],
+    "integration_slice": "track-reconciliation"
+  }
+}
