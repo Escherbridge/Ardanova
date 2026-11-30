@@ -39,10 +39,6 @@ namespace ArdaNova.Application.Services.Interfaces
         bool Available,
         bool Opened,
         bool ReadyToReceive,
-        bool DetailsSubmitted,
-        int OutstandingRequirementCount,
-        string? SetupUrl,
-        DateTimeOffset? SetupUrlExpiresAt,
         string StatusMessage);
 
     /// <summary>One cash-out as the person sees it. No provider names, no chain words.</summary>

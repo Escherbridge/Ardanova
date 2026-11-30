@@ -162,7 +162,7 @@ describe("Arda money host transport", () => {
       outstandingRequirementCount: 1,
       setupUrl: "https://connect.stripe.com/secret",
       setupUrlExpiresAt: null,
-      statusMessage: "Continue on the secure account page.",
+      statusMessage: "Finish payout setup in AZOA.",
     }));
     const transport = createArdaMoneyTransport(host({ cashOutDestination }));
     expect(await transport.cashOut.beginDestinationSetup()).toMatchObject({
@@ -174,6 +174,26 @@ describe("Arda money host transport", () => {
       ok: true,
       value: { setupUrl: null },
     });
+  });
+  it("shows a reduced partner status as-is: rail off stays unavailable, not ready stays not ready", async () => {
+    const answers = [
+      { available: false, opened: true, readyToReceive: false, statusMessage: "Paused." },
+      { available: true, opened: true, readyToReceive: true, statusMessage: "Ready." },
+    ];
+    for (const answer of answers) {
+      const transport = createArdaMoneyTransport(
+        host({ cashOutDestination: async () => answer }),
+      );
+      expect(await transport.cashOut.destination()).toMatchObject({
+        ok: true,
+        value: {
+          available: answer.available,
+          readyToReceive: answer.readyToReceive,
+          accountOpened: true,
+          outstandingRequirementCount: 0,
+        },
+      });
+    }
   });
   it("keeps a thrown access refusal separate from proof of a money outcome", async () => {
     const transport = createArdaMoneyTransport(

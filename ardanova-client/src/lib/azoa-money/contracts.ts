@@ -109,10 +109,6 @@ export const destinationSchema = z.object({
   available: z.boolean(),
   opened: z.boolean(),
   readyToReceive: z.boolean(),
-  detailsSubmitted: z.boolean(),
-  outstandingRequirementCount: minorUnits,
-  setupUrl: z.string().nullable(),
-  setupUrlExpiresAt: z.string().nullable(),
   statusMessage: z.string(),
 });
 export const withdrawalSchema = z.object({

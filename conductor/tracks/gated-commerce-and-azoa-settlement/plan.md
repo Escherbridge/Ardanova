@@ -292,3 +292,10 @@ route only with a reviewed durable state machine that records a provider
 transfer idempotency key, reconciles signed provider completion/failure, and
 atomically finalizes or compensates the token lock; add crash-window and
 provider-replay acceptance evidence before any production activation.
+
+## AN-1 — Reduced payout-account status [done]
+
+ArdaNova accepts both AZOA payout-account status shapes: the full one and the partner's reduced
+`{available, accountOpened, readyToReceive, statusMessage}`. Mirrors AZOA marketplace-commerce rev 5
+finding F-R5-1. Details: `ardanova-backend-api-mcp/api-server/src/ArdaNova.Infrastructure/Azoa/AGENTS.md`
+§Payout-account status.

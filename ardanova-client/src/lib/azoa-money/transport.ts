@@ -222,9 +222,12 @@ export function createArdaMoneyTransport(
         result(
           () => host.cashOutDestination(),
           c.destinationSchema,
+          // AZOA no longer reports these to a partner; the SDK type still wants them.
           (value) => ({
             ...value,
             accountOpened: value.opened,
+            detailsSubmitted: value.readyToReceive,
+            outstandingRequirementCount: 0,
             setupUrl: null,
             setupUrlExpiresAt: null,
           }),
