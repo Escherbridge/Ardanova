@@ -108,6 +108,9 @@ public class FundingIntentServiceTests
             _unitOfWork.Object,
             _voids.Object,
             _leases.Object,
+            Mock.Of<IRepository<AssetDefinition>>(),
+            Mock.Of<IRepository<ProjectTokenPolicy>>(),
+            new FundingAuthorizationOptions(false),
             admission: admission);
 
     [Fact]

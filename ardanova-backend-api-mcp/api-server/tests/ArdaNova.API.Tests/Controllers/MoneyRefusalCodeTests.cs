@@ -605,7 +605,7 @@ public sealed class MoneyRefusalCodeTests
     [Fact]
     public async Task GetWithdrawAvailability_CashOutNotWired_MapsToPaymentsNotConfigured()
     {
-        var controller = new PayoutsController(new Mock<IPayoutService>().Object, cashOut: null)
+        var controller = new PayoutsController(new Mock<IPayoutService>().Object, cashOut: null, switches: new ArdaNova.Infrastructure.Azoa.MoneySwitches(true, true, true, true, true))
         {
             ControllerContext = new ControllerContext { HttpContext = HttpContextFor(UserId) },
         };
@@ -757,7 +757,10 @@ public sealed class MoneyRefusalCodeTests
             accounts.Object,
             configuration,
             environment.Object,
-            NullLogger<AddFundsController>.Instance)
+            NullLogger<AddFundsController>.Instance,
+            new ArdaNova.Infrastructure.Azoa.MoneySwitches(true, true, true, true, true),
+            new FundingAuthorizationOptions(false),
+            Mock.Of<IFundingAuthorizationFacts>())
         {
             ControllerContext = new ControllerContext { HttpContext = HttpContextFor(UserId) },
         };
@@ -804,7 +807,7 @@ public sealed class MoneyRefusalCodeTests
             cashOutNode: cashOutNode,
             userRepository: users.Object);
 
-        return new PayoutsController(payouts, payouts)
+        return new PayoutsController(payouts, payouts, new ArdaNova.Infrastructure.Azoa.MoneySwitches(true, true, true, true, true))
         {
             ControllerContext = new ControllerContext { HttpContext = HttpContextFor(UserId) },
         };

@@ -5,6 +5,7 @@ using ArdaNova.API.Middleware;
 using ArdaNova.Application.Common.Results;
 using ArdaNova.Application.DTOs;
 using ArdaNova.Application.Services.Interfaces;
+using ArdaNova.Infrastructure.Azoa;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
@@ -16,11 +17,17 @@ using Microsoft.AspNetCore.Mvc;
 public sealed class FundingIntentsController : ControllerBase
 {
     private const string IdempotencyHeader = "X-Idempotency-Key";
-    private readonly IFundingIntentService _fundingIntentService;
+    private const string SponsorshipOffMessage =
+        "Sponsorship isn't switched on for this site yet. Nothing was taken.";
 
-    public FundingIntentsController(IFundingIntentService fundingIntentService)
+    private readonly IFundingIntentService _fundingIntentService;
+    private readonly MoneySwitches _switches;
+
+    /// <param name="switches">The money off-switches; required, so a host that never registered them cannot start a controller.</param>
+    public FundingIntentsController(IFundingIntentService fundingIntentService, MoneySwitches switches)
     {
         _fundingIntentService = fundingIntentService;
+        _switches = switches;
     }
 
     /// <summary>Creates or replays an actor-owned checkout from a durable funding intent.</summary>
@@ -28,6 +35,13 @@ public sealed class FundingIntentsController : ControllerBase
     [HttpPost("checkout")]
     public async Task<IActionResult> CreateCheckout([FromBody] CreateFundingIntentDto request, CancellationToken ct)
     {
+        // Switch off: refuse before the service, so no row is written and the node is never asked.
+        if (!_switches.Sponsorship)
+        {
+            return StatusCode(StatusCodes.Status403Forbidden, MoneyRefusal.ToErrorBody(
+                MoneyRefusal.For(MoneyRefusalCodes.PaymentsNotConfigured, SponsorshipOffMessage)));
+        }
+
         if (!Request.Headers.TryGetValue(IdempotencyHeader, out var key) || key.Count != 1)
         {
             return BadRequest(MoneyRefusal.ToErrorBody(

@@ -2,6 +2,7 @@ namespace ArdaNova.Infrastructure.Azoa;
 
 using ArdaNova.Infrastructure.Algorand;
 using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
 
 /// <summary>
 /// Configuration for the shared/managed AZOA blockchain-node integration.
@@ -69,6 +70,15 @@ public class AzoaSettings
     /// </summary>
     public bool EnableFundingCheckout { get; set; }
 
+    /// <summary>Off-switch for selling project units back for funds (quote and accept). Default off.</summary>
+    public bool EnableSaleBack { get; set; }
+
+    /// <summary>Off-switch for sending funds to a member's bank (withdraw). Default off.</summary>
+    public bool EnableCashOut { get; set; }
+
+    /// <summary>Runs <c>FinancialAuthorizationPolicy.TryValidateFundingAuthorization</c> before a sponsorship is written. Default on.</summary>
+    public bool EnforceFundingAuthorization { get; set; } = true;
+
     /// <summary>
     /// Immutable identifier of the node authorized to settle collected funding.
     /// Configuration alone is insufficient; it must match the gateway capability.
@@ -129,16 +139,18 @@ public static class AzoaCredentialSelection
     public static string ResolveQuestKey(AzoaSettings settings, bool isProduction)
         => Resolve(settings.QuestApiKey, settings.TenantApiKey, isProduction);
 
+    /// <summary>Production requires every configured key of custody, value, quest and issuance to be distinct.</summary>
     public static bool AreCredentialsSeparated(
         string custodyApiKey,
         string valueApiKey,
         string questApiKey,
-        bool isProduction)
+        bool isProduction,
+        string issuanceApiKey = "")
     {
         if (!isProduction)
             return true;
 
-        var configured = new[] { custodyApiKey, valueApiKey, questApiKey }
+        var configured = new[] { custodyApiKey, valueApiKey, questApiKey, issuanceApiKey }
             .Where(key => !string.IsNullOrWhiteSpace(key))
             .ToArray();
         return configured.Distinct(StringComparer.Ordinal).Count() == configured.Length;
@@ -150,6 +162,71 @@ public static class AzoaCredentialSelection
             : isProduction
                 ? string.Empty
                 : legacyKey;
+}
+
+/// <summary>
+/// The four independent money off-switches, read once at boot. Each defaults off; see Azoa/AGENTS.md §Money switches.
+/// </summary>
+public sealed record MoneySwitches(bool Sponsorship, bool SaleBack, bool OnRamp, bool CashOut, bool AccountHandoff)
+{
+    public const string SponsorshipKey = "Azoa:EnableFundingCheckout";
+    public const string SaleBackKey = "Azoa:EnableSaleBack";
+    public const string OnRampKey = "Azoa:OnRamp:Enabled";
+    public const string CashOutKey = "Azoa:EnableCashOut";
+    public const string AccountHandoffKey = "Azoa:ClaimInvites:Enabled";
+
+    /// <summary>The fail-closed value of every switch; also what a caller that was never given switches must assume.</summary>
+    public static readonly MoneySwitches AllOff = new(false, false, false, false, false);
+
+    /// <summary>Anything but a literal true (absent, blank, malformed) reads as off.</summary>
+    public static MoneySwitches FromConfiguration(IConfiguration configuration)
+    {
+        ArgumentNullException.ThrowIfNull(configuration);
+        return new MoneySwitches(
+            IsOn(configuration[SponsorshipKey]),
+            IsOn(configuration[SaleBackKey]),
+            IsOn(configuration[OnRampKey]),
+            IsOn(configuration[CashOutKey]),
+            IsOn(configuration[AccountHandoffKey]));
+    }
+
+    private static bool IsOn(string? value) => bool.TryParse(value, out var parsed) && parsed;
+}
+
+/// <summary>
+/// Reads whether the platform payment asset exists, cached for a few seconds so the capabilities read stays cheap.
+/// </summary>
+public sealed class FundingAuthorizationFacts(IServiceScopeFactory scopes)
+    : ArdaNova.Application.Services.Implementations.IFundingAuthorizationFacts
+{
+    private static readonly TimeSpan CacheFor = TimeSpan.FromSeconds(15);
+    private readonly object _gate = new();
+    private DateTime _readAt = DateTime.MinValue;
+    private bool _present;
+
+    public async Task<bool> PlatformPaymentAssetPresentAsync(CancellationToken ct = default)
+    {
+        lock (_gate)
+        {
+            if (DateTime.UtcNow - _readAt < CacheFor)
+                return _present;
+        }
+
+        using var scope = scopes.CreateScope();
+        var assets = scope.ServiceProvider.GetRequiredService<ArdaNova.Application.Common.Interfaces.IRepository<ArdaNova.Domain.Models.Entities.AssetDefinition>>();
+        var candidates = await assets.FindAsync(
+            asset => asset.kind == ArdaNova.Domain.Models.Enums.AssetDefinitionKind.ECOSYSTEM_UTILITY
+                && asset.symbol == ArdaNova.Domain.Models.Entities.ProjectFundingUnits.Arda,
+            ct);
+        var present = ArdaNova.Application.Services.Implementations.FundingIntentService.SelectCurrentPaymentAsset(candidates) is not null;
+        lock (_gate)
+        {
+            _present = present;
+            _readAt = DateTime.UtcNow;
+        }
+
+        return present;
+    }
 }
 
 /// <summary>

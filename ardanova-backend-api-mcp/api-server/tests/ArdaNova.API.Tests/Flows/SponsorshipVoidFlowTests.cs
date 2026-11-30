@@ -639,7 +639,7 @@ public sealed partial class SponsorshipVoidFlowTests : IAsyncLifetime
             NullLogger<AzoaSettlementGateway>.Instance);
 
     private FundingIntentsController NewController(ArdaNovaDbContext context, HookedLeaseStore? leases)
-        => new(NewService(context, leases))
+        => new(NewService(context, leases), new MoneySwitches(true, true, true, true, true))
         {
             ControllerContext = new ControllerContext
             {
@@ -691,6 +691,9 @@ public sealed partial class SponsorshipVoidFlowTests : IAsyncLifetime
             new ArdaNova.Infrastructure.UnitOfWork.UnitOfWork(context),
             new Repository<FundingIntentVoid>(context),
             outboxLeases,
+            new Repository<AssetDefinition>(context),
+            new Repository<ProjectTokenPolicy>(context),
+            new FundingAuthorizationOptions(false),
             admission: _admission);
     }
 

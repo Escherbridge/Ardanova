@@ -144,7 +144,7 @@ public class FundingIntentsControllerTests
                 [new Claim(ClaimTypes.NameIdentifier, userId)],
                 "test")),
         };
-        return new FundingIntentsController(service)
+        return new FundingIntentsController(service, new ArdaNova.Infrastructure.Azoa.MoneySwitches(true, true, true, true, true))
         {
             ControllerContext = new ControllerContext { HttpContext = httpContext },
         };
