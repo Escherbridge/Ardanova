@@ -16,6 +16,8 @@ public static class ActorRateLimiting
     public const string TooManyRequestsMessage = "Too many requests. Try again shortly.";
     public const string AccountHandoffPolicy = "account-handoff";
     public const int AccountHandoffPermitsPerMinute = 6;
+    public const string AccountHandoffBeginPolicy = "account-handoff-begin";
+    public const int AccountHandoffBeginPermitsPerHour = 3;
 
     public static IServiceCollection AddArdaNovaActorRateLimiting(this IServiceCollection services, IConfiguration configuration)
     {
@@ -41,6 +43,16 @@ public static class ActorRateLimiting
                     {
                         PermitLimit = AccountHandoffPermitsPerMinute,
                         Window = TimeSpan.FromMinutes(1),
+                        QueueLimit = 0,
+                    })
+                    : RateLimitPartition.GetNoLimiter(string.Empty));
+            // A begin can mint a new 72 h handoff AZOA never supersedes, so it gets a much tighter hourly budget.
+            options.AddPolicy(AccountHandoffBeginPolicy, context =>
+                ActorAssertionMiddleware.TryGetActorId(context.User, out var actorId)
+                    ? RateLimitPartition.GetFixedWindowLimiter(actorId, _ => new FixedWindowRateLimiterOptions
+                    {
+                        PermitLimit = AccountHandoffBeginPermitsPerHour,
+                        Window = TimeSpan.FromHours(1),
                         QueueLimit = 0,
                     })
                     : RateLimitPartition.GetNoLimiter(string.Empty));

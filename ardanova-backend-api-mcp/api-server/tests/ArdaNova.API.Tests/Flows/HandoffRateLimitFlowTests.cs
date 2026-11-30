@@ -76,24 +76,37 @@ public sealed class HandoffRateLimitFlowTests : IAsyncLifetime
     }
 
     [Fact]
-    public async Task BeginsAndResendsShareOneBudgetPerMember_AndRefusedOnesNeverReachTheService()
+    public async Task BareBeginsHaveATightHourlyBudget_AndRefusedOnesNeverReachTheService()
     {
-        for (var i = 0; i < ActorRateLimiting.AccountHandoffPermitsPerMinute; i++)
+        for (var i = 0; i < ActorRateLimiting.AccountHandoffBeginPermitsPerHour; i++)
             (await Send(HttpMethod.Post, "/api/azoa/custodial-account/handoff", "busy-member-00001")).StatusCode
                 .Should().Be(HttpStatusCode.OK);
-        var begin = await Send(HttpMethod.Post, "/api/azoa/custodial-account/handoff", "busy-member-00001");
-        var resend = await Send(HttpMethod.Post, $"/api/azoa/custodial-account/handoff/{Requested}/resend", "busy-member-00001");
+        var fourth = await Send(HttpMethod.Post, "/api/azoa/custodial-account/handoff", "busy-member-00001");
 
-        begin.StatusCode.Should().Be(HttpStatusCode.TooManyRequests);
-        begin.Headers.RetryAfter.Should().NotBeNull();
-        resend.StatusCode.Should().Be(HttpStatusCode.TooManyRequests);
-        _handoff.Begins.Should().Be(ActorRateLimiting.AccountHandoffPermitsPerMinute);
+        fourth.StatusCode.Should().Be(HttpStatusCode.TooManyRequests);
+        fourth.Headers.RetryAfter.Should().NotBeNull();
+        _handoff.Begins.Should().Be(ActorRateLimiting.AccountHandoffBeginPermitsPerHour);
     }
 
     [Fact]
-    public async Task AnotherMemberIsUnaffected_AndReadsAreNotLimitedByTheHandoffBudget()
+    public async Task ResendsKeepTheirOwnPerMinuteBudget_UnaffectedByAnExhaustedBeginBudget()
     {
-        for (var i = 0; i < ActorRateLimiting.AccountHandoffPermitsPerMinute + 1; i++)
+        for (var i = 0; i < ActorRateLimiting.AccountHandoffBeginPermitsPerHour + 1; i++)
+            await Send(HttpMethod.Post, "/api/azoa/custodial-account/handoff", "busy-member-00003");
+        for (var i = 0; i < ActorRateLimiting.AccountHandoffPermitsPerMinute; i++)
+            (await Send(HttpMethod.Post, $"/api/azoa/custodial-account/handoff/{Requested}/resend", "busy-member-00003"))
+                .StatusCode.Should().Be(HttpStatusCode.OK);
+        var seventh = await Send(HttpMethod.Post, $"/api/azoa/custodial-account/handoff/{Requested}/resend", "busy-member-00003");
+
+        seventh.StatusCode.Should().Be(HttpStatusCode.TooManyRequests);
+        _handoff.Begins.Should().Be(
+            ActorRateLimiting.AccountHandoffBeginPermitsPerHour + ActorRateLimiting.AccountHandoffPermitsPerMinute);
+    }
+
+    [Fact]
+    public async Task AnotherMemberIsUnaffected_AndReadsAreNotLimitedByTheHandoffBudgets()
+    {
+        for (var i = 0; i < ActorRateLimiting.AccountHandoffBeginPermitsPerHour + 1; i++)
             await Send(HttpMethod.Post, "/api/azoa/custodial-account/handoff", "busy-member-00002");
 
         (await Send(HttpMethod.Post, "/api/azoa/custodial-account/handoff", "calm-member-00002")).StatusCode
@@ -106,7 +119,7 @@ public sealed class HandoffRateLimitFlowTests : IAsyncLifetime
     [Fact]
     public async Task CallersWithoutAnActorShareNoBucketAndCannotSpendAMembersAllowance()
     {
-        for (var i = 0; i < ActorRateLimiting.AccountHandoffPermitsPerMinute * 2; i++)
+        for (var i = 0; i < ActorRateLimiting.AccountHandoffBeginPermitsPerHour * 3; i++)
             (await Send(HttpMethod.Post, "/api/azoa/custodial-account/handoff", actor: null)).StatusCode
                 .Should().NotBe(HttpStatusCode.TooManyRequests);
 

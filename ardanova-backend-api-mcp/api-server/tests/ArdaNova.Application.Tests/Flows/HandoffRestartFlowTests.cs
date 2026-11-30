@@ -63,9 +63,9 @@ public sealed class HandoffRestartFlowTests : IAsyncLifetime
     }
 
     [PostgresFact]
-    public async Task BeginTwiceResumesTheSameHandoff()
+    public async Task IfAzoaEverReplaysKeys_BeginTwiceResumesTheSameHandoff()
     {
-        var rig = Rig();
+        var rig = Rig(replayKeys: true);
         var first = await rig.Service.BeginAsync("a", null);
         var second = await rig.Service.BeginAsync("a", null);
         first.IsSuccess.Should().BeTrue(first.Error);
@@ -75,9 +75,9 @@ public sealed class HandoffRestartFlowTests : IAsyncLifetime
     }
 
     [PostgresFact]
-    public async Task ExpiredHandoffRestartsWithANewKeyAndARetryReusesIt()
+    public async Task IfAzoaEverReplaysKeys_ExpiredHandoffRestartsWithANewKeyAndARetryReusesIt()
     {
-        var rig = Rig(delivery: "email");
+        var rig = Rig(delivery: "email", replayKeys: true);
         var first = (await rig.Service.BeginAsync("a", null)).Value!;
         rig.Clock.Advance(TimeSpan.FromHours(2));
         var restarted = await rig.Service.BeginAsync("a", null);
@@ -107,9 +107,9 @@ public sealed class HandoffRestartFlowTests : IAsyncLifetime
     }
 
     [PostgresFact]
-    public async Task InFlightApprovingHandoffIsNotRestartedEvenPastItsDeadline()
+    public async Task IfAzoaEverReplaysKeys_InFlightApprovingHandoffIsNotRestartedEvenPastItsDeadline()
     {
-        var rig = Rig();
+        var rig = Rig(replayKeys: true);
         var first = (await rig.Service.BeginAsync("a", null)).Value!;
         rig.Azoa.SetStatus(first.RequestId, "approving");
         rig.Clock.Advance(TimeSpan.FromHours(2));
@@ -126,8 +126,8 @@ public sealed class HandoffRestartFlowTests : IAsyncLifetime
         var mine = (await rig.Service.BeginAsync("a", null)).Value!;
         var read = await rig.Service.ReadAsync("b", mine.RequestId);
         var resend = await rig.Service.BeginAsync("b", mine.RequestId);
-        read.IsSuccess.Should().BeFalse();
-        resend.IsSuccess.Should().BeFalse();
+        read.Type.Should().Be(ResultType.NotFound);
+        resend.Type.Should().Be(ResultType.NotFound);
         rig.Azoa.ResendCalls.Should().Be(0);
         (await rig.Service.ReadAsync("a", mine.RequestId)).IsSuccess.Should().BeTrue();
     }
@@ -179,9 +179,9 @@ public sealed class HandoffRestartFlowTests : IAsyncLifetime
     }
 
     [PostgresFact]
-    public async Task ThirtyExpiredAttemptsNeverLockTheMemberOutAndNoRequestWalksFar()
+    public async Task IfAzoaEverReplaysKeys_ThirtyExpiredAttemptsNeverLockTheMemberOutAndTheWalkIsBounded()
     {
-        var rig = Rig();
+        var rig = Rig(replayKeys: true);
         string? latest = null;
         var seen = new HashSet<string>();
         for (var attempt = 0; attempt < 30; attempt++)
@@ -214,27 +214,48 @@ public sealed class HandoffRestartFlowTests : IAsyncLifetime
         seen.Should().NotContain(reached.RequestId);
     }
 
+    // The default fake is the real node: AZOA ignores Idempotency-Key (MemberHandoffService.cs:62-68), so every
+    // create mints a new handoff and older pending ones stay pending (SurrealMemberHandoffStore.cs:44-45).
     [PostgresFact]
-    public async Task AzoaThatNeverReplaysKeysIsResumedByIdAndNeverDuplicatedByAnIdCarryingBegin()
+    public async Task RealAzoa_TwoBareBeginsMakeTwoHandoffs_WhichIsWhyThePageSendsItsSavedId()
     {
-        // Evidence: AZOA's MemberHandoffController ignores Idempotency-Key, so every create is a new handoff.
         var rig = Rig();
-        rig.Azoa.ReplayKeys = false;
         var first = (await rig.Service.BeginAsync("a", null)).Value!;
-        var resumed = await rig.Service.BeginAsync("a", first.RequestId);
-        resumed.Value!.RequestId.Should().Be(first.RequestId);
+        var second = (await rig.Service.BeginAsync("a", null)).Value!;
+        second.RequestId.Should().NotBe(first.RequestId);
+        rig.Azoa.Created.Should().Be(2);
+    }
+
+    [PostgresFact]
+    public async Task RealAzoa_IdCarryingBeginOnALiveHandoffResumesItAndCreatesNothing()
+    {
+        var rig = Rig();
+        var first = (await rig.Service.BeginAsync("a", null)).Value!;
+        var again = await rig.Service.BeginAsync("a", first.RequestId);
+        again.Value!.RequestId.Should().Be(first.RequestId);
         rig.Azoa.Created.Should().Be(1);
+        rig.Azoa.ResendCalls.Should().Be(1);
+    }
+
+    [PostgresFact]
+    public async Task RealAzoa_IdCarryingBeginOnADeadHandoffCreatesExactlyOneNew()
+    {
+        var rig = Rig();
+        var first = (await rig.Service.BeginAsync("a", null)).Value!;
         rig.Clock.Advance(TimeSpan.FromHours(2));
         var restarted = (await rig.Service.BeginAsync("a", first.RequestId)).Value!;
         restarted.RequestId.Should().NotBe(first.RequestId);
         restarted.Status.Should().Be("pending");
         rig.Azoa.Created.Should().Be(2);
+        rig.Azoa.SetStatus(restarted.RequestId, "declined");
+        (await rig.Service.BeginAsync("a", restarted.RequestId)).Value!.RequestId.Should().NotBe(restarted.RequestId);
+        rig.Azoa.Created.Should().Be(3);
     }
 
     [PostgresFact]
-    public async Task ApprovedIsFinalAndStartsNothing()
+    public async Task IfAzoaEverReplaysKeys_ApprovedIsFinalAndStartsNothing()
     {
-        var rig = Rig();
+        var rig = Rig(replayKeys: true);
         var first = (await rig.Service.BeginAsync("a", null)).Value!;
         rig.Azoa.SetStatus(first.RequestId, "approved");
         var postsBefore = rig.Azoa.Posts;
@@ -249,22 +270,22 @@ public sealed class HandoffRestartFlowTests : IAsyncLifetime
     }
 
     [PostgresFact]
-    public async Task ForeignHandoffReachedMidWalkRefusesTheWholeOperation()
+    public async Task IfAzoaEverReplaysKeys_ForeignHandoffReachedMidWalkRefusesTheWholeOperation()
     {
-        var rig = Rig(leaky: true);
+        var rig = Rig(leaky: true, replayKeys: true);
         rig.Azoa.ForeignDeclinedSecond = true;
         await rig.Service.BeginAsync("a", null);
         rig.Clock.Advance(TimeSpan.FromHours(2));
         var result = await rig.Service.BeginAsync("a", null);
         result.IsSuccess.Should().BeFalse();
-        result.Type.Should().Be(ResultType.Conflict);
+        result.Type.Should().Be(ResultType.NotFound);
         rig.Azoa.Created.Should().Be(2);
     }
 
     [PostgresFact]
-    public async Task ClockSkewWithinLeewayResumesAndAzoaRefusingARestartResumesToo()
+    public async Task IfAzoaEverReplaysKeys_ClockSkewWithinLeewayResumesAndAzoaRefusingARestartResumesToo()
     {
-        var rig = Rig();
+        var rig = Rig(replayKeys: true);
         var first = (await rig.Service.BeginAsync("a", null)).Value!;
         rig.Clock.Advance(TimeSpan.FromHours(1) + TimeSpan.FromSeconds(60));
         (await rig.Service.BeginAsync("a", null)).Value!.RequestId.Should().Be(first.RequestId);
@@ -306,10 +327,10 @@ public sealed class HandoffRestartFlowTests : IAsyncLifetime
 
     private ArdaNovaDbContext NewContext() => new(_options!);
 
-    private Rigging Rig(string? enabled = "true", string delivery = "operator_stub", bool leaky = false)
+    private Rigging Rig(string? enabled = "true", string delivery = "operator_stub", bool leaky = false, bool replayKeys = false)
     {
         var clock = new ManualClock();
-        var azoa = new FakeAzoa(clock, delivery, leaky, new() { ["a"] = _avatarA, ["b"] = _avatarB });
+        var azoa = new FakeAzoa(clock, delivery, leaky, new() { ["a"] = _avatarA, ["b"] = _avatarB }) { ReplayKeys = replayKeys };
         var gateway = new AzoaCustodialAccountGateway(new AzoaCustodialNodeClient(
             new HttpClient(azoa) { BaseAddress = new Uri("https://node.example") }, NullLogger<AzoaCustodialNodeClient>.Instance),
             clock: clock);
@@ -342,7 +363,7 @@ public sealed class HandoffRestartFlowTests : IAsyncLifetime
         public List<string> CreateKeys { get; } = [];
         public List<string?> DeliveryEmails { get; } = [];
         public bool RefuseRestart { get; set; }
-        public bool ReplayKeys { get; set; } = true;
+        public bool ReplayKeys { get; set; }
         public bool ForeignDeclinedSecond { get; set; }
 
         public void SetStatus(string id, string status) => _rows[id] = _rows[id] with { Status = status };

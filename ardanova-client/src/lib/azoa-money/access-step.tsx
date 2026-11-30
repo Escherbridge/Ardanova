@@ -109,6 +109,18 @@ export function handoffIsRestartable(
   );
 }
 
+const INVALID_REFERENCE_TEXT =
+  "That setup request is no longer valid. Start again.";
+
+/** The server answers 404 when a saved request id is unknown or not this member's; nothing else means that. */
+export function isInvalidReference(error: unknown): boolean {
+  return (
+    typeof error === "object" &&
+    error !== null &&
+    (error as { data?: { code?: unknown } }).data?.code === "NOT_FOUND"
+  );
+}
+
 export function AccountAccessStep({
   payout = false,
   onApproved,
@@ -161,8 +173,22 @@ export function AccountAccessStep({
       resend.mutate({ id: value.requestId, expectedSubject });
     }
   };
+  // A refused saved id would be re-sent forever: drop it and return to the start state.
+  const dropInvalidReference = (error: unknown) => {
+    if (!isInvalidReference(error)) return;
+    try {
+      keyStore.remove("member-handoff");
+    } catch {
+      // the in-memory reset below still lets the member begin again
+    }
+    setRequestId(null);
+    setProblem(INVALID_REFERENCE_TEXT);
+  };
   const begin = api.money.createHandoff.useMutation({ onSuccess: accept });
-  const resend = api.money.resendHandoff.useMutation({ onSuccess: accept });
+  const resend = api.money.resendHandoff.useMutation({
+    onSuccess: accept,
+    onError: dropInvalidReference,
+  });
   const [mintedLink, setMintedLink] = useState<SignedAccessLink | null>(null);
   const [copiedUrl, setCopiedUrl] = useState(false);
   const mintAccessLink = api.money.mintAccessLink.useMutation({
@@ -183,6 +209,11 @@ export function AccountAccessStep({
           : false,
     },
   );
+  const statusError = status.error;
+  useEffect(() => {
+    if (requestId && statusError) dropInvalidReference(statusError);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [statusError, requestId]);
   const stage = status.data?.status;
   const expired = Boolean(
     status.data && handoffIsRestartable(status.data, Date.now()),

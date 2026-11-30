@@ -219,7 +219,7 @@ public sealed class AzoaCustodialAccountGateway
             if (result.IsFailure) return result;
             pinned ??= result.Value!.TargetUserId;
             return Guid.TryParse(result.Value!.TargetUserId, out var seen) && Guid.TryParse(pinned, out var want) && seen == want
-                ? result : Result<AccountHandoff>.Conflict("The account request did not match this account.");
+                ? result : Result<AccountHandoff>.NotFound("That setup request is no longer valid. Start again.");
         }
 
         string? previous = null;

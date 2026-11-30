@@ -67,7 +67,7 @@ public sealed class AzoaAccountHandoffService(IRepository<User> users, IAzoaCust
     private static Result<AccountHandoff> CheckTarget(Result<AccountHandoff> result, string target)
         => result.IsSuccess && (!Guid.TryParse(result.Value?.TargetUserId, out var returned)
             || !Guid.TryParse(target, out var expected) || returned != expected)
-            ? Result<AccountHandoff>.Conflict("The account request did not match this account.") : result;
+            ? Result<AccountHandoff>.NotFound("That setup request is no longer valid. Start again.") : result; // 404: the page drops its saved reference
 }
 
 /// <summary>A handoff gateway that checks every handoff it reaches against the member's expected target.</summary>

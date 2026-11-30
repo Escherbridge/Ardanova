@@ -90,7 +90,7 @@ public sealed class AzoaCustodialAccountController : ControllerBase
     }
 
     [HttpPost("handoff")]
-    [EnableRateLimiting(ActorRateLimiting.AccountHandoffPolicy)]
+    [EnableRateLimiting(ActorRateLimiting.AccountHandoffBeginPolicy)]
     public async Task<IActionResult> BeginHandoff(CancellationToken ct)
         => _handoff is null ? Conflict(new { error = "Account handoff is unavailable." })
             : ToActionResult(await _handoff.BeginAsync(ActorId, null, ct));

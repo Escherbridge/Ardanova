@@ -113,10 +113,9 @@ written over.
 value of 0 or less, means the default). Going over the limit returns a 429
 envelope with `Retry-After`.
 
-Named policy `account-handoff` (`ActorRateLimiting.AccountHandoffPolicy`, 6 per minute per verified actor) is
-applied only to the account handoff begin and resend routes; it is separate from the global budget and shares one
-bucket per actor across both routes. A request without an actor gets no bucket (the 401 answers first), so a stranger
-cannot spend a member's allowance.
+Named policies, both per verified actor and separate from the global budget: `account-handoff-begin` (3 per hour) on the
+bare begin route, which always creates a handoff, and `account-handoff` (6 per minute) on resend; reads are unlimited.
+A request without an actor gets no bucket (the 401 answers first), so a stranger cannot spend a member's allowance.
 
 Requests without an actor are not limited. Every one of them comes from the BFF
 over a single service key, so a limit on that partition would let one noisy

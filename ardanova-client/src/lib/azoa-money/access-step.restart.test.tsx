@@ -27,6 +27,11 @@ const backend = vi.hoisted(() => ({
   chain: [] as Handoff[],
   requests: [] as string[],
   refuseOthers: false,
+  failWith: null as
+    | null
+    | "NOT_FOUND"
+    | "TOO_MANY_REQUESTS"
+    | "INTERNAL_SERVER_ERROR",
   saved: null as string | null,
 }));
 
@@ -41,6 +46,9 @@ vi.mock("azoa-sdk/react", () => ({
       write: (_name: string, value: string) => {
         backend.saved = value;
       },
+      remove: () => {
+        backend.saved = null;
+      },
     },
   }),
 }));
@@ -52,7 +60,10 @@ vi.mock("~/components/ui/button", () => ({
 vi.mock("~/trpc/react", () => {
   const useMutation = (
     handler: (input: { id?: string }) => Handoff,
-    options: { onSuccess?: (value: Handoff) => void },
+    options: {
+      onSuccess?: (value: Handoff) => void;
+      onError?: (error: unknown) => void;
+    },
   ) => {
     const [error, setError] = useState<Error | null>(null);
     const [pending, setPending] = useState(false);
@@ -64,7 +75,10 @@ vi.mock("~/trpc/react", () => {
         void Promise.resolve()
           .then(() => handler(input))
           .then((value) => options.onSuccess?.(value))
-          .catch((failure: Error) => setError(failure))
+          .catch((failure: Error) => {
+            setError(failure);
+            options.onError?.(failure);
+          })
           .finally(() => setPending(false));
       },
     };
@@ -85,10 +99,10 @@ vi.mock("~/trpc/react", () => {
           useMutation: (options: never) =>
             useMutation((input) => {
               backend.requests.push(`resend:${input.id}`);
-              if (backend.refuseOthers)
-                throw new Error(
-                  "The account request did not match this account.",
-                );
+              if (backend.failWith)
+                throw Object.assign(new Error("Refused."), {
+                  data: { code: backend.failWith },
+                });
               return backend.chain[
                 Math.min(at(input.id) + 4, backend.chain.length - 1)
               ];
@@ -141,6 +155,7 @@ beforeEach(() => {
   backend.chain = [];
   backend.requests = [];
   backend.refuseOthers = false;
+  backend.failWith = null;
   backend.saved = null;
 });
 afterEach(cleanup);
@@ -206,16 +221,43 @@ describe("AccountAccessStep restart", () => {
     ).toHaveProperty("disabled", true);
   });
 
-  it("refuses and stops when the server rejects a reference that is not the member's", async () => {
+  it("drops a saved id the server refuses as not the member's, offers a bare begin, and it works", async () => {
     backend.chain = chainOf(2);
     backend.saved = "dead-1";
-    backend.refuseOthers = true;
+    backend.failWith = "NOT_FOUND";
     render(<AccountAccessStep payout />);
     fireEvent.click(
       await screen.findByRole("button", { name: "Start new setup" }),
     );
-    expect(await screen.findByRole("alert")).toBeTruthy();
+    expect(
+      await screen.findByText(
+        "That setup request is no longer valid. Start again.",
+      ),
+    ).toBeTruthy();
+    expect(backend.saved).toBeNull();
     expect(backend.requests).toEqual(["resend:dead-1"]);
-    expect(backend.saved).toBe("dead-1");
+
+    fireEvent.click(
+      screen.getByRole("button", { name: "Continue secure setup" }),
+    );
+    await waitFor(() => expect(backend.saved).not.toBeNull());
+    expect(backend.requests).toEqual(["resend:dead-1", "begin"]);
   });
+
+  it.each(["TOO_MANY_REQUESTS", "INTERNAL_SERVER_ERROR"] as const)(
+    "keeps the saved id when the refusal is %s",
+    async (code) => {
+      backend.chain = chainOf(2);
+      backend.saved = "dead-1";
+      backend.failWith = code;
+      render(<AccountAccessStep payout />);
+      fireEvent.click(
+        await screen.findByRole("button", { name: "Start new setup" }),
+      );
+      expect(await screen.findByRole("alert")).toBeTruthy();
+      expect(backend.requests).toEqual(["resend:dead-1"]);
+      expect(backend.saved).toBe("dead-1");
+      expect(screen.queryByText(/no longer valid/)).toBeNull();
+    },
+  );
 });
