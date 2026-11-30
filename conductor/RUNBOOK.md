@@ -20,6 +20,12 @@ type: runbook
 (below). (3) A migration that fails part-way (Prisma status P3009, the DB left half-changed) has NOT been rehearsed; only
 the clean "restore, then roll forward" path has. (4) Railway-managed backups on this plan are unverified (below).
 (5) The drill used a scratch PostgreSQL 17.5 server on this machine, not Railway, so Railway restore time is unknown.
+(6) Owner action: add `https://ardanova.com/api/auth/callback/google` to the Google OAuth client before `AUTH_URL` can move
+from the Railway host to `ardanova.com`. Until then every tRPC mutation on `ardanova.com` is refused as cross-origin, because
+the POST origin check compares against `AUTH_URL` (`ardanova-client/src/app/api/trpc/[trpc]/route.ts:91-114`).
+(7) The ArdaNova tenant on AZOA has not completed business verification: on-ramp price registration is refused 403
+`KYB_REQUIRED` at backend boot, so add-funds cannot price a purchase.
+(8) The rollback, migration-failure and money-off procedures below were written from code and CLI help, not rehearsed.
 
 **Backup (what was run 2026-11-30, before the two late migrations).**
 The live server is PostgreSQL 17 (17.11). Client tools must be 17 or newer: a v16 `pg_dump` refuses a v17 server, and a v16
@@ -70,6 +76,80 @@ the 2.4 s from 363 KB with care and re-time on the first real restore.
 feature exists in the CLI; whether it is enabled on this project, and whether the current plan includes it, was NOT checked
 (no live Railway call was made). Owner item: run `railway postgres pitr status` for the Postgres service, or open the service's
 Backups tab, and record the answer here. Until then treat Railway backups as absent.
+
+## Deploy, rollback, migrate, switch money off (written 2026-11-30 from code and CLI help; not rehearsed)
+
+### Deploy
+
+- A push to `main` deploys the client and the backend on Railway (a Railway-side setting, not visible in this repo). The CI
+  workflow "ArdaNova release artifacts" (`.github/workflows/ardanova-client-image.yml`) runs on pushes to `main` that touch
+  `ardanova-backend-api-mcp/**` or `ardanova-client/**` and publishes the API and client images, recording immutable
+  `@sha256:` digests. A docs-only push does not run it.
+- The client container starts with `ardanova-client/scripts/start-with-migrations.sh`: `prisma migrate deploy`, then `node server.js`.
+  A failing migration exits non-zero before the server listens. The Railway service healthchecks `/api/health` (path set
+  2026-11-30, timeout 180 s), so a deployment that cannot migrate never becomes healthy and the previous one keeps serving.
+- Watch after a deploy: client `GET /api/health` must show `commit` equal to the pushed SHA and `schema: ready` (`pending` = a
+  shipped migration is unapplied, `unknown` = the check failed; the endpoint answers 200 either way). Backend `GET /health`
+  shows `economy` (`live | simulated | disabled`); it is `simulated` today. Backend `GET /ready` reports dependency state.
+- Never use `railway up`, source upload or mutable image tags for a release (`railway.toml`).
+
+### Rollback
+
+- The Railway CLI (5.58.0, checked with `--help` only) has no rollback command. It offers `railway deployment list` (IDs and
+  statuses), `railway redeploy` (redeploys the latest deployment; `--from-source` pulls the latest commit or image) and
+  `railway down` (removes the most recent deployment). Whether `down` puts the previous deployment back into service is
+  **unverified**. The dashboard route is the service's Deployments tab: open the previous successful deployment and redeploy or
+  roll back to it (**unverified**, not clicked). For a digest-pinned service, re-pointing the image reference at the previous
+  `@sha256:` digest from the workflow manifest is the other route.
+- **A rollback does not undo a migration.** The database stays at the new schema. That is why migrations must be additive
+  (new tables, nullable or defaulted columns): the previous code then still runs on the newer schema. If the previous code
+  cannot run on it (a non-additive migration slipped through), do not roll the code back blindly: either ship a fix forward,
+  or restore the pre-migration backup into a NEW database (Backup and restore, above) and point both services at it, which
+  loses writes made since the backup. Decide with the owner; the second is data loss.
+
+### Migrate
+
+- Rule: additive only. A migration that drops, renames, retypes or adds a required column needs a reviewed plan and owner
+  sign-off, because merging to `main` applies it to the live database on the next client start
+  (`ardanova-client/prisma/migrations/README.md` §Deploys).
+- Before merging any migration: take a fresh custom-format `pg_dump` with v17 tools and run `pg_restore --list` on it (Backup
+  and restore, above). Roll forward on a restored copy first when the change is not trivial.
+- A failed migration looks like this: the new deployment fails its `/api/health` check and is never promoted; the old
+  deployment keeps serving; Prisma records the migration as failed in `_prisma_migrations`, and every later start of the client
+  refuses with `P3009` until someone resolves it. Never auto-`resolve`. **Manual outline (not rehearsed):** read the failed
+  row and the container log; inspect what the migration half-applied; either restore the pre-migration backup into a new
+  database, or undo the partial change by hand and run `prisma migrate resolve --rolled-back <name>`, fix the migration in
+  a new PR, and redeploy. Never edit an applied migration file.
+
+### Switch money off
+
+Set on the **backend** service in Railway, then redeploy or restart it: the switches are read once at boot (`MoneySwitches`
+singleton, `Azoa/AGENTS.md` §Money switches), so changing a variable alone changes nothing until restart. Anything but a
+literal `true` reads as off. A switched-off route answers 403 `payments_not_configured` before any row is written or AZOA
+call made. Names checked against `AzoaSettings.cs` and `AdminMoneySwitches.cs`.
+
+| Variable | Stops | Live 2026-11-30 |
+|---|---|---|
+| `Azoa__EnableFundingCheckout` | new sponsorship checkout | true |
+| `Azoa__OnRamp__Enabled` | add funds | true |
+| `Azoa__EnableSaleBack` | quote and accept of selling units back | true |
+| `Azoa__EnableCashOut` | withdraw to a bank | true |
+| `Azoa__ClaimInvites__Enabled` | account handoff (moves no value) | true |
+| `Azoa__EnforceFundingAuthorization` | when `true`, every sponsorship is refused until the platform payment asset and policy rows exist; defaults to `true` in code when unset | false |
+| `Azoa__EnableSettlementOutboxWorker` | the hosted settlement loop: stops in-flight settlement (batch 1-100, interval 1-300 s when on) | not in the 2026-11-30 variable list; confirm in Railway |
+| `Treasury__EnableManualLedger` | admin ledger entries that record money no rail moved | unset (off) |
+| `Treasury__EnableTrustProtection` | trust-protection payouts with no rail behind them | unset (off) |
+| `CommercialDocuments__AllowIssuerAttestedPay` | an issuer marking its own invoice paid | unset (off) |
+
+`Azoa__Mode=Simulated` (the code default) keeps the economy reported as `simulated`; it is not an off switch for the rows above.
+
+**Incident order.** (1) Stop NEW money: set the first four rows to `false` (and `Azoa__ClaimInvites__Enabled` if account
+handoff is implicated), redeploy the backend, confirm `GET /api/add-funds/capabilities` reports the switches off. (2) Then
+decide about the worker: the switches do not stop work already queued, which `Azoa__EnableSettlementOutboxWorker`,
+`SettlementPendingPromoterService` and `ParkedPayoutReconcilerService` keep settling. Turning the worker off freezes
+settlement until it is turned back on, so do it only when settlement itself is the suspected fault. (3) The three admin
+variables are off unless someone set them; confirm they are unset. The `TaskEscrows` routes and the admin payout routes
+`{id}/process` and `{id}/cancel` are not covered by these switches (`Azoa/AGENTS.md`).
 
 ## Current state (2026-11-27) - read this first
 
