@@ -186,6 +186,9 @@ public sealed class HandoffRateLimitFlowTests : IAsyncLifetime
             return Task.FromResult(Handoff());
         }
 
+        public Task<Result<AccountHandoffEligibility>> GetEligibilityAsync(string userId, CancellationToken ct = default)
+            => Task.FromResult(Result<AccountHandoffEligibility>.Success(new(true, null)));
+
         public Task<Result<AccountHandoff>> ReadAsync(string userId, string requestId, CancellationToken ct = default)
             => Task.FromResult(Handoff());
 

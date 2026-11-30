@@ -5,8 +5,16 @@ using ArdaNova.Application.Common.Results;
 public sealed record AccountHandoff(string RequestId, string TargetUserId, string Ownership, string Status,
     DateTimeOffset ExpiresAt, string Delivery);
 
+/// <summary>Whether a begin would pass the member's own setup checks; <paramref name="SetupStep"/> names the missing step (email or account) when not.</summary>
+public sealed record AccountHandoffEligibility(bool Eligible, string? SetupStep)
+{
+    public const string EmailStep = "email";
+    public const string AccountStep = "account";
+}
+
 public interface IAzoaAccountHandoffService
 {
+    Task<Result<AccountHandoffEligibility>> GetEligibilityAsync(string userId, CancellationToken ct = default);
     Task<Result<AccountHandoff>> BeginAsync(string userId, string? requestId, CancellationToken ct = default);
     Task<Result<AccountHandoff>> ReadAsync(string userId, string requestId, CancellationToken ct = default);
 }

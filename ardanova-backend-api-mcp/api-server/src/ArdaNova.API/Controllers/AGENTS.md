@@ -189,29 +189,31 @@ retry under the same key resumes at AZOA.
 **Resolution order** (`MoneyRefusal.From`): the upstream `Result<T>.Code` first, then the
 `ResultType`, then message markers, then the call-site context as a last fallback.
 
-| Signal                                                                                                                       | Code                                                                       |
-| ---------------------------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------- |
-| `KYB_REQUIRED` (node)                                                                                                        | `kyb_required`                                                             |
-| `REQUEST_VOIDED` / `INTENT_EXPIRED`                                                                                          | `definite` (reason `voided` / `expired`)                                   |
-| `INTENT_FINISHED` / `REQUEST_KEY_IN_USE`                                                                                     | `finished` (reason `finished` / `key_in_use`)                              |
-| `RAIL_REFUSED` (node 400 after its claim)                                                                                    | `unconfirmed` (reason `rail_refused`)                                      |
-| `INTENT_NEEDS_REVIEW`                                                                                                        | `needs_review` (reason `needs_review`), body `intentId` = the held payment |
-| `PAYMENTS_NOT_CONFIGURED`, BFF route-guard / unconfigured transport                                                          | `payments_not_configured`                                                  |
-| BFF `ARDANOVA_UPSTREAM_RATE_LIMITED` (a real node 429)                                                                       | `rail_busy`, `retryAfterSeconds` 30                                        |
-| `Unauthorized`                                                                                                               | `unauthenticated`                                                          |
-| `NotFound`, `Conflict`                                                                                                       | `unconfirmed`                                                              |
-| `ValidationError`, `BadRequest`, no code (a local input check) or `INVALID_REQUEST` / `REQUEST_DECLINED` (422)                | `definite`                                                                 |
-| `Forbidden`/`BadRequest` carrying a code NO row here knows (e.g. `BROKER_MODE_MISMATCH`)                                     | `refused`, body `upstreamCode` = AZOA's code; never final, never consent  |
-| `ACCOUNT_HOLDER_REQUIRED` (or a bare `FORBIDDEN` 403 whose sentence says "only be done by the account holder")              | `account_holder_required`                                                  |
-| `COUNSEL_APPROVAL_REQUIRED`                                                                                                  | `counsel_approval_required`                                                |
-| `Failure` (timeout, empty/unparseable/no-payload 2xx, dropped connection)                                                    | `unconfirmed`, HTTP 503                                                    |
-| `Forbidden` + "review team is finishing one last check"                                                                      | `under_review`                                                             |
-| `Forbidden` + `KYC_FORBIDDEN:` (also never-finished KYC, and the node checkout's "has to finish identity verification", L-4) | `setup_required`                                                           |
+| Signal                                                                                                                                     | Code                                                                       |
+| ------------------------------------------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------- |
+| `KYB_REQUIRED` (node)                                                                                                                      | `kyb_required`                                                             |
+| `REQUEST_VOIDED` / `INTENT_EXPIRED`                                                                                                        | `definite` (reason `voided` / `expired`)                                   |
+| `INTENT_FINISHED` / `REQUEST_KEY_IN_USE`                                                                                                   | `finished` (reason `finished` / `key_in_use`)                              |
+| `RAIL_REFUSED` (node 400 after its claim)                                                                                                  | `unconfirmed` (reason `rail_refused`)                                      |
+| `INTENT_NEEDS_REVIEW`                                                                                                                      | `needs_review` (reason `needs_review`), body `intentId` = the held payment |
+| `PAYMENTS_NOT_CONFIGURED`, BFF route-guard / unconfigured transport                                                                        | `payments_not_configured`                                                  |
+| BFF `ARDANOVA_UPSTREAM_RATE_LIMITED` (a real node 429)                                                                                     | `rail_busy`, `retryAfterSeconds` 30                                        |
+| `Unauthorized`                                                                                                                             | `unauthenticated`                                                          |
+| `NotFound`, `Conflict`                                                                                                                     | `unconfirmed`                                                              |
+| `ValidationError`, `BadRequest`, no code (a local input check) or `INVALID_REQUEST` / `REQUEST_DECLINED` (422)                             | `definite`                                                                 |
+| `Forbidden`/`BadRequest` carrying a code NO row here knows (e.g. `BROKER_MODE_MISMATCH`)                                                   | `refused`, body `upstreamCode` = AZOA's code; never final, never consent   |
+| `ACCOUNT_HOLDER_REQUIRED` (or a bare `FORBIDDEN` 403 whose sentence says "only be done by the account holder")                             | `account_holder_required`                                                  |
+| `COUNSEL_APPROVAL_REQUIRED`                                                                                                                | `counsel_approval_required`                                                |
+| `Failure` (timeout, empty/unparseable/no-payload 2xx, dropped connection)                                                                  | `unconfirmed`, HTTP 503                                                    |
+| `Forbidden` + "review team is finishing one last check"                                                                                    | `under_review`                                                             |
+| `Forbidden` + `KYC_FORBIDDEN:` (also never-finished KYC, and the node checkout's "has to finish identity verification", L-4)               | `setup_required`                                                           |
 | `Forbidden`, add-funds checkout (units:issue consent probe), only with `CONSENT_REQUIRED` or the node's consent sentence; a bare 403 there | `refused`                                                                  |
-| `Forbidden`, custodial lifecycle, UNCODED                                                                                    | `kyb_required`; coded non-KYB → `payments_not_configured`                  |
-| `Forbidden`, payout destination SETUP (F-H8, POST only)                                                                      | `account_holder_required`                                                  |
-| `Forbidden`, any other cash-out call (incl. withdraw, destination read)                                                      | `setup_required`                                                           |
-| Result code `ARDANOVA_UNITS_NOT_SELLABLE` (a sale refused before any node call: units held, or not sellable)                 | `not_sellable` (not account setup; does not release a payment key)         |
+| `Forbidden`, custodial lifecycle, UNCODED                                                                                                  | `kyb_required`; coded non-KYB → `payments_not_configured`                  |
+| `Forbidden`, payout destination SETUP (F-H8, POST only)                                                                                    | `account_holder_required`                                                  |
+| `Forbidden`, any other cash-out call (incl. withdraw, destination read)                                                                    | `setup_required`                                                           |
+| Result code `ARDANOVA_UNITS_NOT_SELLABLE` (a sale refused before any node call: units held, or not sellable)                               | `not_sellable` (not account setup; does not release a payment key)         |
+
+The local code `ARDANOVA_SETUP_REQUIRED` (handoff begin, member setup incomplete) also maps to `setup_required`; its message is a plain sentence with no code prefix (see `Infrastructure/Azoa/AGENTS.md` section Handoff attempts).
 
 `rail_busy` is ONLY a real 429; nothing that might have been admitted is ever called busy. A
 `Failure` is the platform's fault, never the caller's request, so every money controller answers

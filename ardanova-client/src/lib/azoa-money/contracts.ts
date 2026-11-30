@@ -54,6 +54,11 @@ export const accountCapabilitiesSchema = z.object({
   kycAvailable: z.boolean(),
   unavailableReason: z.string().nullish(),
 });
+/** Whether a begin would pass the member's own setup checks; `setupStep` names what is missing. */
+export const handoffEligibilitySchema = z.object({
+  eligible: z.boolean(),
+  setupStep: z.enum(["email", "account"]).nullish(),
+});
 export const kycSchema = z.object({
   verificationUrl: z.string().nullish(),
   expiresAt: z.string().nullish(),

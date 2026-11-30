@@ -229,6 +229,12 @@ export const moneyRouter = createTRPCRouter({
         contract.handoffSchema,
       ),
     ),
+  handoffEligibility: subjectProcedure.query(() =>
+    read(
+      apiClient.get("/api/azoa/custodial-account/handoff/eligibility"),
+      contract.handoffEligibilitySchema,
+    ),
+  ),
   getHandoff: subjectProcedure
     .input(idInput)
     .query(({ input }) =>

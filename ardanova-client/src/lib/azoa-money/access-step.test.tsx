@@ -285,6 +285,93 @@ describe("account setup step tells the member what happened", () => {
   );
 });
 
+describe("members who cannot begin, or are told to wait, are not left guessing", () => {
+  const isCreate = (r: { method: string; url: string }) =>
+    r.method === "POST" && r.url.endsWith("/custodial-account/handoff");
+  const isEligibility = (r: { url: string }) =>
+    r.url.endsWith("/handoff/eligibility");
+
+  it.each([
+    ["email", "Verify your email address first, then continue here."],
+    ["account", "Finish account setup first"],
+  ])(
+    "a member whose %s step is open sees the next step and no begin button, so no begin is spent",
+    async (setupStep, sentence) => {
+      const requests = fakeDotNetApi((r) =>
+        isEligibility(r)
+          ? dotNetAnswer(200, { eligible: false, setupStep })
+          : dotNetAnswer(500),
+      );
+      renderStep();
+      const link = await screen.findByRole("link", { name: SETUP_LINK });
+      expect(link.getAttribute("href")).toMatch(/^\/settings\/verification\?/u);
+      expect(screen.getByRole("status").textContent).toContain(sentence);
+      expect(
+        screen.queryByRole("button", { name: "Continue secure setup" }),
+      ).toBeNull();
+      expect(requests.filter(isCreate)).toHaveLength(0);
+    },
+  );
+
+  it("an older server's refusal text (code prefix, raw path) reaches the member as a plain sentence", async () => {
+    fakeDotNetApi((r) =>
+      isEligibility(r)
+        ? dotNetAnswer(200, { eligible: true })
+        : dotNetAnswer(403, {
+            error:
+              "KYC_FORBIDDEN: Finish account setup at /settings/verification first, then continue here.",
+            code: "setup_required",
+          }),
+    );
+    renderStep();
+    await pressContinue();
+    const alert = await screen.findByRole("alert");
+    expect(alert.textContent).not.toMatch(/KYC_FORBIDDEN|\/settings/u);
+    expect(alert.textContent).toContain("Finish account setup first");
+    expect(screen.getByRole("link", { name: SETUP_LINK })).toBeTruthy();
+  });
+
+  it("a rate-limited begin says to wait about an hour and cannot be pressed again", async () => {
+    const requests = fakeDotNetApi((r) =>
+      isEligibility(r)
+        ? dotNetAnswer(200, { eligible: true })
+        : dotNetAnswer(429, { error: "Too many requests. Try again shortly." }),
+    );
+    renderStep();
+    await pressContinue();
+    const alert = await screen.findByRole("alert");
+    expect(alert.textContent).toContain("about an hour");
+    expect(alert.textContent).not.toContain("moment");
+    const button = screen.getByRole("button", {
+      name: "Continue secure setup",
+    });
+    await waitFor(() => expect(button.hasAttribute("disabled")).toBe(true));
+    fireEvent.click(button);
+    expect(requests.filter(isCreate)).toHaveLength(1);
+  });
+
+  it("a rate-limited resend says to wait a minute and its button stays disabled", async () => {
+    const requests = fakeDotNetApi((r) => {
+      if (isEligibility(r)) return dotNetAnswer(200, { eligible: true });
+      if (r.method === "POST")
+        return dotNetAnswer(429, {
+          error: "Too many requests. Try again shortly.",
+        });
+      return dotNetAnswer(200, handoff);
+    });
+    renderStep({ savedReference: "request-one" });
+    const button = await screen.findByRole("button", {
+      name: "Request a new link",
+    });
+    await waitFor(() => expect(button.hasAttribute("disabled")).toBe(false));
+    fireEvent.click(button);
+    const alert = await screen.findByRole("alert");
+    expect(alert.textContent).toContain("a minute");
+    await waitFor(() => expect(button.hasAttribute("disabled")).toBe(true));
+    expect(requests.filter((r) => r.method === "POST")).toHaveLength(1);
+  });
+});
+
 describe("describeStepError picks the line by money code", () => {
   const coded = (moneyCode: string | null, message: string) =>
     Object.assign(new Error(message), { data: { moneyCode } });

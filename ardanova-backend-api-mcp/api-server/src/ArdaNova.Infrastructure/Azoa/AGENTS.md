@@ -322,6 +322,16 @@ also creates one handoff and is NOT counted against the begin budget (the servic
 it is bounded by the 6 per minute budget, by needing a dead id, and by AZOA's own `financial` limiter. The real fix is
 AZOA superseding older pending handoffs.
 
+Setup refusals and eligibility: a begin for a member with an unverified email or no bound AZOA avatar (`azoaAvatarId`,
+persisted only when an AZOA status/ensure read reports identity ready) is refused before any AZOA call as `Forbidden`
+carrying the local code `ARDANOVA_SETUP_REQUIRED`, which `MoneyRefusal` maps to `setup_required`. The message is a plain
+sentence: the code travels in `code`, never as a `KYC_FORBIDDEN:` prefix and never with a path. `GET handoff/eligibility`
+reports `{ eligible, setupStep: email|account }` from the same private predicate (`SetupStepFor`) so the page can show the
+next step instead of a button the server would refuse. The limiter runs before the service and cannot be moved behind this
+check, so a refused begin still spends the begin budget; the page prevents that by not offering the button. A direct API
+caller can still spend its own budget. The 429's `Retry-After` is not carried through the BFF today, so the page words
+the wait from which call was refused (begin: about an hour, resend: a minute).
+
 Follow-up (not built): the schema slice's `AccountHandoffAttempt` table is not on main yet. Once it is, a bare begin
 should start from the member's latest stored attempt instead of walking from `:first`; that removes the residual case
 where a client with more than four dead attempts must pass its saved request id to continue.

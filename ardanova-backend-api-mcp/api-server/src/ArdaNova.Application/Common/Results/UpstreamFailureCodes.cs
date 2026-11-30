@@ -64,6 +64,9 @@ public static class UpstreamFailureCodes
     /// <summary>A typed client refused to send: the path is outside its credential's route family. A configuration fault.</summary>
     public const string RouteNotAllowed = "ARDANOVA_ROUTE_NOT_ALLOWED";
 
+    /// <summary>The member has not finished the ArdaNova-side setup a handoff needs (verified email, bound account). Raised locally before any node call.</summary>
+    public const string SetupRequired = "ARDANOVA_SETUP_REQUIRED";
+
     /// <summary>The node answered HTTP 429. The only failure this BFF calls "busy".</summary>
     public const string UpstreamRateLimited = "ARDANOVA_UPSTREAM_RATE_LIMITED";
 
