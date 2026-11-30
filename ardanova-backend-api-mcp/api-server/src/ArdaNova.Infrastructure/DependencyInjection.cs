@@ -177,6 +177,9 @@ public static class DependencyInjection
         // through this client; without the registration the award hold path never resolves.
         services.AddAzoaHoldClient(configuration, environmentName);
 
+        // Release mandates for matured worker windows (contract A16); off unless Azoa:EnableReleaseMandates.
+        services.AddAzoaReleaseMandates(configuration, environmentName);
+
         // The add-funds (on-ramp) adapter. Application binds IFiatRailGateway to the fail-closed
         // DisabledFiatRailGateway; this call replaces it with the node-backed rail and registers
         // the price schedule ONLY when Azoa:OnRamp:Enabled is set and the transport resolves.

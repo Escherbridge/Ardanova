@@ -72,6 +72,8 @@ public static class DependencyInjection
         // Task Escrow services
         services.AddScoped<ITaskEscrowService, TaskEscrowService>();
         services.AddScoped<ITaskCommerceService, TaskCommerceService>();
+        // Release mandates: needs ReleaseMandateSwitch + IReleaseMandateStore from Infrastructure; missing = boot failure, never "on".
+        services.AddScoped<IReleaseMandateService, ReleaseMandateService>();
 
         // Gamification extended services
         services.AddScoped<IUserStreakService, UserStreakService>();

@@ -729,7 +729,7 @@ public class ProjectTokenService : IProjectTokenService, IProjectTokenProvisioni
         return baseUnits > ulong.MaxValue ? null : (ulong)baseUnits;
     }
 
-    private static BigInteger BaseUnitsOf(int wholeUnits) =>
+    public static BigInteger BaseUnitsOf(int wholeUnits) =>
         new BigInteger(wholeUnits) * BigInteger.Pow(10, PlatformAssetScale);
 
     public async Task<Result<TokenAllocationDto>> AllocateToPbiAsync(

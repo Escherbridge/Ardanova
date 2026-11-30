@@ -800,6 +800,133 @@ The signature proves who minted a link, not that using it is safe. A consumer mu
 4. Return paths from the allow-list only, re-checked at consume.
 5. Revocation: a stored link record that can be cancelled (void an invoice, close an account, revoke consent).
 
+## Release mandates
+
+`ReleaseMandateService` asks AZOA (`api/hold-release-mandates`, contract A16, live at AZOA main `a4c25b4e`) to
+release each matured, gate-liquid worker window. It is off unless `Azoa:EnableReleaseMandates=true` (env
+`Azoa__EnableReleaseMandates`); a missing value is off. `Capability`, `SweepAsync` and `RearmAsync` all read the one
+switch, so the flag and the enforcement cannot disagree. The node port and the store are in
+`Infrastructure/Azoa/AzoaReleaseMandateClient.cs`. There is no controller and no member route: the hosted sweep is
+the only caller, and `RearmAsync` is for an operator in a DI scope.
+
+State is two-layered. `ReleaseMandateAttempt` (one row per window, `windowKey` unique) is the durable record of the
+request and its outcome. `TokenAllocation.workerHoldState` stays the mirror other code reads.
+
+### Intent first
+
+1. **Claim** (`EfReleaseMandateStore.TryClaimAsync`): under `SELECT ... FOR UPDATE` on the allocation, re-check
+   maturity and gate, then insert or lease the attempt row (`PENDING`, `attemptCount++` for an offer, not for a poll).
+   A new row gets its `requestKey` here. The attempt row, not `updatedAt`, holds lease and backoff.
+2. **Intent** (`RecordIntentAsync`): after the node reads (mandate list, liability) and before the offer is sent,
+   the exact request is committed: `requestKey`, `expiresAt`, `requestPayloadHash`.
+3. **Call**: offer, then accept.
+4. **Outcome** (`CompleteAsync`): mirror and attempt move together, in one transaction, and only from the state the
+   claim left; written to that one attempt id.
+
+**The lease is a fence.** `leaseUntil` is stamped with the DATABASE clock (`clock_timestamp()`), and its value is the
+fencing token the claim returns (`ReleaseMandateAttemptSnapshot.LeaseToken`; the schema has no separate token column,
+and a lease value is unique per claim because a takeover only happens after expiry). Intent and completion both require
+`leaseUntil = token AND leaseUntil > clock_timestamp()` in SQL. A stale worker's intent throws
+`ReleaseMandateLeaseLostException` (the sweep abandons the row and sends nothing); its completion returns false and
+writes nothing. A new claim also refuses a lease still live on the database clock.
+
+**Ceilings** (`ReleaseMandateLimits`, config `Azoa:ReleaseMandates:{MaximumAttempts=20, MaximumNodeCallsPerSweep=60,
+OperationInFlightHours=24}`): after `MaximumAttempts` offers a `REFUSED` or `UNKNOWN` row becomes `NEEDS_REVIEW` with
+code `ATTEMPTS_EXHAUSTED`. The sweep counts outbound node calls and starts no new row once the ceiling is reached
+(a row in progress finishes, so the overshoot is at most one row); unreached rows are untouched. `HOLD_MISMATCH`,
+`LIABILITY_TERMS_UNAVAILABLE` and `QUANTITY_MISMATCH` (node quantity differs from `TokenAllocation.tokenAmount`,
+which is in base units) are permanent: straight to `NEEDS_REVIEW`.
+
+A crash between 2 and 3 leaves a `PENDING` row with the key and hash. The retry resends the same request id when
+the rebuilt terms hash equals the stored one (`DecideRequest`). `requestPayloadHash` is taken with the request id
+zeroed, so it is the hash of the terms. `expiresAt` is fixed at the first attempt and reused while it has a day left.
+
+**Past the ceiling the row only reads.** The attempt that reaches `MaximumAttempts` still sends once. If it ends
+unanswered (UNKNOWN) with a request recorded, the row stays open and every later claim (`AttemptCount > MaximumAttempts`,
+count alone, not the last failure code) calls `ReconcileAsync`: list the hold's mandates, adopt one found live or
+`Completed`, never offer or accept. Reads back off 6 hours. With nothing found, the row goes to `NEEDS_REVIEW` only once
+the recorded request has expired. A definite refusal at the ceiling, or no recorded request, goes to review at once.
+Units: the node quantity is compared numerically with `ProjectTokenService.BaseUnitsOf(tokenAmount)` (whole units x 10^6).
+The in-flight age runs from the later of the window instant and `holdSyncedAt`, which the first Active transition writes
+and polls do not rewrite.
+
+### What AZOA does with a request id (checked against the node)
+
+The mandate id is `HoldReleaseMandateIdentity.Id(actor, tenant, requestId)` (`Helpers/HoldReleaseMandateIdentity.cs:10`),
+so the scope is the calling key's user and tenant plus the request id. On an offer, a known id replays the original
+OFFER (not a mandate) only if the canonical hash of the whole request matches; otherwise `IMMUTABLE_CONFLICT`
+(`HoldReleaseMandateService.cs:25-32`). The replay is answered before the hold is read, so it works after the hold
+changed. Accept replays the original MANDATE when the request hash matches (`cs:74-79`). So a retry must send
+identical bytes (including `holdVersion`); if the hold moved, bytes differ and a new request id is the only way.
+A refused offer is not stored, so its request id is free to reuse; a refusal at accept leaves the offer stored.
+
+### Codes (by code and status family, never prose)
+
+Definite means 400, 422 or 409 WITH a recognised code, as `MoneyRefusal` does. Anything else is unknown.
+
+| Code (status)                                                                      | Recorded                                     | Next attempt                           |
+| ---------------------------------------------------------------------------------- | -------------------------------------------- | -------------------------------------- |
+| `HOLD_BUSY` (409), `AUTHORITY_MISSING`, `COSTS_EXCEED_MAXIMUM` (400)               | `REFUSED`                                    | same request, after backoff            |
+| `TERMS_CHANGED` (409), `QUOTE_EXPIRED`, `MANDATE_EXPIRED`, `WINDOW_NOT_OPEN` (400) | `REFUSED`                                    | re-read, new request id                |
+| `IMMUTABLE_CONFLICT` (409)                                                         | `REFUSED`, then `NEEDS_REVIEW` if it repeats | new request id once                    |
+| `HOLD_NOT_RELEASABLE`, `RECIPIENT_MISMATCH` (400)                                  | `NEEDS_REVIEW`                               | none; operator                         |
+| `QUOTE_UNAVAILABLE` (503)                                                          | `UNKNOWN`                                    | same request (a 5xx is not definite)   |
+| timeout, 5xx, network, 400 without a code, unknown code                            | `UNKNOWN`                                    | list mandates first, then same request |
+
+`COSTS_EXCEED_MAXIMUM` retries until the attempt cap, then needs review (the configured cost caps must change).
+`UNKNOWN` never counts as released or refused. A `QUOTE_EXPIRED` at accept needs a new id because the same id replays
+the same, expired, quote. So a replay after the quote lapsed costs one wasted round (offer replays, accept says
+`QUOTE_EXPIRED`), then the rebuild succeeds.
+
+### Mandate states
+
+Only `Completed` with an operation id is a receipt (`RELEASED`, `nodeReceiptReference`). An accepted `Active`
+mandate is `PENDING` with `mandateId` set and is polled each lease; AZOA's own worker executes it.
+`Revoked` or `Cancelled` from any period is `NEEDS_REVIEW` unless an operator acknowledged that mandate id.
+`Expired`, and `Active` with `expiresAt <= now` and no operation, are expired for display and decisions: such a
+mandate cannot execute, and AZOA frees the hold on the next list or offer (`§mandate-expiry`). The owner list is
+read per hold with `?holdRecordId=` (limit 100). An `Active` mandate WITH an operation is polled, but not forever: more
+than `OperationInFlightHours` after its window instant (an operation cannot have started earlier; the schema has no
+"first seen" column) it becomes `NEEDS_REVIEW` with code `OPERATION_STUCK` and the message "contact the operator".
+
+### Revoke is not ours
+
+AZOA's revoke needs a direct owner credential with no tenant (`SurrealHoldReleaseMandateStore.Management.cs:53`,
+`Services/Hold/AGENTS.md §mandate-expiry`). ArdaNova's key is tenant-bound: it can offer and accept, never revoke,
+and a revoke would not free a hold whose release transfer is already claimed. There is no revoke path. Where a
+member or admin would need one, the text is "contact the operator".
+
+### Re-arm and acknowledgements
+
+`RearmAsync(allocationId, acknowledgedMandateIds, acknowledgedByUserId, reason)` returns `NEEDS_REVIEW` to the queue.
+It writes `ReleaseMandateAcknowledgement` rows (mandate id, who, when, the reason in `note`), which `Classify` then
+skips, resets only the current window's `NEEDS_REVIEW` attempt (`failureCode = REARMED`, forcing a new request id) and
+puts the mirror back to `Held`. It refuses when the switch is off, when no mandate ids are given (a re-arm never resets
+a window by default, so a `RECIPIENT_MISMATCH` row cannot be reset by accident), without a known user or a reason, when
+an id is already acknowledged under another allocation, and when the window is not in review. It has no route. Exposing
+it needs an admin-only route that records the actor and the reason.
+
+### Not built, and why
+
+- **Member acknowledgement of release terms.** `ReleaseMandateAcknowledgement` holds an operator's acknowledgement of
+  a revoked mandate id: `mandateId` is NOT NULL and unique, and there is no `version` or `definitionHash` column. A
+  terms acknowledgement happens before a mandate exists, so it has nowhere to live, and the guard "refuse when the
+  hold's current `definitionHash` differs from the acknowledged one" cannot be stored. Needs a schema slice (a
+  terms-acknowledgement table or columns: user, allocation, hold record id, version, definition hash) and a member
+  route.
+- **Liquidity.** `UnitWindow.HasElapsed` (`TokenBalanceService.cs:56-62`) still treats matured units as liquid whatever
+  `workerHoldState` says. Owner: slice `hold-and-mirror-integrity`.
+
+### Before the switch is turned on
+
+1. The balance fix so a held-but-matured award is not spendable in ArdaNova (separate lane, `TokenBalanceService`).
+2. Member acknowledgement of release terms: needs a schema change and an owner decision (see above).
+3. Configuration: `Azoa:ReleaseMandates:NativeCurrency`, `NativeDecimals`, and non-zero cost caps
+   (`MaximumNetworkFeeBaseUnits` and the others default to 0, which refuses any fee), plus the ceilings above if the
+   defaults do not fit.
+4. An admin-only re-arm route recording actor and reason.
+5. The switch shown in the admin switches view (`AdminMoneySwitches`).
+
 ## Held awards and spendability
 
 A worker award is held on the node (`workerHoldId` set) until a release mandate moves it into the member's own wallet. The ArdaNova
