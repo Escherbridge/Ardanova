@@ -492,6 +492,8 @@ public sealed partial class SponsorshipVoidFlowTests : IAsyncLifetime
             settlement.status = EconomicSettlementStatus.CANCELLED;
             settlement.failureCode = EconomicSettlementReadinessCodes.BeneficiaryUnconfirmed;
             settlement.submittedAt = DateTime.UtcNow.AddMinutes(-30);
+            // Stamped, so the receipt read is allowed: this test is about a landed exchange contradicting the cancel.
+            settlement.valueKeyFingerprint = ValueKeyFixture.Identity.Fingerprint;
             outbox.status = EconomicOutboxStatus.CANCELLED;
         });
         _node.OnReceipt(AcceptedUnderTheKey);
