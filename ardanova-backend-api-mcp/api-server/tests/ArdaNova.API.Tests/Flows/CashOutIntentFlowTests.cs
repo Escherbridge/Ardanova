@@ -259,17 +259,20 @@ public sealed class CashOutIntentFlowTests : IAsyncLifetime
         var refused = Read(await Controller("user-1", On).Withdraw(new WithdrawRequestDto { RequestKey = "k1", AmountMinorUnits = 500 }, default));
 
         refused.Status.Should().Be(403);
-        refused.Body.GetProperty("code").GetString().Should().Be("kyb_required");
+        refused.Body.GetProperty("code").GetString().Should().Be("setup_required", "the real node says only FORBIDDEN, never which gate");
         refused.Body.GetProperty("message").GetString().Should().Be(CashOutIntentStore.GateRefusedMessage);
         var stored = Intents("user-1").Single();
-        (stored.state, stored.failureCode).Should().Be((CashOutIntentState.FAILED, "KYB_REQUIRED"));
+        (stored.state, stored.failureCode).Should().Be((CashOutIntentState.FAILED, "FORBIDDEN"));
+        var free = Read(await Controller("user-1", On).Withdraw(new WithdrawRequestDto { RequestKey = "k2", AmountMinorUnits = 500 }, default));
+        free.Status.Should().Be(200, "a closed first-send refusal does not block the member");
 
         _clock.Advance(TimeSpan.FromMinutes(30));
         var replay = Read(await Controller("user-1", On).Withdraw(new WithdrawRequestDto { RequestKey = "k1", AmountMinorUnits = 500 }, default));
         await Controller("user-1", On).GetWithdrawals(default);
 
         replay.Status.Should().Be(403);
-        _node.Posts.Should().ContainSingle("a closed intent is never re-sent");
+        _node.Posts.Should().HaveCount(2, "the closed intent was not re-sent; only the member's new request k2 reached the node");
+        _node.Posts.Count(post => post.Key == "k1").Should().Be(1);
     }
 
     [PostgresFact]
@@ -289,6 +292,70 @@ public sealed class CashOutIntentFlowTests : IAsyncLifetime
         second.Body.GetProperty("message").GetString().Should().Be(CashOutIntentStore.InFlightMessage);
         _node.Rows.Should().ContainSingle("the node holds exactly one cash-out");
         _node.Posts.Should().HaveCount(2, "the second request never reached the node");
+    }
+
+    [PostgresFact]
+    public async Task ARefusalTheNodeIssuesBeforeItsKeyLookup_NeverClosesAnIntentOnAReplay_SoALandedCashOutIsNotReportedAsNotSent()
+    {
+        // First send lands but times out; the member's payout account then fails the node's readiness check (400 INVALID_REQUEST, pre-lookup).
+        _node.Script.Enqueue(Behaviour.TimeoutAfterCreate);
+        _node.Script.Enqueue(Behaviour.Refuse400);
+        await Controller("user-1", On).Withdraw(new WithdrawRequestDto { RequestKey = "k1", AmountMinorUnits = 500 }, default);
+
+        var replay = Read(await Controller("user-1", On).Withdraw(new WithdrawRequestDto { RequestKey = "k1", AmountMinorUnits = 500 }, default));
+
+        replay.Status.Should().NotBe(200);
+        replay.Body.GetProperty("code").GetString().Should().NotBe("definite");
+        replay.Body.GetProperty("message").GetString().Should().NotContain("nothing was sent");
+        Intents("user-1").Single().state.Should().Be(CashOutIntentState.PENDING);
+
+        // The node later answers normally: the replay finds the landed cash-out and the intent adopts it.
+        _clock.Advance(TimeSpan.FromMinutes(1));
+        var history = Read(await Controller("user-1", On).GetWithdrawals(default));
+        history.Body.GetArrayLength().Should().Be(1);
+        Intents("user-1").Single().state.Should().Be(CashOutIntentState.SUBMITTED);
+        _node.Rows.Should().ContainSingle();
+    }
+
+    [PostgresFact]
+    public async Task ALaterPositiveAnswerFromTheNode_ReopensARefusedIntent_ButARefusalNeverClosesASettledOne()
+    {
+        _node.Script.Enqueue(Behaviour.Forbidden403Gate);
+        await Controller("user-1", On).Withdraw(new WithdrawRequestDto { RequestKey = "k1", AmountMinorUnits = 500 }, default);
+        Intents("user-1").Single().state.Should().Be(CashOutIntentState.FAILED);
+        lock (_node.Rows) _node.Rows.Add(new FakeNode.Row { Avatar = AvatarOf("user-1").ToString(), Key = "k1", Amount = 500, Status = "Requested" });
+
+        var revealed = Read(await Controller("user-1", On).VoidWithdrawal("k1", default));
+
+        revealed.Body.GetProperty("outcome").GetString().Should().Be("revealed");
+        var stored = Intents("user-1").Single();
+        (stored.state, stored.nodeIntentId).Should().Be((CashOutIntentState.SUBMITTED, _node.Rows.Single().Id));
+    }
+
+    [PostgresFact]
+    public async Task AnIntentPastTheWindow_AppearsInTheAdminReviewRead_AndNotBefore()
+    {
+        _node.Always = Behaviour.TimeoutAfterCreate;
+        await Controller("user-1", On).Withdraw(new WithdrawRequestDto { RequestKey = "k1", AmountMinorUnits = 500 }, default);
+        var before = await ReviewRows();
+        _clock.Advance(TimeSpan.FromHours(2));
+        await Controller("user-1", On).GetWithdrawals(default);
+
+        var after = await ReviewRows();
+
+        before.GetArrayLength().Should().Be(0);
+        after.GetArrayLength().Should().Be(1);
+        after[0].GetProperty("userId").GetString().Should().Be("user-1");
+        after[0].GetProperty("requestKey").GetString().Should().Be("k1");
+    }
+
+    private async Task<JsonElement> ReviewRows()
+    {
+        var context = NewContext();
+        var store = new CashOutIntentStore(
+            new Repository<CashOutIntent>(context), new UnitOfWork(context), new CashOutIntentLock(context), _clock,
+            NullLogger<CashOutIntentStore>.Instance, Policy);
+        return Read(await new AdminCashOutIntentsController(store).Review(default)).Body;
     }
 
     [PostgresFact]
@@ -562,7 +629,7 @@ public sealed class CashOutIntentFlowTests : IAsyncLifetime
                     case Behaviour.Unauthorized401:
                         return Error(HttpStatusCode.Unauthorized, null);
                     case Behaviour.Forbidden403Gate:
-                        return Error(HttpStatusCode.Forbidden, "KYB_REQUIRED");
+                        return Error(HttpStatusCode.Forbidden, "FORBIDDEN");
                 }
 
                 var row = Rows.FirstOrDefault(item => item.Avatar == avatar && item.Key == key);

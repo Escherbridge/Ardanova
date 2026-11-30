@@ -40,9 +40,14 @@ public enum CashOutAnswerKind { Admitted, Refused, Unconfirmed, Voided }
 /// <summary>What the node's answer to a cash-out call means for the intent; the only place that decision is made.</summary>
 public sealed record CashOutNodeAnswer(CashOutAnswerKind Kind, CashOutRecord? Record = null, string? Code = null, ResultType? Type = null)
 {
-    /// <summary>Setup/consent/KYB refusals the node raises before it claims any key (AZOA OffRampService.cs:325-343 precede the claim at :382).</summary>
+    /// <summary>
+    /// Gate refusals the node raises before any key lookup: the real node sends the plain FORBIDDEN (OffRampService.cs:328-331 KYC,
+    /// :336-340 tenant verification; FiatPayoutController.cs:165-176 authorises before RequestAsync); the specific codes are the
+    /// ones AzoaNodeClient lifts from a 403's wording (consent, account holder, KYB prefix).
+    /// </summary>
     public static readonly IReadOnlySet<string> GateCodes = new HashSet<string>
     {
+        "FORBIDDEN",
         UpstreamFailureCodes.ConsentRequired, UpstreamFailureCodes.KybRequired, UpstreamFailureCodes.AccountHolderRequired,
         UpstreamFailureCodes.CounselApprovalRequired,
     };
@@ -150,14 +155,17 @@ public sealed class CashOutIntentStore(
             await memberLock.AcquireAsync(owner.userId, ct);
             unitOfWork.ClearTrackedChanges();
             var row = await intents.FindOneAsync(item => item.id == intentId, ct);
-            if (row is not null && IsOpen(row))
+            // The node is the authority: a positive answer reopens a refused intent; no refusal ever closes a settled one.
+            if (row is not null && (IsOpen(row) || (row.state == CashOutIntentState.FAILED && answer.Kind == CashOutAnswerKind.Admitted)))
             {
-                // A gate refusal proves "nothing sent" only for the first send of an intent no earlier call could have touched:
-                // the node checks its gates BEFORE it looks the key up (AZOA OffRampService.cs:325-343 vs the claim at :382), so on a
-                // replay it would hide an original that landed. lastCheckedAt is null until some answer was recorded.
-                var gateOnReplay = answer.Kind == CashOutAnswerKind.Refused && answer.Type == ResultType.Forbidden
+                // A refusal proves "nothing sent" only for the first send of an intent no earlier call could have touched: the node
+                // refuses amount limits, account readiness, quotes and every gate BEFORE it looks the key up (AZOA OffRampService.cs:306-347,
+                // claim at :382), so on a replay such an answer would hide an original that landed. Only REQUEST_VOIDED describes the stored
+                // key. lastCheckedAt is null until some answer was recorded.
+                var describesStoredKey = answer.Code == UpstreamFailureCodes.RequestVoided;
+                var preLookupRefusal = answer.Kind == CashOutAnswerKind.Refused && !describesStoredKey
                     && !(firstSend && row.lastCheckedAt is null);
-                Apply(row, gateOnReplay ? answer with { Kind = CashOutAnswerKind.Unconfirmed } : answer, clock.GetUtcNow().UtcDateTime);
+                Apply(row, preLookupRefusal ? answer with { Kind = CashOutAnswerKind.Unconfirmed } : answer, clock.GetUtcNow().UtcDateTime);
                 await unitOfWork.SaveChangesAsync(ct);
             }
 
@@ -194,6 +202,12 @@ public sealed class CashOutIntentStore(
     public async Task<IReadOnlyList<CashOutIntent>> ListAsync(string userId, int limit, CancellationToken ct)
         => (await intents.FindAsync(row => row.userId == userId, ct))
             .OrderByDescending(row => row.createdAt).Take(limit).ToList();
+
+    /// <summary>Open intents past the resolution window, for the operator's review read.</summary>
+    public async Task<IReadOnlyList<CashOutIntent>> ListNeedingReviewAsync(CancellationToken ct)
+        => (await intents.FindAsync(row => row.failureCode == CashOutIntentCodes.NeedsReview
+                && (row.state == CashOutIntentState.PENDING || row.state == CashOutIntentState.SUBMITTED), ct))
+            .OrderBy(row => row.createdAt).ToList();
 
     public TimeSpan AgeOf(CashOutIntent intent) => clock.GetUtcNow().UtcDateTime - intent.createdAt;
 
@@ -240,6 +254,7 @@ public sealed class CashOutIntentStore(
                         break;
                     default:
                         row.state = CashOutIntentState.SUBMITTED;
+                        row.resolvedAt = null;
                         break;
                 }
 
@@ -266,8 +281,8 @@ public sealed class CashOutIntentStore(
                 {
                     row.failureCode = CashOutIntentCodes.NeedsReview;
                     logger.LogError(
-                        "Cash-out intent {IntentId} for user {UserId} is unresolved after {Window}; operator review needed (key {RequestKey}).",
-                        row.id, row.userId, Policy.ResolutionWindow, row.requestKey);
+                        "Cash-out intent {IntentId} for user {UserId} is unresolved after {Window}; operator review needed.",
+                        row.id, row.userId, Policy.ResolutionWindow);
                 }
 
                 break;
@@ -284,13 +299,13 @@ public sealed class CashOutIntentStore(
     // -- what the member reads --------------------------------------------------------------------
 
     public const string PendingMessage = "We are confirming this cash-out. Nothing more is needed from you.";
-    public const string NeedsReviewMessage = "We could not confirm whether this cash-out was sent. Support has been notified; please do not start another.";
+    public const string NeedsReviewMessage = "We could not confirm whether this cash-out was sent. Support has been notified and must resolve it; please do not start another.";
     public const string RefusedMessage = "This cash-out did not go through, so nothing was sent.";
     public const string ReturnedMessage = "This cash-out did not go through and your balance was restored.";
     public const string VoidedMessage = "This request was cancelled, so nothing was sent.";
     public const string SubmittedMessage = "Your cash-out was accepted and is on its way.";
-    public const string GateRefusedMessage = "Your account is not ready to receive money yet, so nothing was sent. Finish setting up where your money goes and try again.";
-    public const string GateOpenMessage = "Your account is not ready to receive money right now. Your request stays saved; finish setting up and check again before starting another.";
+    public const string GateRefusedMessage = "Your account setup or permission is incomplete, so nothing was sent. Finish the verification step on your payouts page, then try again.";
+    public const string GateOpenMessage = "Your account setup or permission is incomplete right now. Your request stays saved; finish the verification step on your payouts page and check again before starting another.";
     public const string PaidMessage = "Sent to your bank.";
     public const string ReversedMessage = "Your bank sent this payment back. Support is looking into it.";
     public const string InFlightMessage = "You already have a cash-out in progress. Wait for it to finish before starting another.";

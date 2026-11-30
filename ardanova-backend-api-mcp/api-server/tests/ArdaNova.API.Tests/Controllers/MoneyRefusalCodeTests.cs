@@ -686,10 +686,10 @@ public sealed class MoneyRefusalCodeTests
         status.ReadyToReceive.Should().BeFalse();
         var sent = await controller.Withdraw(new WithdrawRequestDto { RequestKey = "key-1", AmountMinorUnits = 500 }, CancellationToken.None);
 
-        // An uncoded 403 is not a recognised gate refusal: the request stays open and the member is told the outcome is not yet known.
+        // The node's plain FORBIDDEN on the first send is a gate refusal issued before any key lookup: nothing was sent.
         var response = sent.Should().BeAssignableTo<ObjectResult>().Subject;
-        response.StatusCode.Should().Be(503);
-        AsBody(response).Message.Should().Contain("could not confirm whether this withdrawal was sent");
+        response.StatusCode.Should().Be(403);
+        AsBody(response).Message.Should().Contain("verification step");
     }
 
     // -- helpers ------------------------------------------------------------------------------

@@ -61,6 +61,7 @@
     <Compile Include="..\..\src\ArdaNova.API\Controllers\NotificationsController.cs" Link="Controllers\NotificationsController.cs" />
     <Compile Include="..\..\src\ArdaNova.API\Controllers\AdminAzoaBindingController.cs" Link="Controllers\AdminAzoaBindingController.cs" />
     <Compile Include="..\..\src\ArdaNova.API\Controllers\AdminReleaseMandatesController.cs" Link="Controllers\AdminReleaseMandatesController.cs" />
+    <Compile Include="..\..\src\ArdaNova.API\Controllers\AdminCashOutIntentsController.cs" Link="Controllers\AdminCashOutIntentsController.cs" />
     <Compile Include="..\..\src\ArdaNova.API\Controllers\TreasuryController.cs" Link="Controllers\TreasuryController.cs" />
     <Compile Include="..\..\src\ArdaNova.API\Controllers\AttachmentsController.cs" Link="Controllers\AttachmentsController.cs" />
     <Compile Include="..\..\src\ArdaNova.API\Controllers\NovaController.cs" Link="Controllers\NovaController.cs" />
