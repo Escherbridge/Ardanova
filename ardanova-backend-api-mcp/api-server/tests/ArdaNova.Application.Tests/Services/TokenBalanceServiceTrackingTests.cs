@@ -4,6 +4,7 @@ using System.Linq.Expressions;
 using ArdaNova.Application.Common.Interfaces;
 using ArdaNova.Application.DTOs;
 using ArdaNova.Application.Services.Implementations;
+using ArdaNova.Application.Tests.Policies;
 using ArdaNova.Domain.Models.Entities;
 using ArdaNova.Domain.Models.Enums;
 using ArdaNova.Infrastructure.Data;
@@ -36,7 +37,7 @@ public class TokenBalanceServiceTrackingTests
         var mapper = new Mock<IMapper>();
         mapper.Setup(m => m.Map<TokenBalanceDto>(It.IsAny<TokenBalance>()))
             .Returns((TokenBalance row) => new TokenBalanceDto { Balance = row.balance });
-        var service = new TokenBalanceService(new NoStoredBalances(context), configs.Object, unitOfWork.Object, mapper.Object, new Mock<IRepository<TokenAllocation>>().Object);
+        var service = new TokenBalanceService(new NoStoredBalances(context), configs.Object, unitOfWork.Object, mapper.Object, WorkerWindowFixtures.NoAwards());
 
         var credited = await service.CreditAsync("worker", "config-1", 4000, TokenHolderClass.CONTRIBUTOR);
 
