@@ -62,7 +62,6 @@ performing the claim, the operator should (a) let one handoff expire or decline 
 new setup request, and (c) record here "restart accepted" or the refusal code and message.
 Decline only a throwaway request; do not decline the one that will be claimed.
 
-
 ## Pass 01-cash-out-edges (genuine re-run) - 2026-10-26 - CHANGES_REQUESTED
 
 - **Deployed commit:** 3423b5d (client); 44 runs (36 UX + 8 probe), 14/53
@@ -126,16 +125,16 @@ Decline only a throwaway request; do not decline the one that will be claimed.
   azoa-sdk 0.5.0 from oasis-sleek/sdk/azoa-wallet requires `npm login`);
   the serving client is still the July build without /api/health identity.
 - Guard proven 2026-10-26: `OK https://ardanova-client-production.up.railway.app
-  deploymentKey=qa-ardanova-a876ca12` (client deployed e54e9c9 after the
+deploymentKey=qa-ardanova-a876ca12` (client deployed e54e9c9 after the
   azoa-sdk publish + builder-platform lockfile regen; adapter guard also OK,
   reporting the served commit).
 - Adapter smoke: DONE 2026-10-25 - `node uxqa/adapter/adapter.mjs seed
-  uxqa/passes/00-setup/personas.json uxqa/.secrets/sessions.json` (persona
+uxqa/passes/00-setup/personas.json uxqa/.secrets/sessions.json` (persona
   `qa-uxqa-smoke`) -> `SEEDED 1`. `node -e "console.log(JSON.parse(require(
-  'fs').readFileSync('uxqa/.secrets/sessions.json','utf8')).length)"` -> `1`.
+'fs').readFileSync('uxqa/.secrets/sessions.json','utf8')).length)"` -> `1`.
   Session-check (fetch `/api/auth/session` with the minted cookie) ->
   `SESSION_CHECK status=200 id=qa-uxqa-smoke
-  email=qa-uxqa-smoke@qa.ardanova.test` / `SESSION_CHECK_OK`. Re-ran seed a
+email=qa-uxqa-smoke@qa.ardanova.test` / `SESSION_CHECK_OK`. Re-ran seed a
   second time: still `SEEDED 1`, one DB row (idempotent upsert by id, no
   duplicate). The mint is a pure `node:crypto` re-implementation of
   `@auth/core/jwt.js` `encode()` (A256CBC-HS512, alg "dir") run inside the
@@ -149,7 +148,7 @@ Decline only a throwaway request; do not decline the one that will be claimed.
   HttpOnly session cookie, and adding one is out of this adapter's partition.
 - ux-lib smoke: DONE 2026-10-26 - flows/smoke/setup-smoke.mjs as qa-uxqa-smoke
   against the live client -> `{"outcome":"COMPLETED","pageViews":2,
-  "axeViolations":1,"friction":1}` with trace.zip in
+"axeViolations":1,"friction":1}` with trace.zip in
   passes/00-setup/runs/qa-uxqa-smoke--setup-smoke/.
 - ux-report: DONE - `ux-report.mjs 00-setup` wrote ux-report.json (gold checks
   idle in setup, as expected). gold-tasks check: all four tasks valid, no

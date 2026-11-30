@@ -9,7 +9,10 @@ vi.mock("~/server/db", () => ({ db: { $queryRaw: queryRaw } }));
 async function getHealth() {
   const { GET } = await import("./route");
   const response = await GET();
-  return { status: response.status, body: (await response.json()) as Record<string, unknown> };
+  return {
+    status: response.status,
+    body: (await response.json()) as Record<string, unknown>,
+  };
 }
 
 describe("GET /api/health schema signal", () => {
@@ -24,7 +27,9 @@ describe("GET /api/health schema signal", () => {
   ])("reports %s", async (_label, missing, expected) => {
     const shipped = (await listShippedMigrations()).sort();
     const applied = shipped.slice(0, shipped.length - missing);
-    queryRaw.mockResolvedValue(applied.map((migration_name) => ({ migration_name })));
+    queryRaw.mockResolvedValue(
+      applied.map((migration_name) => ({ migration_name })),
+    );
 
     const { status, body } = await getHealth();
 

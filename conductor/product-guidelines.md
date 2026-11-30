@@ -48,7 +48,9 @@ This document outlines the critical validation rules, state transitions, and exp
 ### DAO Governance (Dual-Asset)
 - **Voting Power**: 
     - **1 Credential = 1 Vote**. 
-    - Shares do not grant voting power. <!-- Q14: dividends claim struck pending owner + counsel (reversal: restore one line) -->
+    - Investor members hold a minority vote; patron members hold at least half of all voting power.
+    - An investor share may receive distributions from surplus only as the bylaws set and cap them; no return is fixed or guaranteed. <!-- D-B / Q14: investor distributions are bylaws-capped, not a dividend claim (owner decision 2026-11-30; counsel to confirm) -->
+    - Patron members receive patronage in proportion to work or use.
 - **Proposals**: 
     - Types: `TREASURY`, `GOVERNANCE`, `STRATEGIC`.
     - Lifecycle: `DRAFT` -> `ACTIVE` -> `PASSED`/`REJECTED` -> `EXECUTED`.

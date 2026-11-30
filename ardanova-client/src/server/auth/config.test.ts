@@ -18,18 +18,16 @@ const {
   mockAccountFindUnique,
   mockAccountCreate,
   mockTransaction,
-} = vi.hoisted(
-  () => ({
-    mockFindUnique:
-      vi.fn<(args: Prisma.UserFindUniqueArgs) => Promise<unknown>>(),
-    mockCreate: vi.fn<(args: Prisma.UserCreateArgs) => Promise<unknown>>(),
-    mockAccountFindUnique:
-      vi.fn<(args: Prisma.AccountFindUniqueArgs) => Promise<unknown>>(),
-    mockAccountCreate:
-      vi.fn<(args: Prisma.AccountCreateArgs) => Promise<unknown>>(),
-    mockTransaction: vi.fn(),
-  }),
-);
+} = vi.hoisted(() => ({
+  mockFindUnique:
+    vi.fn<(args: Prisma.UserFindUniqueArgs) => Promise<unknown>>(),
+  mockCreate: vi.fn<(args: Prisma.UserCreateArgs) => Promise<unknown>>(),
+  mockAccountFindUnique:
+    vi.fn<(args: Prisma.AccountFindUniqueArgs) => Promise<unknown>>(),
+  mockAccountCreate:
+    vi.fn<(args: Prisma.AccountCreateArgs) => Promise<unknown>>(),
+  mockTransaction: vi.fn(),
+}));
 
 vi.mock("~/server/db", () => ({
   db: (() => {
@@ -481,7 +479,9 @@ describe("authConfig", () => {
     });
 
     it("should link an explicitly allowlisted legacy Google-only user", async () => {
-      mockAccountFindUnique.mockResolvedValueOnce(null).mockResolvedValueOnce(null);
+      mockAccountFindUnique
+        .mockResolvedValueOnce(null)
+        .mockResolvedValueOnce(null);
       mockFindUnique
         .mockResolvedValueOnce({ id: "legacy-user" })
         .mockResolvedValueOnce({
@@ -491,7 +491,9 @@ describe("authConfig", () => {
           accounts: [],
         });
       mockAccountCreate.mockResolvedValue({ id: "account-123" });
-      const info = vi.spyOn(console, "info").mockImplementation(() => undefined);
+      const info = vi
+        .spyOn(console, "info")
+        .mockImplementation(() => undefined);
 
       const result = await signInCallback({
         user: { email: "test@example.com" },
@@ -525,7 +527,9 @@ describe("authConfig", () => {
           emailVerified: new Date("2026-03-20T20:23:17.854Z"),
           accounts: [{ id: "existing-account" }],
         });
-      const error = vi.spyOn(console, "error").mockImplementation(() => undefined);
+      const error = vi
+        .spyOn(console, "error")
+        .mockImplementation(() => undefined);
 
       const result = await signInCallback({
         user: { email: "test@example.com" },
