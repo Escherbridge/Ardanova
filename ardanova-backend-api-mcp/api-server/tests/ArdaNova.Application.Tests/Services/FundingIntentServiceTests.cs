@@ -673,6 +673,21 @@ public class FundingIntentServiceTests
     }
 
     [Fact]
+    public async Task GetStatusAsync_AReadTheValueKeyGuardRefused_SpendsNoPollingAttempt()
+    {
+        var fixture = ArrangeEligibleFunding();
+        var (intent, settlement, _) = PendingSponsorship(fixture);
+        settlement.status = EconomicSettlementStatus.AWAITING_RECONCILIATION;
+        _gateway
+            .Setup(gateway => gateway.ReconcileAsync(It.IsAny<AzoaSettlementRequest>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(AzoaSettlementGatewayResult.Retry(EconomicSettlementFailureCodes.ValueKeyMismatch, "blocked"));
+
+        await _sut.GetStatusAsync(intent.id, ActorId);
+
+        intent.settlementAttemptCount.Should().Be(0, "a refused read asked the node nothing, so polling cannot exhaust attempts");
+    }
+
+    [Fact]
     public async Task CreateCheckoutAsync_ASponsorWhoSaidNothingIsNotNamed()
     {
         ArrangeEligibleFunding();

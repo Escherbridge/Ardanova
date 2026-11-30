@@ -27,7 +27,7 @@ public sealed class SettlementValueKeyGuard : ISettlementValueKeyGuard
             .Select(item => new
             {
                 Settlement = item.valueKeyFingerprint,
-                Outbox = item.EconomicOutboxes.Select(outbox => outbox.valueKeyFingerprint).FirstOrDefault(),
+                Outbox = item.EconomicOutboxes.Select(outbox => outbox.valueKeyFingerprint).ToList(),
             })
             .FirstOrDefaultAsync(ct);
 
@@ -47,7 +47,7 @@ public sealed class SettlementValueKeyGuard : ISettlementValueKeyGuard
             .Select(item => new
             {
                 Settlement = item.valueKeyFingerprint,
-                Outbox = item.EconomicOutboxes.Select(outbox => outbox.valueKeyFingerprint).FirstOrDefault(),
+                Outbox = item.EconomicOutboxes.Select(outbox => outbox.valueKeyFingerprint).ToList(),
                 Attempted = item.submittedAt != null
                     || item.sendStartedAt != null
                     || item.EconomicOutboxes.Any(outbox => outbox.lastAttemptAt != null),

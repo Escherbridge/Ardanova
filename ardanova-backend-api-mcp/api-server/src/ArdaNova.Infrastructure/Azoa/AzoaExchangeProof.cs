@@ -149,6 +149,8 @@ public sealed class AzoaExchangeProofBootCheck : BackgroundService
 /// <summary>Registration: one call registers the validated admission policy, the running key's identity and the P6-03 boot check.</summary>
 public static class AzoaExchangeProofRegistration
 {
+    public const int MinimumKeyLengthToLogFingerprint = 32;
+
     public static IServiceCollection AddAzoaExchangeProof(
         this IServiceCollection services,
         IConfiguration configuration,
@@ -163,10 +165,14 @@ public static class AzoaExchangeProofRegistration
 
         if (!string.IsNullOrWhiteSpace(valueApiKey))
         {
+            // A short dev key could be brute-forced from its digest, so the fingerprint is logged only for a key of real length.
+            var loggedFingerprint = valueApiKey.Trim().Length >= MinimumKeyLengthToLogFingerprint
+                ? identity.Fingerprint
+                : "withheld: key shorter than " + MinimumKeyLengthToLogFingerprint + " characters";
             services.AddHostedService(provider => new AzoaExchangeProofBootCheck(
                 provider.GetRequiredService<IServiceScopeFactory>(),
                 admission,
-                identity.Fingerprint,
+                loggedFingerprint,
                 provider.GetRequiredService<ILogger<AzoaExchangeProofBootCheck>>()));
         }
 

@@ -163,7 +163,8 @@ prepared under, and a row stamped under another key is **not sent and not read**
 
 1. Stop new money (`Azoa__EnableFundingCheckout`, `Azoa__OnRamp__Enabled`, `Azoa__EnableSaleBack`, `Azoa__EnableCashOut` to
    `false`, redeploy; see "Switch money off"). Leave `Azoa__EnableSettlementOutboxWorker` on so open rows drain.
-2. Wait until nothing is open (read-only; both must return no rows):
+2. **Hard precondition: both queries must return no rows before you touch the key.** The second one covers sale-back, which the
+   value-key guard does NOT protect (see "Unguarded").
 
    ```sql
    SELECT status, count(*) FROM "EconomicSettlement"
@@ -181,9 +182,30 @@ the hour and complete under their own key; watch `blockedRows` reach 0, then rot
 resolve a blocked row by hand.
 
 **Rows with no stamp (`AZOA_VALUE_KEY_UNPROVEN`).** Only rows already in flight before stamping shipped. They stay blocked under
-any key. If, and only if, you can show which key sent one (your own rotation history), stamp it after confirming that key is the
-one running: `UPDATE "EconomicSettlement" SET "valueKeyFingerprint" = '<12 hex from the boot log>' WHERE id = '<id>'` and the same
-on its `"EconomicOutbox"` row (`"settlementId" = '<id>'`). Otherwise leave it for an operator to reconcile against the node.
+any key. Never overwrite a stamp that is already set: a row stamped under another key and blocked as MISMATCH is recovered only
+by restoring the key that sent it. If, and only if, you can show which key sent an UNSTAMPED row (your own rotation history) and
+that key is the one running, stamp it in one transaction and check the row count before COMMIT:
+
+```sql
+BEGIN;
+UPDATE "EconomicSettlement" SET "valueKeyFingerprint" = '<12 hex from the boot log>'
+WHERE id = '<settlement id>' AND "valueKeyFingerprint" IS NULL
+  AND status IN ('PENDING_DISPATCH', 'SUBMITTED', 'AWAITING_RECONCILIATION');
+UPDATE "EconomicOutbox" SET "valueKeyFingerprint" = '<12 hex from the boot log>'
+WHERE "settlementId" = '<settlement id>' AND "valueKeyFingerprint" IS NULL;
+-- the first statement must have reported UPDATE 1; anything else: ROLLBACK;
+COMMIT;
+```
+
+A row that was stamped and claimed but never actually sent also stays blocked after a rotation until the old key is restored.
+
+**Unguarded (the value-key guard does not cover these; owed work below).**
+- Sale-back: `PayoutService.ProcessPayoutAsync`, `PayoutService.CancelPayoutAsync` and the background parked-sale worker
+  (`ParkedPayoutReconcilerService`) read the exchange by key and can believe a NOT_FOUND under a new key, returning units for a
+  sale the node paid. `PayoutRequest` has no stamp column. The only protection is step 2: no `PENDING`/`PROCESSING` payout rows
+  before any rotation.
+- NOT_FOUND handling on hold, fiat checkout and cash-out reads, and fungible creation keys.
+- Owed: a stamp column on `PayoutRequest` plus the same gateway-level refusal (a schema slice).
 
 Other keys: the hold-command door is not key-scoped (`Helpers/HoldCommandIdentity.cs:11`). Fiat checkout / payout request keys and
 fungible creation (`Helpers/FungibleCreationIdentity.cs`) are not verified; treat them with the same caution.

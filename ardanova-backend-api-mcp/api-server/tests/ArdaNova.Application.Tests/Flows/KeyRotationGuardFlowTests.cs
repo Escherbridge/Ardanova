@@ -262,6 +262,83 @@ public sealed class KeyRotationGuardFlowTests : IAsyncLifetime
         _node.Exchanges.Should().ContainSingle().Which.IdempotencyKey.Should().Be(IdempotencyKey);
     }
 
+    [PostgresFact]
+    public async Task TwoKeysContendingForOneNeverTriedRow_LeaveExactlyOneKeyOwningBothStamps_AndTheOtherSendsNothing()
+    {
+        await SeedAsync();
+        await Task.WhenAll(ClaimAsync(OldKey), ClaimAsync(NewKey));
+
+        var settlement = await SettlementAsync();
+        var outbox = await OutboxAsync();
+        new[] { OldFingerprint, NewFingerprint }.Should().Contain(settlement.valueKeyFingerprint);
+        outbox.valueKeyFingerprint.Should().Be(settlement.valueKeyFingerprint, "one key owns both rows");
+
+        var loser = settlement.valueKeyFingerprint == OldFingerprint ? NewKey : OldKey;
+        await MakeDueAsync(expireLease: true);
+        (await DispatchAsync(loser)).Outcome.Should().Be(EconomicOutboxRecordedOutcome.Retry);
+        _node.Requests.Should().BeEmpty("the key that does not own the row sends nothing");
+    }
+
+    [PostgresFact]
+    public async Task AClaimUnderAnotherKeyNeverStampsTheOutboxWithItsOwnKey()
+    {
+        // The settlement already carries K1 (a release won the stamp) while the outbox row is still empty.
+        await SeedAsync(stamp: OldFingerprint);
+        await using (var context = NewContext())
+            await context.EconomicOutboxes.Where(item => item.id == OutboxId)
+                .ExecuteUpdateAsync(setters => setters.SetProperty(item => item.valueKeyFingerprint, (string?)null));
+        await ClaimAsync(NewKey);
+
+        (await SettlementAsync()).valueKeyFingerprint.Should().Be(OldFingerprint);
+        (await OutboxAsync()).valueKeyFingerprint.Should().Be(OldFingerprint, "the outbox stamp follows the settlement's");
+        (await SettlementAsync()).sendStartedAt.Should().BeNull("a key that does not own the row records no send");
+    }
+
+    [PostgresFact]
+    public async Task TheRunbooksStampSql_StampsAnUnstampedOpenRowOnce_AndNeverOverwritesAStamp()
+    {
+        await SeedAsync(stamp: null, submittedAt: DateTime.UtcNow.AddMinutes(-2));
+        (await RunRunbookStampSqlAsync("aaaaaaaaaaaa")).Should().Be(1);
+
+        await using (var context = NewContext())
+            await context.EconomicSettlements.Where(item => item.id == SettlementId)
+                .ExecuteUpdateAsync(setters => setters.SetProperty(item => item.valueKeyFingerprint, OldFingerprint));
+        (await RunRunbookStampSqlAsync("bbbbbbbbbbbb")).Should().Be(0, "a stamp that is already set is never overwritten");
+        (await SettlementAsync()).valueKeyFingerprint.Should().Be(OldFingerprint);
+        (await OutboxAsync()).valueKeyFingerprint.Should().NotBe("bbbbbbbbbbbb");
+    }
+
+    /// <summary>Runs the RUNBOOK's own stamp SQL (parsed from the file, so the two cannot drift) in a transaction it rolls back.</summary>
+    private async Task<int> RunRunbookStampSqlAsync(string fingerprint)
+    {
+        var directory = new DirectoryInfo(AppContext.BaseDirectory);
+        while (directory is not null && !File.Exists(Path.Combine(directory.FullName, "conductor", "RUNBOOK.md")))
+            directory = directory.Parent;
+        var runbook = await File.ReadAllTextAsync(Path.Combine(directory!.FullName, "conductor", "RUNBOOK.md"));
+        var block = System.Text.RegularExpressions.Regex.Match(runbook, "```sql\n(BEGIN;.*?)```", System.Text.RegularExpressions.RegexOptions.Singleline).Groups[1].Value;
+        var statements = block.Split('\n')
+            .Where(line => !line.TrimStart().StartsWith("--", StringComparison.Ordinal))
+            .Aggregate(string.Empty, (all, line) => all + line + "\n")
+            .Replace("BEGIN;", string.Empty).Replace("COMMIT;", string.Empty)
+            .Replace("<12 hex from the boot log>", fingerprint).Replace("<settlement id>", SettlementId)
+            .Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        statements.Should().HaveCount(2);
+
+        await using var context = NewContext();
+        await using var transaction = await context.Database.BeginTransactionAsync();
+        var settlementRows = await context.Database.ExecuteSqlRawAsync(statements[0]);
+        await context.Database.ExecuteSqlRawAsync(statements[1]);
+        await transaction.RollbackAsync();
+        return settlementRows;
+    }
+
+    private async Task ClaimAsync(string runningKey)
+    {
+        await using var context = NewContext();
+        await new EconomicOutboxLeaseStore(context, new AzoaValueKeyIdentity(runningKey))
+            .TryClaimAsync(EconomicOutboxClaimKind.Dispatch, DateTime.UtcNow, TimeSpan.FromMinutes(5));
+    }
+
     // --- Harness -----------------------------------------------------------------------------
 
     private ArdaNovaDbContext NewContext() => new(_options!);
@@ -457,6 +534,15 @@ public sealed class KeyRotationGuardFlowTests : IAsyncLifetime
 public sealed class KeyRotationGuardWiringTests
 {
     private const string OldKey = ValueKeyFixture.ValueApiKey;
+
+    [Fact]
+    public void TheRule_EvaluatesEveryOutboxStampTogether_InAnyOrder()
+    {
+        var running = AzoaValueKeyFingerprint.Of(OldKey);
+        ValueKeyRule.Evaluate(running, new string?[] { running, "bbbbbbbbbbbb" }, running).Should().Be(ValueKeyVerdict.Mismatch);
+        ValueKeyRule.Evaluate(running, new string?[] { "bbbbbbbbbbbb", running }, running).Should().Be(ValueKeyVerdict.Mismatch);
+        ValueKeyRule.Evaluate(running, new string?[] { running, running }, running).Should().Be(ValueKeyVerdict.Matches);
+    }
 
     [Theory]
     [InlineData(null, null, "aaaaaaaaaaaa", ValueKeyVerdict.Unproven)]

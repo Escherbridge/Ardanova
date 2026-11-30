@@ -139,7 +139,15 @@ configured pin: an operator-editable pin was the earlier design's flaw (editing 
   it, so neither a rotation nor a restart can adopt it. A row nothing ever tried takes the running key at its first
   claim. An operator who can prove which key sent a legacy row stamps it by hand (RUNBOOK). Production held no
   settlement rows when this shipped, so nothing is blocked on deploy.
+- **Unguarded.** Sale-back (`PayoutService.ProcessPayoutAsync`, `CancelPayoutAsync`, and the background
+  `ParkedPayoutReconcilerService` via `ApplyExchangeOutcomeAsync`) reads the exchange without this guard and can believe a NOT_FOUND
+  under a new key; `PayoutRequest` has no stamp column. Operator rule: no PENDING/PROCESSING payouts before a rotation (RUNBOOK
+  step 2). Also unguarded: NOT_FOUND handling on hold, fiat and cash-out reads, and fungible creation keys. Owed: a stamp column on
+  `PayoutRequest` plus the same gateway-level refusal.
+- **Outbox stamp follows the settlement's.** The claim copies the settlement's stamp onto the outbox row in SQL and never writes
+  the running key there, so a claim that lost a stamping race cannot leave the two rows disagreeing. The guard evaluates every
+  outbox stamp on the settlement (the unique `settlementId` index means one today).
 - **Count.** `CountBlockedAsync` evaluates every open row (PENDING_DISPATCH, SUBMITTED, AWAITING_RECONCILIATION) through the
   same `ValueKeyRule.Evaluate` the gateway uses, so the count and the refusal cannot disagree. It is logged Critical at boot
   and shown as `checks.valueKey` on `/ready` (informational: it never fails readiness, or a restart to restore the old key
-  could not deploy). New work under a new key proceeds: its rows are stamped with the new key and use distinct idempotency keys.
+  could not deploy). The open-row scan is unindexed on status; fine at current volumes. New work under a new key proceeds: its rows are stamped with the new key and use distinct idempotency keys.

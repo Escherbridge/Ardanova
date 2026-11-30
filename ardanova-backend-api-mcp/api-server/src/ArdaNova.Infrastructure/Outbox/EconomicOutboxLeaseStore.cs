@@ -60,7 +60,6 @@ public sealed class EconomicOutboxLeaseStore : IEconomicOutboxLeaseStore
             && candidateSettlement.submittedAt is null
             && candidateSettlement.sendStartedAt is null;
         var settlementStampToWrite = settlementStamp is null && firstSend && currentKey.Length > 0 ? currentKey : null;
-        var outboxStamp = settlementStamp ?? settlementStampToWrite;
 
         var claimedInTransaction = await InOneTransactionAsync("economic_outbox_claim", async () =>
         {
@@ -69,7 +68,6 @@ public sealed class EconomicOutboxLeaseStore : IEconomicOutboxLeaseStore
                     && item.status == candidateStatus
                     && item.lastAttemptAt == candidateLastAttemptAt)
                 .ExecuteUpdateAsync(setters => setters
-                    .SetProperty(item => item.valueKeyFingerprint, item => item.valueKeyFingerprint ?? outboxStamp)
                     .SetProperty(item => item.status, EconomicOutboxStatus.LEASED)
                     .SetProperty(item => item.leaseToken, leaseToken)
                     .SetProperty(item => item.leaseExpiresAt, expiresAt)
@@ -89,6 +87,16 @@ public sealed class EconomicOutboxLeaseStore : IEconomicOutboxLeaseStore
                     .ExecuteUpdateAsync(setters => setters
                         .SetProperty(item => item.valueKeyFingerprint, settlementStampToWrite), ct);
             }
+
+            // The outbox stamp FOLLOWS the settlement's stamp in SQL, never the running key: a racing claim that lost the
+            // settlement stamp to another key must not stamp the outbox with its own.
+            await _context.Database.ExecuteSqlInterpolatedAsync(
+                $"""
+                UPDATE "EconomicOutbox" AS outbox SET "valueKeyFingerprint" = settlement."valueKeyFingerprint"
+                FROM "EconomicSettlement" AS settlement
+                WHERE settlement.id = outbox."settlementId" AND outbox.id = {candidate.id}
+                  AND outbox."valueKeyFingerprint" IS NULL AND settlement."valueKeyFingerprint" IS NOT NULL
+                """, ct);
 
             if (kind == EconomicOutboxClaimKind.Dispatch && currentKey.Length > 0)
             {

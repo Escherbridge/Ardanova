@@ -38,10 +38,10 @@ public interface ISettlementValueKeyGuard
 /// <summary>The one comparison, shared by the guard's per-row check and its count so they cannot disagree.</summary>
 public static class ValueKeyRule
 {
-    /// <summary>Stamps on the settlement and its outbox row against the running fingerprint; any disagreement is a Mismatch.</summary>
-    public static ValueKeyVerdict Evaluate(string? settlementStamp, string? outboxStamp, string currentFingerprint)
+    /// <summary>Stamps on the settlement and every outbox row against the running fingerprint; any disagreement is a Mismatch.</summary>
+    public static ValueKeyVerdict Evaluate(string? settlementStamp, IEnumerable<string?> outboxStamps, string currentFingerprint)
     {
-        var stamps = new[] { settlementStamp, outboxStamp }
+        var stamps = outboxStamps.Append(settlementStamp)
             .Where(stamp => !string.IsNullOrEmpty(stamp))
             .Distinct(StringComparer.Ordinal)
             .ToList();
@@ -54,4 +54,8 @@ public static class ValueKeyRule
                 ? ValueKeyVerdict.Matches
                 : ValueKeyVerdict.Mismatch;
     }
+
+    /// <summary>One outbox row, the usual shape.</summary>
+    public static ValueKeyVerdict Evaluate(string? settlementStamp, string? outboxStamp, string currentFingerprint)
+        => Evaluate(settlementStamp, new[] { outboxStamp }, currentFingerprint);
 }
