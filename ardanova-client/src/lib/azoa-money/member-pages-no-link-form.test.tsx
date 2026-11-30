@@ -76,7 +76,9 @@ describe("member pages carry no access-link developer form", () => {
       await new Promise((resolve) => setTimeout(resolve, 50));
       expect(screen.queryByLabelText(/target resource/i)).toBeNull();
       expect(screen.queryByLabelText(/return url/i)).toBeNull();
-      expect(screen.queryByRole("button", { name: /mint cash-out link/i })).toBeNull();
+      expect(
+        screen.queryByRole("button", { name: /mint cash-out link/i }),
+      ).toBeNull();
     },
   );
 });
