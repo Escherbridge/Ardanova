@@ -855,14 +855,14 @@ A refused offer is not stored, so its request id is free to reuse; a refusal at 
 
 Definite means 400, 422 or 409 WITH a recognised code, as `MoneyRefusal` does. Anything else is unknown.
 
-| Code (status) | Recorded | Next attempt |
-| --- | --- | --- |
-| `HOLD_BUSY` (409), `AUTHORITY_MISSING`, `COSTS_EXCEED_MAXIMUM` (400) | `REFUSED` | same request, after backoff |
-| `TERMS_CHANGED` (409), `QUOTE_EXPIRED`, `MANDATE_EXPIRED`, `WINDOW_NOT_OPEN` (400) | `REFUSED` | re-read, new request id |
-| `IMMUTABLE_CONFLICT` (409) | `REFUSED`, then `NEEDS_REVIEW` if it repeats | new request id once |
-| `HOLD_NOT_RELEASABLE`, `RECIPIENT_MISMATCH` (400) | `NEEDS_REVIEW` | none; operator |
-| `QUOTE_UNAVAILABLE` (503) | `UNKNOWN` | same request (a 5xx is not definite) |
-| timeout, 5xx, network, 400 without a code, unknown code | `UNKNOWN` | list mandates first, then same request |
+| Code (status)                                                                      | Recorded                                     | Next attempt                           |
+| ---------------------------------------------------------------------------------- | -------------------------------------------- | -------------------------------------- |
+| `HOLD_BUSY` (409), `AUTHORITY_MISSING`, `COSTS_EXCEED_MAXIMUM` (400)               | `REFUSED`                                    | same request, after backoff            |
+| `TERMS_CHANGED` (409), `QUOTE_EXPIRED`, `MANDATE_EXPIRED`, `WINDOW_NOT_OPEN` (400) | `REFUSED`                                    | re-read, new request id                |
+| `IMMUTABLE_CONFLICT` (409)                                                         | `REFUSED`, then `NEEDS_REVIEW` if it repeats | new request id once                    |
+| `HOLD_NOT_RELEASABLE`, `RECIPIENT_MISMATCH` (400)                                  | `NEEDS_REVIEW`                               | none; operator                         |
+| `QUOTE_UNAVAILABLE` (503)                                                          | `UNKNOWN`                                    | same request (a 5xx is not definite)   |
+| timeout, 5xx, network, 400 without a code, unknown code                            | `UNKNOWN`                                    | list mandates first, then same request |
 
 `COSTS_EXCEED_MAXIMUM` retries until the attempt cap, then needs review (the configured cost caps must change).
 `UNKNOWN` never counts as released or refused. A `QUOTE_EXPIRED` at accept needs a new id because the same id replays
