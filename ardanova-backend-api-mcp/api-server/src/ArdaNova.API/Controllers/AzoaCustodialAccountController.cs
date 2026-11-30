@@ -101,6 +101,11 @@ public sealed class AzoaCustodialAccountController : ControllerBase
         => _handoff is null ? Conflict(new { error = "Account handoff is unavailable." })
             : ToActionResult(await _handoff.BeginAsync(ActorId, requestId, ct));
 
+    [HttpGet("handoff/eligibility")]
+    public async Task<IActionResult> HandoffEligibility(CancellationToken ct)
+        => _handoff is null ? Conflict(new { error = "Account handoff is unavailable." })
+            : ToActionResult(await _handoff.GetEligibilityAsync(ActorId, ct));
+
     [HttpGet("handoff/{requestId}")]
     public async Task<IActionResult> ReadHandoff(string requestId, CancellationToken ct)
         => _handoff is null ? Conflict(new { error = "Account handoff is unavailable." })

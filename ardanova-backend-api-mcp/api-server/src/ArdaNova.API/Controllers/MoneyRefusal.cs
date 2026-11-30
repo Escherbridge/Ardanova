@@ -213,6 +213,7 @@ public static class MoneyRefusal
     private static (string Code, string? Reason)? FromUpstreamCode(string? upstreamCode, ResultType type) => upstreamCode switch
     {
         UpstreamFailureCodes.ConsentRequired => (MoneyRefusalCodes.ConsentRevoked, null),
+        UpstreamFailureCodes.SetupRequired => (MoneyRefusalCodes.SetupRequired, null),
         UpstreamFailureCodes.AccountHolderRequired => (MoneyRefusalCodes.AccountHolderRequired, null),
         UpstreamFailureCodes.CounselApprovalRequired => (MoneyRefusalCodes.CounselApprovalRequired, null),
         // Raised before the node claims any key: the two 400s the doctrine already calls final.

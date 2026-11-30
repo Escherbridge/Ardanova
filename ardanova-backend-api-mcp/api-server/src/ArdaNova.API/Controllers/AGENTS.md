@@ -206,7 +206,7 @@ retry under the same key resumes at AZOA.
 | `COUNSEL_APPROVAL_REQUIRED`                                                                                                  | `counsel_approval_required`                                                |
 | `Failure` (timeout, empty/unparseable/no-payload 2xx, dropped connection)                                                    | `unconfirmed`, HTTP 503                                                    |
 | `Forbidden` + "review team is finishing one last check"                                                                      | `under_review`                                                             |
-| `Forbidden` + `KYC_FORBIDDEN:` (also never-finished KYC, and the node checkout's "has to finish identity verification", L-4) | `setup_required`                                                           |
+| `Forbidden` + `KYC_FORBIDDEN:` or the local code `ARDANOVA_SETUP_REQUIRED` (handoff begin; also never-finished KYC, and the node checkout's "has to finish identity verification", L-4) | `setup_required`                                                           |
 | `Forbidden`, add-funds checkout (units:issue consent probe), only with `CONSENT_REQUIRED` or the node's consent sentence; a bare 403 there | `refused`                                                                  |
 | `Forbidden`, custodial lifecycle, UNCODED                                                                                    | `kyb_required`; coded non-KYB → `payments_not_configured`                  |
 | `Forbidden`, payout destination SETUP (F-H8, POST only)                                                                      | `account_holder_required`                                                  |

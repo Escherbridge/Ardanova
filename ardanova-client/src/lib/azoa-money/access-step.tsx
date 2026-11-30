@@ -19,7 +19,30 @@ const NOT_STARTED_TEXT = "Setup could not be started. Try again in a moment.";
 const UNCONFIRMED_TEXT =
   "Setup could not be confirmed. Keep the current reference and check again.";
 
-export type StepErrorSource = "begin" | "status" | "mint";
+export type StepErrorSource = "begin" | "resend" | "status" | "mint";
+
+/** The wait the limiter imposes: begin is 3 per hour, resend 6 per minute (API/Middleware/AGENTS.md). */
+const RATE_LIMIT_TEXT: Partial<Record<StepErrorSource, string>> = {
+  begin: "Too many setup attempts. Wait about an hour before trying again.",
+  resend: "Too many new links requested. Wait a minute before asking again.",
+};
+const RATE_LIMIT_WAIT_MS = { begin: 60 * 60 * 1000, resend: 60 * 1000 };
+const EMAIL_STEP_TEXT = "Verify your email address first, then continue here.";
+
+/** True for the limiter's 429, which the BFF carries as the tRPC code. */
+export function isRateLimited(error: unknown): boolean {
+  return (
+    typeof error === "object" &&
+    error !== null &&
+    (error as { data?: { code?: unknown } }).data?.code === "TOO_MANY_REQUESTS"
+  );
+}
+
+/** A server sentence fit for a member: no CODE: prefix and no raw path (older servers sent both); else null. */
+export function memberSentence(text: string | null): string | null {
+  const stripped = text?.replace(/^[A-Z][A-Z0-9_]{2,63}:\s*/u, "").trim();
+  return stripped && !/(^|\s)\/[\w-]+/u.test(stripped) ? stripped : null;
+}
 
 /** Member line for a failed step call, chosen by typed money code, never one sentence for all (see AGENTS.md section Setup-needed vs unavailable). */
 export function describeStepError(
@@ -27,13 +50,17 @@ export function describeStepError(
   source: StepErrorSource,
   hasReference: boolean,
 ): { message: string; needsSetup: boolean } {
+  const limitText = RATE_LIMIT_TEXT[source];
+  if (limitText && isRateLimited(error))
+    return { message: limitText, needsSetup: false };
   const code = moneyCodeOf(error);
-  const serverText =
+  const serverText = memberSentence(
     error instanceof Error &&
-    error.message.length > 0 &&
-    error.message.length <= 200
+      error.message.length > 0 &&
+      error.message.length <= 200
       ? error.message
-      : null;
+      : null,
+  );
   // Until the backend labels the refusal setup_required, a handoff refusal arrives as kyb_required.
   if (code === "setup_required")
     return { message: serverText ?? SETUP_FIRST_TEXT, needsSetup: true };
@@ -185,10 +212,29 @@ export function AccountAccessStep({
     setProblem(INVALID_REFERENCE_TEXT);
   };
   const begin = api.money.createHandoff.useMutation({ onSuccess: accept });
+  const eligibility = api.money.handoffEligibility.useQuery(
+    { expectedSubject },
+    { enabled: Boolean(expectedSubject), retry: false },
+  );
   const resend = api.money.resendHandoff.useMutation({
     onSuccess: accept,
     onError: dropInvalidReference,
   });
+  const beginLimited = isRateLimited(begin.error);
+  const resendLimited = isRateLimited(resend.error);
+  // A refused begin or resend stays disabled for its window, then this page view may try again.
+  const resetBegin = begin.reset;
+  const resetResend = resend.reset;
+  useEffect(() => {
+    if (!beginLimited) return;
+    const timer = setTimeout(resetBegin, RATE_LIMIT_WAIT_MS.begin);
+    return () => clearTimeout(timer);
+  }, [beginLimited, resetBegin]);
+  useEffect(() => {
+    if (!resendLimited) return;
+    const timer = setTimeout(resetResend, RATE_LIMIT_WAIT_MS.resend);
+    return () => clearTimeout(timer);
+  }, [resendLimited, resetResend]);
   const [mintedLink, setMintedLink] = useState<SignedAccessLink | null>(null);
   const [copiedUrl, setCopiedUrl] = useState(false);
   const mintAccessLink = api.money.mintAccessLink.useMutation({
@@ -254,12 +300,17 @@ export function AccountAccessStep({
     : begin.error
       ? describeStepError(begin.error, "begin", hasReference)
       : resend.error
-        ? describeStepError(resend.error, "begin", hasReference)
+        ? describeStepError(resend.error, "resend", hasReference)
         : mintAccessLink.error
           ? describeStepError(mintAccessLink.error, "mint", hasReference)
           : status.error
             ? describeStepError(status.error, "status", hasReference)
             : null;
+  // An incomplete member setup shows its next step, not a button the server would refuse and count.
+  const setupStep =
+    eligibility.data?.eligible === false
+      ? (eligibility.data.setupStep ?? "account")
+      : null;
   const verificationHref =
     typeof window === "undefined"
       ? VERIFICATION_PATH
@@ -326,7 +377,10 @@ export function AccountAccessStep({
               <Button
                 variant="outline"
                 disabled={
-                  busy || finishing || (stage === "approving" && !expired)
+                  busy ||
+                  finishing ||
+                  resendLimited ||
+                  (stage === "approving" && !expired)
                 }
                 onClick={() => {
                   automaticContinues.current = 0;
@@ -376,12 +430,31 @@ export function AccountAccessStep({
             account page, or mint a scoped ride-along link directly from here.
           </p>
           <div className="flex flex-wrap gap-2">
-            <Button
-              disabled={busy || !account.account}
-              onClick={() => begin.mutate({ expectedSubject })}
-            >
-              Continue secure setup
-            </Button>
+            {setupStep ? (
+              <div className="space-y-1">
+                <p role="status">
+                  {setupStep === "email" ? EMAIL_STEP_TEXT : SETUP_FIRST_TEXT}
+                </p>
+                <Link
+                  className="inline-flex min-h-11 items-center underline"
+                  href={verificationHref}
+                >
+                  Open account verification
+                </Link>
+              </div>
+            ) : (
+              <Button
+                disabled={
+                  busy ||
+                  !account.account ||
+                  eligibility.isPending ||
+                  beginLimited
+                }
+                onClick={() => begin.mutate({ expectedSubject })}
+              >
+                Continue secure setup
+              </Button>
+            )}
             <Button
               variant="outline"
               disabled={busy || !expectedSubject}

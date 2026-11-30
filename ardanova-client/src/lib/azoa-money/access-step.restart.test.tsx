@@ -70,6 +70,7 @@ vi.mock("~/trpc/react", () => {
     return {
       isPending: pending,
       error,
+      reset: () => setError(null),
       mutate: (input: { id?: string }) => {
         setPending(true);
         void Promise.resolve()
@@ -107,6 +108,9 @@ vi.mock("~/trpc/react", () => {
                 Math.min(at(input.id) + 4, backend.chain.length - 1)
               ];
             }, options),
+        },
+        handoffEligibility: {
+          useQuery: () => ({ data: undefined, isPending: false }),
         },
         mintAccessLink: {
           useMutation: () => ({

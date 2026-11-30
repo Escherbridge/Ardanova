@@ -19,12 +19,8 @@ public sealed class AzoaAccountHandoffService(IRepository<User> users, IAzoaCust
         var user = await users.GetByIdAsync(userId, ct);
         if (user is null || !MailAddress.TryCreate(user.email, out var email) || email.Address != user.email)
             return Result<AccountHandoff>.Forbidden("Sign in with your verified account before continuing.");
-        // The KYC_FORBIDDEN prefix is the controller's existing cue for code setup_required (Controllers/AGENTS.md).
-        if (user.emailVerified is null)
-            return Result<AccountHandoff>.Forbidden("KYC_FORBIDDEN: Verify your email address first, then continue here.");
-        if (string.IsNullOrWhiteSpace(user.azoaAvatarId))
-            return Result<AccountHandoff>.Forbidden(
-                "KYC_FORBIDDEN: Finish account setup at /settings/verification first, then continue here.");
+        if (SetupStepFor(user) is { } step)
+            return Result<AccountHandoff>.Forbidden(step.Sentence).WithCode(UpstreamFailureCodes.SetupRequired);
         if (!Uri.TryCreate(configuration["NEXTJS_URL"], UriKind.Absolute, out var origin)
             || (origin.Scheme != Uri.UriSchemeHttps && !(origin.Scheme == Uri.UriSchemeHttp && origin.IsLoopback
                 && string.Equals(configuration["Azoa:AllowInsecureDevVerificationUrl"], "true", StringComparison.OrdinalIgnoreCase)))
@@ -48,6 +44,24 @@ public sealed class AzoaAccountHandoffService(IRepository<User> users, IAzoaCust
         }
         return CheckTarget(result, user.azoaAvatarId);
     }
+
+    public async Task<Result<AccountHandoffEligibility>> GetEligibilityAsync(string userId, CancellationToken ct = default)
+    {
+        if (!Enabled || custody is not IAzoaAccountHandoffGateway)
+            return Result<AccountHandoffEligibility>.Conflict("Account handoff is not available on this deployment.");
+        var user = await users.GetByIdAsync(userId, ct);
+        if (user is null) return Result<AccountHandoffEligibility>.NotFound("That account could not be found.");
+        var step = SetupStepFor(user);
+        return Result<AccountHandoffEligibility>.Success(new(step is null, step?.Name));
+    }
+
+    // One predicate for begin and the eligibility read, so the page's button never disagrees with enforcement.
+    private static (string Name, string Sentence)? SetupStepFor(User user)
+        => user.emailVerified is null
+            ? (AccountHandoffEligibility.EmailStep, "Verify your email address first, then continue here.")
+            : string.IsNullOrWhiteSpace(user.azoaAvatarId)
+                ? (AccountHandoffEligibility.AccountStep, "Finish account setup first, then continue here.")
+                : null;
 
     public async Task<Result<AccountHandoff>> ReadAsync(string userId, string requestId, CancellationToken ct = default)
     {
