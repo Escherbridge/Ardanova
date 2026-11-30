@@ -232,6 +232,9 @@ export const accessLinkScopeSchema = z.enum([
   "receipt_view",
   "statement_view",
 ]);
+/** Mirrors the server clamp in CommercialDocumentsService. */
+export const MAX_ACCESS_LINK_EXPIRY_MINUTES = 120;
+
 export type AccessLinkScope = z.infer<typeof accessLinkScopeSchema>;
 
 export const signedAccessLinkSchema = z.object({

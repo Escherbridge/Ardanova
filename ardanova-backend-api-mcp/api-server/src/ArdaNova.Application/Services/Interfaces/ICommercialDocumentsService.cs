@@ -10,19 +10,21 @@ namespace ArdaNova.Application.Services.Interfaces;
 /// </summary>
 public interface ICommercialDocumentsService
 {
+    /// <summary>Member-facing mint: allow-listed scopes only, with ownership of any target. Server flows mint internally.</summary>
     Task<Result<SignedAccessLinkDto>> MintSignedAccessLinkAsync(
         string actorUserId,
         MintSignedAccessLinkRequest request,
         CancellationToken cancellationToken = default);
 
-    bool VerifySignedAccessLink(
+    Task<bool> VerifySignedAccessLinkAsync(
         string externalSubject,
         string scope,
         string? targetResourceId,
         string rideAlongToken,
         DateTime expiresAtUtc,
         string signature,
-        string? returnUrl = null);
+        string? returnUrl = null,
+        CancellationToken cancellationToken = default);
 
     Task<Result<IdentomatSessionStatusDto>> StartOrGetIdentomatSessionAsync(
         string actorUserId,

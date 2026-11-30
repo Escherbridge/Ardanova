@@ -768,3 +768,34 @@ clock_timestamp(), the immutable admission deadline remains future, and no reque
 exists. This fences expiry at the write itself even when a process pauses after prechecks.
 A failed insertion rolls back the balance reservation. Cash-out void is likewise a proxy of
 the node's typed void-or-reveal result; a refusal keeps the saved request key.
+
+# Access links
+
+`CommercialDocumentsService` signs HMAC links to `{base}/access/{scope}`. No `/access/*` page exists, so a link grants nothing today; the
+rules below keep it from granting the wrong thing the day one does.
+
+- **Two mints.** `MintSignedAccessLinkAsync` is the member path (the controller). `MintCoreAsync` is the server path (kyc, invoice, payment
+  request, statement), where scope and target are chosen by the server. Both enforce the switches, the return-URL rule and the signing key.
+- **Member allow-list** (`MemberMintableScopes`): `consent` and `cash_out` (no target; the account-setup step in `access-step.tsx` mints these
+  with `window.location.pathname`), plus `invoice_pay`, `receipt_view`, `statement_view` for a resource the caller owns. `kyc` and `add_funds`
+  are never member-minted. Anything else is refused 403 with one generic message, so a foreign id and a missing id look the same.
+- **Ownership** (`OwnsTargetAsync`, run at mint and again at verify): invoice and payment request = `CommercialInvoice.userId`; statement =
+  `AccountDocumentRecord.userId`; receipt = `OwnershipReceiptRecord.userId` by id or receipt number; `kyc` target must be `kyc_{actor}`;
+  `consent`, `cash_out`, `add_funds` carry no target. An unknown scope owns nothing.
+- **Switches.** `cash_out` needs `Azoa:EnableCashOut`, `add_funds` needs `Azoa:OnRamp:Enabled` (same literal-true parse as `MoneySwitches`;
+  Application cannot reference Infrastructure, so a test pins the keys together). Checked at mint and at verify.
+- **Return URL** (`IsAllowedReturnUrl`): a path or a same-origin absolute URL reduced to its path; encoded `/` and `\` refused; percent-decoded
+  (once; a `%` left over is layered encoding and is refused) before control characters, backslash, `//`, `.`/`..` segments and the prefix list `/portfolio`,
+  `/settings`, `/swap` are judged. Add a prefix only when the route exists.
+- **Signing key.** `CommercialLinks:HmacKey` is required anywhere the environment is not named Development, Test or Testing (an unnamed
+  environment counts as deployed). `ACTOR_ASSERTION_HMAC_KEY` and the public key are fallbacks for those named environments only.
+
+## Before an `/access/*` consumer page is built
+
+The signature proves who minted a link, not that using it is safe. A consumer must have:
+
+1. An ownership check at consume time (re-run `OwnsTargetAsync`), not only at mint.
+2. A single-use nonce stored server-side (the `rideAlongToken` is not tracked anywhere today, so a link replays until it expires).
+3. The signed-in session matching the link's `ExternalSubject`.
+4. Return paths from the allow-list only, re-checked at consume.
+5. Revocation: a stored link record that can be cancelled (void an invoice, close an account, revoke consent).

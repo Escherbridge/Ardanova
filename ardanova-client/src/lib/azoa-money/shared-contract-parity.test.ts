@@ -448,6 +448,24 @@ describe("moneyRouter commercial document procedures", () => {
     expect(requests.length).toBe(11);
   });
 
+  it("refuses an expiry beyond the server's 120-minute clamp before calling the API", async () => {
+    const requests = fakeDotNetApi(() => dotNetAnswer(200, sampleLink));
+    await expect(
+      browser.money.mintAccessLink.mutate({
+        expectedSubject: "member-ada",
+        scope: "consent",
+        expiresInMinutes: 121,
+      }),
+    ).rejects.toThrow();
+    expect(requests).toEqual([]);
+    await browser.money.mintAccessLink.mutate({
+      expectedSubject: "member-ada",
+      scope: "consent",
+      expiresInMinutes: 120,
+    });
+    expect(requests).toHaveLength(1);
+  });
+
   it("refuses commercial calls when expectedSubject mismatches the signed-in member", async () => {
     const requests = fakeDotNetApi(() => dotNetAnswer(200, sampleLink));
     const failure = await refusalOf(

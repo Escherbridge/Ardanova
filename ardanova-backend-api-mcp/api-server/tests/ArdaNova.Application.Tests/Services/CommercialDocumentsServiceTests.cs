@@ -66,6 +66,7 @@ public class CommercialDocumentsServiceTests
             ["Azoa:Identomat:ApiKey"] = "identomat-key-123",
             ["Azoa:CashOut:VendorApiKey"] = "bank-payout-key-123",
             ["Azoa:CashOut:SettlementAccountId"] = "acct-settlement-01",
+            ["Azoa:EnableCashOut"] = "true",
             ["CommercialLinks:HmacKey"] = "unit-test-hmac-signing-secret-32chars!",
             ["CommercialLinks:BaseUrl"] = "https://portal.ardanova.test"
         });
@@ -75,62 +76,61 @@ public class CommercialDocumentsServiceTests
         var result = await service.MintSignedAccessLinkAsync(
             "user_abc",
             new MintSignedAccessLinkRequest(
-                Scope: CommercialAccessLinkScopes.AddFunds,
-                TargetResourceId: "proj_1",
-                ReturnUrl: "https://portal.ardanova.test/wallet",
+                Scope: CommercialAccessLinkScopes.CashOut,
+                ReturnUrl: "https://portal.ardanova.test/portfolio/withdraw",
                 ExpiresInMinutes: 20));
 
         result.IsSuccess.Should().BeTrue();
         var link = result.Value!;
         link.DeferralStatus.Should().Be("active");
         link.DeferredReason.Should().BeNull();
-        link.SignedUrl.Should().StartWith("https://portal.ardanova.test/access/add_funds?");
+        link.SignedUrl.Should().StartWith("https://portal.ardanova.test/access/cash_out?");
         link.SignedUrl.Should().Contain("sig=");
 
-        service.VerifySignedAccessLink(
+        (await service.VerifySignedAccessLinkAsync(
             link.ExternalSubject,
             link.Scope,
             link.TargetResourceId,
             link.RideAlongToken,
             link.ExpiresAt,
             link.Signature,
-            link.ReturnUrl).Should().BeTrue();
+            link.ReturnUrl)).Should().BeTrue();
 
         // returnUrl is signed: swapping it (even to another allowed same-site address) must not verify.
-        service.VerifySignedAccessLink(
+        (await service.VerifySignedAccessLinkAsync(
             link.ExternalSubject,
             link.Scope,
             link.TargetResourceId,
             link.RideAlongToken,
             link.ExpiresAt,
             link.Signature,
-            "https://portal.ardanova.test/elsewhere").Should().BeFalse();
-        service.VerifySignedAccessLink(
+            "https://portal.ardanova.test/settings")).Should().BeFalse();
+        (await service.VerifySignedAccessLinkAsync(
             link.ExternalSubject,
             link.Scope,
             link.TargetResourceId,
             link.RideAlongToken,
             link.ExpiresAt,
             link.Signature,
-            "https://evil.example/steal").Should().BeFalse();
+            "https://evil.example/steal")).Should().BeFalse();
 
-        service.VerifySignedAccessLink(
+        (await service.VerifySignedAccessLinkAsync(
             "user_tampered",
             link.Scope,
             link.TargetResourceId,
             link.RideAlongToken,
             link.ExpiresAt,
             link.Signature,
-            link.ReturnUrl).Should().BeFalse();
+            link.ReturnUrl)).Should().BeFalse();
 
-        service.VerifySignedAccessLink(
+        (await service.VerifySignedAccessLinkAsync(
             link.ExternalSubject,
             link.Scope,
             link.TargetResourceId,
             link.RideAlongToken,
             DateTime.UtcNow.AddMinutes(-1),
             link.Signature,
-            link.ReturnUrl).Should().BeFalse();
+            link.ReturnUrl)).Should().BeFalse();
     }
 
     [Fact]
@@ -160,8 +160,8 @@ public class CommercialDocumentsServiceTests
         var exp = new DateTimeOffset(link.ExpiresAt).ToUnixTimeSeconds();
         var restored = DateTimeOffset.FromUnixTimeSeconds(exp).UtcDateTime;
 
-        service.VerifySignedAccessLink(
-            link.ExternalSubject, link.Scope, link.TargetResourceId, link.RideAlongToken, restored, link.Signature, link.ReturnUrl)
+        (await service.VerifySignedAccessLinkAsync(
+            link.ExternalSubject, link.Scope, link.TargetResourceId, link.RideAlongToken, restored, link.Signature, link.ReturnUrl))
             .Should().BeTrue();
     }
 
@@ -225,7 +225,7 @@ public class CommercialDocumentsServiceTests
 
         var sessionResult = await service.StartOrGetIdentomatSessionAsync(
             "user_kyc_1",
-            new StartIdentomatSessionRequest(ReturnUrl: "https://app.ardanova.local/kyc/done"));
+            new StartIdentomatSessionRequest(ReturnUrl: "/settings/verification"));
 
         sessionResult.IsSuccess.Should().BeTrue();
         var session = sessionResult.Value!;

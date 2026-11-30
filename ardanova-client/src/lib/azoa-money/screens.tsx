@@ -4,7 +4,6 @@ import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { useSession } from "next-auth/react";
 import {
-  AccessLinkRideAlongCard,
   AddFundsForm,
   BalanceSummary,
   IdentomatVerificationRide,
@@ -20,7 +19,7 @@ import { AccountAccessStep } from "./access-step";
 import { ArdaConsentStatus } from "./consent-status";
 import { ArdaMoneyGate } from "./money-gate";
 import { ardaMoneySlots } from "./slots";
-import type { MoneyHolding, SignedAccessLink } from "./contracts";
+import type { MoneyHolding } from "./contracts";
 
 function PageFrame({
   title,
@@ -105,10 +104,6 @@ export function WithdrawScreen({
   );
   const [selected, setSelected] = useState("");
   const [revision, setRevision] = useState(0);
-  const [mintedLink, setMintedLink] = useState<SignedAccessLink | null>(null);
-  const mintLink = api.money.mintAccessLink.useMutation({
-    onSuccess: (link) => setMintedLink(link),
-  });
   const refresh = useCallback(() => setRevision((value) => value + 1), []);
   const requested = params.get("configId");
   const options =
@@ -186,35 +181,6 @@ export function WithdrawScreen({
             <p>No project holdings are available to sell.</p>
           )}
         </ArdaMoneyGate>
-        {!salesOnly && expectedSubject ? (
-          <div className="space-y-2">
-            {mintLink.error ? (
-              <p role="alert" className="text-destructive text-sm">
-                {mintLink.error.message}
-              </p>
-            ) : null}
-            <AccessLinkRideAlongCard
-              link={mintedLink}
-              scopes={["cash_out", "consent"]}
-              onMint={async (input) => {
-                try {
-                  const link = await mintLink.mutateAsync({
-                    expectedSubject,
-                    scope: input.scope,
-                    targetResourceId: input.targetResourceId ?? undefined,
-                    returnUrl: input.returnUrl ?? undefined,
-                  });
-                  setMintedLink(link);
-                } catch {
-                  // Exposed through mintLink.error
-                }
-              }}
-              slots={ardaMoneySlots}
-              busy={mintLink.isPending}
-              mintButtonLabel="Mint cash-out link"
-            />
-          </div>
-        ) : null}
         <Link
           className="inline-flex min-h-11 items-center underline"
           href="/settings/verification?returnTo=%2Fportfolio%2Fwithdraw"
