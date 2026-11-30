@@ -11,7 +11,9 @@ using MapsterMapper;
 namespace ArdaNova.Application.Services.Implementations;
 
 /// <summary>Units a holder's awards still hold back, and the date that ends the last of them.</summary>
-public sealed record UnitWindowRestriction(long RestrictedUnits, DateTimeOffset? RestrictedUntil)
+/// <param name="PendingReleaseUnits">The part of <c>RestrictedUnits</c> whose window has ended but the node has not released.</param>
+public sealed record UnitWindowRestriction(
+    long RestrictedUnits, DateTimeOffset? RestrictedUntil, long PendingReleaseUnits = 0)
 {
     /// <summary>Nothing is held back.</summary>
     public static UnitWindowRestriction Free { get; } = new(0, null);
@@ -25,7 +27,10 @@ public sealed record UnitWindowRestriction(long RestrictedUnits, DateTimeOffset?
 /// The date the hold ends, or null when nothing dates it - including when the project's gate is
 /// part of the hold, because a gate moves on an outcome and not on a date.
 /// </param>
-public readonly record struct HoldingLiquidity(bool IsLiquid, DateTimeOffset? DatedRelease)
+/// <param name="RestrictedUnits">Units the unit-window rule bars from spending right now.</param>
+/// <param name="PendingReleaseUnits">The part of those whose window ended but the node has not released.</param>
+public readonly record struct HoldingLiquidity(
+    bool IsLiquid, DateTimeOffset? DatedRelease, long RestrictedUnits = 0, long PendingReleaseUnits = 0)
 {
     /// <summary>Nothing holds this holding back, so there is no date to give.</summary>
     public static HoldingLiquidity Free { get; } = new(true, null);
@@ -61,7 +66,23 @@ public static class UnitWindow
         return award.workerHoldReleasesAt is { } releasesAt && AsUtc(releasesAt) <= now;
     }
 
-    /// <summary>Whether ONE award may move: the gate says ever, the window says yet.</summary>
+    /// <summary>True once the node's mirrored state says the held units are in the member's own wallet.</summary>
+    public static bool IsHoldSettled(string? workerHoldState)
+        => string.Equals(workerHoldState, AzoaHoldStates.Released, StringComparison.OrdinalIgnoreCase);
+
+    /// <summary>
+    /// THE spendability rule for one award's units: held on the node means restricted, matured or
+    /// not, until the mirror says Released. Null or unknown state is restricted (deny by default).
+    /// </summary>
+    public static bool IsAwardRestricted(TokenAllocation award, DateTimeOffset now)
+        => award.IsAwaitingWorkerWindow && !(HasElapsed(award, now) && IsHoldSettled(award.workerHoldState));
+
+    /// <summary>Whether ONE award's units may be spent in ArdaNova: the gate says ever, the one rule says yet.</summary>
+    public static bool IsAwardSpendable(
+        TokenAllocation award, ProjectGateStatus gateStatus, DateTimeOffset now)
+        => TokenLiquidityPolicy.IsLiquid(award.holderClass, gateStatus) && !IsAwardRestricted(award, now);
+
+    /// <summary>Whether ONE award's window has matured and the gate allows it; says nothing of node release.</summary>
     public static bool IsAwardLiquid(
         TokenAllocation award, ProjectGateStatus gateStatus, DateTimeOffset now)
         => TokenLiquidityPolicy.IsLiquid(award.holderClass, gateStatus) && HasElapsed(award, now);
@@ -92,14 +113,22 @@ public static class UnitWindow
     public static UnitWindowRestriction Restrict(IEnumerable<TokenAllocation> awards, DateTimeOffset now)
     {
         var restrictedUnits = 0L;
+        var pendingReleaseUnits = 0L;
         DateTimeOffset? until = null;
 
         foreach (var award in awards)
         {
-            if (!award.IsAwaitingWorkerWindow || HasElapsed(award, now))
+            if (!IsAwardRestricted(award, now))
                 continue;
 
             restrictedUnits += award.tokenAmount;
+
+            // A matured-but-unreleased award has no future date to publish; it is pending release.
+            if (HasElapsed(award, now))
+            {
+                pendingReleaseUnits += award.tokenAmount;
+                continue;
+            }
 
             if (award.workerHoldReleasesAt is not { } releasesAt)
                 continue;
@@ -111,7 +140,7 @@ public static class UnitWindow
 
         return restrictedUnits == 0 && until is null
             ? UnitWindowRestriction.Free
-            : new UnitWindowRestriction(restrictedUnits, until);
+            : new UnitWindowRestriction(restrictedUnits, until, pendingReleaseUnits);
     }
 
     /// <summary>Reads one holder's window for one project's units straight off their awards.</summary>
@@ -158,6 +187,9 @@ public class TokenBalanceService : ITokenBalanceService
         + "Unblocked by an API-key-reachable holdings read on AZOA (today only the wallet owner's "
         + "own principal can call GET /api/wallet/{id}/portfolio).";
 
+    /// <summary>Machine code for a spend refused because the units are held on the node.</summary>
+    public const string UnitsHeldCode = "units_held";
+
     /// <summary>Machine code for a member with no custodial account yet; the same word as the money refusal code.</summary>
     public const string SetupRequiredCode = "setup_required";
 
@@ -168,27 +200,25 @@ public class TokenBalanceService : ITokenBalanceService
     private readonly IAzoaHoldingsReadModel? _holdingsReadModel;
     private readonly IRepository<User>? _userRepository;
     private readonly IRepository<PlatformTreasury>? _treasuryRepository;
-    private readonly IRepository<TokenAllocation>? _allocationRepository;
+    private readonly IRepository<TokenAllocation> _allocationRepository;
 
     /// <param name="holdingsReadModel">
     /// The node read-model. Optional in the constructor only so the type still constructs without
     /// a container; when it is absent an ARDA read REFUSES instead of falling back to a row.
     /// </param>
     /// <param name="allocationRepository">
-    /// The awards the worker's restricted window is read off. Optional in the constructor only so
-    /// the type still constructs without a container; the container always supplies it through the
-    /// open generic repository registration, so a deployment never takes the "no awards readable"
-    /// branch - a hand-built instance does.
+    /// The awards the unit-window rule is read off. Required: an absent reader would mean "nothing
+    /// held", which is the double-spend this rule exists to stop.
     /// </param>
     public TokenBalanceService(
         IRepository<TokenBalance> tokenBalanceRepository,
         IRepository<ProjectTokenConfig> projectTokenConfigRepository,
         IUnitOfWork unitOfWork,
         IMapper mapper,
+        IRepository<TokenAllocation> allocationRepository,
         IAzoaHoldingsReadModel? holdingsReadModel = null,
         IRepository<User>? userRepository = null,
-        IRepository<PlatformTreasury>? treasuryRepository = null,
-        IRepository<TokenAllocation>? allocationRepository = null)
+        IRepository<PlatformTreasury>? treasuryRepository = null)
     {
         _tokenBalanceRepository = tokenBalanceRepository;
         _projectTokenConfigRepository = projectTokenConfigRepository;
@@ -371,6 +401,13 @@ public class TokenBalanceService : ITokenBalanceService
             return Result<TokenBalanceDto>.Failure($"Insufficient balance. Available: {balance.balance}, Required: {amount}");
         }
 
+        // What remains after the debit must still cover every held unit.
+        var restriction = await ReadWindowAsync(userId, projectTokenConfigId, ct);
+        if (balance.balance - amount < restriction.RestrictedUnits)
+        {
+            return Result<TokenBalanceDto>.Failure(HeldUnitsRefusal(balance.balance, restriction)).WithCode(UnitsHeldCode);
+        }
+
         balance.balance -= amount;
         balance.updatedAt = DateTime.UtcNow;
 
@@ -409,6 +446,13 @@ public class TokenBalanceService : ITokenBalanceService
         if (availableBalance < amount)
         {
             return Result<TokenBalanceDto>.Failure($"Insufficient unlocked balance. Available: {availableBalance}, Required: {amount}");
+        }
+
+        // Re-read at the point of reservation, in the caller's transaction: held units are never spendable.
+        var restriction = await ReadWindowAsync(userId, projectTokenConfigId, ct);
+        if (availableBalance - amount < restriction.RestrictedUnits)
+        {
+            return Result<TokenBalanceDto>.Failure(HeldUnitsRefusal(availableBalance, restriction)).WithCode(UnitsHeldCode);
         }
 
         balance.lockedBalance += amount;
@@ -526,7 +570,8 @@ public class TokenBalanceService : ITokenBalanceService
 
         if (!TokenLiquidityPolicy.IsLiquid(holderClass, config.gateStatus))
         {
-            return Result<HoldingLiquidity>.Success(new HoldingLiquidity(false, datedRelease));
+            return Result<HoldingLiquidity>.Success(new HoldingLiquidity(
+                false, datedRelease, restriction.RestrictedUnits, restriction.PendingReleaseUnits));
         }
 
         if (restriction.RestrictedUnits <= 0)
@@ -538,16 +583,21 @@ public class TokenBalanceService : ITokenBalanceService
         // is open on this branch, so the date is one the platform can keep either way.
         return Result<HoldingLiquidity>.Success(new HoldingLiquidity(
             restriction.RestrictedUnits < (balance?.balance ?? 0),
-            datedRelease));
+            datedRelease,
+            restriction.RestrictedUnits,
+            restriction.PendingReleaseUnits));
     }
 
     /// <summary>This holder's restricted window for one project's units.</summary>
-    private async Task<UnitWindowRestriction> ReadWindowAsync(
+    private Task<UnitWindowRestriction> ReadWindowAsync(
         string userId, string projectTokenConfigId, CancellationToken ct)
-        => _allocationRepository is null
-            ? UnitWindowRestriction.Free
-            : await UnitWindow.ReadAsync(
-                _allocationRepository, userId, projectTokenConfigId, DateTimeOffset.UtcNow, ct);
+        => UnitWindow.ReadAsync(
+            _allocationRepository, userId, projectTokenConfigId, DateTimeOffset.UtcNow, ct);
+
+    /// <summary>The refusal for a spend that would reach into units held on the node.</summary>
+    private static string HeldUnitsRefusal(long available, UnitWindowRestriction restriction)
+        => "Some of these units are still held for release on the node. Spendable: "
+            + $"{Math.Max(0L, available - restriction.RestrictedUnits)}, held: {restriction.RestrictedUnits}.";
 
     /// <summary>
     /// Restates a holding's liquidity from the live gate and window rather than the stored stamp.
@@ -582,6 +632,8 @@ public class TokenBalanceService : ITokenBalanceService
         {
             IsLiquid = reading.Value.IsLiquid,
             RestrictedUntil = reading.Value.DatedRelease,
+            RestrictedUnits = reading.Value.RestrictedUnits,
+            PendingReleaseUnits = reading.Value.PendingReleaseUnits,
         };
     }
 

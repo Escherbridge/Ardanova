@@ -80,6 +80,10 @@ function HoldingCard({
   const unitName = configQuery.data?.unitName ?? "units";
   const hasPayoutContext = holding.holderClass !== null;
   const release = describeHoldRelease(holding.restrictedUntil);
+  const heldUnits = holding.restrictedUnits ?? 0;
+  const pendingUnits = holding.pendingReleaseUnits ?? 0;
+  // Same rule the server enforces on a sale: held units are not available.
+  const spendableUnits = Math.max(0, holding.availableBalance - heldUnits);
 
   return (
     <Card className="border-border rounded-none border-2" padding="none">
@@ -106,7 +110,7 @@ function HoldingCard({
               Available
             </dt>
             <dd className="text-foreground mt-1 font-mono text-base font-bold">
-              {formatUnits(holding.availableBalance)} {unitName}
+              {formatUnits(spendableUnits)} {unitName}
             </dd>
           </div>
           <div>
@@ -118,6 +122,15 @@ function HoldingCard({
             </dd>
           </div>
         </dl>
+
+        {pendingUnits > 0 && (
+          <div className="border-border bg-muted/20 flex items-start gap-2 border p-3">
+            <PauseCircle className="text-muted-foreground mt-0.5 h-4 w-4 shrink-0" />
+            <p className="text-muted-foreground text-xs">
+              {formatUnits(pendingUnits)} {unitName} are awaiting release.
+            </p>
+          </div>
+        )}
 
         {holding.lockedBalance > 0 && (
           <div className="border-border bg-muted/20 flex items-start gap-2 border p-3">

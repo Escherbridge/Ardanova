@@ -40,7 +40,8 @@ public class TokenBalanceServiceTests
             _tokenBalanceRepo.Object,
             _projectTokenConfigRepo.Object,
             _unitOfWork.Object,
-            _mapper.Object
+            _mapper.Object,
+            new Mock<IRepository<TokenAllocation>>().Object
         );
     }
 
@@ -50,6 +51,7 @@ public class TokenBalanceServiceTests
         _projectTokenConfigRepo.Object,
         _unitOfWork.Object,
         _mapper.Object,
+        new Mock<IRepository<TokenAllocation>>().Object,
         _holdings.Object,
         _userRepo.Object,
         _treasuryRepo.Object);

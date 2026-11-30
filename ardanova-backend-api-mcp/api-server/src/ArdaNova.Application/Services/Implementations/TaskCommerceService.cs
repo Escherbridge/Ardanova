@@ -345,9 +345,11 @@ public class TaskCommerceService : ITaskCommerceService
             AgreementStatus = agreement.status.ToString(),
             EscrowStatus = task.escrowStatus.ToString(),
             WorkerHoldReleasesAt = award?.workerHoldReleasesAt,
+            // Same rule that gates spending: held on the node stays restricted until released.
             IsRestricted = award is null
                 || award.workerHoldReleasesAt is null
-                || award.workerHoldReleasesAt > DateTime.UtcNow,
+                || !award.IsAwaitingWorkerWindow
+                || UnitWindow.IsAwardRestricted(award, DateTimeOffset.UtcNow),
         });
     }
 
