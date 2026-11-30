@@ -151,6 +151,38 @@ settlement until it is turned back on, so do it only when settlement itself is t
 variables are off unless someone set them; confirm they are unset. The `TaskEscrows` routes and the admin payout routes
 `{id}/process` and `{id}/cancel` are not covered by these switches (`Azoa/AGENTS.md`).
 
+### Rotating the AZOA value key (interim; replaced when settlements record the key they were sent with)
+
+**Why it is dangerous.** AZOA scopes exchange idempotency to the API key: the exchange source id is
+`hash(tenant, apiKeyId, requestKey)` (AZOA `Helpers/ExchangeHoldSourceIdentity.cs:10-11`), a repeat request is matched
+on that id (`Managers/ReserveExchangeManager.cs:129-131`), and a receipt read answers NOT_FOUND when the calling key is
+not the admitting key (`:246-254`). So a settlement sent under the old key can be admitted AGAIN under the new key, and
+a receipt read under the new key cannot see the first one. Code on main does not prevent this; the boot check
+(`Azoa/AzoaExchangeProof.cs`) only logs.
+
+**The only safe procedure with today's code:**
+
+1. Stop new money: set `Azoa__EnableFundingCheckout`, `Azoa__OnRamp__Enabled`, `Azoa__EnableSaleBack` and
+   `Azoa__EnableCashOut` to `false` and redeploy the backend (see "Switch money off").
+2. Let the settlement worker drain (leave `Azoa__EnableSettlementOutboxWorker` on until the counts below reach zero),
+   then confirm, read-only, that nothing is open:
+
+   ```sql
+   SELECT status, count(*) FROM "EconomicSettlement"
+   WHERE status IN ('PENDING_DISPATCH', 'SUBMITTED', 'AWAITING_RECONCILIATION') GROUP BY status;
+   -- sale-back uses the same key-scoped exchange route
+   SELECT status, count(*) FROM "PayoutRequest" WHERE status IN ('PENDING', 'PROCESSING') GROUP BY status;
+   ```
+
+   Both must return no rows.
+3. Only then change `Azoa__ValueApiKey` and `Azoa__ValueKeyFingerprint` together, in one deploy (the new fingerprint is
+   the 12 hex digits the backend logs at boot as `AZOA value key fingerprint`). Then switch money back on.
+4. If any row is open, do not rotate. If a rotation already happened with open rows, restore the old key AND the old
+   pin and wait for the worker to settle them. Never resolve a held, unknown or `AWAITING_RECONCILIATION` row by hand.
+5. Other keys: the hold-command door is NOT key-scoped — its operation id is `hash(actor, tenant, requestKey)` (AZOA
+   `Helpers/HoldCommandIdentity.cs:11`), verified. Not verified: fiat checkout / payout request keys and fungible
+   creation (`Helpers/FungibleCreationIdentity.cs`) — treat them with the same caution until checked.
+
 ## Current state (2026-11-27) - read this first
 
 Everything below this section is older history (2026-09 to 2026-10) and is kept for its
