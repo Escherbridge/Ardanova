@@ -1,4 +1,3 @@
-using System.Collections.Concurrent;
 using System.Diagnostics;
 using System.Text;
 using System.Text.Json;
@@ -41,7 +40,7 @@ public sealed class RequestLoggingMiddleware
             _logger.Log(
                 level,
                 "HTTP {Method} {Route} responded {StatusCode} in {DurationMs} ms correlation {CorrelationId}",
-                context.Request.Method,
+                NormalizeMethod(context.Request.Method),
                 RouteTemplate(context),
                 statusCode,
                 stopwatch.ElapsedMilliseconds,
@@ -52,6 +51,13 @@ public sealed class RequestLoggingMiddleware
     /// <summary>The matched endpoint's template (ids stay as placeholders); unmatched requests never echo their raw path.</summary>
     internal static string RouteTemplate(HttpContext context)
         => (context.GetEndpoint() as RouteEndpoint)?.RoutePattern.RawText ?? UnmatchedRoute;
+
+    private static readonly HashSet<string> KnownMethods =
+        new(["GET", "POST", "PUT", "PATCH", "DELETE", "HEAD", "OPTIONS"], StringComparer.Ordinal);
+
+    /// <summary>Callers choose the method token; anything outside the standard set collapses to OTHER before it can reach a log, key or alert.</summary>
+    internal static string NormalizeMethod(string method)
+        => KnownMethods.Contains(method) ? method : "OTHER";
 
     private static bool IsProbe(HttpContext context)
         => context.Request.Path.StartsWithSegments("/health") || context.Request.Path.StartsWithSegments("/ready");
@@ -81,7 +87,19 @@ public sealed class LogAndWebhookExceptionReporter : IUnhandledExceptionReporter
     private readonly bool _alertEnabled;
     private readonly Uri? _endpoint;
     private readonly string? _authorizationHeader;
-    private readonly ConcurrentDictionary<string, DateTimeOffset> _lastSent = new();
+    private readonly object _throttleGate = new();
+    private readonly Dictionary<string, DateTimeOffset> _lastSent = new();
+    private DateTimeOffset _globalWindowStart;
+    private int _globalSent;
+    private int _suppressed;
+
+    /// <summary>Most throttle keys held at once; keys are route template plus exception type, so this is far above real use.</summary>
+    public const int MaxTrackedKeys = 256;
+
+    /// <summary>Alerts per minute across all routes, so no input shape can flood the operator channel.</summary>
+    public const int MaxAlertsPerMinute = 10;
+
+    internal int TrackedKeyCount { get { lock (_throttleGate) return _lastSent.Count; } }
 
     public LogAndWebhookExceptionReporter(
         IConfiguration configuration,
@@ -142,20 +160,44 @@ public sealed class LogAndWebhookExceptionReporter : IUnhandledExceptionReporter
         }
     }
 
-    /// <summary>At most one alert per route and exception type per minute, so a failing route cannot flood a pager.</summary>
+    /// <summary>One alert per route template and exception type per minute, under a global per-minute cap; bounded memory.</summary>
     private bool ShouldSend(UnhandledExceptionReport report)
     {
         var now = _clock.GetUtcNow();
-        var key = $"{report.Method} {report.Route} {report.ExceptionType}";
-        var allowed = false;
-        _lastSent.AddOrUpdate(
-            key,
-            _ => { allowed = true; return now; },
-            (_, last) =>
+        var key = $"{report.Route} {report.ExceptionType}";
+        int? suppressedToReport = null;
+        bool allowed;
+        lock (_throttleGate)
+        {
+            if (now - _globalWindowStart >= ThrottleWindow)
             {
-                allowed = now - last >= ThrottleWindow;
-                return allowed ? now : last;
-            });
+                if (_suppressed > 0)
+                    suppressedToReport = _suppressed;
+                _globalWindowStart = now;
+                _globalSent = 0;
+                _suppressed = 0;
+            }
+
+            foreach (var stale in _lastSent.Where(entry => now - entry.Value >= ThrottleWindow).Select(entry => entry.Key).ToList())
+                _lastSent.Remove(stale);
+
+            if (_lastSent.ContainsKey(key))
+                allowed = false;
+            else if (_globalSent >= MaxAlertsPerMinute || _lastSent.Count >= MaxTrackedKeys)
+            {
+                _suppressed++;
+                allowed = false;
+            }
+            else
+            {
+                _lastSent[key] = now;
+                _globalSent++;
+                allowed = true;
+            }
+        }
+
+        if (suppressedToReport is { } count)
+            _logger.LogWarning("Unhandled-exception alerts suppressed: {SuppressedCount} in the last window", count);
         return allowed;
     }
 }
@@ -190,7 +232,7 @@ public sealed class UnhandledExceptionReportingMiddleware
         {
             await reporter.ReportAsync(
                 new UnhandledExceptionReport(
-                    context.Request.Method,
+                    RequestLoggingMiddleware.NormalizeMethod(context.Request.Method),
                     RequestLoggingMiddleware.RouteTemplate(context),
                     CorrelationIdMiddleware.Current(context),
                     ex.GetType().Name),

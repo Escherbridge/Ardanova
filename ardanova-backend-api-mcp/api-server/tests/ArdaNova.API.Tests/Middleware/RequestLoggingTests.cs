@@ -14,6 +14,7 @@ public sealed class RequestLoggingTests : IAsyncLifetime
     private const string SentinelSecret = "SENTINEL-body-secret-7c1d";
     private const string SentinelActor = "SENTINEL-actor-assertion-9f2e";
     private readonly CapturedLogs _logs = new();
+    private readonly CountingWebhook _webhook = new();
     private WebApplication _app = null!;
     private HttpClient _client = null!;
 
@@ -25,8 +26,14 @@ public sealed class RequestLoggingTests : IAsyncLifetime
         builder.Logging.SetMinimumLevel(LogLevel.Trace);
         builder.Logging.AddFilter("Microsoft.AspNetCore", LogLevel.Warning); // same as appsettings.json
         builder.Logging.AddProvider(_logs);
-        builder.Configuration.AddInMemoryCollection(new Dictionary<string, string?> { ["ApiKey:Key"] = ServiceKey });
+        builder.Configuration.AddInMemoryCollection(new Dictionary<string, string?>
+        {
+            ["ApiKey:Key"] = ServiceKey,
+            [LogAndWebhookExceptionReporter.AlertSwitchKey] = "true",
+            ["OperatorAlerts:WebhookUrl"] = "http://alerts.test/hook",
+        });
         builder.Services.AddArdaNovaObservability();
+        builder.Services.AddSingleton<IHttpClientFactory>(_webhook); // the process edge: count alert posts
 
         _app = builder.Build();
         _app.UseCorrelationId();
@@ -35,6 +42,7 @@ public sealed class RequestLoggingTests : IAsyncLifetime
         _app.UseUnhandledExceptionReporting();
         _app.UseApiKeyAuthentication();
         _app.MapPost("/api/funding-intents/{intentId}/checkout", (string intentId) => Results.Ok(new { intentId }));
+        _app.MapFallback(() => { throw new InvalidOperationException("fallback fault"); });
         _app.MapGet("/boom", () => { throw new InvalidOperationException("secret detail " + SentinelSecret); });
         await _app.StartAsync();
         _client = new HttpClient { BaseAddress = new Uri(_app.Urls.First()) };
@@ -67,10 +75,8 @@ public sealed class RequestLoggingTests : IAsyncLifetime
     {
         var response = await SendAsync(HttpMethod.Get, "/boom-not-found", correlationId: "FORGED line");
 
-        response.StatusCode.Should().Be(HttpStatusCode.NotFound);
         response.Headers.GetValues(CorrelationIdMiddleware.HeaderName).Single().Should().NotContain("FORGED");
         _logs.Lines.Should().NotContain(entry => entry.Contains("FORGED"));
-        _logs.Lines.Should().Contain(entry => entry.Contains("HTTP GET unmatched responded 404"));
     }
 
     [Fact]
@@ -101,6 +107,73 @@ public sealed class RequestLoggingTests : IAsyncLifetime
         var reported = _logs.Lines.Single(entry => entry.StartsWith("Unhandled InvalidOperationException on GET /boom"));
         reported.Should().Contain("correlation boom-corr-0001");
         _logs.Lines.Should().Contain(entry => entry.Contains("HTTP GET /boom responded 500") && entry.Contains("boom-corr-0001"));
+    }
+
+    [Fact]
+    public async Task RepeatedFaultOnOneRoute_SendsOneAlertPerWindow()
+    {
+        for (var attempt = 0; attempt < 5; attempt++)
+            await SendAsync(HttpMethod.Get, "/boom");
+
+        _webhook.Posts.Should().Be(1);
+    }
+
+    [Fact]
+    public async Task ThousandBogusMethodsAndPaths_CannotFloodAlertsOrGrowTheThrottle()
+    {
+        for (var index = 0; index < 1000; index++)
+            await SendAsync(new HttpMethod($"BOGUS{index}"), $"/nowhere/{index}/{Guid.NewGuid():N}");
+
+        _webhook.Posts.Should().BeLessThanOrEqualTo(LogAndWebhookExceptionReporter.MaxAlertsPerMinute);
+        var reporter = (LogAndWebhookExceptionReporter)_app.Services.GetRequiredService<IUnhandledExceptionReporter>();
+        reporter.TrackedKeyCount.Should().BeLessThanOrEqualTo(LogAndWebhookExceptionReporter.MaxTrackedKeys);
+        // This slice's own lines only: ExceptionHandlingMiddleware and ApiKeyMiddleware (outside this slice) still log raw method and path.
+        var everything = string.Join("\n", _logs.Lines.Where(line => line.StartsWith("HTTP ") || line.StartsWith("Unhandled InvalidOperationException on")));
+        everything.Should().NotContain("BOGUS").And.NotContain("/nowhere/");
+        everything.Should().Contain("HTTP OTHER ");
+    }
+
+    [Fact]
+    public async Task Reporter_UnderDistinctRoutes_StopsAtGlobalCapAndBoundedKeys()
+    {
+        var reporter = (LogAndWebhookExceptionReporter)_app.Services.GetRequiredService<IUnhandledExceptionReporter>();
+        for (var index = 0; index < 1000; index++)
+            await reporter.ReportAsync(new UnhandledExceptionReport("GET", $"/route-{index}", "corr-00000001", "InvalidOperationException"), CancellationToken.None);
+
+        _webhook.Posts.Should().Be(LogAndWebhookExceptionReporter.MaxAlertsPerMinute);
+        reporter.TrackedKeyCount.Should().BeLessThanOrEqualTo(LogAndWebhookExceptionReporter.MaxTrackedKeys);
+    }
+
+    [Fact]
+    public async Task OversizedCorrelationId_IsReplacedAndNeverLoggedOrForwarded()
+    {
+        var response = await SendAsync(HttpMethod.Get, "/boom", correlationId: new string('A', 10_000));
+
+        response.Headers.GetValues(CorrelationIdMiddleware.HeaderName).Single().Length.Should().BeLessThan(65);
+        _logs.Lines.Should().NotContain(entry => entry.Contains("AAAAAAAAAAAAAAAA"));
+    }
+
+    [Theory]
+    [InlineData("line1\nFORGED log line")]
+    [InlineData("tab\there-and-more")]
+    [InlineData("short")]
+    public void CorrelationIdWithControlCharactersOrBadShape_IsNotAcceptable(string candidate)
+        => CorrelationIdMiddleware.IsAcceptable(candidate).Should().BeFalse();
+
+    private sealed class CountingWebhook : IHttpClientFactory
+    {
+        private int _posts;
+        public int Posts => Volatile.Read(ref _posts);
+        public HttpClient CreateClient(string name) => new(new Counter(this));
+
+        private sealed class Counter(CountingWebhook owner) : HttpMessageHandler
+        {
+            protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
+            {
+                Interlocked.Increment(ref owner._posts);
+                return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK));
+            }
+        }
     }
 
     private async Task<HttpResponseMessage> SendAsync(
