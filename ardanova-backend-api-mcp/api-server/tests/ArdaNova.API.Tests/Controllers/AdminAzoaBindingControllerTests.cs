@@ -206,6 +206,9 @@ public class AdminAzoaBindingControllerTests
     {
         var controller = new AdminAzoaBindingController(
             users.Object,
+            new Mock<IRepository<EconomicSettlement>>().Object,
+            new Mock<IRepository<TokenAllocation>>().Object,
+            new Mock<IRepository<PayoutRequest>>().Object,
             (unitOfWork ?? new Mock<IUnitOfWork>()).Object,
             NullLogger<AdminAzoaBindingController>.Instance);
 

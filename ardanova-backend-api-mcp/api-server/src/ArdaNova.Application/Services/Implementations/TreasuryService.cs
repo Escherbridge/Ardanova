@@ -1,4 +1,5 @@
 using System.Globalization;
+using ArdaNova.Application.Common;
 using ArdaNova.Application.Common.Interfaces;
 using ArdaNova.Application.Common.Results;
 using ArdaNova.Application.DTOs;
@@ -449,79 +450,9 @@ public class TreasuryService : ITreasuryService, IProjectBuyBackReadModel
         return Result<double>.Success(Money.ToDisplayDouble(transferExact));
     }
 
-    /// <summary>
-    /// Compares ArdaNova's receipts against what the node says each project's treasury holds.
-    /// </summary>
-    /// <remarks>
-    /// This REFUSES when no node read-model is wired. A reconciliation whose only source is the
-    /// same database it is checking proves nothing, and reporting success for it is how a
-    /// database number came to be trusted as money.
-    /// </remarks>
-    public async Task<Result<bool>> ReconcileAsync(CancellationToken ct = default)
-    {
-        if (_projectTreasuryReadModel is null || _projectTokenConfigRepository is null)
-        {
-            return Result<bool>.Failure(
-                "Treasury reconciliation is unavailable: no node treasury read is wired, and a "
-                + "reconciliation against ArdaNova's own rows proves nothing. "
-                + TreasuryPolicyView.NoChainReadConfigured);
-        }
-
-        var treasury = await GetOrCreateTreasuryAsync(ct);
-
-        var configs = await _projectTokenConfigRepository.FindAsync(
-            config => config.treasuryReference != null && config.treasuryChain != null, ct);
-
-        // An empty set is not evidence of an empty treasury - it is evidence that nothing was
-        // checked. Stamping success here is how "reconciled" came to mean "nothing was wired".
-        if (configs.Count == 0)
-        {
-            return Result<bool>.Failure(
-                "Treasury reconciliation found no project treasuries wired to the node to check; "
-                + "no reconciliation is recorded.");
-        }
-
-        var drifted = new List<string>();
-        var unreadable = new List<string>();
-
-        foreach (var config in configs)
-        {
-            var balance = await _projectTreasuryReadModel.GetBalanceAsync(
-                config.treasuryChain!, config.treasuryReference!, config.assetId, ct);
-
-            if (!balance.IsSuccess || balance.Value is null)
-            {
-                unreadable.Add(config.projectId);
-                continue;
-            }
-
-            var receipts = await _transactionRepository.FindAsync(
-                row => row.relatedProjectId == config.projectId, ct);
-            var recordedMinorUnits = receipts
-                .Where(row => row.type == PlatformTreasuryTransactionType.FUNDING_INFLOW)
-                .Sum(row => row.amountMinorUnits);
-
-            if (recordedMinorUnits != balance.Value.BalanceBaseUnits)
-                drifted.Add(config.projectId);
-        }
-
-        if (unreadable.Count > 0)
-        {
-            return Result<bool>.Failure(
-                $"Treasury reconciliation could not read {unreadable.Count} project treasuries on the node; "
-                + "no reconciliation is recorded.");
-        }
-
-        treasury.lastReconciliationAt = DateTime.UtcNow;
-        treasury.updatedAt = DateTime.UtcNow;
-        await _treasuryRepository.UpdateAsync(treasury, ct);
-        await _unitOfWork.SaveChangesAsync(ct);
-
-        return drifted.Count == 0
-            ? Result<bool>.Success(true)
-            : Result<bool>.Conflict(
-                $"Treasury reconciliation found {drifted.Count} projects whose receipts disagree with the node.");
-    }
+    /// <summary>Always unavailable: the AZOA node refuses tenant balance and holdings reads (see Services/Implementations/AGENTS.md).</summary>
+    public Task<Result<bool>> ReconcileAsync(CancellationToken ct = default)
+        => Task.FromResult(Result<bool>.Failure(AdminMoneySwitches.ReconcileUnavailable));
 
     public async Task<Result<TreasuryStatusDto>> GetStatusAsync(CancellationToken ct = default)
     {

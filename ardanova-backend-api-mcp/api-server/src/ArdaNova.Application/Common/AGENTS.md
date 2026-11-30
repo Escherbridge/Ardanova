@@ -36,6 +36,16 @@ controllers had to guess the cause from which call site they were in.
   refusals `TASK_TAKEN` / `TASK_DONE` / `TASK_UNDER_AGREEMENT` (`TaskClaimCodes` in `Tasks/ITaskClaimStore.cs`), which
   `TasksController` writes as `{ error, code }`.
 
+## Admin money switches
+
+`AdminMoneySwitches.cs` names the opt-in switches for admin writes that claim money no rail moved. Absent or unparsable means off; none is set in `appsettings.json`.
+
+- `Treasury:EnableManualLedger` gates `funding-inflow`, `apply-index-return` and `rebalance` at `TreasuryController` (not in `TreasuryService`, because `PayoutService` legitimately calls `RebalanceIfNeededAsync`).
+- `Treasury:EnableTrustProtection` gates the 50% failure payout. `ProjectTokenService.ProcessInvestorTrustProtectionAsync` is a successful no-op when off, so `ProjectGateService.FailProjectAsync` (founder burn, status change) still works; the admin route refuses with 403. When on it queues PENDING payouts only: `protectionPaidOut` is never set without a payment-rail receipt, and the treasury debit is still only logged.
+- `CommercialDocuments:AllowIssuerAttestedPay` gates `MarkInvoicePaidAsync`: the caller is always the issuer, so without it no one can mark an invoice paid. Invoice fee and currency are server-derived (0 and USD); request fields are ignored.
+- Unbinding an AZOA account (`AdminAzoaBindingController`) refuses with 409 while the user has an open settlement, an unreleased hold or a PENDING/PROCESSING payout.
+- `TreasuryService.ReconcileAsync` always answers unavailable: the node refuses tenant balance and holdings reads.
+
 ## Resource authority
 
 `Security/ResourceAuthority.cs` answers record-level questions for the API

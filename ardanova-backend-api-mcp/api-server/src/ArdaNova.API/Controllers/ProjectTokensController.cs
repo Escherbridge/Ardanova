@@ -2,6 +2,7 @@
 
 using System.Linq;
 using System.Security.Claims;
+using ArdaNova.Application.Common;
 using ArdaNova.Application.Common.Interfaces;
 using ArdaNova.Application.Common.Results;
 using ArdaNova.Application.DTOs;
@@ -13,6 +14,7 @@ using ArdaNova.Domain.Models.Enums;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.Extensions.Configuration;
 
 [ApiController]
 [Route("api/[controller]")]
@@ -26,6 +28,7 @@ public class ProjectTokensController : ControllerBase
     private readonly IRepository<ProjectInvestment> _investmentRepository;
     private readonly IRepository<User> _userRepository;
     private readonly IHierarchyAuthorizationService _hierarchyAuthorization;
+    private readonly IConfiguration? _configuration;
 
     /// <param name="projectTokenProvisioning">
     /// Funding setup. Registered in Application/DependencyInjection.cs as the same scoped
@@ -56,8 +59,10 @@ public class ProjectTokensController : ControllerBase
         IRepository<TokenAllocation> allocationRepository,
         IRepository<ProjectInvestment> investmentRepository,
         IRepository<User> userRepository,
-        IHierarchyAuthorizationService hierarchyAuthorization)
+        IHierarchyAuthorizationService hierarchyAuthorization,
+        IConfiguration? configuration = null)
     {
+        _configuration = configuration;
         _projectTokenService = projectTokenService;
         _projectGateService = projectGateService;
         _projectTokenProvisioning = projectTokenProvisioning
@@ -431,6 +436,9 @@ public class ProjectTokensController : ControllerBase
     [Authorize(Policy = AuthorizationPolicies.AdminApiKey)]
     public async Task<IActionResult> ProcessTrustProtection(string configId, CancellationToken ct)
     {
+        if (!AdminMoneySwitches.IsOn(_configuration, AdminMoneySwitches.TrustProtectionKey))
+            return StatusCode(StatusCodes.Status403Forbidden, new { error = AdminMoneySwitches.TrustProtectionRefusal });
+
         var result = await _projectTokenService.ProcessInvestorTrustProtectionAsync(configId, ct);
         return ToActionResult(result);
     }

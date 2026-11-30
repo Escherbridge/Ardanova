@@ -3,7 +3,9 @@ namespace ArdaNova.API.Controllers;
 using System.Security.Claims;
 using ArdaNova.API.Middleware;
 using ArdaNova.Application.Common.Interfaces;
+using ArdaNova.Application.Common;
 using ArdaNova.Application.Common.Results;
+using ArdaNova.Application.Services.Implementations;
 using ArdaNova.Domain.Models.Entities;
 using ArdaNova.Domain.Models.Enums;
 using Microsoft.AspNetCore.Authorization;
@@ -27,15 +29,24 @@ public sealed class AdminAzoaBindingController : ControllerBase
     private const int MaximumReasonLength = 1000;
 
     private readonly IRepository<User> _users;
+    private readonly IRepository<EconomicSettlement> _settlements;
+    private readonly IRepository<TokenAllocation> _allocations;
+    private readonly IRepository<PayoutRequest> _payouts;
     private readonly IUnitOfWork _unitOfWork;
     private readonly ILogger<AdminAzoaBindingController> _logger;
 
     public AdminAzoaBindingController(
         IRepository<User> users,
+        IRepository<EconomicSettlement> settlements,
+        IRepository<TokenAllocation> allocations,
+        IRepository<PayoutRequest> payouts,
         IUnitOfWork unitOfWork,
         ILogger<AdminAzoaBindingController> logger)
     {
         _users = users;
+        _settlements = settlements;
+        _allocations = allocations;
+        _payouts = payouts;
         _unitOfWork = unitOfWork;
         _logger = logger;
     }
@@ -78,6 +89,9 @@ public sealed class AdminAzoaBindingController : ControllerBase
             && string.IsNullOrWhiteSpace(user.azoaWalletAddress))
             return Result<AzoaBindingUnboundResponse>.Conflict("This user has no AZOA binding to unbind.");
 
+        if (await HasOpenValueAsync(user.id, ct))
+            return Result<AzoaBindingUnboundResponse>.Conflict(AdminMoneySwitches.UnbindOpenValueRefusal);
+
         var previous = ToResponse(user);
         var operatorActorId = ActorId;
 
@@ -117,6 +131,39 @@ public sealed class AdminAzoaBindingController : ControllerBase
             PreviousVerificationLevel: previous.VerificationLevel,
             VerificationLevel: user.verificationLevel.ToString(),
             UnboundAt: user.updatedAt));
+    }
+
+    /// <summary>True while the user is party to an in-flight settlement, a live hold or an unpaid payout.</summary>
+    private async Task<bool> HasOpenValueAsync(string userId, CancellationToken ct)
+    {
+        var openSettlementStatuses = new[]
+        {
+            EconomicSettlementStatus.AUTHORIZED,
+            EconomicSettlementStatus.PENDING_DISPATCH,
+            EconomicSettlementStatus.SUBMITTED,
+            EconomicSettlementStatus.AWAITING_RECONCILIATION,
+        };
+        if (await _settlements.ExistsAsync(
+                s => (s.beneficiaryUserId == userId || s.authorizedByUserId == userId)
+                     && openSettlementStatuses.Contains(s.status), ct))
+            return true;
+
+        // Terminal hold states mean the node holds nothing for that leg any more.
+        if (await _allocations.ExistsAsync(
+                a => a.recipientUserId == userId
+                     && ((a.holdId != null
+                          && a.holdState != AzoaHoldStates.Released
+                          && a.holdState != AzoaHoldStates.Refunded
+                          && a.holdState != AzoaHoldStates.ReleasedIntoHold)
+                         || (a.workerHoldId != null
+                             && a.workerHoldState != AzoaHoldStates.Released
+                             && a.workerHoldState != AzoaHoldStates.Refunded
+                             && a.workerHoldState != AzoaHoldStates.ReleasedIntoHold)), ct))
+            return true;
+
+        return await _payouts.ExistsAsync(
+            p => p.userId == userId
+                 && (p.status == PayoutStatus.PENDING || p.status == PayoutStatus.PROCESSING), ct);
     }
 
     /// <summary>Resolves an operator-supplied identifier as a User id first, then an email.</summary>

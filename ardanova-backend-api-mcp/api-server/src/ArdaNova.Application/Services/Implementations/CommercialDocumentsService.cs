@@ -1,6 +1,7 @@
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
+using ArdaNova.Application.Common;
 using ArdaNova.Application.Common.Interfaces;
 using ArdaNova.Application.Common.Results;
 using ArdaNova.Application.DTOs;
@@ -289,11 +290,8 @@ public sealed class CommercialDocumentsService : ICommercialDocumentsService
             return Result<CommercialInvoiceDto>.Failure("At least one invoice line item is required.");
         }
 
-        var feeMinorUnits = request.FeeMinorUnits ?? 0;
-        if (feeMinorUnits < 0)
-        {
-            return Result<CommercialInvoiceDto>.Failure("Fee minor units cannot be negative.");
-        }
+        // The fee is the platform's to set, never the caller's; no fee is levied until a rail exists.
+        const long feeMinorUnits = 0;
 
         var normalizedLineItems = new List<InvoiceLineItemDto>(request.LineItems.Count);
         long subtotal = 0;
@@ -319,7 +317,7 @@ public sealed class CommercialDocumentsService : ICommercialDocumentsService
         }
 
         var total = checked(subtotal + feeMinorUnits);
-        var currency = NormalizeCurrency(request.CurrencyCode);
+        var currency = SupportedCurrency;
         var now = DateTime.UtcNow;
         var invoiceId = $"inv_{Guid.NewGuid():N}";
         var invoiceNumber = $"INV-{now:yyyyMMdd}-{Guid.NewGuid().ToString("N")[..6].ToUpperInvariant()}";
@@ -408,6 +406,12 @@ public sealed class CommercialDocumentsService : ICommercialDocumentsService
             return Result<CommercialInvoiceDto>.Failure(ownershipCheck.Error ?? "Invoice not found.");
         }
 
+        // The caller is always the issuer; only an attestation switch lets them stand in for the payer.
+        if (!AdminMoneySwitches.IsOn(_configuration, AdminMoneySwitches.IssuerAttestedPayKey))
+        {
+            return Result<CommercialInvoiceDto>.Forbidden(AdminMoneySwitches.IssuerAttestedPayRefusal);
+        }
+
         var entity = ownershipCheck.Value!;
         if (string.Equals(entity.status, CommercialInvoiceStatuses.Void, StringComparison.OrdinalIgnoreCase)
             || string.Equals(entity.status, CommercialInvoiceStatuses.Expired, StringComparison.OrdinalIgnoreCase))
@@ -477,7 +481,7 @@ public sealed class CommercialDocumentsService : ICommercialDocumentsService
         var now = DateTime.UtcNow;
         var requestId = $"req_{Guid.NewGuid():N}";
         var requestNumber = $"{PaymentRequestNumberPrefix}{now:yyyyMMdd}-{Guid.NewGuid().ToString("N")[..6].ToUpperInvariant()}";
-        var currency = NormalizeCurrency(request.CurrencyCode);
+        var currency = SupportedCurrency;
 
         var linkResult = await MintSignedAccessLinkAsync(
             actorUserId,
@@ -1070,16 +1074,8 @@ public sealed class CommercialDocumentsService : ICommercialDocumentsService
     private static string ToBase64Url(byte[] data)
         => Convert.ToBase64String(data).TrimEnd('=').Replace('+', '-').Replace('/', '_');
 
-    private static string NormalizeCurrency(string? currencyCode)
-    {
-        if (string.IsNullOrWhiteSpace(currencyCode))
-        {
-            return "USD";
-        }
-
-        var trimmed = currencyCode.Trim().ToUpperInvariant();
-        return trimmed.Length == 3 ? trimmed : "USD";
-    }
+    /// <summary>The only currency the platform issues documents in; callers never name one.</summary>
+    private const string SupportedCurrency = "USD";
 
     private static CommercialInvoiceDto MapInvoiceDto(CommercialInvoice entity)
     {
