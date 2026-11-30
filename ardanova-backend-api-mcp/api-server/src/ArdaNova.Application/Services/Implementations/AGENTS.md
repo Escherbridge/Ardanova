@@ -129,12 +129,24 @@ the node call under the STORED key, then `RecordAsync` (same lock, applied only 
   or 409 `REQUEST_VOIDED`. Anything else (timeout, 5xx, 403, 404, 409 or 400 without a recognised code) stays open and
   is said to be unconfirmed, never "nothing was sent". A node row maps: Paid -> `PAID`, Reversed -> `REVERSED`,
   Refused/Returned -> `FAILED` (`NODE_REFUSED`/`NODE_RETURNED`), anything else -> `SUBMITTED` with the node id adopted.
-- **Gate refusals.** The node checks its gates (consent, KYB, account; `OffRampService.cs:325-343`) BEFORE it looks the key
-  up (claim at `:382`). So a coded gate 403 (`CONSENT_REQUIRED`, `KYB_REQUIRED`, `ACCOUNT_HOLDER_REQUIRED`,
-  `COUNSEL_APPROVAL_REQUIRED`) closes the intent as refused ONLY on the first send of a just-created intent
-  (`lastCheckedAt` still null, request created the row). On any replay it would hide an original that landed, so the
-  intent stays open and the member reads `GateOpenMessage`. An uncoded or unrecognised 401/403 is ambiguous; the client
-  folds a 401 into Forbidden, so both are logged at error level for operators and never shown as "nothing was sent".
+- **General rule: on a replay only an answer that describes the stored row is definite.** The node issues amount-limit,
+  account-readiness, quote and every gate refusal BEFORE it looks the key up (`OffRampService.cs:306-347`; `FiatPayoutController.cs:165-176`
+  authorises before `RequestAsync`; the claim is at `:382`), so on a replay such an answer can hide an original that landed. A refusal
+  (400 `INVALID_REQUEST`/`REQUEST_DECLINED`, 403 gate) closes an intent ONLY on the first send of a just-created intent
+  (`lastCheckedAt` still null and the request created the row); on a replay the intent stays open and the member reads
+  the unconfirmed sentence. Only `REQUEST_VOIDED` (409, from the claim) is definite on a replay.
+- **Gates.** The real node sends the plain `FORBIDDEN` for KYC (`:328-331`), tenant verification (`:336-340`) and the controller's
+  consent/principal checks (`FiatPayoutController.cs:240-291`), never which gate failed. A first-send `FORBIDDEN` is definite and
+  the member reads "account setup or permission is incomplete" with the payouts-page pointer. Consent / account-holder / KYB codes
+  stay in the set only because `AzoaNodeClient` lifts them from a 403's wording. An uncoded or unrecognised 401/403 is ambiguous
+  (logged at error level; the client folds a 401 into Forbidden). **Owed to AZOA:** specific gate codes on the cash-out path.
+- **A positive node answer reopens a refused intent** (`RecordAsync`): the node is the authority; a refusal never closes a settled one.
+- **Needs review is blocked but visible.** Past the 24 h window an unanswered intent keeps blocking the member (the node may have paid);
+  `GET /api/admin/cash-out-intents/review` lists them. The operator action is the existing member void-or-reveal route
+  (`POST /api/Payouts/withdraw/requests/{key}/void`): `revealed` adopts the cash-out, `voided` ends the intent. The member text says
+  support must resolve it.
+- **Owed (schema).** A partial unique index on `CashOutIntent(userId)` where `state` is PENDING or SUBMITTED; today "one open intent"
+  rests on the advisory lock alone.
 - **Node idempotency (AZOA `OffRampService.cs:353,390`, `FiatPayout.cs:252`).** A cash-out is keyed by SHA-256 of
   environment|network|subject|key: per member account, NOT per API key. A replay is honoured only for the tenant that
   drove the original (else 409 `REQUEST_KEY_IN_USE`), returns the existing row verbatim with its current status (a
