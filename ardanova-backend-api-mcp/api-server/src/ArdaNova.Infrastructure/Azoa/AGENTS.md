@@ -67,6 +67,7 @@ sentence says the account "has to finish identity verification" collapses to the
 refusing to send is `ARDANOVA_ROUTE_NOT_ALLOWED` - a configuration fault, never a person's KYB.
 An empty, unparseable or payload-less 2xx, a timeout and a dropped connection carry NO code: the
 request may have been admitted, so they surface as `unconfirmed`, never as busy or final.
+A null code field with a message that starts `CODE: ` (live: `TENANT_NOT_FOUND: No child user for that external user id.`) is lifted into the code (`LiftedMessageCode`); `KYC_FORBIDDEN:` is excluded because `CollapseError` already reads it as a sentence. A custodial status 404 coded `NOT_FOUND` or `TENANT_NOT_FOUND` is the setup-needed state (`AzoaCustodialAccountController.Status`).
 `NamedCode` also names a bare `FORBIDDEN` 403 from its sentence (account holder -> `ACCOUNT_HOLDER_REQUIRED`,
 consent -> `CONSENT_REQUIRED`); a specific code from the node always wins. `AzoaCashOutClient.RefusedWithdrawal`
 words the withdraw POST: "nothing was sent" only for a final refusal, otherwise "could not confirm whether

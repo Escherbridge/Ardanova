@@ -223,6 +223,20 @@ public sealed class AzoaNodeClient : IAzoaNodeClient
     }
 
     /// <summary>
+    /// Some node answers carry their identifier as a <c>CODE: sentence</c> message prefix with a null code
+    /// field (live: <c>TENANT_NOT_FOUND: No child user for that external user id.</c>). The prefix is the code.
+    /// <c>KYC_FORBIDDEN:</c> is left to <see cref="CollapseError{T}"/>, which already reads it as a sentence.
+    /// </summary>
+    private static string? LiftedMessageCode(string? providerMessage)
+    {
+        var match = MessageCodePrefix.Match(providerMessage ?? string.Empty);
+        return match.Success && match.Groups[1].Value != "KYC_FORBIDDEN" ? match.Groups[1].Value : null;
+    }
+
+    private static readonly System.Text.RegularExpressions.Regex MessageCodePrefix =
+        new(@"^([A-Z][A-Z0-9_]{2,63}):\s", System.Text.RegularExpressions.RegexOptions.CultureInvariant);
+
+    /// <summary>
     /// The node's own code when it sent a specific one. A 403 coded only <c>FORBIDDEN</c> (or nothing)
     /// is named from its sentence when that sentence is a known refusal; the match is on the code
     /// FIRST, so a node that starts sending <c>account_holder_required</c> needs no change here.
@@ -230,6 +244,7 @@ public sealed class AzoaNodeClient : IAzoaNodeClient
     private static string? NamedCode(HttpStatusCode status, string? providerMessage, string? nodeCode)
     {
         var code = string.IsNullOrWhiteSpace(nodeCode) ? null : nodeCode.Trim();
+        code ??= LiftedMessageCode(providerMessage);
         if (status != HttpStatusCode.Forbidden
             || (code is not null && !string.Equals(code, "FORBIDDEN", StringComparison.OrdinalIgnoreCase)))
         {

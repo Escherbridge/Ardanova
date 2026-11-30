@@ -347,6 +347,35 @@ public sealed class MoneyRefusalCodeTests
     }
 
     [Theory]
+    [InlineData("NOT_FOUND", "No such account.")]
+    [InlineData("TENANT_NOT_FOUND", "No child user for that external user id.")]
+    [InlineData(null, "TENANT_NOT_FOUND: No child user for that external user id.")]
+    public async Task Status_NoAccountYet_IsSetupNeededWhicheverWayTheNodeNamesIt(string? nodeCode, string nodeMessage)
+    {
+        // The live node sends the identifier as a message prefix with a null code field.
+        var body = nodeCode is null
+            ? $$"""{ "isError": true, "code": null, "message": "{{nodeMessage}}" }"""
+            : $$"""{ "isError": true, "code": "{{nodeCode}}", "message": "{{nodeMessage}}" }""";
+        var controller = CreateCustodialController(_ => Json(HttpStatusCode.NotFound, body));
+
+        var result = await controller.Status(CancellationToken.None);
+
+        result.Should().BeOfType<OkObjectResult>().Subject.Value
+            .Should().BeOfType<AzoaCustodialAccountStatusDto>().Which.Ready.Should().BeFalse();
+    }
+
+    [Fact]
+    public async Task Status_404WithAnUnrelatedMessage_StaysAFailure()
+    {
+        var controller = CreateCustodialController(_ => Json(
+            HttpStatusCode.NotFound, """{ "isError": true, "code": null, "message": "Route not found." }"""));
+
+        var result = await controller.Status(CancellationToken.None);
+
+        result.Should().BeOfType<NotFoundObjectResult>();
+    }
+
+    [Theory]
     [InlineData(404, "")]
     [InlineData(500, "")]
     [InlineData(503, "DEPENDENCY_UNAVAILABLE")]
