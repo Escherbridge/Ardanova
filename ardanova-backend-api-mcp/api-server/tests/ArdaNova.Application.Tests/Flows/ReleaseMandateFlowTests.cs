@@ -118,7 +118,7 @@ public sealed class ReleaseMandateFlowTests : IAsyncLifetime
 
         (await StateAsync()).Should().Be(ReleaseMandateStates.Released);
         await using var db = NewContext();
-        (await db.TokenAllocations.SingleAsync()).holdSyncedAt.Should().Be(at.AddMinutes(10).UtcDateTime);
+        (await db.TokenAllocations.SingleAsync(row => row.id == "alloc-1")).holdSyncedAt.Should().Be(at.AddMinutes(10).UtcDateTime);
         _azoa.Offers.Should().ContainSingle();
     }
 
@@ -224,20 +224,115 @@ public sealed class ReleaseMandateFlowTests : IAsyncLifetime
         services.Should().NotContain(descriptor => descriptor.ServiceType == typeof(IHostedService));
     }
 
-    private IReleaseMandateService Service(ReleaseMandateSwitch? releaseSwitch = null, ArdaNovaDbContext? context = null)
+    [PostgresFact]
+    public async Task UnreleasableRowsAtTheHeadDoNotStarveAMaturedRow()
+    {
+        await using (var db = NewContext())
+        {
+            db.Projects.Add(new Project { id = "funding-project", slug = "funding-project", title = "Funding project", createdById = "owner", createdAt = DateTime.UtcNow, updatedAt = DateTime.UtcNow });
+            db.ProjectTokenConfigs.Add(new ProjectTokenConfig { id = "funding", projectId = "funding-project", unitName = "Units",
+                gateStatus = ProjectGateStatus.FUNDING, createdAt = DateTime.UtcNow, updatedAt = DateTime.UtcNow });
+            for (var index = 0; index < 50; index++)
+                db.TokenAllocations.Add(Allocation($"gated-{index:D2}", Window.AddDays(-10), "funding"));
+            for (var index = 0; index < 50; index++)
+                db.TokenAllocations.Add(Allocation($"future-{index:D2}", Window.AddDays(30)));
+            await db.SaveChangesAsync();
+        }
+
+        await Service(pageSize: 10, maximumPerRun: 10).SweepAsync(Window.AddMinutes(1));
+
+        _azoa.Offers.Should().ContainSingle();
+        (await StateAsync("alloc-1")).Should().Be(ReleaseMandateStates.Active);
+        (await StateAsync("gated-00")).Should().Be(AzoaHoldStates.Held);
+    }
+
+    [PostgresFact]
+    public async Task CandidateListExcludesImmatureAndBackedOffRows()
+    {
+        var store = new EfReleaseMandateStore(NewContext(), Options.Create(new AzoaSettings()));
+        (await store.ListCandidatesAsync(Window.AddMinutes(-1), ReleaseMandateService.ClaimLease, null, 10))
+            .Should().BeEmpty("the window has not matured");
+
+        await Service().SweepAsync(Window.AddMinutes(1));
+        await using (var db = NewContext())
+            await db.TokenAllocations.ExecuteUpdateAsync(set => set.SetProperty(row => row.workerHoldState, ReleaseMandateStates.Pending));
+
+        (await store.ListCandidatesAsync(Window.AddMinutes(2), ReleaseMandateService.ClaimLease, null, 10))
+            .Should().BeEmpty("a claimed row backs off for one lease");
+        (await store.ListCandidatesAsync(Window.AddMinutes(7), ReleaseMandateService.ClaimLease, null, 10))
+            .Should().ContainSingle().Which.AllocationId.Should().Be("alloc-1");
+    }
+
+    [PostgresFact]
+    public async Task RefusedRowsLeaveTheQueueAndALaterRowIsReleased()
+    {
+        await using (var db = NewContext())
+        {
+            for (var index = 0; index < 3; index++)
+            {
+                db.TokenAllocations.Add(Allocation($"refused-{index}", Window.AddDays(-3 + index)));
+                _azoa.RefusedWindows.Add(Window.AddDays(-3 + index));
+            }
+            await db.SaveChangesAsync();
+        }
+
+        await Service(pageSize: 2, maximumPerRun: 2).SweepAsync(Window.AddMinutes(1));
+        await Service(pageSize: 2, maximumPerRun: 2).SweepAsync(Window.AddMinutes(2));
+        await Service(pageSize: 2, maximumPerRun: 2).SweepAsync(Window.AddDays(1));
+
+        (await StateAsync("alloc-1")).Should().Be(ReleaseMandateStates.Active);
+        foreach (var index in Enumerable.Range(0, 3))
+            (await StateAsync($"refused-{index}")).Should().Be(ReleaseMandateStates.Refused);
+        _azoa.Offers.Should().HaveCount(4, "each refused window is offered exactly once");
+    }
+
+    [PostgresFact]
+    public async Task AmbiguousRowIsRetriedAfterBackoffWithoutBlockingOthers()
+    {
+        await using (var db = NewContext())
+        {
+            db.TokenAllocations.Add(Allocation("stuck", Window.AddDays(-1)));
+            await db.SaveChangesAsync();
+        }
+        _azoa.TimeOutWindows.Add(Window.AddDays(-1));
+
+        await Service(pageSize: 1, maximumPerRun: 2).SweepAsync(Window.AddMinutes(1));
+        (await StateAsync("stuck")).Should().Be(ReleaseMandateStates.Pending);
+        (await StateAsync("alloc-1")).Should().Be(ReleaseMandateStates.Active);
+
+        await Service(pageSize: 1, maximumPerRun: 2).SweepAsync(Window.AddMinutes(2));
+        _azoa.Offers.Should().HaveCount(2, "the stuck row is inside its backoff");
+
+        await Service(pageSize: 1, maximumPerRun: 2).SweepAsync(Window.AddMinutes(1) + ReleaseMandateService.ClaimLease + TimeSpan.FromMinutes(1));
+        _azoa.Offers.Should().HaveCount(3, "after its backoff the stuck row is retried");
+        (await StateAsync("stuck")).Should().Be(ReleaseMandateStates.Pending);
+    }
+
+    private static TokenAllocation Allocation(string id, DateTimeOffset releasesAt, string config = "config") => new()
+    {
+        id = id, projectTokenConfigId = config, recipientUserId = "worker", tokenAmount = 10,
+        status = AllocationStatus.DISTRIBUTED, holderClass = TokenHolderClass.CONTRIBUTOR, holdChain = "Algorand",
+        holdId = "award-" + id, holdState = AzoaHoldStates.ReleasedIntoHold, workerHoldId = "award-" + id + "-window",
+        workerHoldState = AzoaHoldStates.Held, workerHoldReleasesAt = releasesAt.UtcDateTime,
+        createdAt = DateTime.UtcNow, updatedAt = DateTime.UtcNow.AddDays(-60),
+    };
+
+    private IReleaseMandateService Service(ReleaseMandateSwitch? releaseSwitch = null, ArdaNovaDbContext? context = null,
+        int pageSize = 50, int maximumPerRun = 200)
     {
         var settings = Options.Create(new AzoaSettings { TenantId = Tenant.ToString(), ChainType = "Algorand" });
         var http = new HttpClient(_azoa) { BaseAddress = new Uri("https://azoa.test") };
         var terms = new ReleaseMandateTerms("ALGO", 6, "2000", "0", "0", 30);
         var client = new AzoaReleaseMandateClient(http, NullLogger<AzoaReleaseMandateClient>.Instance, settings, terms);
         return new ReleaseMandateService(releaseSwitch ?? new ReleaseMandateSwitch(true),
-            new EfReleaseMandateStore(context ?? NewContext(), settings), [client], NullLogger<ReleaseMandateService>.Instance);
+            new EfReleaseMandateStore(context ?? NewContext(), settings), [client], NullLogger<ReleaseMandateService>.Instance,
+            pageSize, maximumPerRun);
     }
 
-    private async Task<string?> StateAsync()
+    private async Task<string?> StateAsync(string id = "alloc-1")
     {
         await using var db = NewContext();
-        return (await db.TokenAllocations.AsNoTracking().SingleAsync()).workerHoldState;
+        return (await db.TokenAllocations.AsNoTracking().SingleAsync(row => row.id == id)).workerHoldState;
     }
 
     private ArdaNovaDbContext NewContext(IInterceptor? interceptor = null)
@@ -280,6 +375,7 @@ public sealed class ReleaseMandateFlowTests : IAsyncLifetime
         private readonly ConcurrentDictionary<string, string> _offerBodies = new();
         private string? _operationId;
         public bool TimeOutNextOffer, TimeOutNextAccept, RefuseOffers, ExposeHoldTerms = true;
+        public readonly HashSet<DateTimeOffset> RefusedWindows = [], TimeOutWindows = [];
         public IReadOnlyList<string> Calls => CallLog.ToList();
 
         public void Complete(string operationId)
@@ -311,6 +407,9 @@ public sealed class ReleaseMandateFlowTests : IAsyncLifetime
             if (request.Method == HttpMethod.Post && path == "/api/hold-release-mandates/offers")
             {
                 lock (Offers) Offers.Add(body!);
+                var notBefore = JsonDocument.Parse(body!).RootElement.GetProperty("terms").GetProperty("notBefore").GetDateTimeOffset();
+                if (TimeOutWindows.Contains(notBefore)) throw new TaskCanceledException("timeout");
+                if (RefusedWindows.Contains(notBefore)) return Refuse("The original owned custody liability or beneficiary changed.");
                 if (RefuseOffers) return Refuse("The original owned custody liability or beneficiary changed.");
                 var requestId = JsonDocument.Parse(body!).RootElement.GetProperty("requestId").GetGuid();
                 var id = NodeMandateId(requestId);

@@ -105,8 +105,12 @@ public interface IReleaseMandateNode
 /// <summary>Row-locked claims and transitions over worker windows.</summary>
 public interface IReleaseMandateStore
 {
-    /// <summary>Candidate allocation ids by state only, earliest window first; maturity is re-checked under the lock.</summary>
-    Task<IReadOnlyList<string>> ListCandidatesAsync(int limit, CancellationToken ct = default);
+    /// <summary>
+    /// Releasable rows only (matured, gate-liquid, open state, lease/backoff elapsed), ordered by (window, id)
+    /// and paged by keyset after <paramref name="after"/>, so unclaimable rows never hold the head of the queue.
+    /// </summary>
+    Task<IReadOnlyList<ReleaseMandateCandidate>> ListCandidatesAsync(DateTimeOffset now, TimeSpan lease,
+        ReleaseMandateCandidate? after, int limit, CancellationToken ct = default);
 
     /// <summary>Locks the row, re-checks maturity, state and lease, and stamps the claim. Null when not claimable.</summary>
     Task<ReleaseMandateClaim?> TryClaimAsync(string allocationId, DateTimeOffset now, TimeSpan lease, CancellationToken ct = default);
@@ -117,3 +121,6 @@ public interface IReleaseMandateStore
 
 /// <summary>A held claim: the state it was taken from, the state it now holds, and the order it carries.</summary>
 public sealed record ReleaseMandateClaim(string? PreviousState, string ClaimedState, ReleaseMandateOrder Order);
+
+/// <summary>Keyset cursor and candidate: the window instant, tie-broken by allocation id.</summary>
+public sealed record ReleaseMandateCandidate(DateTime ReleasesAt, string AllocationId);

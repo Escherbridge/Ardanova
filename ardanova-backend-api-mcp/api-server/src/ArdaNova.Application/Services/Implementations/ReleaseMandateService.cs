@@ -12,20 +12,37 @@ public sealed class ReleaseMandateService : IReleaseMandateService
     /// <summary>How long a claim fences other workers; also the poll interval for an Active mandate.</summary>
     public static readonly TimeSpan ClaimLease = TimeSpan.FromMinutes(5);
 
-    private const int BatchSize = 50;
+    private const int DefaultPageSize = 50;
+    private const int DefaultMaximumPerRun = 200;
     private const string TransportMissing = "No AZOA release-mandate transport is registered (value key or base URL missing).";
 
     private readonly ReleaseMandateSwitch _switch;
     private readonly IReleaseMandateStore _store;
     private readonly IReleaseMandateNode? _node;
     private readonly ILogger<ReleaseMandateService> _logger;
+    private readonly int _pageSize;
+    private readonly int _maximumPerRun;
 
     public ReleaseMandateService(
         ReleaseMandateSwitch releaseSwitch,
         IReleaseMandateStore store,
         IEnumerable<IReleaseMandateNode> nodes,
         ILogger<ReleaseMandateService> logger)
+        : this(releaseSwitch, store, nodes, logger, DefaultPageSize, DefaultMaximumPerRun)
     {
+    }
+
+    /// <summary>Page size and per-run bound are explicit so tests can make the queue head matter.</summary>
+    public ReleaseMandateService(
+        ReleaseMandateSwitch releaseSwitch,
+        IReleaseMandateStore store,
+        IEnumerable<IReleaseMandateNode> nodes,
+        ILogger<ReleaseMandateService> logger,
+        int pageSize,
+        int maximumPerRun)
+    {
+        _pageSize = pageSize;
+        _maximumPerRun = maximumPerRun;
         _switch = releaseSwitch ?? throw new ArgumentNullException(nameof(releaseSwitch));
         _store = store;
         _node = nodes.FirstOrDefault();
@@ -51,7 +68,19 @@ public sealed class ReleaseMandateService : IReleaseMandateService
         }
 
         int claimed = 0, activated = 0, released = 0, refused = 0, ambiguous = 0, notReady = 0;
-        foreach (var id in await _store.ListCandidatesAsync(BatchSize, ct))
+        var work = new List<string>();
+        ReleaseMandateCandidate? cursor = null;
+        // Keyset paging: each page continues after the last row seen, so nothing at the head starves the rest.
+        while (work.Count < _maximumPerRun)
+        {
+            var page = await _store.ListCandidatesAsync(now, ClaimLease, cursor, Math.Min(_pageSize, _maximumPerRun - work.Count), ct);
+            work.AddRange(page.Select(candidate => candidate.AllocationId));
+            if (page.Count < _pageSize)
+                break;
+            cursor = page[^1];
+        }
+
+        foreach (var id in work)
         {
             ct.ThrowIfCancellationRequested();
             var claim = await _store.TryClaimAsync(id, now, ClaimLease, ct);
@@ -81,7 +110,7 @@ public sealed class ReleaseMandateService : IReleaseMandateService
                         refused++;
                     break;
                 case ReleaseMandateOutcomeKind.NotReady:
-                    // Nothing was sent, so the claim is handed back exactly as it was taken.
+                    // Nothing was sent: the state is handed back and updatedAt backs the row off for one lease.
                     _logger.LogWarning("Release mandate for allocation {AllocationId} not sent: {Reason}", id, outcome.Reason);
                     await _store.TransitionAsync(id, claim.ClaimedState, claim.PreviousState, now, synced: false, ct);
                     notReady++;

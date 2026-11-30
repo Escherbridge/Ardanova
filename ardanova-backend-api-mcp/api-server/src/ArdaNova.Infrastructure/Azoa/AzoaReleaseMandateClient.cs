@@ -390,15 +390,30 @@ public sealed record ReleaseMandateTerms(
 public sealed class EfReleaseMandateStore(ArdaNovaDbContext context, IOptions<AzoaSettings> settings) : IReleaseMandateStore
 {
     /// <inheritdoc />
-    public async Task<IReadOnlyList<string>> ListCandidatesAsync(int limit, CancellationToken ct = default)
-        => await context.TokenAllocations.AsNoTracking()
-            .Where(row => row.workerHoldId != null && row.workerHoldReleasesAt != null && row.status == AllocationStatus.DISTRIBUTED
+    public async Task<IReadOnlyList<ReleaseMandateCandidate>> ListCandidatesAsync(DateTimeOffset now, TimeSpan lease,
+        ReleaseMandateCandidate? after, int limit, CancellationToken ct = default)
+    {
+        var at = now.UtcDateTime;
+        var backedOffBefore = at - lease;
+        var query =
+            from row in context.TokenAllocations.AsNoTracking()
+            join config in context.ProjectTokenConfigs.AsNoTracking() on row.projectTokenConfigId equals config.id
+            where row.workerHoldId != null && row.status == AllocationStatus.DISTRIBUTED
+                && row.workerHoldReleasesAt != null && row.workerHoldReleasesAt <= at
+                // TokenLiquidityPolicy.IsLiquid as SQL; the claim re-checks the C# rule under the lock.
+                && (config.gateStatus == ProjectGateStatus.SUCCEEDED
+                    || (config.gateStatus == ProjectGateStatus.ACTIVE && row.holderClass == TokenHolderClass.CONTRIBUTOR))
                 && (row.workerHoldState == null || row.workerHoldState == AzoaHoldStates.Held
-                    || row.workerHoldState == ReleaseMandateStates.Pending || row.workerHoldState == ReleaseMandateStates.Active))
-            .OrderBy(row => row.workerHoldReleasesAt)
-            .Select(row => row.id)
-            .Take(limit)
-            .ToListAsync(ct);
+                    || row.workerHoldState == ReleaseMandateStates.Pending || row.workerHoldState == ReleaseMandateStates.Active)
+                // Lease and backoff: every claim and every hand-back stamps updatedAt.
+                && row.updatedAt <= backedOffBefore
+            select new { row.id, ReleasesAt = row.workerHoldReleasesAt!.Value };
+        if (after is not null)
+            query = query.Where(item => item.ReleasesAt > after.ReleasesAt
+                || (item.ReleasesAt == after.ReleasesAt && string.Compare(item.id, after.AllocationId) > 0));
+        var page = await query.OrderBy(item => item.ReleasesAt).ThenBy(item => item.id).Take(limit).ToListAsync(ct);
+        return page.Select(item => new ReleaseMandateCandidate(item.ReleasesAt, item.id)).ToList();
+    }
 
     /// <inheritdoc />
     public async Task<ReleaseMandateClaim?> TryClaimAsync(string allocationId, DateTimeOffset now, TimeSpan lease, CancellationToken ct = default)
@@ -415,7 +430,7 @@ public sealed class EfReleaseMandateStore(ArdaNovaDbContext context, IOptions<Az
         var leaseExpired = DateTime.SpecifyKind(row.updatedAt, DateTimeKind.Utc) <= at - lease;
         string? claimed = row.workerHoldState switch
         {
-            null or AzoaHoldStates.Held => ReleaseMandateStates.Pending,
+            null or AzoaHoldStates.Held when leaseExpired => ReleaseMandateStates.Pending,
             ReleaseMandateStates.Pending when leaseExpired => ReleaseMandateStates.Pending,
             ReleaseMandateStates.Active when leaseExpired => ReleaseMandateStates.Active,
             _ => null,
