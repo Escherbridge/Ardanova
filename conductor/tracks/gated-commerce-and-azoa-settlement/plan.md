@@ -75,6 +75,11 @@ type: plan
   environment variables. Credential rotation and a reviewed git-history
   remediation remain operator actions, and repository-wide secret scanning is
   still required before launch.
+- [ ] ArdaNova never holds a Stripe key (AZOA broker mode: card money enters only
+      through AZOA). Payout-destination setup is first-party at AZOA: a
+      `account_holder_required` refusal on a payout-account write is expected and is
+      not an error to retry; hand the member to AZOA setup instead (AN-2).
+      Mirrors AZOA marketplace-commerce rev 5.1, §21.3 item 2.
 
 ## 2. Durable economic settlement [P0]
 
@@ -293,9 +298,51 @@ transfer idempotency key, reconciles signed provider completion/failure, and
 atomically finalizes or compensates the token lock; add crash-window and
 provider-replay acceptance evidence before any production activation.
 
-## AN-1 — Reduced payout-account status [done]
+## AZOA commerce track rev 5 (marketplace-commerce_20261128)
+
+Mirror of the AZOA track `conductor/tracks/marketplace-commerce_20261128` (rev 5.1, 2026-11-30; §21 there
+is the source of this section). ArdaNova is an AZOA partner (a sub-product) in **broker** mode: it uses the
+Escherbridge Stripe account through AZOA, holds no Stripe key and never will under broker mode. Sellers are
+payees with connected accounts AZOA creates; partner-brought sellers start `invited` and must accept in
+their own AZOA session.
+
+### AN-1 — Reduced payout-account status [done]
 
 ArdaNova accepts both AZOA payout-account status shapes: the full one and the partner's reduced
 `{available, accountOpened, readyToReceive, statusMessage}`. Mirrors AZOA marketplace-commerce rev 5
-finding F-R5-1. Details: `ardanova-backend-api-mcp/api-server/src/ArdaNova.Infrastructure/Azoa/AGENTS.md`
-§Payout-account status.
+finding F-R5-1. Done: ArdaNova PR #29, merge `03f622fc`, deployed 2026-11-30; the AZOA side merged as its
+PR #30 `df98c555`. Follows AZOA Phase 0a-i. Details:
+`ardanova-backend-api-mcp/api-server/src/ArdaNova.Infrastructure/Azoa/AGENTS.md` §Payout-account status.
+
+### AN-2 — Payout-account setup hand-off [scheduled, AZOA Phase 0b]
+
+Hand members off to AZOA first-party setup to open their payout account (the 403 `account_holder_required`
+path already exists in `ardanova-client/src/lib/azoa-money/transport.ts`). Goods-seller payee invitations
+arrive from AZOA, not from ArdaNova. Follows AZOA Phase 0b; subject to the keep-in-step rule below.
+
+### AN-3 — Does ArdaNova sell goods? [scheduled, AZOA Phase 5]
+
+Decide whether ArdaNova sells goods through AZOA. If yes: a commerce client beside `AzoaFiatRailGateway`
+against `/api/commerce/*`, and the refusal mirror extended with commerce codes. Follows AZOA Phase 5
+(storefront API and SDK `commerce/`); not started.
+
+### Keep-in-step rule (standing)
+
+Each AZOA phase exit has two extra criteria: (1) this track is updated with what the phase changed for
+ArdaNova, and (2) ArdaNova's affected flows (funding checkout, cash-out and payout setup, and from AZOA
+Phase 5 any goods flow) are run end to end against that phase's build. A phase without both is not done.
+
+### Gate GC5 — securities-like sales (as it applies to ArdaNova)
+
+No token, share, ICO-like or crowdfunding sale may be charged through the shared Escherbridge Stripe
+account without counsel approval on record. The AZOA commerce API refuses such order lines for broker
+bindings (`counsel_approval_required`). Surfaces in scope on the ArdaNova side:
+`ardanova-client/src/server/api/routers/project-tokens.ts`, `token-balances.ts`, `money.ts`, plus
+sponsorship and on-ramp flows.
+
+Fact found 2026-11-30: ArdaNova's existing on-ramp and sponsorship path uses AZOA's older **unit rail**
+(`/api/fiat/*`), which GC5's commerce-API refusal does **not** cover; nothing in AZOA's commerce API
+stands between that path and a securities-like sale. The live deployment runs a **simulated economy** with
+sponsorship checkout and on-ramp switched on, against a Stripe **test** key only (at AZOA), so no real
+card money moves today. Before any real-value cutover, counsel approval for these flows must be recorded
+or the flows kept off; this stays a launch gate here (see the real-value cutover item in section 5).
