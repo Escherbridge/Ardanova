@@ -214,7 +214,7 @@ per owner — the lookup key).
 | Step | Call | Notes |
 |---|---|---|
 | provision | `POST /api/tenant/users` `{ "externalUserId": "...", "externalRef": "..." }` | Idempotent on `externalUserId`. Requires `tenant:provision`. |
-| act-as | `POST /api/tenant/users/{userId}/credential` `{ "scopes": [...] }` | ⚠ **Disabled.** Unconditionally returns `503` — "Delegated child credentials are unavailable until every accepting endpoint has an explicit scope policy" (`Controllers/TenantController.cs:158-165`). Documents the intended shape only; issues no JWT today. |
+| act-as | `POST /api/tenant/users/{userId}/credential` `{ "scopes": [...] }` | ⚠ **Off by default.** Returns `503` — "Delegated child credentials are disabled on this node." — unless the node switch `Tenant:DelegatedChildCredentials:Enabled` is on (`Services/Consent/DelegatedChildCredentialGate.cs:12`, checked at `Controllers/TenantController.cs:222`). Even when on, it refuses acting-as callers and non-API-key principals. Documents the intended shape; issues no JWT on a node where the switch is off. |
 | resolve | `GET /api/tenant/users/{externalUserId}` | userId → user; 404 if not this owner's. |
 
 (Full prose: `conductor/tracks/tenant-onboarding/ONBOARDING.md`. A
@@ -434,12 +434,21 @@ decomposition intent and consult `conductor/tracks.md` for actual status.
 > #1) — never self-registered, self-sovereign AZOA identities. This makes
 > §4.1's fleet-mapping table the ArdaNova path.
 >
+> ⚠ **Corrected 2026-11-30 (provisioning route).** The call ArdaNova ships is
+> `PUT /api/tenant/custodial-accounts/{externalSubject}` with an `Idempotency-Key`
+> header. It is idempotent per subject and creates the AZOA user and platform
+> wallet (AZOA spec `marketplace-commerce_20261128` §21.3 item 3; ArdaNova
+> `ardanova-backend-api-mcp/api-server/src/ArdaNova.Infrastructure/Azoa/AzoaCustodialAccountGateway.cs:286`;
+> AZOA `Controllers/TenantController.cs:52`). Its consent binds `tenant:provision`,
+> `wallet:manage` and `kyc:read`. `POST /api/tenant/users` (§4.1) is the generic
+> fleet route; ArdaNova does not call it. The ratified decision above stands.
+>
 > ⚠ **Corrected 2026-09-07.** This previously read "self-register + self-run
 > users … no fleet map, no `tenant:provision`, no acting-as path" — a model
 > the code never built and the ratified decision rejects. §11.1's
 > node-hosting split is unchanged.
 
-- `azoa-user-onboarding` — link each ArdaNova user to a **tenant-custodial** AZOA child user, provisioned via `POST /api/tenant/users` under `tenant:provision`; wallet-bound check before Tier-2 (§4, §4.1, §5.1). ⚠ Corrected 2026-09-07 (ratified decision #1) — previously said "self-sovereign … No `tenant:provision`."
+- `azoa-user-onboarding` — link each ArdaNova user to a **tenant-custodial** AZOA child user, provisioned via `PUT /api/tenant/custodial-accounts/{externalSubject}` (2026-11-30 correction above; ratified as tenant-custodial under `tenant:provision`); wallet-bound check before Tier-2 (§4, §4.1, §5.1). ⚠ Corrected 2026-09-07 (ratified decision #1) — previously said "self-sovereign … No `tenant:provision`."
 - `azoa-provider-adapter` — `AzoaBackedAlgorandService` via the shared node's standard API, feature-flagged, platform mnemonic removed (§9).
 - `azoa-action-authoring` — publish the scrum-lifecycle action definitions/templates; **users self-run**; map board events → gate signals (§5).
 - `treasury-reward-to-azoa-allocation` — funding + task-reward → `POST /api/allocation` with stable idempotency keys (§6, §7).

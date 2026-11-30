@@ -36,9 +36,8 @@ resolver, strength check, and fixed-time comparison as the HTTP middleware.
 
 Authorization has an authenticated fallback policy, so newly added endpoints
 cannot silently omit authentication metadata. Health/readiness are explicitly
-anonymous. Stripe webhook ingress and SignalR are also explicit fallback
-exceptions because they authenticate with a provider signature and the signed
-hub handshake respectively; neither exception makes its downstream actions
+anonymous. SignalR is also an explicit fallback exception because it authenticates
+with the signed hub handshake; the exception does not make its downstream actions
 anonymous. A service-key principal satisfies only the fallback, not actor or
 admin policies.
 
