@@ -7,5 +7,15 @@
       "isVerified": false,
       "verificationLevel": "ANONYMOUS"
     }
+  },
+  {
+    "handle": "qa-ready-member",
+    "name": "QA Ready Member",
+    "seed": {
+      "userType": "SUPPORTER",
+      "isVerified": true,
+      "verificationLevel": "VERIFIED",
+      "emailVerified": true
+    }
   }
 ]
