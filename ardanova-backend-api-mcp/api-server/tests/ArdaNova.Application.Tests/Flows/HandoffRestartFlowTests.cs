@@ -177,6 +177,99 @@ public sealed class HandoffRestartFlowTests : IAsyncLifetime
         (await db.Users.AsNoTracking().SingleAsync(u => u.id == "fresh")).azoaAvatarId.Should().BeNull();
     }
 
+    [PostgresFact]
+    public async Task ThirtyExpiredAttemptsNeverLockTheMemberOutAndNoRequestWalksFar()
+    {
+        var rig = Rig();
+        string? latest = null;
+        var seen = new HashSet<string>();
+        for (var attempt = 0; attempt < 30; attempt++)
+        {
+            rig.Clock.Advance(TimeSpan.FromHours(2));
+            var before = rig.Azoa.Calls;
+            var result = await rig.Service.BeginAsync("a", latest);
+            result.IsSuccess.Should().BeTrue($"attempt {attempt}: {result.Error}");
+            (rig.Azoa.Calls - before).Should().BeLessThanOrEqualTo(10);
+            seen.Add(result.Value!.RequestId).Should().BeTrue("each restart is a new handoff");
+            latest = result.Value.RequestId;
+        }
+        rig.Clock.Advance(TimeSpan.FromHours(2));
+        var callsBefore = rig.Azoa.Calls;
+        var bare = await rig.Service.BeginAsync("a", null);
+        bare.IsSuccess.Should().BeTrue(bare.Error);
+        (rig.Azoa.Calls - callsBefore).Should().BeLessThanOrEqualTo(10);
+        var fresh = await rig.Service.BeginAsync("a", latest);
+        fresh.Value!.Status.Should().Be("pending");
+        seen.Should().NotContain(fresh.Value.RequestId);
+    }
+
+    [PostgresFact]
+    public async Task ApprovedIsFinalAndStartsNothing()
+    {
+        var rig = Rig();
+        var first = (await rig.Service.BeginAsync("a", null)).Value!;
+        rig.Azoa.SetStatus(first.RequestId, "approved");
+        var postsBefore = rig.Azoa.Posts;
+        var withId = await rig.Service.BeginAsync("a", first.RequestId);
+        withId.Value!.Status.Should().Be("approved");
+        rig.Azoa.Posts.Should().Be(postsBefore);
+        rig.Clock.Advance(TimeSpan.FromHours(5));
+        var bare = await rig.Service.BeginAsync("a", null);
+        bare.Value!.RequestId.Should().Be(first.RequestId);
+        bare.Value.Status.Should().Be("approved");
+        rig.Azoa.Created.Should().Be(1);
+    }
+
+    [PostgresFact]
+    public async Task ForeignHandoffReachedMidWalkRefusesTheWholeOperation()
+    {
+        var rig = Rig(leaky: true);
+        rig.Azoa.ForeignDeclinedSecond = true;
+        await rig.Service.BeginAsync("a", null);
+        rig.Clock.Advance(TimeSpan.FromHours(2));
+        var result = await rig.Service.BeginAsync("a", null);
+        result.IsSuccess.Should().BeFalse();
+        result.Type.Should().Be(ResultType.Conflict);
+        rig.Azoa.Created.Should().Be(2);
+    }
+
+    [PostgresFact]
+    public async Task ClockSkewWithinLeewayResumesAndAzoaRefusingARestartResumesToo()
+    {
+        var rig = Rig();
+        var first = (await rig.Service.BeginAsync("a", null)).Value!;
+        rig.Clock.Advance(TimeSpan.FromHours(1) + TimeSpan.FromSeconds(60));
+        (await rig.Service.BeginAsync("a", null)).Value!.RequestId.Should().Be(first.RequestId);
+        rig.Azoa.Created.Should().Be(1);
+
+        rig.Azoa.RefuseRestart = true;
+        rig.Clock.Advance(TimeSpan.FromMinutes(5));
+        var resumed = await rig.Service.BeginAsync("a", first.RequestId);
+        resumed.IsSuccess.Should().BeTrue(resumed.Error);
+        resumed.Value!.RequestId.Should().Be(first.RequestId);
+        rig.Azoa.Created.Should().Be(1);
+    }
+
+    [PostgresFact]
+    public async Task EmailDeliveryIsAcceptedAndSentToTheStoredAddress()
+    {
+        var rig = Rig(delivery: "email");
+        var result = await rig.Service.BeginAsync("a", null);
+        result.Value!.Delivery.Should().Be("email");
+        rig.Azoa.DeliveryEmails.Should().OnlyContain(email => email == "a@example.test");
+        rig.Azoa.DeliveryEmails.Should().NotBeEmpty();
+    }
+
+    [PostgresFact]
+    public async Task UnverifiedEmailIsRefusedWithTheEmailStepAndAzoaIsNotCalled()
+    {
+        var rig = Rig();
+        var result = await rig.Service.BeginAsync("unverified", null);
+        result.Type.Should().Be(ResultType.Forbidden);
+        result.Error.Should().Contain("email");
+        rig.Azoa.Calls.Should().Be(0);
+    }
+
     private static User Member(string id, string? avatar) => new()
     {
         id = id, email = id + "@example.test", emailVerified = DateTime.UtcNow, azoaAvatarId = avatar,
@@ -219,10 +312,13 @@ public sealed class HandoffRestartFlowTests : IAsyncLifetime
         public int Calls { get; private set; }
         public int ResendCalls { get; private set; }
         public List<string> CreateKeys { get; } = [];
+        public List<string?> DeliveryEmails { get; } = [];
+        public bool RefuseRestart { get; set; }
+        public bool ForeignDeclinedSecond { get; set; }
 
         public void SetStatus(string id, string status) => _rows[id] = _rows[id] with { Status = status };
 
-        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
+        protected override async Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
         {
             Calls++;
             var parts = request.RequestUri!.AbsolutePath.Split('/', StringSplitOptions.RemoveEmptyEntries);
@@ -230,12 +326,14 @@ public sealed class HandoffRestartFlowTests : IAsyncLifetime
             if (request.Method == HttpMethod.Get)
             {
                 var id = parts[5];
-                return Task.FromResult(_rows.TryGetValue(id, out var row) && (leaky || row.Subject == subject)
-                    ? Ok(Snapshot(row)) : new HttpResponseMessage(HttpStatusCode.NotFound));
+                return _rows.TryGetValue(id, out var row) && (leaky || row.Subject == subject)
+                    ? Ok(Snapshot(row)) : new HttpResponseMessage(HttpStatusCode.NotFound);
             }
             Posts++;
             var key = request.Headers.GetValues("Idempotency-Key").Single();
-            if (_replays.TryGetValue(key, out var replay)) return Task.FromResult(Ok(replay));
+            using (var sent = JsonDocument.Parse(await request.Content!.ReadAsStringAsync(ct)))
+                DeliveryEmails.Add(sent.RootElement.GetProperty("deliveryEmail").GetString());
+            if (_replays.TryGetValue(key, out var replay)) return Ok(replay);
             string body;
             if (parts.Length == 7)
             {
@@ -244,14 +342,17 @@ public sealed class HandoffRestartFlowTests : IAsyncLifetime
             }
             else
             {
+                if (RefuseRestart && key.Contains(":after:")) return new HttpResponseMessage(HttpStatusCode.Conflict);
                 CreateKeys.Add(key);
                 Created++;
-                var row = new Row(Guid.NewGuid().ToString(), subject, "pending", clock.GetUtcNow().AddHours(1));
+                var foreign = ForeignDeclinedSecond && Created == 2;
+                var row = new Row(Guid.NewGuid().ToString(), foreign ? "b" : subject, foreign ? "declined" : "pending",
+                    clock.GetUtcNow().AddHours(1));
                 _rows[row.Id] = row;
                 body = Snapshot(row);
             }
             _replays[key] = body;
-            return Task.FromResult(Ok(body));
+            return Ok(body);
         }
 
         private string Snapshot(Row row) => JsonSerializer.Serialize(new

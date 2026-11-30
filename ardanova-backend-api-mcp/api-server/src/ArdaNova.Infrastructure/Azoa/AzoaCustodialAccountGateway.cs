@@ -3,13 +3,14 @@ namespace ArdaNova.Infrastructure.Azoa;
 using System.Text.Json.Serialization;
 using ArdaNova.Application.Common.Results;
 using ArdaNova.Application.DTOs;
+using ArdaNova.Application.Services.Implementations;
 using ArdaNova.Application.Services.Interfaces;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 
 /// <summary>Tenant-scoped transport for AZOA-owned identity, custody, and KYC.</summary>
 public sealed class AzoaCustodialAccountGateway
-    : IAzoaCustodialAccountGateway, IAzoaConsentRevocationGateway, IAzoaAccountHandoffGateway
+    : IAzoaCustodialAccountGateway, IAzoaConsentRevocationGateway, IAzoaTargetedHandoffGateway
 {
     /// <summary>The node's offboard route for the implied provisioning grant; a constant, never caller-supplied.</summary>
     /// <remarks>Allowed by <c>AzoaNodeRoutePolicy.IsProvisionedConsentPath</c>, which names this gateway as its consumer.</remarks>
@@ -197,47 +198,70 @@ public sealed class AzoaCustodialAccountGateway
         return client.BaseAddress is null ? null : client;
     }
 
-    /// <summary>Most restarts one begin will walk through before it refuses; see Azoa/AGENTS.md section Handoff attempts.</summary>
-    private const int MaximumHandoffAttempts = 12;
+    /// <summary>Most restarts ONE call walks (2 AZOA calls each); a bound per request, never a lifetime cap.</summary>
+    private const int MaximumWalkSteps = 4;
+
+    /// <summary>Slack before this server's clock calls a pending handoff expired; AZOA's clock decides.</summary>
+    private static readonly TimeSpan ExpiryLeeway = TimeSpan.FromMinutes(2);
+
+    public Task<Result<AccountHandoff>> BeginHandoffAsync(string externalSubject, string email,
+        string returnUrl, string? requestId, CancellationToken ct)
+        => BeginHandoffAsync(externalSubject, email, returnUrl, requestId, null, ct);
 
     // Attempt keys: first, then one per previous request id. No stored state; AZOA replays each key.
     public async Task<Result<AccountHandoff>> BeginHandoffAsync(string externalSubject, string email,
-        string returnUrl, string? requestId, CancellationToken ct)
+        string returnUrl, string? requestId, string? expectedTarget, CancellationToken ct)
     {
         var body = new { deliveryEmail = email, returnUrl };
+        var pinned = expectedTarget; // every handoff reached must name this member; first seen when none is given
+        Result<AccountHandoff> Checked(Result<AccountHandoff> result)
+        {
+            if (result.IsFailure) return result;
+            pinned ??= result.Value!.TargetUserId;
+            return Guid.TryParse(result.Value!.TargetUserId, out var seen) && Guid.TryParse(pinned, out var want) && seen == want
+                ? result : Result<AccountHandoff>.Conflict("The account request did not match this account.");
+        }
+
         string? previous = null;
+        AccountHandoff? last = null;
         if (requestId is not null)
         {
             if (!Guid.TryParse(requestId, out _)) return Result<AccountHandoff>.ValidationError("Invalid account request.");
-            var existing = await ReadHandoffAsync(externalSubject, requestId, ct);
-            if (existing.IsFailure) return existing;
-            if (!IsTerminal(existing.Value!))
-                return ValidateHandoff(await _node.PostAsync<AccountHandoff>(
+            var existing = Checked(await ReadHandoffAsync(externalSubject, requestId, ct));
+            if (existing.IsFailure || existing.Value!.Status == "approved") return existing; // approved is final
+            if (!IsRestartable(existing.Value))
+                return Checked(ValidateHandoff(await _node.PostAsync<AccountHandoff>(
                     $"{AccountPath(externalSubject)}/handoff/{Uri.EscapeDataString(requestId)}/resend", body,
-                    $"ardanova-handoff:{externalSubject}:resend:{requestId}", ct), requestId);
+                    $"ardanova-handoff:{externalSubject}:resend:{requestId}", ct), requestId));
             previous = requestId;
+            last = existing.Value;
         }
 
-        for (var attempt = 0; attempt < MaximumHandoffAttempts; attempt++)
+        for (var step = 0; step < MaximumWalkSteps; step++)
         {
             var key = previous is null ? $"ardanova-handoff:{externalSubject}:first" : $"ardanova-handoff:{externalSubject}:after:{previous}";
-            var begun = ValidateHandoff(await _node.PostAsync<AccountHandoff>(
-                $"{AccountPath(externalSubject)}/handoff", body, key, ct), null);
-            if (begun.IsFailure) return begun;
-            if (begun.Value!.RequestId == previous)
-                return Result<AccountHandoff>.Conflict("A new account request could not be started. Try again later.");
+            var posted = await _node.PostAsync<AccountHandoff>($"{AccountPath(externalSubject)}/handoff", body, key, ct);
+            // AZOA still holding the previous one open is a resume, not an error.
+            if (posted.IsFailure && previous is not null && posted.Type == ResultType.Conflict)
+                return Checked(await ReadHandoffAsync(externalSubject, previous, ct));
+            posted = Checked(ValidateHandoff(posted, null));
+            if (posted.IsFailure) return posted;
+            if (posted.Value!.RequestId == previous)
+                return Checked(await ReadHandoffAsync(externalSubject, previous, ct));
             // A replayed key returns its first answer, so confirm the current state before deciding.
-            var current = await ReadHandoffAsync(externalSubject, begun.Value.RequestId, ct);
-            if (current.IsFailure || !IsTerminal(current.Value!)) return current;
-            previous = current.Value!.RequestId;
+            var current = Checked(await ReadHandoffAsync(externalSubject, posted.Value.RequestId, ct));
+            if (current.IsFailure || !IsRestartable(current.Value!)) return current;
+            last = current.Value;
+            previous = last!.RequestId;
         }
-        return Result<AccountHandoff>.Conflict("Too many account requests were started. Contact support.");
+        // Bound reached: hand back the last handoff so the caller continues from its id on the next call.
+        return Result<AccountHandoff>.Success(last!);
     }
 
-    // Terminal: AZOA reports declined or approved, or the recorded deadline passed while still pending.
-    private bool IsTerminal(AccountHandoff handoff)
-        => handoff.Status is "declined" or "approved"
-            || (handoff.Status == "pending" && handoff.ExpiresAt <= _clock.GetUtcNow());
+    // Restartable: AZOA reports declined, or the recorded deadline (plus leeway) passed while pending. Approved is final.
+    private bool IsRestartable(AccountHandoff handoff)
+        => handoff.Status == "declined"
+            || (handoff.Status == "pending" && handoff.ExpiresAt + ExpiryLeeway <= _clock.GetUtcNow());
 
     public async Task<Result<AccountHandoff>> ReadHandoffAsync(string externalSubject, string requestId, CancellationToken ct)
     {

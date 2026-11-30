@@ -31,14 +31,21 @@ public sealed class AzoaAccountHandoffService(IRepository<User> users, IAzoaCust
             || !string.IsNullOrEmpty(origin.UserInfo)
             || origin.AbsolutePath != "/" || !string.IsNullOrEmpty(origin.Query) || !string.IsNullOrEmpty(origin.Fragment))
             return Result<AccountHandoff>.Conflict("The secure account return address is not configured.");
-        if (requestId is not null)
+        Result<AccountHandoff> result;
+        if (gateway is IAzoaTargetedHandoffGateway targeted)
+            result = await targeted.BeginHandoffAsync(userId, email.Address,
+                new Uri(origin, "/portfolio/withdraw").AbsoluteUri, requestId, user.azoaAvatarId, ct);
+        else
         {
-            // A reference must belong to this member before anything is sent against it.
-            var owned = CheckTarget(await gateway.ReadHandoffAsync(userId, requestId, ct), user.azoaAvatarId);
-            if (owned.IsFailure) return owned;
+            if (requestId is not null)
+            {
+                // A reference must belong to this member before anything is sent against it.
+                var owned = CheckTarget(await gateway.ReadHandoffAsync(userId, requestId, ct), user.azoaAvatarId);
+                if (owned.IsFailure) return owned;
+            }
+            result = await gateway.BeginHandoffAsync(userId, email.Address,
+                new Uri(origin, "/portfolio/withdraw").AbsoluteUri, requestId, ct);
         }
-        var result = await gateway.BeginHandoffAsync(userId, email.Address,
-            new Uri(origin, "/portfolio/withdraw").AbsoluteUri, requestId, ct);
         return CheckTarget(result, user.azoaAvatarId);
     }
 
@@ -61,4 +68,11 @@ public sealed class AzoaAccountHandoffService(IRepository<User> users, IAzoaCust
         => result.IsSuccess && (!Guid.TryParse(result.Value?.TargetUserId, out var returned)
             || !Guid.TryParse(target, out var expected) || returned != expected)
             ? Result<AccountHandoff>.Conflict("The account request did not match this account.") : result;
+}
+
+/// <summary>A handoff gateway that checks every handoff it reaches against the member's expected target.</summary>
+public interface IAzoaTargetedHandoffGateway : IAzoaAccountHandoffGateway
+{
+    Task<Result<AccountHandoff>> BeginHandoffAsync(string externalSubject, string email, string returnUrl,
+        string? requestId, string? expectedTarget, CancellationToken ct);
 }
