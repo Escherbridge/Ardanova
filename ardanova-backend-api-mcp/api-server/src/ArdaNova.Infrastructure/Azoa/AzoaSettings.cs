@@ -334,7 +334,7 @@ public static class EconomyModeResolution
         throw new InvalidOperationException(
             $"Production refuses a '{report.Economy}' economy. Azoa:Mode='{report.AzoaMode}' and "
             + $"Algorand:Provider='{report.AlgorandProvider}' must both be real value rails "
-            + "(Azoa:Mode=Live, and Algorand:Provider=Azoa or Legacy). "
+            + "(Azoa:Mode=Live, and Algorand:Provider=Azoa). "
             + report.Reason);
     }
 
@@ -342,7 +342,7 @@ public static class EconomyModeResolution
     private static bool IsNoChain(AlgorandProvider provider) => provider switch
     {
         AlgorandProvider.Simulated => true,
-        AlgorandProvider.Legacy => false,
+        AlgorandProvider.Legacy => true, // inert: signer not implemented, so never a live chain leg
         AlgorandProvider.Azoa => false,
         _ => throw new InvalidOperationException("Unsupported Algorand provider selection."),
     };

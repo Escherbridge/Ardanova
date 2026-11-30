@@ -11,9 +11,6 @@ public class AlgorandSettings
     /// <summary>Explicitly requires the selected provider to support address-based credential operations.</summary>
     public bool RequireCredentialOperations { get; set; }
 
-    /// <summary>Emergency-only opt-in for the legacy custodial signer in Production.</summary>
-    public bool AllowLegacyCustodialSignerInProduction { get; set; }
-
     /// <summary>
     /// Algorand network: "testnet", "mainnet", or "betanet"
     /// </summary>
@@ -30,14 +27,7 @@ public class AlgorandSettings
     public string IndexerUrl { get; set; } = "https://testnet-idx.algonode.cloud";
 
     /// <summary>
-    /// 25-word mnemonic for the platform (custodial) account.
-    /// This account signs all ASA creation, freeze, and clawback transactions.
-    /// </summary>
-    public string PlatformMnemonic { get; set; } = string.Empty;
-
-    /// <summary>
-    /// Platform account Algorand address (derived from mnemonic).
-    /// If not set explicitly, it will be derived from PlatformMnemonic at startup.
+    /// Platform account Algorand address (read by CredentialUtilityService).
     /// </summary>
     public string PlatformAddress { get; set; } = string.Empty;
 

@@ -14,7 +14,7 @@ using Microsoft.Extensions.Options;
 /// The <see cref="IAlgorandService"/> interface is the seam: every existing
 /// consumer (CredentialUtilityService, tokenomics, etc.) keeps calling the same
 /// surface unchanged, while value moves are routed to the shared/managed AZOA
-/// node instead of the legacy custodial-mnemonic signer (<c>AlgorandService</c>).
+/// node instead of the quarantined, signer-less Legacy provider (<c>AlgorandService</c>).
 /// Selection is feature-flagged by <c>Algorand:Provider</c> (Legacy | Azoa |
 /// Simulated); see <c>Infrastructure.DependencyInjection</c>.
 ///

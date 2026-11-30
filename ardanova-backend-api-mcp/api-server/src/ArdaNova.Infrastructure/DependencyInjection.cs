@@ -241,7 +241,7 @@ public static class DependencyInjection
 
         var providerCapabilities = algorandProvider switch
         {
-            AlgorandProvider.Legacy => new AlgorandProviderCapabilities("Legacy", false, true),
+            AlgorandProvider.Legacy => new AlgorandProviderCapabilities("Legacy", true, true),
             AlgorandProvider.Azoa => new AlgorandProviderCapabilities("Azoa", false, false),
             AlgorandProvider.Simulated => new AlgorandProviderCapabilities("Simulated", true, true),
             _ => throw new InvalidOperationException("Unsupported Algorand provider selection."),
@@ -503,17 +503,7 @@ public static class DependencyInjection
     }
 
     /// <summary>Fail-fast boot guard on the Algorand boundary a host actually resolved.</summary>
-    /// <remarks>
-    /// <para>The Simulated rule is deliberately unconditional and has no acknowledgement flag,
-    /// unlike the Legacy break-glass below it. The Legacy signer moves real value with real keys,
-    /// so an operator can own that risk; <c>SimulatedAlgorandService</c> instead FABRICATES asset
-    /// identifiers and transaction hashes, and there is no operator choice that makes a fabricated
-    /// proof true. A flag here would only heal over a Production node telling members their
-    /// credentials are independently verifiable when nothing was ever issued.</para>
-    /// <para>An unset <c>Algorand:Provider</c> resolves to Simulated
-    /// (<see cref="AlgorandProviderSelection.UnsetProviderDefault"/>), so a Production host that
-    /// forgets the key fails here at boot rather than at the first credential.</para>
-    /// </remarks>
+    /// <remarks>see Algorand/AGENTS.md: Simulated and Legacy are refused in Production with no override flag.</remarks>
     private static void ValidateAlgorandProvider(
         AlgorandProvider provider,
         AlgorandSettings algorand,
@@ -527,22 +517,15 @@ public static class DependencyInjection
                 "Algorand:Provider resolves to \"Simulated\" in a Production environment (an unset "
                 + "value resolves there too). The simulated provider fabricates asset identifiers "
                 + "and transaction hashes, so a Production node running it would record and show "
-                + "members proofs that do not exist. Set Algorand:Provider to Azoa, or to Legacy "
-                + "with Algorand:AllowLegacyCustodialSignerInProduction=true and a real platform "
-                + "signer.");
+                + "members proofs that do not exist. Set Algorand:Provider to Azoa.");
         }
 
         if (provider == AlgorandProvider.Legacy && isProduction)
         {
-            if (!algorand.AllowLegacyCustodialSignerInProduction)
-                throw new InvalidOperationException(
-                    "Algorand:Provider=Legacy is forbidden in Production without Algorand:AllowLegacyCustodialSignerInProduction=true.");
-            if (string.IsNullOrWhiteSpace(algorand.PlatformMnemonic)
-                || string.IsNullOrWhiteSpace(algorand.PlatformAddress))
-            {
-                throw new InvalidOperationException(
-                    "The Production legacy signer break-glass requires both PlatformMnemonic and PlatformAddress.");
-            }
+            throw new InvalidOperationException(
+                "Algorand:Provider=Legacy is refused in Production: the direct platform-mnemonic signer "
+                + "is not implemented and cannot sign or submit transactions. Chain operations go "
+                + "through the AZOA node; set Algorand:Provider=Azoa.");
         }
 
         if (provider == AlgorandProvider.Azoa)
