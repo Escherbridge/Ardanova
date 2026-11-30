@@ -295,41 +295,76 @@ public sealed class KeyRotationGuardFlowTests : IAsyncLifetime
     }
 
     [PostgresFact]
-    public async Task TheRunbooksStampSql_StampsAnUnstampedOpenRowOnce_AndNeverOverwritesAStamp()
+    public async Task TheRunbooksStampBlock_StampsBothRowsTogetherForAnUnstampedOpenRow()
     {
         await SeedAsync(stamp: null, submittedAt: DateTime.UtcNow.AddMinutes(-2));
-        (await RunRunbookStampSqlAsync("aaaaaaaaaaaa")).Should().Be(1);
 
-        await using (var context = NewContext())
-            await context.EconomicSettlements.Where(item => item.id == SettlementId)
-                .ExecuteUpdateAsync(setters => setters.SetProperty(item => item.valueKeyFingerprint, OldFingerprint));
-        (await RunRunbookStampSqlAsync("bbbbbbbbbbbb")).Should().Be(0, "a stamp that is already set is never overwritten");
-        (await SettlementAsync()).valueKeyFingerprint.Should().Be(OldFingerprint);
-        (await OutboxAsync()).valueKeyFingerprint.Should().NotBe("bbbbbbbbbbbb");
+        var result = await RunRunbookStampBlockAsync("aaaaaaaaaaaa");
+
+        result.Raised.Should().BeFalse();
+        result.SettlementStamp.Should().Be("aaaaaaaaaaaa");
+        result.OutboxStamp.Should().Be("aaaaaaaaaaaa", "the outbox follows the settlement in the same block");
     }
 
-    /// <summary>Runs the RUNBOOK's own stamp SQL (parsed from the file, so the two cannot drift) in a transaction it rolls back.</summary>
-    private async Task<int> RunRunbookStampSqlAsync(string fingerprint)
+    [PostgresFact]
+    public async Task TheRunbooksStampBlock_RaisesAndChangesNothing_WhenTheSettlementAlreadyCarriesAStamp()
+    {
+        // Settlement stamped K1, outbox still unstamped: pasting a K2 block must not split the stamps.
+        await SeedAsync(stamp: OldFingerprint, submittedAt: DateTime.UtcNow.AddMinutes(-2));
+        await using (var context = NewContext())
+            await context.EconomicOutboxes.Where(item => item.id == OutboxId)
+                .ExecuteUpdateAsync(setters => setters.SetProperty(item => item.valueKeyFingerprint, (string?)null));
+
+        var result = await RunRunbookStampBlockAsync("bbbbbbbbbbbb");
+
+        result.Raised.Should().BeTrue("a settlement that already carries a stamp is never restamped");
+        (await SettlementAsync()).valueKeyFingerprint.Should().Be(OldFingerprint);
+        (await OutboxAsync()).valueKeyFingerprint.Should().BeNull("the outbox is not stamped when the settlement was not");
+    }
+
+    [PostgresFact]
+    public async Task TheRunbooksStampBlock_NeverOverwritesAnOutboxStamp()
+    {
+        await SeedAsync(stamp: null, submittedAt: DateTime.UtcNow.AddMinutes(-2));
+        await using (var context = NewContext())
+            await context.EconomicOutboxes.Where(item => item.id == OutboxId)
+                .ExecuteUpdateAsync(setters => setters.SetProperty(item => item.valueKeyFingerprint, "cccccccccccc"));
+
+        var result = await RunRunbookStampBlockAsync("aaaaaaaaaaaa");
+
+        result.OutboxStamp.Should().Be("cccccccccccc", "an existing outbox stamp is never rewritten");
+    }
+
+    /// <summary>Runs the RUNBOOK's own stamp block (parsed from the file, so the two cannot drift); reads both stamps BEFORE rolling back.</summary>
+    private async Task<(bool Raised, string? SettlementStamp, string? OutboxStamp)> RunRunbookStampBlockAsync(string fingerprint)
     {
         var directory = new DirectoryInfo(AppContext.BaseDirectory);
         while (directory is not null && !File.Exists(Path.Combine(directory.FullName, "conductor", "RUNBOOK.md")))
             directory = directory.Parent;
         var runbook = await File.ReadAllTextAsync(Path.Combine(directory!.FullName, "conductor", "RUNBOOK.md"));
-        var block = System.Text.RegularExpressions.Regex.Match(runbook, "```sql\n(BEGIN;.*?)```", System.Text.RegularExpressions.RegexOptions.Singleline).Groups[1].Value;
-        var statements = block.Split('\n')
-            .Where(line => !line.TrimStart().StartsWith("--", StringComparison.Ordinal))
-            .Aggregate(string.Empty, (all, line) => all + line + "\n")
-            .Replace("BEGIN;", string.Empty).Replace("COMMIT;", string.Empty)
-            .Replace("<12 hex from the boot log>", fingerprint).Replace("<settlement id>", SettlementId)
-            .Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
-        statements.Should().HaveCount(2);
+        var block = System.Text.RegularExpressions.Regex.Match(
+            runbook, "```sql\n(DO \\$\\$.*?\\$\\$;)\n```", System.Text.RegularExpressions.RegexOptions.Singleline).Groups[1].Value;
+        block.Should().NotBeEmpty("the RUNBOOK carries the stamp block");
+        var sql = block.Replace("<12 hex from the boot log>", fingerprint).Replace("<settlement id>", SettlementId);
 
         await using var context = NewContext();
         await using var transaction = await context.Database.BeginTransactionAsync();
-        var settlementRows = await context.Database.ExecuteSqlRawAsync(statements[0]);
-        await context.Database.ExecuteSqlRawAsync(statements[1]);
+        try
+        {
+            await context.Database.ExecuteSqlRawAsync(sql);
+        }
+        catch (PostgresException)
+        {
+            await transaction.RollbackAsync();
+            return (true, null, null);
+        }
+
+        var settlementStamp = await context.EconomicSettlements.AsNoTracking()
+            .Where(item => item.id == SettlementId).Select(item => item.valueKeyFingerprint).SingleAsync();
+        var outboxStamp = await context.EconomicOutboxes.AsNoTracking()
+            .Where(item => item.id == OutboxId).Select(item => item.valueKeyFingerprint).SingleAsync();
         await transaction.RollbackAsync();
-        return settlementRows;
+        return (false, settlementStamp, outboxStamp);
     }
 
     private async Task ClaimAsync(string runningKey)

@@ -170,7 +170,13 @@ prepared under, and a row stamped under another key is **not sent and not read**
    SELECT status, count(*) FROM "EconomicSettlement"
    WHERE status IN ('PENDING_DISPATCH', 'SUBMITTED', 'AWAITING_RECONCILIATION') GROUP BY status;
    SELECT status, count(*) FROM "PayoutRequest" WHERE status IN ('PENDING', 'PROCESSING') GROUP BY status;
+   -- release mandates use the value key (AzoaReleaseMandateClient.cs:868-871) and AZOA's scoping of them is unverified: drain too
+   SELECT state, count(*) FROM "ReleaseMandateAttempt" WHERE state IN ('PENDING', 'UNKNOWN') GROUP BY state;
    ```
+   Not key-scoped, so no drain query: cash-out and fiat checkout send the CUSTODY key (`AzoaCashOutClient.cs:403-408`,
+   `AzoaFiatRailGateway.cs:697-702`), not the value key. Hold commands use the value key (`AzoaHoldClient.cs:670-675`) but their
+   operation id excludes it (AZOA `Helpers/HoldCommandIdentity.cs:11`, verified earlier); the NOT_FOUND handling of hold reads is
+   unverified. Fiat/cash-out request keys and fungible creation keys: unverified.
 3. Change `Azoa__ValueApiKey` only (there is no fingerprint to pin any more), deploy, switch money back on.
 
 **If it was rotated with rows open.** What you see: the backend logs Critical at boot ("not the key N open settlement(s) were
@@ -184,18 +190,30 @@ resolve a blocked row by hand.
 **Rows with no stamp (`AZOA_VALUE_KEY_UNPROVEN`).** Only rows already in flight before stamping shipped. They stay blocked under
 any key. Never overwrite a stamp that is already set: a row stamped under another key and blocked as MISMATCH is recovered only
 by restoring the key that sent it. If, and only if, you can show which key sent an UNSTAMPED row (your own rotation history) and
-that key is the one running, stamp it in one transaction and check the row count before COMMIT:
+that key is the one running, run this single block (it is one atomic statement: it raises, and changes nothing, unless exactly
+one open settlement was stamped, and it stamps the outbox row only where the outbox is unstamped):
 
 ```sql
-BEGIN;
-UPDATE "EconomicSettlement" SET "valueKeyFingerprint" = '<12 hex from the boot log>'
-WHERE id = '<settlement id>' AND "valueKeyFingerprint" IS NULL
-  AND status IN ('PENDING_DISPATCH', 'SUBMITTED', 'AWAITING_RECONCILIATION');
-UPDATE "EconomicOutbox" SET "valueKeyFingerprint" = '<12 hex from the boot log>'
-WHERE "settlementId" = '<settlement id>' AND "valueKeyFingerprint" IS NULL;
--- the first statement must have reported UPDATE 1; anything else: ROLLBACK;
-COMMIT;
+DO $$
+DECLARE stamped integer;
+BEGIN
+  UPDATE "EconomicSettlement" SET "valueKeyFingerprint" = '<12 hex from the boot log>'
+  WHERE id = '<settlement id>' AND "valueKeyFingerprint" IS NULL
+    AND status IN ('PENDING_DISPATCH', 'SUBMITTED', 'AWAITING_RECONCILIATION');
+  GET DIAGNOSTICS stamped = ROW_COUNT;
+  IF stamped <> 1 THEN
+    RAISE EXCEPTION 'not stamped (% rows): already stamped, not open, or unknown id', stamped;
+  END IF;
+  UPDATE "EconomicOutbox" AS outbox SET "valueKeyFingerprint" = settlement."valueKeyFingerprint"
+  FROM "EconomicSettlement" AS settlement
+  WHERE settlement.id = '<settlement id>' AND outbox."settlementId" = settlement.id
+    AND outbox."valueKeyFingerprint" IS NULL AND settlement."valueKeyFingerprint" = '<12 hex from the boot log>';
+END $$;
 ```
+
+The fingerprint is in the boot log only for a key of 32 or more characters (production requires that). For a shorter key the log
+says it is withheld and this procedure is not available: replace the key with a proper one while nothing is open (steps 1-3), not
+by hand-stamping.
 
 A row that was stamped and claimed but never actually sent also stays blocked after a rotation until the old key is restored.
 
