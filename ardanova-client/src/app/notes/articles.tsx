@@ -407,7 +407,7 @@ const bodies: Record<NoteSlug, () => ReactNode> = {
       <p>
         ArdaNova&apos;s member records still carry a field called voting power.
         It is always 0 for members added through the product, any request to
-        change it is refused, and nothing uses it. Two other fields in the data
+        change it is refused, and nothing uses it. Other fields in the data
         ArdaNova sends to other software are also called voting power, but they
         hold the number of ballots, not a weight.
       </p>
