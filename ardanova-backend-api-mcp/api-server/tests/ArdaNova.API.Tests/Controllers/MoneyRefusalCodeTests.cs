@@ -394,17 +394,23 @@ public sealed class MoneyRefusalCodeTests
     // -- Payouts: through the controller, the real PayoutService and the real cash-out client -----
 
     [Fact]
-    public async Task BeginWithdrawDestinationSetup_NodeRefusesTenantPrincipal_MapsToAccountHolderRequired()
+    public async Task BeginWithdrawDestinationSetup_IsRefusedAsAccountHolderOnlyWithoutCallingTheNode()
     {
-        // F-H8 (oasis-sleek FiatPayoutController.BeginAccountSetup): the only documented 403 on this POST.
-        var controller = CreatePayoutsController(_ => NodeError(
-            403, "FORBIDDEN", "Payout account setup can only be done by the account holder."));
+        // F-H8: the tenant principal can never open payout setup, so the controller refuses it
+        // itself. The node answers are a tripwire: any call here means the refusal went upstream.
+        var nodeCalls = new List<string>();
+        var controller = CreatePayoutsController(request =>
+        {
+            nodeCalls.Add($"{request.Method} {request.RequestUri}");
+            return NodeError(403, "FORBIDDEN", "Payout account setup can only be done by the account holder.");
+        });
 
         var result = await controller.BeginWithdrawDestinationSetup(CancellationToken.None);
 
         var response = result.Should().BeAssignableTo<ObjectResult>().Subject;
         response.StatusCode.Should().Be(403);
         AsBody(response).Code.Should().Be(MoneyRefusalCodes.AccountHolderRequired);
+        nodeCalls.Should().BeEmpty("the controller never calls the node for destination setup");
     }
 
     [Fact]
