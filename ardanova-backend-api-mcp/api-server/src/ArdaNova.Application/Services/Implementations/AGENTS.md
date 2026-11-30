@@ -841,6 +841,15 @@ A crash between 2 and 3 leaves a `PENDING` row with the key and hash. The retry 
 the rebuilt terms hash equals the stored one (`DecideRequest`). `requestPayloadHash` is taken with the request id
 zeroed, so it is the hash of the terms. `expiresAt` is fixed at the first attempt and reused while it has a day left.
 
+**Past the ceiling the row only reads.** The attempt that reaches `MaximumAttempts` still sends once. If it ends
+unanswered (UNKNOWN) with a request recorded, the row stays open and every later claim (`AttemptCount > MaximumAttempts`,
+count alone, not the last failure code) calls `ReconcileAsync`: list the hold's mandates, adopt one found live or
+`Completed`, never offer or accept. Reads back off 6 hours. With nothing found, the row goes to `NEEDS_REVIEW` only once
+the recorded request has expired. A definite refusal at the ceiling, or no recorded request, goes to review at once.
+Units: the node quantity is compared numerically with `ProjectTokenService.BaseUnitsOf(tokenAmount)` (whole units x 10^6).
+The in-flight age runs from the later of the window instant and `holdSyncedAt`, which the first Active transition writes
+and polls do not rewrite.
+
 ### What AZOA does with a request id (checked against the node)
 
 The mandate id is `HoldReleaseMandateIdentity.Id(actor, tenant, requestId)` (`Helpers/HoldReleaseMandateIdentity.cs:10`),
