@@ -1,5 +1,6 @@
 namespace ArdaNova.Application.Tests.Services;
 
+using Microsoft.Extensions.Configuration;
 using System.Linq.Expressions;
 using ArdaNova.Application.Common.Interfaces;
 using ArdaNova.Application.Common.Results;

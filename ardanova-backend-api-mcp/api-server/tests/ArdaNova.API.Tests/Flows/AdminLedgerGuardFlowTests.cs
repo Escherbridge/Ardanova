@@ -423,7 +423,7 @@ public sealed class AdminLedgerGuardFlowTests : IAsyncLifetime
                 investedAt = DateTime.UtcNow,
                 protectionEligible = true,
             });
-            // An unrelated zero-token INVESTOR payout must not suppress either investment's payout.
+            // An unrelated priced (sale-style) INVESTOR payout must not suppress either investment's payout.
             context.Set<PayoutRequest>().Add(new PayoutRequest
             {
                 id = "unrelated",
@@ -432,6 +432,7 @@ public sealed class AdminLedgerGuardFlowTests : IAsyncLifetime
                 sourceTokenAmount = 0,
                 holderClass = TokenHolderClass.INVESTOR,
                 status = PayoutStatus.COMPLETED,
+                ardaMinorUnits = 5,
                 usdAmount = 1,
                 requestedAt = DateTime.UtcNow,
             });
@@ -448,6 +449,36 @@ public sealed class AdminLedgerGuardFlowTests : IAsyncLifetime
         queued.Select(p => p.requestKey).Should().BeEquivalentTo(
             new[] { "trust-protection:" + InvestmentId, "trust-protection:investment-2" });
         queued.Sum(p => p.usdAmount).Should().Be(70);
+    }
+
+    [PostgresTheory]
+    [InlineData(PayoutStatus.PENDING, 0)]
+    [InlineData(PayoutStatus.COMPLETED, 0)]
+    [InlineData(PayoutStatus.CANCELLED, 1)]
+    public async Task TrustProtection_WithALegacyPayoutWithoutAKey_BlocksRequeueingUnlessItDied(PayoutStatus legacyStatus, int expectedNew)
+    {
+        // Rows the old code queued carry no requestKey and no investment id; a live one must not be paid twice.
+        await using (var context = NewContext())
+        {
+            context.Set<PayoutRequest>().Add(new PayoutRequest
+            {
+                id = "legacy",
+                userId = Backer,
+                sourceProjectTokenConfigId = ConfigId,
+                sourceTokenAmount = 0,
+                holderClass = TokenHolderClass.INVESTOR,
+                status = legacyStatus,
+                usdAmount = 50,
+                requestedAt = DateTime.UtcNow,
+            });
+            await context.SaveChangesAsync();
+        }
+        await using var graph = Graph(("Treasury:EnableTrustProtection", "true"));
+
+        (await graph.Resolve<IProjectTokenService>().ProcessInvestorTrustProtectionAsync(ConfigId)).IsSuccess.Should().BeTrue();
+
+        await using var verify = NewContext();
+        (await verify.Set<PayoutRequest>().CountAsync(p => p.requestKey != null)).Should().Be(expectedNew);
     }
 
     // -- Unbind: every kind of open value ------------------------------------------------------------

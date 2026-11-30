@@ -1769,10 +1769,22 @@ public class ProjectTokenService : IProjectTokenService, IProjectTokenProvisioni
             var protectionAmount = investment.usdAmount * treasury.trustProtectionRate;
 
             // One payout per investment: (userId, requestKey) is unique in the database, so a re-run - or a
-            // concurrent one - cannot queue a second, and an unrelated payout can never match this key.
+            // concurrent one - cannot queue a second. Rows queued before the key existed have requestKey null and no
+            // investment id, so ONE live legacy row blocks the whole (user, config) pair (conservative; backfill is
+            // owed to the schema slice - see Application/Common/AGENTS.md "Admin money switches"). Only this code
+            // writes sourceTokenAmount == 0 (sales require > 0) with no ardaMinorUnits, so no unrelated payout matches.
             var requestKey = $"trust-protection:{investment.id}";
             var alreadyQueued = await _payoutRepo.ExistsAsync(
-                p => p.userId == investment.userId && p.requestKey == requestKey, ct);
+                p => p.userId == investment.userId
+                    && (p.requestKey == requestKey
+                        || (p.requestKey == null
+                            && p.sourceProjectTokenConfigId == projectTokenConfigId
+                            && p.sourceTokenAmount == 0
+                            && p.ardaMinorUnits == null
+                            && p.holderClass == TokenHolderClass.INVESTOR
+                            && p.status != PayoutStatus.CANCELLED
+                            && p.status != PayoutStatus.FAILED)),
+                ct);
             if (alreadyQueued)
                 continue;
 
