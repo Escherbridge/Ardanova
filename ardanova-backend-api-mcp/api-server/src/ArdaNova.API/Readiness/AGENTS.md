@@ -32,3 +32,14 @@ key always get a fresh, detailed check, and every fresh check refreshes the
 cache. A not-ready verdict is cached the same way, so a probe can lag reality
 by up to 5 s in either direction. That is well inside any orchestrator's probe
 interval.
+
+## Required migration
+
+The client container applies Prisma migrations; the backend deploys separately and its EF model
+selects every mapped column. A backend image whose model maps columns from a migration the database
+has not applied fails every query on those tables with `42703`. `RequiredMigrationReadiness` makes
+`/ready` answer 503 until `_prisma_migrations` shows `RequiredMigration` finished and not rolled back,
+so a health-gated deploy keeps the old backend serving. Detailed callers see
+`checks.requiredMigration.{ready,name,reason}`.
+
+Bump `RequiredMigration` in the same change that maps a new migration's columns in the EF model.

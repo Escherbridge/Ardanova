@@ -70,6 +70,10 @@ public partial class PlatformTreasury
 
     public DateTime? lastReconciliationAt { get; set; }
 
+    public DateTime? lastReconcileAttemptAt { get; set; }
+
+    public string? lastReconcileOutcome { get; set; }
+
     [Required]
     public DateTime updatedAt { get; set; }
 

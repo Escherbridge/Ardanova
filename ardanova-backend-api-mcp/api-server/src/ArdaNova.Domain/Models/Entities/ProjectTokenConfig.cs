@@ -115,6 +115,8 @@ public partial class ProjectTokenConfig
     [Column(TypeName = "text")]
     public string? provisioningFailureReason { get; set; }
 
+    public DateTime? fundingDeadlineAt { get; set; }
+
     [ForeignKey("projectId")]
     public virtual Project? Project { get; set; }
 

@@ -46,6 +46,9 @@ public partial class EconomicOutbox
 
     public string? failureDetail { get; set; }
 
+    [MaxLength(12)]
+    public string? valueKeyFingerprint { get; set; }
+
     [Required]
     public DateTime createdAt { get; set; }
 

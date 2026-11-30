@@ -213,6 +213,12 @@ public partial class User
 
     public virtual ICollection<SwapOrder> SwapOrders { get; set; } = new List<SwapOrder>();
 
+    public virtual ICollection<CashOutIntent> CashOutIntents { get; set; } = new List<CashOutIntent>();
+
+    public virtual ICollection<DisclosureAcknowledgement> DisclosureAcknowledgements { get; set; } = new List<DisclosureAcknowledgement>();
+
+    public virtual ICollection<AccountHandoffAttempt> AccountHandoffAttempts { get; set; } = new List<AccountHandoffAttempt>();
+
     public virtual ICollection<Referral> ReferralsAsReferrer { get; set; } = new List<Referral>();
 
     public virtual ICollection<Referral> ReferralsAsReferred { get; set; } = new List<Referral>();

@@ -283,6 +283,7 @@ app.MapGet("/ready", async (
 
     var databaseReady = false;
     var releaseSchemaReady = false;
+    var requiredMigrationReady = false;
     MigrationState? migrationState = null;
     try
     {
@@ -292,6 +293,7 @@ app.MapGet("/ready", async (
         if (databaseReady)
         {
             releaseSchemaReady = await ReleaseSchemaReadiness.CheckAsync(dbContext, timeout.Token);
+            requiredMigrationReady = await RequiredMigrationReadiness.CheckAsync(dbContext, timeout.Token);
             migrationState = await ReadMigrationStateAsync(dbContext, timeout.Token);
         }
     }
@@ -301,7 +303,7 @@ app.MapGet("/ready", async (
         releaseSchemaReady = false;
     }
 
-    var ready = configurationReady && databaseReady && releaseSchemaReady;
+    var ready = configurationReady && databaseReady && releaseSchemaReady && requiredMigrationReady;
     var readyStatus = ready ? StatusCodes.Status200OK : StatusCodes.Status503ServiceUnavailable;
     summaryCache.Store(ready);
     if (!showsDetails)
@@ -319,6 +321,12 @@ app.MapGet("/ready", async (
             configuration = new { ready = configurationReady },
             database = new { ready = databaseReady },
             releaseSchema = new { ready = releaseSchemaReady },
+            requiredMigration = new
+            {
+                ready = requiredMigrationReady,
+                name = RequiredMigrationReadiness.RequiredMigration,
+                reason = requiredMigrationReady ? null : "migration not applied: deploy the client (it runs prisma migrate deploy) before this backend",
+            },
             // Informational: counts Prisma's own ledger; the shipped-file diff is /api/health's `schema` on the client.
             migrations = migrationState is null
                 ? new { known = false, applied = 0, unfinished = 0 }

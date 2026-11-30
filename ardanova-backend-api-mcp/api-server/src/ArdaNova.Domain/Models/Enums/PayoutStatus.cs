@@ -7,5 +7,6 @@ public enum PayoutStatus
     PROCESSING,
     COMPLETED,
     FAILED,
-    CANCELLED
+    CANCELLED,
+    REVERSED
 }

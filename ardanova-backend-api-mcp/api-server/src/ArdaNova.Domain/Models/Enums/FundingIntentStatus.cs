@@ -9,5 +9,6 @@ public enum FundingIntentStatus
     HOLDING,
     REJECTED,
     CANCELLED,
-    FAILED
+    FAILED,
+    REVERSED
 }
