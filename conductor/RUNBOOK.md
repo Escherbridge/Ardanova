@@ -14,6 +14,63 @@ type: runbook
   `20261101000000_sale_admission_proof` and `20261115000000_commercial_primitives_and_receipts`; the backend threw
   `42P01`/`42703` (e.g. `GET /api/Payouts/me`). Applied manually after a `pg_dump`; row counts unchanged, Prisma diff empty.
 
+## Backup and restore (rehearsed 2026-11-30)
+
+**Gaps, read first.** (1) No scheduled backup exists. (2) No off-machine copy exists; the only backup is one local file
+(below). (3) A migration that fails part-way (Prisma status P3009, the DB left half-changed) has NOT been rehearsed; only
+the clean "restore, then roll forward" path has. (4) Railway-managed backups on this plan are unverified (below).
+(5) The drill used a scratch PostgreSQL 17.5 server on this machine, not Railway, so Railway restore time is unknown.
+
+**Backup (what was run 2026-11-30, before the two late migrations).**
+The live server is PostgreSQL 17 (17.11). Client tools must be 17 or newer: a v16 `pg_dump` refuses a v17 server, and a v16
+`pg_restore` cannot read a v17 archive. The dump was taken with PostgreSQL 17.5 tools from outside Railway:
+
+```sh
+"C:/Program Files/PostgreSQL/17/bin/pg_dump.exe" -d "$DATABASE_URL" -Fc --no-owner -f ardanova-<UTC stamp>.dump
+"C:/Program Files/PostgreSQL/17/bin/pg_restore.exe" --list ardanova-<UTC stamp>.dump   # must exit 0
+```
+
+`DATABASE_URL` is the Railway public connection URL for the Postgres service; never paste it into a log or a ticket. The
+result is `ardanova-20261130T144811Z.dump` (custom format, gzip, 363 KB, 108 tables, 781 TOC entries, `_prisma_migrations` at 27).
+Before any migration that is not purely additive, take a fresh dump and run `--list` on it; merging to `main` applies migrations.
+
+**Where backups may live.** The dump contains personal data (19 users at this date). Keep it only on an encrypted owner-controlled
+disk, never in git, a repo, chat or a shared drive. **Retention and deletion are an owner decision, not yet made**: today's
+dump is a local file under the Claude scratchpad of the engineering machine, awaiting that decision. It has not been deleted.
+Proposed (not adopted) default: keep the newest dump taken before each migration for 30 days, then delete.
+
+**Restore into a scratch database (proved; times measured on a laptop, 363 KB dump).**
+
+1. Get a v17 server you control. No container was needed: `initdb -D <dir> -U <user> --pwfile=<file> -A scram-sha-256` then
+   `pg_ctl -D <dir> -o "-p 54417 -c listen_addresses=127.0.0.1" start` with the 17.5 binaries (a `postgres:17` container on an
+   unused port works the same). Never port 5432. Server up: a few seconds.
+2. `pg_restore --list <dump>`: exit 0, 165 ms.
+3. `createdb ardanova_restore_drill`: 0.6 s.
+4. `pg_restore -h 127.0.0.1 -p 54417 -d ardanova_restore_drill --no-owner --no-privileges --exit-on-error <dump>`:
+   **exit 0, 2.4 s, empty stderr.**
+5. Verify: 108 base tables in `public` (the dump lists 108 `TABLE DATA` entries); per-table row counts for all 108 tables equal
+   the `COPY` row counts inside the dump (User 19, Post 21, Project 1, PlatformTreasury 1, `_prisma_migrations` 27); all 27
+   `_prisma_migrations` rows finished and none rolled back (last: `20261101000000_feed_help_wanted`).
+6. Roll forward: with `DATABASE_URL` pointing at the restored database, from `ardanova-client`:
+   `npx prisma migrate status` listed exactly `20261101000000_sale_admission_proof` and
+   `20261115000000_commercial_primitives_and_receipts` as unapplied (24 s, mostly `npx` start-up);
+   `npx prisma migrate deploy` applied exactly those two, exit 0 (38 s, same overhead);
+   `npx prisma migrate status` then said "29 migrations found ... Database schema is up to date!". After roll-forward:
+   29 finished migrations, 113 tables, the four counts above unchanged.
+7. Tear down: `DROP DATABASE`, `pg_ctl stop`, delete the data directory. All done; nothing left running.
+
+**Restoring production.** Restore into a NEW database (or a new Railway Postgres service), never over the live one. Check steps
+5 and 6 there, then point the backend and client `DATABASE_URL` at it and redeploy; keep the old database until the owner signs
+off. The client entrypoint runs `prisma migrate deploy` on start, so a restored older backup rolls itself forward on the next
+client start; run step 6 by hand first to see what it will apply. Time-to-restore for production data volume is unmeasured; scale
+the 2.4 s from 363 KB with care and re-time on the first real restore.
+
+**Railway managed backups (unverified).** `railway` CLI 5.58.0 `--help` lists `railway postgres pitr` with `status`, `enable`,
+`restore --at <time>` (restores into a NEW service), `backup` (on-demand) and `schedule` (automatic schedule). That shows the
+feature exists in the CLI; whether it is enabled on this project, and whether the current plan includes it, was NOT checked
+(no live Railway call was made). Owner item: run `railway postgres pitr status` for the Postgres service, or open the service's
+Backups tab, and record the answer here. Until then treat Railway backups as absent.
+
 ## Current state (2026-11-27) - read this first
 
 Everything below this section is older history (2026-09 to 2026-10) and is kept for its
