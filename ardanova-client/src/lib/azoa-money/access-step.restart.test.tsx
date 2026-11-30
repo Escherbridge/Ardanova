@@ -78,7 +78,7 @@ vi.mock("~/trpc/react", () => {
           useMutation: (options: never) =>
             useMutation(() => {
               backend.requests.push("begin");
-              return backend.chain[Math.min(3, backend.chain.length - 1)]!;
+              return backend.chain[Math.min(3, backend.chain.length - 1)];
             }, options),
         },
         resendHandoff: {
@@ -91,7 +91,7 @@ vi.mock("~/trpc/react", () => {
                 );
               return backend.chain[
                 Math.min(at(input.id) + 4, backend.chain.length - 1)
-              ]!;
+              ];
             }, options),
         },
         mintAccessLink: {
@@ -202,12 +202,8 @@ describe("AccountAccessStep restart", () => {
       await screen.findByText(/Finishing this access request/),
     ).toBeTruthy();
     expect(
-      (
-        screen.getByRole("button", {
-          name: "Request a new link",
-        }) as HTMLButtonElement
-      ).disabled,
-    ).toBe(true);
+      screen.getByRole("button", { name: "Request a new link" }),
+    ).toHaveProperty("disabled", true);
   });
 
   it("refuses and stops when the server rejects a reference that is not the member's", async () => {
