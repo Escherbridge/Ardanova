@@ -37,3 +37,25 @@ The client container starts with `scripts/start-with-migrations.sh`: it runs
 Incident 2026-11-30: two migrations were never applied to the released DB
 (deploys did not migrate), so the backend failed with `42P01`/`42703`. Applied
 by hand after a `pg_dump`; this entrypoint now applies them on every deploy.
+
+## Expand, then use
+
+The client applies migrations; the backend deploys on its own and EF selects every column it maps.
+So a schema change ships as two merges: the migration (no backend file), then, once it shows
+applied in `_prisma_migrations` on the live database, the EF mapping. The backend's `/ready` reports
+not-ready until its `RequiredMigrationReadiness.RequiredMigration` is applied.
+
+Deploy a migration in a quiet window: migrations set `lock_timeout` to 5 s, so a long-running
+transaction makes the migration fail rather than wait.
+
+If a migration fails on deploy (`_prisma_migrations` shows it unfinished and later starts stop with
+P3009), the whole file rolled back with it. Find and clear the cause (for example the blocking
+transaction), then mark it rolled back and redeploy, for example:
+
+    npx prisma migrate resolve --rolled-back 20261201000000_production_readiness_money_records
+
+Applying a migration by hand? Use `psql -1 -f <file>` so it runs as one transaction like Prisma
+runs it: without `-1`, `SET LOCAL lock_timeout` only warns and has no effect.
+
+Only use `--rolled-back` when the file really did roll back (it runs as one transaction, so a failed
+file leaves nothing behind); never `--applied` a migration that did not finish.

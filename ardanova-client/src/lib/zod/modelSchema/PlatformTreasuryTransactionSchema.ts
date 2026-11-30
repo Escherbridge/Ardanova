@@ -22,6 +22,8 @@ export const PlatformTreasuryTransactionSchema = z.object({
   azoaReceiptReference: z.string().nullable(),
   chainAssetId: z.string().nullable(),
   projectTreasuryAddress: z.string().nullable(),
+  platformAmountBaseUnits: z.bigint().nullable(),
+  requestKey: z.string().nullable(),
   createdAt: z.coerce.date(),
 })
 

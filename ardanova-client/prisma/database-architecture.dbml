@@ -2254,6 +2254,7 @@ Enum PayoutStatus {
   COMPLETED   [note: 'USD delivered to contributor']
   FAILED      [note: 'Payout failed, tokens unlocked']
   CANCELLED   [note: 'Cancelled by user before processing']
+  REVERSED    [note: 'Completed, then reversed by the payment rail; see the reversal* columns']
 }
 
 Enum PlatformTreasuryTransactionType {
@@ -2315,6 +2316,7 @@ Table ProjectTokenConfig {
   provisionedAt datetime
   provisionedByUserId varchar
   provisioningFailureReason text
+  fundingDeadlineAt datetime [note: 'When an unfinished raise expires; null means no deadline was set']
 }
 Ref: ProjectTokenConfig.projectId > Project.id
 
@@ -2397,6 +2399,10 @@ Table PayoutRequest {
   quoteId varchar [unique]
   exchangeAdmitBefore datetime
   exchangeCommandJson text
+  reversedAt datetime [note: 'When the rail reported the reversal; set with status REVERSED']
+  reversalReasonCode varchar [note: 'Machine code of the reversal the rail reported']
+  reversalReceiptReference varchar [unique, note: 'Rail receipt the reversal was read from; unique so a re-read records it once']
+  reversalShortfallMinorUnits bigint [note: 'Platform minor units the compensating debit could not recover; null means none recorded']
 
   indexes {
     (userId, requestKey) [unique]
@@ -2461,6 +2467,8 @@ Table PlatformTreasury {
   totalRebalanceTransfers float [not null, default: 0, note: 'Cumulative index to liquid transfers']
   lastRebalanceAt datetime
   lastReconciliationAt datetime
+  lastReconcileAttemptAt datetime [note: 'When reconciliation last ran, whatever its outcome']
+  lastReconcileOutcome varchar [note: 'Reason code of that run: clean, drift, cannot_verify or node_unavailable']
   updatedAt datetime [not null, note: 'Updated at']
 }
 
@@ -2481,6 +2489,8 @@ Table PlatformTreasuryTransaction {
   azoaReceiptReference varchar
   chainAssetId varchar
   projectTreasuryAddress varchar
+  platformAmountBaseUnits bigint [note: 'Platform-unit base units the receipt moved, comparable with node balances; null on rows written before it existed']
+  requestKey varchar [unique, note: 'Caller replay key of a manual admin entry; null on rows written before it existed']
   createdAt datetime [not null, default: `now()`]
 }
 
@@ -2554,6 +2564,7 @@ Enum FundingIntentStatus {
   REJECTED
   CANCELLED
   FAILED
+  REVERSED [note: 'Settled, then reversed by the payment rail (refund or chargeback); see the reversal* columns']
 }
 
 // The accepted award terms never change. Operational links are added only as
@@ -2630,6 +2641,7 @@ Table EconomicOutbox {
   reconciliationRequiredAt datetime
   failureCode varchar
   failureDetail varchar
+  valueKeyFingerprint varchar(12) [note: 'Fingerprint of the AZOA value key the dispatch used; null on rows dispatched before it was recorded']
   createdAt datetime [not null, default: `now()`]
   updatedAt datetime [not null, note: 'Updated at']
 
@@ -2690,11 +2702,17 @@ Table FundingIntent {
   expiresAt datetime
   settledAt datetime
   cancelledAt datetime
+  disclosureAcknowledgementId varchar [note: 'Server-recorded acknowledgement this intent was admitted under; null on intents admitted before acknowledgements were recorded']
+  reversedAt datetime [note: 'When the rail reported the reversal; set with status REVERSED']
+  reversalReasonCode varchar [note: 'Machine code of the reversal (refund, chargeback, raise expiry)']
+  reversalReceiptReference varchar [unique, note: 'Rail receipt the reversal was read from; unique so a re-read records it once']
+  reversalShortfallBaseUnits bigint [note: 'Platform base units the compensating debit could not recover; null means none recorded']
   createdAt datetime [not null, default: `now()`]
   updatedAt datetime [not null, note: 'Updated at']
 
   indexes {
     (funderUserId, idempotencyKey) [unique]
+    (disclosureAcknowledgementId)
     (funderUserId, status)
     (projectId, status)
     (projectTokenConfigId, status)
@@ -2703,6 +2721,7 @@ Table FundingIntent {
 Ref: FundingIntent.funderUserId > User.id
 Ref: FundingIntent.projectId > Project.id
 Ref: FundingIntent.projectTokenConfigId > ProjectTokenConfig.id
+Ref: FundingIntent.disclosureAcknowledgementId > DisclosureAcknowledgement.id [delete: restrict]
 
 // A sponsorship request key its sponsor voided before any FundingIntent was admitted under it.
 // The row is the tombstone: a create that later arrives with the same (funderUserId,
@@ -3082,3 +3101,173 @@ Table AccountDocumentRecord {
   }
 }
 
+
+// =================================================================================================
+// 21. MONEY RECORDS (production readiness: cash-out in flight, disclosure acknowledgements, hold
+//     write-ahead). Meanings: ardanova-backend-api-mcp/.../Domain/Models/Entities/AGENTS.md
+// =================================================================================================
+
+Enum CashOutIntentState {
+  PENDING   [note: 'Written before the withdraw call; the node outcome is not known yet']
+  SUBMITTED [note: 'The node accepted it and named its cash-out; not paid yet']
+  PAID      [note: 'The node reported the money paid out']
+  FAILED    [note: 'The node refused or failed it; nothing was sent']
+  VOIDED    [note: 'Voided at the node before it was admitted']
+  REVERSED  [note: 'Paid, then reversed by the payment rail']
+}
+
+// ArdaNova's own record of a withdrawal, written before the node is called, so a cleared browser
+// cannot start a second one while this one is unresolved.
+Table CashOutIntent {
+  id varchar [not null, pk, default: `cuid()`]
+  userId varchar [not null]
+  avatarId varchar [not null, note: 'Node account the withdrawal is drawn from']
+  requestKey varchar [not null, note: 'The one key the node sees for this withdrawal; unique per user']
+  amountMinorUnits bigint [not null]
+  currencyCode varchar [not null]
+  state CashOutIntentState [not null, default: 'PENDING']
+  nodeIntentId varchar [unique, note: 'Node cash-out id, adopted after the call answers']
+  nodeStatus varchar [note: 'Last status the node reported, verbatim']
+  failureCode varchar
+  lastCheckedAt datetime [note: 'When the node was last read for this record']
+  paidAt datetime
+  reversedAt datetime
+  reversalReasonCode varchar
+  reversalReceiptReference varchar [unique, note: 'Rail receipt the reversal was read from; unique so a re-read records it once']
+  resolvedAt datetime [note: 'When the record left PENDING/SUBMITTED']
+  createdAt datetime [not null, default: `now()`]
+  updatedAt datetime [not null, note: 'Updated at']
+
+  indexes {
+    (userId, requestKey) [unique]
+    (userId, state)
+  }
+}
+Ref: CashOutIntent.userId > User.id
+
+// Versioned disclosure texts. A row is never edited; a new text is a new version.
+Table DisclosureVersion {
+  id varchar [not null, pk, default: `cuid()`]
+  scope varchar [not null, note: 'What the text discloses, e.g. sponsorship']
+  version varchar [not null, note: 'The version string a client sends back']
+  textHash varchar [not null, note: 'SHA-256 hex of body']
+  body text [not null]
+  publishedAt datetime [not null, default: `now()`]
+  supersededAt datetime [note: 'Null while this is the current version of its scope']
+  createdAt datetime [not null, default: `now()`]
+
+  indexes {
+    (scope, version) [unique]
+    (scope, supersededAt)
+  }
+}
+
+// A person's acknowledgement of one disclosure version for one request.
+Table DisclosureAcknowledgement {
+  id varchar [not null, pk, default: `cuid()`]
+  userId varchar [not null]
+  disclosureVersionId varchar [not null]
+  contextKey varchar [not null, note: 'The request acknowledged for, e.g. funding:<idempotencyKey>; one row per user, version and request']
+  acceptedAt datetime [not null, default: `now()`]
+
+  indexes {
+    (userId, disclosureVersionId, contextKey) [unique]
+    (disclosureVersionId)
+  }
+}
+Ref: DisclosureAcknowledgement.userId > User.id
+Ref: DisclosureAcknowledgement.disclosureVersionId > DisclosureVersion.id
+
+Enum HoldOpenIntentState {
+  PENDING  [note: 'Written before the node hold call; whether the hold exists is not known yet']
+  ADOPTED  [note: 'The node hold exists and the local record that owns it was written']
+  RELEASED [note: 'An orphaned hold was released on the node by the sweeper']
+  FAILED   [note: 'The node refused the hold or reported none under this key']
+}
+
+// Write-ahead record of a node hold, keyed by the hold id the node is sent, so a crash between the
+// node call and the local row leaves something the sweeper can find by key.
+Table HoldOpenIntent {
+  id varchar [not null, pk, default: `cuid()`]
+  holdChain varchar [not null]
+  holdId varchar [not null, unique, note: 'The hold key sent to the node']
+  purpose varchar [not null, note: 'Hold purpose sent to the node']
+  assetId varchar [not null]
+  amountBaseUnits varchar [not null, note: 'Canonical base-unit string sent to the node']
+  reservePartition varchar [note: 'Allowance partition the units are drawn from']
+  recipientAvatarId varchar
+  recipientUserId varchar
+  projectTokenConfigId varchar
+  taskCommerceAgreementId varchar
+  tokenAllocationId varchar [note: 'Local row that owns the hold once ADOPTED']
+  state HoldOpenIntentState [not null, default: 'PENDING']
+  nodeState varchar [note: 'Last hold state the node reported']
+  sweepAttemptCount int [not null, default: 0]
+  lastSweptAt datetime
+  nextSweepAt datetime [note: 'When the sweeper may next read this hold; null means now']
+  failureCode varchar
+  resolvedAt datetime
+  createdAt datetime [not null, default: `now()`]
+  updatedAt datetime [not null, note: 'Updated at']
+
+  indexes {
+    (state, createdAt)
+    (state, nextSweepAt)
+    (taskCommerceAgreementId)
+    (tokenAllocationId)
+  }
+}
+
+Enum ReleaseMandateAttemptState {
+  PENDING  [note: 'Written before the mandate call; nothing sent yet']
+  UNKNOWN  [note: 'Sent; the node outcome is not known, so the next attempt resumes under the same key']
+  RELEASED [note: 'The node accepted the mandate and released the window']
+  REFUSED  [note: 'The node refused the mandate definitively']
+}
+
+// One release mandate per matured worker-hold window, written before the node call; see Entities/AGENTS.md.
+Table ReleaseMandateAttempt {
+  id varchar [not null, pk, default: `cuid()`]
+  tokenAllocationId varchar [not null, note: 'Allocation whose worker hold the window belongs to']
+  holdId varchar [not null, note: 'Node hold the mandate releases']
+  windowKey varchar [not null, unique, note: 'Stable key of one matured window; one mandate per window']
+  requestKey varchar [not null, unique, note: 'The one key the node sees for this mandate']
+  state ReleaseMandateAttemptState [not null, default: 'PENDING']
+  attemptCount int [not null, default: 0]
+  nextAttemptAt datetime
+  leaseUntil datetime [note: 'A worker holds this row until then']
+  nodeReceiptReference varchar [unique, note: 'Node receipt of the release']
+  failureCode varchar
+  createdAt datetime [not null, default: `now()`]
+  updatedAt datetime [not null, note: 'Updated at']
+
+  indexes {
+    (state, nextAttemptAt)
+    (tokenAllocationId)
+  }
+}
+
+Enum AccountHandoffAttemptState {
+  REQUESTED [note: 'Written before the handoff call; the node outcome is not known yet']
+  PENDING
+  APPROVING
+  APPROVED
+  DECLINED
+  EXPIRED
+}
+
+// One account-handoff attempt; a declined or expired attempt is followed by a new row with a new requestId.
+Table AccountHandoffAttempt {
+  id varchar [not null, pk, default: `cuid()`]
+  userId varchar [not null]
+  requestId varchar [not null, unique, note: 'Per-attempt request id sent to the node']
+  state AccountHandoffAttemptState [not null, default: 'REQUESTED']
+  expiresAt datetime
+  createdAt datetime [not null, default: `now()`]
+  updatedAt datetime [not null, note: 'Updated at']
+
+  indexes {
+    (userId, createdAt)
+  }
+}
+Ref: AccountHandoffAttempt.userId > User.id

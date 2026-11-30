@@ -32,6 +32,10 @@ export const PayoutRequestSchema = z.object({
   quoteId: z.string().nullable(),
   exchangeAdmitBefore: z.coerce.date().nullable(),
   exchangeCommandJson: z.string().nullable(),
+  reversedAt: z.coerce.date().nullable(),
+  reversalReasonCode: z.string().nullable(),
+  reversalReceiptReference: z.string().nullable(),
+  reversalShortfallMinorUnits: z.bigint().nullable(),
 })
 
 export type PayoutRequest = z.infer<typeof PayoutRequestSchema>

@@ -46,6 +46,7 @@ export const ProjectTokenConfigSchema = z.object({
   provisionedAt: z.coerce.date().nullable(),
   provisionedByUserId: z.string().nullable(),
   provisioningFailureReason: z.string().nullable(),
+  fundingDeadlineAt: z.coerce.date().nullable(),
 })
 
 export type ProjectTokenConfig = z.infer<typeof ProjectTokenConfigSchema>

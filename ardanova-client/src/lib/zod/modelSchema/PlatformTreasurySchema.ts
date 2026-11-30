@@ -25,6 +25,8 @@ export const PlatformTreasurySchema = z.object({
   totalRebalanceTransfers: z.number(),
   lastRebalanceAt: z.coerce.date().nullable(),
   lastReconciliationAt: z.coerce.date().nullable(),
+  lastReconcileAttemptAt: z.coerce.date().nullable(),
+  lastReconcileOutcome: z.string().nullable(),
   updatedAt: z.coerce.date(),
 })
 

@@ -19,6 +19,7 @@ export const EconomicOutboxSchema = z.object({
   reconciliationRequiredAt: z.coerce.date().nullable(),
   failureCode: z.string().nullable(),
   failureDetail: z.string().nullable(),
+  valueKeyFingerprint: z.string().nullable(),
   createdAt: z.coerce.date(),
   updatedAt: z.coerce.date(),
 })
