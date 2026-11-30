@@ -116,6 +116,7 @@ public static class DependencyInjection
         services.AddSingleton(MoneySwitches.FromConfiguration(configuration));
         services.AddSingleton(new ArdaNova.Application.Services.Implementations.FundingAuthorizationOptions(
             azoaSettings.EnforceFundingAuthorization));
+        services.AddSingleton<ArdaNova.Application.Services.Implementations.IFundingAuthorizationFacts, FundingAuthorizationFacts>();
         ValidateCustodialAccounts(azoaSettings, custodyApiKey, isProduction);
         ValidateValueFeatures(azoaSettings, valueApiKey, isProduction);
         ValidateQuestCredential(azoaSettings, questApiKey, isProduction);

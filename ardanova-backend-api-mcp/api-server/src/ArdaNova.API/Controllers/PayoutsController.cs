@@ -54,15 +54,14 @@ public class PayoutsController : ControllerBase
 
     private readonly IPayoutService _payoutService;
     private readonly ICashOutService? _cashOut;
-    private readonly MoneySwitches? _switches;
+    private readonly MoneySwitches _switches;
 
     /// <param name="cashOut">
     /// The money half of cashing out. Optional so the type still constructs without a container;
     /// a null is a deployment whose payout service does not offer it, which is a stated 503.
     /// </param>
-    /// <param name="switches">The money off-switches; null (a bare test host) is ungated.</param>
-    public PayoutsController(
-        IPayoutService payoutService, ICashOutService? cashOut = null, MoneySwitches? switches = null)
+    /// <param name="switches">The money off-switches; required, so a host that never registered them cannot start a controller.</param>
+    public PayoutsController(IPayoutService payoutService, ICashOutService? cashOut, MoneySwitches switches)
     {
         _payoutService = payoutService;
         _cashOut = cashOut;
@@ -310,11 +309,11 @@ public class PayoutsController : ControllerBase
 
     /// <summary>A 403 payments_not_configured when the sell-back switch is off; null when it is on.</summary>
     private IActionResult? SaleBackOff()
-        => _switches is { SaleBack: false } ? SwitchOff(SaleBackOffMessage) : null;
+        => !_switches.SaleBack ? SwitchOff(SaleBackOffMessage) : null;
 
     /// <summary>A 403 payments_not_configured when the cash-out switch is off; null when it is on.</summary>
     private IActionResult? CashOutOff()
-        => _switches is { CashOut: false } ? SwitchOff(CashOutOffMessage) : null;
+        => !_switches.CashOut ? SwitchOff(CashOutOffMessage) : null;
 
     private IActionResult SwitchOff(string message)
         => StatusCode(

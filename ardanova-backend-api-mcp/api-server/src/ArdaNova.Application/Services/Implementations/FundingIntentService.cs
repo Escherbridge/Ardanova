@@ -18,8 +18,14 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Logging.Abstractions;
 
-/// <summary>Whether sponsorship runs the funding authorization policy. Absent (null) means not enforced, for hosts that never registered it.</summary>
+/// <summary>Whether sponsorship runs the funding authorization policy. Required by the service: a host that forgets it cannot resolve one.</summary>
 public sealed record FundingAuthorizationOptions(bool Enforce);
+
+/// <summary>Whether the facts the funding authorization policy needs exist at all (the platform payment asset), read briefly cached.</summary>
+public interface IFundingAuthorizationFacts
+{
+    Task<bool> PlatformPaymentAssetPresentAsync(CancellationToken ct = default);
+}
 
 /// <summary>
 /// Sponsorship is an exchange: the sponsor's platform units become real project units on the node.
@@ -113,9 +119,9 @@ public sealed class FundingIntentService : IFundingIntentService
     private readonly IEconomicOutboxLeaseStore _outboxLeases;
     private readonly ExchangeAdmissionPolicy _admission;
     private readonly ILogger<FundingIntentService> _logger;
-    private readonly IRepository<AssetDefinition>? _assetRepository;
-    private readonly IRepository<ProjectTokenPolicy>? _policyRepository;
-    private readonly FundingAuthorizationOptions? _authorization;
+    private readonly IRepository<AssetDefinition> _assetRepository;
+    private readonly IRepository<ProjectTokenPolicy> _policyRepository;
+    private readonly FundingAuthorizationOptions _authorization;
 
     /// <summary>The failure code a sponsor's own void stamps on the settlement and outbox it cancelled.</summary>
     public const string VoidedBySponsorCode = "VOIDED_BY_SPONSOR";
@@ -149,11 +155,11 @@ public sealed class FundingIntentService : IFundingIntentService
         IUnitOfWork unitOfWork,
         IRepository<FundingIntentVoid> voidRepository,
         IEconomicOutboxLeaseStore outboxLeases,
+        IRepository<AssetDefinition> assetRepository,
+        IRepository<ProjectTokenPolicy> policyRepository,
+        FundingAuthorizationOptions authorization,
         ILogger<FundingIntentService>? logger = null,
-        ExchangeAdmissionPolicy? admission = null,
-        IRepository<AssetDefinition>? assetRepository = null,
-        IRepository<ProjectTokenPolicy>? policyRepository = null,
-        FundingAuthorizationOptions? authorization = null)
+        ExchangeAdmissionPolicy? admission = null)
     {
         _assetRepository = assetRepository;
         _policyRepository = policyRepository;
@@ -275,7 +281,7 @@ public sealed class FundingIntentService : IFundingIntentService
             declaredRate.Value!);
 
         // Pure check on the unsaved intent: a refusal here leaves no row and makes no node call.
-        if (_authorization is { Enforce: true }
+        if (_authorization.Enforce
             && await RefuseUnauthorizedFundingAsync(intent, config, quote.Quantity, ct) is { } unauthorized)
             return unauthorized;
 
@@ -591,6 +597,17 @@ public sealed class FundingIntentService : IFundingIntentService
         return intent;
     }
 
+    /// <summary>The one ARDA ecosystem asset no other candidate supersedes; null when none or more than one.</summary>
+    public static AssetDefinition? SelectCurrentPaymentAsset(IReadOnlyList<AssetDefinition> candidates)
+    {
+        var superseded = candidates
+            .Select(asset => asset.supersedesAssetDefinitionId)
+            .Where(id => id is not null)
+            .ToHashSet(StringComparer.Ordinal);
+        var current = candidates.Where(asset => !superseded.Contains(asset.id)).ToList();
+        return current.Count == 1 ? current[0] : null;
+    }
+
     private const string FundingNotAuthorizedMessage =
         "This project is not authorised to take sponsorship yet, so nothing was taken.";
 
@@ -614,8 +631,6 @@ public sealed class FundingIntentService : IFundingIntentService
             return Result<FundingCheckoutDto>.ValidationError(FundingNotAuthorizedMessage);
         }
 
-        if (_assetRepository is null || _policyRepository is null)
-            return Refuse("asset or policy store unavailable");
         if (string.IsNullOrWhiteSpace(config.assetDefinitionId))
             return Refuse("the project has no canonical asset definition");
 
@@ -623,14 +638,9 @@ public sealed class FundingIntentService : IFundingIntentService
         var paymentCandidates = await _assetRepository.FindAsync(
             asset => asset.kind == AssetDefinitionKind.ECOSYSTEM_UTILITY && asset.symbol == ProjectFundingUnits.Arda,
             ct);
-        var superseded = paymentCandidates
-            .Select(asset => asset.supersedesAssetDefinitionId)
-            .Where(id => id is not null)
-            .ToHashSet(StringComparer.Ordinal);
-        var current = paymentCandidates.Where(asset => !superseded.Contains(asset.id)).ToList();
-        if (current.Count != 1)
+        var paymentAsset = SelectCurrentPaymentAsset(paymentCandidates);
+        if (paymentAsset is null)
             return Refuse("the platform payment asset is missing or ambiguous");
-        var paymentAsset = current[0];
 
         var policies = await _policyRepository.FindAsync(
             policy => policy.projectId == config.projectId && policy.assetDefinitionId == config.assetDefinitionId,

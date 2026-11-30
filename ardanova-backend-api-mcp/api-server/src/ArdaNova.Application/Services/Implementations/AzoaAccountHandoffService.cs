@@ -43,7 +43,8 @@ public sealed class AzoaAccountHandoffService(IRepository<User> users, IAzoaCust
         return CheckTarget(await gateway.ReadHandoffAsync(userId, requestId, ct), user.azoaAvatarId);
     }
 
-    private bool Enabled => string.Equals(configuration["Azoa:ClaimInvites:Enabled"], "true", StringComparison.OrdinalIgnoreCase);
+    // Same fail-closed parse as MoneySwitches: only a literal true switches the handoff on.
+    private bool Enabled => bool.TryParse(configuration["Azoa:ClaimInvites:Enabled"], out var on) && on;
 
     private static Result<AccountHandoff> CheckTarget(Result<AccountHandoff> result, string target)
         => result.IsSuccess && (!Guid.TryParse(result.Value?.TargetUserId, out var returned)

@@ -4,6 +4,7 @@ using System.Net;
 using System.Security.Claims;
 using System.Text;
 using ArdaNova.API.Controllers;
+using ArdaNova.Application;
 using ArdaNova.Application.Common.Interfaces;
 using ArdaNova.Application.Common.Results;
 using ArdaNova.Application.DTOs;
@@ -37,15 +38,15 @@ public sealed class MoneySwitchFlowTests
 {
     private const string UserId = "user-1";
     private static readonly Guid AvatarId = Guid.Parse("6f27b1a4-6d34-4f6b-9d6c-a3d2f9c9c111");
-    private static readonly MoneySwitches AllOn = new(true, true, true, true);
+    private static readonly MoneySwitches AllOn = new(true, true, true, true, true);
 
-    public enum Route { AddFunds, SaleQuote, Sale, Withdraw }
+    public enum Route { AddFunds, SaleQuote, Sale, Withdraw, WithdrawAvailability, WithdrawDestination, LegacyQuote, Sellable }
 
     /// <summary>Each route is guarded by exactly its own switch; every other switch stays on.</summary>
     private static MoneySwitches OnlyOff(Route route) => route switch
     {
         Route.AddFunds => AllOn with { OnRamp = false },
-        Route.SaleQuote or Route.Sale => AllOn with { SaleBack = false },
+        Route.SaleQuote or Route.Sale or Route.LegacyQuote or Route.Sellable => AllOn with { SaleBack = false },
         _ => AllOn with { CashOut = false },
     };
 
@@ -54,6 +55,10 @@ public sealed class MoneySwitchFlowTests
     [InlineData(Route.SaleQuote)]
     [InlineData(Route.Sale)]
     [InlineData(Route.Withdraw)]
+    [InlineData(Route.WithdrawAvailability)]
+    [InlineData(Route.WithdrawDestination)]
+    [InlineData(Route.LegacyQuote)]
+    [InlineData(Route.Sellable)]
     public async Task SwitchOff_AnswersPaymentsNotConfigured_AndTheNodeIsNeverCalled(Route route)
     {
         var node = new RecordingNode();
@@ -88,18 +93,30 @@ public sealed class MoneySwitchFlowTests
     public async Task CapabilitiesRead_ReportsEverySwitch()
     {
         var node = new RecordingNode { Answer = _ => Json(HttpStatusCode.OK, """{"isError":false,"result":{"available":true}}""") };
-        var switches = new MoneySwitches(Sponsorship: true, SaleBack: false, OnRamp: true, CashOut: false);
+        var switches = new MoneySwitches(Sponsorship: true, SaleBack: false, OnRamp: true, CashOut: false, AccountHandoff: true);
         var controller = AddFunds(switches, node);
 
-        var ok = (await controller.Capabilities(CancellationToken.None)).Should().BeOfType<OkObjectResult>().Subject;
+        var reported = await ReadSwitchesAsync(controller);
 
-        var reported = ok.Value!.GetType().GetProperty("switches")!.GetValue(ok.Value)!;
-        T Flag<T>(string name) => (T)reported.GetType().GetProperty(name)!.GetValue(reported)!;
-        Flag<bool>("sponsorship").Should().BeTrue();
-        Flag<bool>("saleBack").Should().BeFalse();
-        Flag<bool>("onRamp").Should().BeTrue();
-        Flag<bool>("cashOut").Should().BeFalse();
+        reported.Flag("sponsorship").Should().BeTrue();
+        reported.Flag("saleBack").Should().BeFalse();
+        reported.Flag("onRamp").Should().BeTrue();
+        reported.Flag("cashOut").Should().BeFalse();
+        reported.Flag("accountHandoff").Should().BeTrue();
+        reported.EnforceFundingAuthorization.Should().BeFalse();
     }
+
+    internal static async Task<SwitchReport> ReadSwitchesAsync(AddFundsController controller)
+    {
+        var ok = (await controller.Capabilities(CancellationToken.None)).Should().BeOfType<OkObjectResult>().Subject;
+        var body = ok.Value!;
+        var switches = body.GetType().GetProperty("switches")!.GetValue(body)!;
+        return new SwitchReport(
+            name => (bool)switches.GetType().GetProperty(name)!.GetValue(switches)!,
+            (bool)body.GetType().GetProperty("enforceFundingAuthorization")!.GetValue(body)!);
+    }
+
+    internal sealed record SwitchReport(Func<string, bool> Flag, bool EnforceFundingAuthorization);
 
     [Fact]
     public void SwitchesDefaultOff_WhenNothingOrGarbageIsConfigured()
@@ -112,10 +129,11 @@ public sealed class MoneySwitchFlowTests
                 [MoneySwitches.SaleBackKey] = "1",
                 [MoneySwitches.OnRampKey] = "",
                 [MoneySwitches.CashOutKey] = "on",
+                [MoneySwitches.AccountHandoffKey] = "yes",
             }).Build());
 
-        empty.Should().Be(new MoneySwitches(false, false, false, false));
-        garbage.Should().Be(new MoneySwitches(false, false, false, false), "only a literal true switches money on");
+        empty.Should().Be(MoneySwitches.AllOff);
+        garbage.Should().Be(MoneySwitches.AllOff, "only a literal true switches money on");
     }
 
     // -- boot: four keys must be distinct in Production --------------------------------------------
@@ -180,6 +198,14 @@ public sealed class MoneySwitchFlowTests
                 .CreateSaleQuote(new CreateUnitSaleQuote("c", TokenHolderClass.CONTRIBUTOR, 1), CancellationToken.None),
             Route.Sale => await Payouts(sale.Service, null, switches)
                 .AcceptSaleQuote(new AcceptUnitSaleQuote("key", sale.QuoteId), CancellationToken.None),
+            Route.WithdrawAvailability => await Payouts(sale.Service, CashOutService(node), switches)
+                .GetWithdrawAvailability(CancellationToken.None),
+            Route.WithdrawDestination => await Payouts(sale.Service, CashOutService(node), switches)
+                .GetWithdrawDestination(CancellationToken.None),
+            Route.LegacyQuote => await Payouts(sale.Service, CashOutService(node), switches)
+                .QuoteSale("c", TokenHolderClass.CONTRIBUTOR, 1, CancellationToken.None),
+            Route.Sellable => await Payouts(sale.Service, CashOutService(node), switches)
+                .GetSellableUnits(CancellationToken.None),
             _ => await Payouts(sale.Service, CashOutService(node), switches)
                 .Withdraw(new WithdrawRequestDto { RequestKey = "key-1", AmountMinorUnits = 500 }, CancellationToken.None),
         };
@@ -195,7 +221,11 @@ public sealed class MoneySwitchFlowTests
     private static string? MoneyCode(ObjectResult response)
         => (string?)response.Value?.GetType().GetProperty("code")?.GetValue(response.Value);
 
-    private static AddFundsController AddFunds(MoneySwitches switches, RecordingNode node)
+    internal static AddFundsController AddFunds(
+        MoneySwitches switches,
+        RecordingNode node,
+        FundingAuthorizationOptions? authorization = null,
+        IFundingAuthorizationFacts? facts = null)
     {
         var fiatRail = new AzoaFiatRailGateway(
             new HttpClient(node) { BaseAddress = new Uri("https://azoa.example") },
@@ -221,7 +251,9 @@ public sealed class MoneySwitchFlowTests
             configuration,
             environment.Object,
             NullLogger<AddFundsController>.Instance,
-            switches)
+            switches,
+            authorization ?? new FundingAuthorizationOptions(false),
+            facts ?? Mock.Of<IFundingAuthorizationFacts>())
         {
             ControllerContext = new ControllerContext { HttpContext = HttpContextFor() },
         };
@@ -276,7 +308,7 @@ public sealed class MoneySwitchFlowTests
         => new(status) { Content = new StringContent(body, Encoding.UTF8, "application/json") };
 
     /// <summary>The AZOA HTTP edge: records every request and answers one canned reply (a node refusal unless told otherwise).</summary>
-    private sealed class RecordingNode : HttpMessageHandler
+    internal sealed class RecordingNode : HttpMessageHandler
     {
         public List<HttpRequestMessage> Requests { get; } = [];
 
@@ -357,7 +389,7 @@ public sealed class MoneySwitchSponsorshipFlowTests : IAsyncLifetime
     private NpgsqlDataSource? _dataSource;
     private int _exchangeCalls;
 
-    public enum Facts { NothingSeeded, FullyAuthorized, PolicyRetired, PaymentAssetMissing, AwardScaleMismatch }
+    public enum Facts { NothingSeeded, FullyAuthorized, PolicyRetired, PaymentAssetMissing, AwardScaleMismatch, AmbiguousPaymentAsset }
 
     public async Task InitializeAsync()
     {
@@ -401,7 +433,7 @@ public sealed class MoneySwitchSponsorshipFlowTests : IAsyncLifetime
     {
         await SeedAsync(Facts.FullyAuthorized);
 
-        var answer = await CheckoutAsync(new MoneySwitches(false, true, true, true), enforce: true);
+        var answer = await CheckoutAsync(MoneySwitches.AllOff with { SaleBack = true, OnRamp = true, CashOut = true }, enforce: true);
 
         answer.Status.Should().Be(403);
         answer.Code.Should().Be(MoneyRefusalCodes.PaymentsNotConfigured);
@@ -413,7 +445,8 @@ public sealed class MoneySwitchSponsorshipFlowTests : IAsyncLifetime
     [InlineData(Facts.PolicyRetired)]
     [InlineData(Facts.PaymentAssetMissing)]
     [InlineData(Facts.AwardScaleMismatch)]
-    public async Task AuthorizationPolicy_RefusesBeforeAnyRowOrNodeCall(Facts facts)
+    [InlineData(Facts.AmbiguousPaymentAsset)]
+    public async Task AuthorizationPolicy_RefusesBeforeAnyRowOrExchange(Facts facts)
     {
         await SeedAsync(facts);
 
@@ -451,7 +484,37 @@ public sealed class MoneySwitchSponsorshipFlowTests : IAsyncLifetime
         _exchangeCalls.Should().Be(1);
     }
 
-    private static readonly MoneySwitches AllOn = new(true, true, true, true);
+    private static readonly MoneySwitches AllOn = new(true, true, true, true, true);
+
+    [PostgresTheory]
+    [InlineData(Facts.NothingSeeded, true, false)]
+    [InlineData(Facts.FullyAuthorized, true, true)]
+    [InlineData(Facts.NothingSeeded, false, true)]
+    public async Task CapabilitiesSponsorship_AgreesWithWhatCheckoutWouldDo(Facts facts, bool enforce, bool expectedOpen)
+    {
+        await SeedAsync(facts);
+        var services = new ServiceCollection();
+        services.AddScoped<ArdaNova.Application.Common.Interfaces.IRepository<AssetDefinition>>(
+            _ => new Repository<AssetDefinition>(NewContext()));
+        var factsReader = new FundingAuthorizationFacts(services.BuildServiceProvider().GetRequiredService<IServiceScopeFactory>());
+        var controller = MoneySwitchFlowTests.AddFunds(
+            AllOn,
+            new MoneySwitchFlowTests.RecordingNode
+            {
+                Answer = _ => new HttpResponseMessage(HttpStatusCode.OK)
+                {
+                    Content = new StringContent("""{"isError":false,"result":{"available":true}}""", Encoding.UTF8, "application/json"),
+                },
+            },
+            new FundingAuthorizationOptions(enforce),
+            factsReader);
+
+        var report = await MoneySwitchFlowTests.ReadSwitchesAsync(controller);
+
+        report.Flag("sponsorship").Should().Be(expectedOpen);
+        report.EnforceFundingAuthorization.Should().Be(enforce);
+        (await CheckoutAsync(AllOn, enforce)).Status.Should().Be(expectedOpen ? 200 : 400, "capabilities and checkout must agree");
+    }
 
     private async Task AssertNothingWrittenAsync()
     {
@@ -459,7 +522,7 @@ public sealed class MoneySwitchSponsorshipFlowTests : IAsyncLifetime
         (await context.FundingIntents.CountAsync()).Should().Be(0);
         (await context.EconomicSettlements.CountAsync()).Should().Be(0);
         (await context.EconomicOutboxes.CountAsync()).Should().Be(0);
-        _exchangeCalls.Should().Be(0, "a refusal never reaches the node");
+        _exchangeCalls.Should().Be(0, "a refusal never sends the exchange (readiness reads may still have run)");
     }
 
     private async Task<(int Status, string? Code)> CheckoutAsync(MoneySwitches switches, bool enforce)
@@ -538,9 +601,9 @@ public sealed class MoneySwitchSponsorshipFlowTests : IAsyncLifetime
             new ArdaNova.Infrastructure.UnitOfWork.UnitOfWork(context),
             new Repository<FundingIntentVoid>(context),
             new EconomicOutboxLeaseStore(context),
-            assetRepository: new Repository<AssetDefinition>(context),
-            policyRepository: new Repository<ProjectTokenPolicy>(context),
-            authorization: new FundingAuthorizationOptions(enforce));
+            new Repository<AssetDefinition>(context),
+            new Repository<ProjectTokenPolicy>(context),
+            new FundingAuthorizationOptions(enforce));
     }
 
     private async Task SeedAsync(Facts facts)
@@ -564,6 +627,15 @@ public sealed class MoneySwitchSponsorshipFlowTests : IAsyncLifetime
                     canonicalAssetId = "9002", symbol = "ARDA", displayName = "ArdaNova", scale = 2, createdAt = now,
                 });
             }
+            if (facts == Facts.AmbiguousPaymentAsset)
+            {
+                context.AssetDefinitions.Add(new AssetDefinition
+                {
+                    id = PaymentAssetId + "-twin", kind = AssetDefinitionKind.ECOSYSTEM_UTILITY, chainType = "Algorand", chainNetwork = "TestNet",
+                    canonicalAssetId = "9003", symbol = "ARDA", displayName = "ArdaNova twin", scale = 2, createdAt = now,
+                });
+            }
+
             await context.SaveChangesAsync();
         }
 
@@ -621,5 +693,91 @@ public sealed class MoneySwitchSponsorshipFlowTests : IAsyncLifetime
                     ExchangeReceipt.Replace("{OP}", Guid.NewGuid().ToString("D")), Encoding.UTF8, "application/json"),
             });
         }
+    }
+}
+
+/// <summary>
+/// The production container (AddInfrastructure + AddApplication) hands the switches to every money controller
+/// and the funding service: with nothing configured, every route refuses.
+/// </summary>
+public sealed class MoneySwitchCompositionTests
+{
+    private static ServiceProvider Container(params (string Key, string Value)[] settings)
+    {
+        var configuration = new ConfigurationBuilder()
+            .AddInMemoryCollection(new Dictionary<string, string?>(
+                settings.Select(setting => new KeyValuePair<string, string?>(setting.Key, setting.Value)))
+            {
+                ["ConnectionStrings:DefaultConnection"] = "Host=localhost;Database=ardanova_di_test;Username=postgres;Password=not-used",
+            })
+            .Build();
+        var environment = new Mock<IHostEnvironment>();
+        environment.SetupGet(e => e.EnvironmentName).Returns("Staging");
+        var services = new ServiceCollection();
+        services.AddLogging();
+        services.AddSingleton<IConfiguration>(configuration);
+        services.AddSingleton(environment.Object);
+        services.AddApplication();
+        services.AddInfrastructure(configuration, "Staging");
+        return services.BuildServiceProvider(new ServiceProviderOptions { ValidateScopes = true });
+    }
+
+    private static T Build<T>(IServiceProvider provider) where T : ControllerBase
+    {
+        var controller = ActivatorUtilities.CreateInstance<T>(provider);
+        controller.ControllerContext = new ControllerContext
+        {
+            HttpContext = new DefaultHttpContext
+            {
+                User = new ClaimsPrincipal(new ClaimsIdentity([new Claim(ClaimTypes.NameIdentifier, "user-1")], "test")),
+            },
+        };
+        return controller;
+    }
+
+    [Fact]
+    public async Task NothingConfigured_EveryMoneyRouteRefusesFromTheRealContainer()
+    {
+        using var provider = Container();
+        using var scope = provider.CreateScope();
+        var resolved = scope.ServiceProvider;
+
+        var funding = Build<FundingIntentsController>(resolved);
+        funding.Request.Headers["X-Idempotency-Key"] = Guid.NewGuid().ToString("D");
+        var checkout = await funding.CreateCheckout(
+            new CreateFundingIntentDto { ProjectTokenConfigId = "c", Amount = "9.00", DisclosureVersion = "v1" },
+            CancellationToken.None);
+
+        var addFunds = Build<AddFundsController>(resolved);
+        addFunds.Request.Headers["X-Idempotency-Key"] = "k";
+        var begin = await addFunds.Begin(new AddFundsRequestDto { AmountMinorUnits = 500 }, CancellationToken.None);
+
+        var payouts = Build<PayoutsController>(resolved);
+        var sale = await payouts.AcceptSaleQuote(new AcceptUnitSaleQuote("key", Guid.NewGuid().ToString("N")), CancellationToken.None);
+        var withdraw = await payouts.Withdraw(new WithdrawRequestDto { RequestKey = "k", AmountMinorUnits = 500 }, CancellationToken.None);
+
+        foreach (var result in new[] { checkout, begin, sale, withdraw })
+        {
+            var refusal = result.Should().BeAssignableTo<ObjectResult>().Subject;
+            refusal.StatusCode.Should().Be(403);
+            refusal.Value!.GetType().GetProperty("code")!.GetValue(refusal.Value).Should().Be(MoneyRefusalCodes.PaymentsNotConfigured);
+        }
+
+        resolved.GetRequiredService<FundingAuthorizationOptions>().Enforce.Should().BeTrue("enforcement defaults on");
+        resolved.GetRequiredService<IFundingIntentService>().Should().NotBeNull("the service resolves only because the container supplies its options");
+    }
+
+    [Fact]
+    public void ConfiguredSwitches_ReachTheContainerAsConfigured()
+    {
+        using var provider = Container(
+            (MoneySwitches.SponsorshipKey, "true"),
+            (MoneySwitches.CashOutKey, "true"),
+            ("Azoa:BaseUrl", "https://azoa.example"),
+            ("Azoa:ValueApiKey", "value-key-for-the-composition-test"),
+            ("Azoa:EnforceFundingAuthorization", "false"));
+
+        provider.GetRequiredService<MoneySwitches>().Should().Be(new MoneySwitches(true, false, false, true, false));
+        provider.GetRequiredService<FundingAuthorizationOptions>().Enforce.Should().BeFalse();
     }
 }

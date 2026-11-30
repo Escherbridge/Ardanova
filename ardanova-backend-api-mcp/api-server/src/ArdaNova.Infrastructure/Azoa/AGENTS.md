@@ -267,17 +267,32 @@ false` is the rail being off and is worded as such, never as "finish setup". Par
 
 ## Money switches
 
-Four independent server off-switches, read once at boot into the `MoneySwitches` singleton (anything but a
-literal `true` is off): `Azoa:EnableFundingCheckout` (sponsorship), `Azoa:EnableSaleBack`, `Azoa:OnRamp:Enabled`,
-`Azoa:EnableCashOut`. All default off in base `appsettings.json`, as does `Azoa:ClaimInvites:Enabled`; a deployment
-turns each on explicitly. Switched off means the controller answers 403 `payments_not_configured` before the service
-or node is reached (no row, zero AZOA calls); the client already renders that code as "not available". Only routes
-that start new money movement are gated: reads and voids of work already in flight stay open so a member can resolve
-saved keys. `GET /api/add-funds/capabilities` reports all four under `switches`.
+Four independent server off-switches plus the account-handoff flag, read once at boot into the `MoneySwitches`
+singleton (anything but a literal `true` is off): `Azoa:EnableFundingCheckout` (sponsorship), `Azoa:EnableSaleBack`,
+`Azoa:OnRamp:Enabled`, `Azoa:EnableCashOut`, and `Azoa:ClaimInvites:Enabled` (the account handoff; it moves no value
+but its base default is off too, per the slice entry). All default off in base `appsettings.json`; a deployment turns
+each on explicitly. The controllers take `MoneySwitches` as a required constructor parameter, so a host that never
+registered it cannot start them (a composition test resolves them from the real container).
 
-Sponsorship is switched off pending counsel, not removed: the investor member class stays (see the track spec 0).
+Switched off means the controller answers 403 `payments_not_configured` before the service is reached: no row is
+written and no AZOA call is made by that route. The client already renders that code as "not available". Only routes
+that start new money movement are gated; reads and voids of work already in flight stay open so a member can
+resolve saved keys. `GET /api/add-funds/capabilities` reports `switches` (sponsorship, saleBack, onRamp, cashOut,
+accountHandoff) and `enforceFundingAuthorization`; `sponsorship` is true only when the switch is on AND (enforcement is
+off OR the platform ARDA payment asset exists, read through `IFundingAuthorizationFacts`, cached 15 s), so it
+never advertises a checkout the policy would refuse.
+
+**Limit of the switches.** They stop NEW money, not movement in flight. The settlement outbox worker,
+`SettlementPendingPromoterService` and `ParkedPayoutReconcilerService` keep settling work queued before a switch went
+off. `Azoa:EnableSettlementOutboxWorker` is the existing lever for stopping in-flight settlement.
+
+**Out of scope for these switches, owed to a follow-up slice:** `TaskEscrows` (fund, release, refund), the `Treasury`
+admin routes, and the admin payout routes `{id}/process` and `{id}/cancel`.
+
+Sponsorship is switched off pending counsel, not removed: the investor member class stays (see the track spec section 0).
 `Azoa:EnforceFundingAuthorization` (default true) runs `FinancialAuthorizationPolicy.TryValidateFundingAuthorization`
-inside `FundingIntentService.CreateCheckoutAsync` on the unsaved intent. It needs an `ARDA` ecosystem asset definition,
-the project's award asset definition and an effective `ProjectTokenPolicy`; nothing in code creates those rows yet, so
-until a later slice seeds them every sponsorship is refused (`definite`, nothing written). Setting it false restores
-today's behaviour.
+inside `FundingIntentService.CreateCheckoutAsync` on the unsaved intent, after the sponsor and owner readiness reads
+and the declared-rate read (which may call the node) and before any row is written or exchange is sent. It needs exactly
+one current `ARDA` ecosystem asset definition, the project's award asset definition and an effective
+`ProjectTokenPolicy`; nothing in code creates those rows yet, so until a later slice seeds them every sponsorship is
+refused (`definite`, nothing written). Setting it false restores today's behaviour.

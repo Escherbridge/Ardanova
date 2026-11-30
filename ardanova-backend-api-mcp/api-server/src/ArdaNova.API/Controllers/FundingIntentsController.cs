@@ -21,10 +21,10 @@ public sealed class FundingIntentsController : ControllerBase
         "Sponsorship isn't switched on for this site yet. Nothing was taken.";
 
     private readonly IFundingIntentService _fundingIntentService;
-    private readonly MoneySwitches? _switches;
+    private readonly MoneySwitches _switches;
 
-    /// <param name="switches">The money off-switches; null (a bare test host) is ungated.</param>
-    public FundingIntentsController(IFundingIntentService fundingIntentService, MoneySwitches? switches = null)
+    /// <param name="switches">The money off-switches; required, so a host that never registered them cannot start a controller.</param>
+    public FundingIntentsController(IFundingIntentService fundingIntentService, MoneySwitches switches)
     {
         _fundingIntentService = fundingIntentService;
         _switches = switches;
@@ -36,7 +36,7 @@ public sealed class FundingIntentsController : ControllerBase
     public async Task<IActionResult> CreateCheckout([FromBody] CreateFundingIntentDto request, CancellationToken ct)
     {
         // Switch off: refuse before the service, so no row is written and the node is never asked.
-        if (_switches is { Sponsorship: false })
+        if (!_switches.Sponsorship)
         {
             return StatusCode(StatusCodes.Status403Forbidden, MoneyRefusal.ToErrorBody(
                 MoneyRefusal.For(MoneyRefusalCodes.PaymentsNotConfigured, SponsorshipOffMessage)));

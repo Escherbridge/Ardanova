@@ -4,6 +4,7 @@ using System.Security.Claims;
 using System.Text.Json.Serialization;
 using ArdaNova.API.Middleware;
 using ArdaNova.Application.Common.Results;
+using ArdaNova.Application.Services.Implementations;
 using ArdaNova.Application.Services.Interfaces;
 using ArdaNova.Infrastructure.Azoa;
 using Microsoft.AspNetCore.Authorization;
@@ -107,9 +108,13 @@ public sealed class AddFundsController : ControllerBase
     private readonly IConfiguration _configuration;
     private readonly IHostEnvironment _environment;
     private readonly ILogger<AddFundsController> _logger;
-    private readonly MoneySwitches? _switches;
+    private readonly MoneySwitches _switches;
+    private readonly FundingAuthorizationOptions _authorization;
+    private readonly IFundingAuthorizationFacts _authorizationFacts;
 
-    /// <param name="switches">The money off-switches; null (a bare test host) is ungated.</param>
+    /// <param name="switches">The money off-switches; required, so a host that never registered them cannot start a controller.</param>
+    /// <param name="authorization">Whether sponsorship enforces the funding authorization policy.</param>
+    /// <param name="authorizationFacts">Whether the facts that policy needs exist; the capabilities read reports sponsorship from it.</param>
     public AddFundsController(
         IFiatRailGateway fiatRail,
         IAzoaValueEligibilityService valueEligibility,
@@ -117,9 +122,13 @@ public sealed class AddFundsController : ControllerBase
         IConfiguration configuration,
         IHostEnvironment environment,
         ILogger<AddFundsController> logger,
-        MoneySwitches? switches = null)
+        MoneySwitches switches,
+        FundingAuthorizationOptions authorization,
+        IFundingAuthorizationFacts authorizationFacts)
     {
         _switches = switches;
+        _authorization = authorization;
+        _authorizationFacts = authorizationFacts;
         _fiatRail = fiatRail;
         _valueEligibility = valueEligibility;
         _accounts = accounts;
@@ -134,20 +143,29 @@ public sealed class AddFundsController : ControllerBase
     public async Task<IActionResult> Capabilities(CancellationToken ct)
     {
         // Every money switch rides along so one read says what this deployment will take; the client schema ignores the extra field.
-        var switches = _switches is null
-            ? null
-            : new { sponsorship = _switches.Sponsorship, saleBack = _switches.SaleBack, onRamp = _switches.OnRamp, cashOut = _switches.CashOut };
+        // Sponsorship reads as available only when checkout would not be refused by the authorization policy.
+        var sponsorshipOpen = _switches.Sponsorship
+            && (!_authorization.Enforce || await _authorizationFacts.PlatformPaymentAssetPresentAsync(ct));
+        var switches = new
+        {
+            sponsorship = sponsorshipOpen,
+            saleBack = _switches.SaleBack,
+            onRamp = _switches.OnRamp,
+            cashOut = _switches.CashOut,
+            accountHandoff = _switches.AccountHandoff,
+        };
+        var enforceFundingAuthorization = _authorization.Enforce;
         var result = await _fiatRail.GetCapabilitiesAsync(ct);
         return result.IsSuccess && result.Value is { } value
-            ? Ok(new { available = value.Available && _switches?.OnRamp != false, unavailableReason = value.UnavailableReason, switches })
-            : StatusCode(StatusCodes.Status503ServiceUnavailable, new { error = "Adding funds availability could not be confirmed.", switches });
+            ? Ok(new { available = value.Available && _switches.OnRamp, unavailableReason = value.UnavailableReason, switches, enforceFundingAuthorization })
+            : StatusCode(StatusCodes.Status503ServiceUnavailable, new { error = "Adding funds availability could not be confirmed.", switches, enforceFundingAuthorization });
     }
 
     [HttpPost]
     public async Task<IActionResult> Begin([FromBody] AddFundsRequestDto request, CancellationToken ct)
     {
         // Switch off: refuse before any gate or node call, so adding funds makes zero AZOA calls.
-        if (_switches is { OnRamp: false })
+        if (!_switches.OnRamp)
         {
             return StatusCode(StatusCodes.Status403Forbidden, MoneyRefusal.ToErrorBody(
                 MoneyRefusal.For(MoneyRefusalCodes.PaymentsNotConfigured, NotSwitchedOnMessage)));

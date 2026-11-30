@@ -46,7 +46,7 @@ public class CommerceActorBoundaryTests
         sales.Setup(service => service.AcceptSaleQuoteAsync("actor-1",
             It.Is<AcceptUnitSaleQuote>(dto => dto.RequestKey == "key" && dto.QuoteId == "quote"), It.IsAny<CancellationToken>()))
             .ReturnsAsync(Result<PayoutRequestDto>.Success(new PayoutRequestDto { Id = "payout-1", UserId = "actor-1", ArdaMinorUnits = 100 }));
-        var controller = WithActor(new PayoutsController(payouts.Object), "actor-1");
+        var controller = WithActor(new PayoutsController(payouts.Object, null, new ArdaNova.Infrastructure.Azoa.MoneySwitches(true, true, true, true, true)), "actor-1");
         var result = await controller.AcceptSaleQuote(new("key", "quote"), CancellationToken.None);
         result.Should().BeOfType<OkObjectResult>();
         sales.VerifyAll();
@@ -74,7 +74,7 @@ public class CommerceActorBoundaryTests
         var payouts = new Mock<IPayoutService>(MockBehavior.Strict);
         payouts.Setup(service => service.ProcessPayoutAsync("payout-1", It.IsAny<CancellationToken>()))
             .ReturnsAsync(Result<PayoutRequestDto>.Success(new PayoutRequestDto { Id = "payout-1" }));
-        var controller = new PayoutsController(payouts.Object);
+        var controller = new PayoutsController(payouts.Object, null, new ArdaNova.Infrastructure.Azoa.MoneySwitches(true, true, true, true, true));
 
         var result = await controller.ProcessPayout("payout-1", CancellationToken.None);
 

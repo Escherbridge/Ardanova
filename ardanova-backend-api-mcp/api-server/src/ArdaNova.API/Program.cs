@@ -218,7 +218,7 @@ app.MapGet("/ready", async (
         custodyApiKey,
         valueApiKey,
         questApiKey,
-        environment.IsProduction());
+        environment.IsProduction(), configuration["Azoa:IssuanceApiKey"]?.Trim() ?? string.Empty);
     var azoaBaseUrl = configuration["Azoa:BaseUrl"];
     var hasValidAzoaBaseUrl = Uri.TryCreate(azoaBaseUrl, UriKind.Absolute, out var parsedAzoaBaseUrl)
         && (parsedAzoaBaseUrl.Scheme == Uri.UriSchemeHttp
