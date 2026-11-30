@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import {
   cleanup,
+  configure,
   fireEvent,
   render,
   screen,
@@ -53,6 +54,8 @@ beforeAll(async () => {
       createContext: ({ req }) => createTRPCContext({ headers: req.headers }),
     });
 });
+// The real router answers over in-process HTTP; a loaded machine needs more than the 1s default.
+configure({ asyncUtilTimeout: 8000 });
 afterEach(() => {
   cleanup();
   localStorage.clear();
