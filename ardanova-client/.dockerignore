@@ -79,3 +79,4 @@ logs/
 # the patcher the build actually needs.
 scripts/*
 !scripts/patch-zod-prisma.mjs
+!scripts/start-with-migrations.sh

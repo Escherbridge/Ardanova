@@ -61,9 +61,10 @@
 #
 # 6. Generate domain for client service (this is your public URL)
 #
-# Production migrations are a separate protected operator procedure. Follow
-# documentation/GATED_COMMERCE_MIGRATION_RUNBOOK.md; ordinary Git pushes never
-# touch the production database, and baseline resolution is never automatic.
+# The client image applies pending versioned migrations (`prisma migrate deploy`)
+# at container start; see ardanova-client/prisma/migrations/README.md §Deploys.
+# Baseline adoption stays the protected operator procedure in
+# documentation/GATED_COMMERCE_MIGRATION_RUNBOOK.md and is never automatic.
 # Never use railway up, FTP, source upload, or mutable image tags for release.
 #
 # PRIVATE NETWORKING:
