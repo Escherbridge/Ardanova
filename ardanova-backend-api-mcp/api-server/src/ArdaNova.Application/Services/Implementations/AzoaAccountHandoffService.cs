@@ -17,15 +17,26 @@ public sealed class AzoaAccountHandoffService(IRepository<User> users, IAzoaCust
         if (requestId is not null && !Guid.TryParse(requestId, out _))
             return Result<AccountHandoff>.ValidationError("Use the account request that was sent to your email.");
         var user = await users.GetByIdAsync(userId, ct);
-        if (user?.emailVerified is null || !MailAddress.TryCreate(user.email, out var email)
-            || email.Address != user.email || string.IsNullOrWhiteSpace(user.azoaAvatarId))
+        if (user is null || !MailAddress.TryCreate(user.email, out var email) || email.Address != user.email)
             return Result<AccountHandoff>.Forbidden("Sign in with your verified account before continuing.");
+        // The KYC_FORBIDDEN prefix is the controller's existing cue for code setup_required (Controllers/AGENTS.md).
+        if (user.emailVerified is null)
+            return Result<AccountHandoff>.Forbidden("KYC_FORBIDDEN: Verify your email address first, then continue here.");
+        if (string.IsNullOrWhiteSpace(user.azoaAvatarId))
+            return Result<AccountHandoff>.Forbidden(
+                "KYC_FORBIDDEN: Finish account setup at /settings/verification first, then continue here.");
         if (!Uri.TryCreate(configuration["NEXTJS_URL"], UriKind.Absolute, out var origin)
             || (origin.Scheme != Uri.UriSchemeHttps && !(origin.Scheme == Uri.UriSchemeHttp && origin.IsLoopback
                 && string.Equals(configuration["Azoa:AllowInsecureDevVerificationUrl"], "true", StringComparison.OrdinalIgnoreCase)))
             || !string.IsNullOrEmpty(origin.UserInfo)
             || origin.AbsolutePath != "/" || !string.IsNullOrEmpty(origin.Query) || !string.IsNullOrEmpty(origin.Fragment))
             return Result<AccountHandoff>.Conflict("The secure account return address is not configured.");
+        if (requestId is not null)
+        {
+            // A reference must belong to this member before anything is sent against it.
+            var owned = CheckTarget(await gateway.ReadHandoffAsync(userId, requestId, ct), user.azoaAvatarId);
+            if (owned.IsFailure) return owned;
+        }
         var result = await gateway.BeginHandoffAsync(userId, email.Address,
             new Uri(origin, "/portfolio/withdraw").AbsoluteUri, requestId, ct);
         return CheckTarget(result, user.azoaAvatarId);

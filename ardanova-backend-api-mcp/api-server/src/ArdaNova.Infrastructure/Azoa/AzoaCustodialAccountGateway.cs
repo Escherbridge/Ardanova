@@ -18,6 +18,7 @@ public sealed class AzoaCustodialAccountGateway
     private readonly IAzoaCustodialNodeClient _node;
     private readonly IHttpClientFactory? _httpClientFactory;
     private readonly ILogger _logger;
+    private readonly TimeProvider _clock;
 
     // The transport arguments are optional so the pre-existing single-argument composition in
     // AzoaCustodialAccountGatewayTests still builds; the container fills all three, because both
@@ -26,8 +27,10 @@ public sealed class AzoaCustodialAccountGateway
     public AzoaCustodialAccountGateway(
         IAzoaCustodialNodeClient node,
         IHttpClientFactory? httpClientFactory = null,
-        ILogger<AzoaCustodialAccountGateway>? logger = null)
+        ILogger<AzoaCustodialAccountGateway>? logger = null,
+        TimeProvider? clock = null)
     {
+        _clock = clock ?? TimeProvider.System;
         _node = node;
         _httpClientFactory = httpClientFactory;
         _logger = logger ?? (ILogger)NullLogger<AzoaCustodialAccountGateway>.Instance;
@@ -194,18 +197,47 @@ public sealed class AzoaCustodialAccountGateway
         return client.BaseAddress is null ? null : client;
     }
 
+    /// <summary>Most restarts one begin will walk through before it refuses; see Azoa/AGENTS.md section Handoff attempts.</summary>
+    private const int MaximumHandoffAttempts = 12;
+
+    // Attempt keys: first, then one per previous request id. No stored state; AZOA replays each key.
     public async Task<Result<AccountHandoff>> BeginHandoffAsync(string externalSubject, string email,
         string returnUrl, string? requestId, CancellationToken ct)
     {
-        var path = $"{AccountPath(externalSubject)}/handoff";
+        var body = new { deliveryEmail = email, returnUrl };
+        string? previous = null;
         if (requestId is not null)
         {
             if (!Guid.TryParse(requestId, out _)) return Result<AccountHandoff>.ValidationError("Invalid account request.");
-            path += $"/{Uri.EscapeDataString(requestId)}/resend";
+            var existing = await ReadHandoffAsync(externalSubject, requestId, ct);
+            if (existing.IsFailure) return existing;
+            if (!IsTerminal(existing.Value!))
+                return ValidateHandoff(await _node.PostAsync<AccountHandoff>(
+                    $"{AccountPath(externalSubject)}/handoff/{Uri.EscapeDataString(requestId)}/resend", body,
+                    $"ardanova-handoff:{externalSubject}:resend:{requestId}", ct), requestId);
+            previous = requestId;
         }
-        return ValidateHandoff(await _node.PostAsync<AccountHandoff>(path,
-            new { deliveryEmail = email, returnUrl }, "handoff:" + (requestId ?? externalSubject), ct), requestId);
+
+        for (var attempt = 0; attempt < MaximumHandoffAttempts; attempt++)
+        {
+            var key = previous is null ? $"ardanova-handoff:{externalSubject}:first" : $"ardanova-handoff:{externalSubject}:after:{previous}";
+            var begun = ValidateHandoff(await _node.PostAsync<AccountHandoff>(
+                $"{AccountPath(externalSubject)}/handoff", body, key, ct), null);
+            if (begun.IsFailure) return begun;
+            if (begun.Value!.RequestId == previous)
+                return Result<AccountHandoff>.Conflict("A new account request could not be started. Try again later.");
+            // A replayed key returns its first answer, so confirm the current state before deciding.
+            var current = await ReadHandoffAsync(externalSubject, begun.Value.RequestId, ct);
+            if (current.IsFailure || !IsTerminal(current.Value!)) return current;
+            previous = current.Value!.RequestId;
+        }
+        return Result<AccountHandoff>.Conflict("Too many account requests were started. Contact support.");
     }
+
+    // Terminal: AZOA reports declined or approved, or the recorded deadline passed while still pending.
+    private bool IsTerminal(AccountHandoff handoff)
+        => handoff.Status is "declined" or "approved"
+            || (handoff.Status == "pending" && handoff.ExpiresAt <= _clock.GetUtcNow());
 
     public async Task<Result<AccountHandoff>> ReadHandoffAsync(string externalSubject, string requestId, CancellationToken ct)
     {
@@ -222,7 +254,7 @@ public sealed class AzoaCustodialAccountGateway
             && Guid.TryParse(value.TargetUserId, out _) && (requestId is null || value.RequestId == requestId)
             && value.Ownership is "custodial" or "claimed"
             && value.Status is "pending" or "approving" or "approved" or "declined"
-            && value.Delivery == "operator_stub"
+            && value.Delivery is "operator_stub" or "email"
             ? result : Result<AccountHandoff>.Conflict("The account request could not be confirmed.");
     }
 
