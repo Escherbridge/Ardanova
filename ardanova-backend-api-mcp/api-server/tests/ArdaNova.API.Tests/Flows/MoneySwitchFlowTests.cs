@@ -719,6 +719,7 @@ public sealed class MoneySwitchCompositionTests
         services.AddSingleton(environment.Object);
         services.AddApplication();
         services.AddInfrastructure(configuration, "Staging");
+        services.SuppressManyServiceProvidersCreatedWarning();
         return services.BuildServiceProvider(new ServiceProviderOptions { ValidateScopes = true });
     }
 

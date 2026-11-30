@@ -5,6 +5,7 @@ using ArdaNova.Application.Tests.Support;
 using ArdaNova.Infrastructure.Data;
 using FluentAssertions;
 using Microsoft.EntityFrameworkCore;
+using Microsoft.EntityFrameworkCore.Diagnostics;
 using Microsoft.Extensions.Logging;
 using Npgsql;
 
@@ -109,13 +110,15 @@ public sealed class RequiredMigrationReadinessTests : IAsyncLifetime
 
     private static async Task<RequiredMigrationState> ProbeAsync(string connectionString, CancellationToken cancellationToken)
     {
-        await using var context = new ArdaNovaDbContext(new DbContextOptionsBuilder<ArdaNovaDbContext>().UseNpgsql(connectionString).Options);
+        await using var context = new ArdaNovaDbContext(new DbContextOptionsBuilder<ArdaNovaDbContext>().UseNpgsql(connectionString)
+            .ConfigureWarnings(warnings => warnings.Ignore(CoreEventId.ManyServiceProvidersCreatedWarning)).Options);
         return await RequiredMigrationReadiness.ProbeAsync(context, cancellationToken);
     }
 
     private async Task<bool> ReadyAsync()
     {
-        await using var context = new ArdaNovaDbContext(new DbContextOptionsBuilder<ArdaNovaDbContext>().UseNpgsql(_connectionString).Options);
+        await using var context = new ArdaNovaDbContext(new DbContextOptionsBuilder<ArdaNovaDbContext>().UseNpgsql(_connectionString)
+            .ConfigureWarnings(warnings => warnings.Ignore(CoreEventId.ManyServiceProvidersCreatedWarning)).Options);
         return await RequiredMigrationReadiness.CheckAsync(context, CancellationToken.None);
     }
 
