@@ -6,12 +6,11 @@ export default function PayoutsSettingsPage() {
     <main className="mx-auto max-w-2xl space-y-5 p-6">
       <h1 className="font-mono text-2xl font-semibold">Payouts &amp; links</h1>
       <p>
-        Manage cash-out availability, create signed access links, and download
-        payout statements.
+        Cash out, create signed access links, and download payout statements.
       </p>
       <p className="text-muted-foreground text-sm">
-        Bank account details stay on your custodial onboarding flow. Redirects
-        back to this site do not finalize a settlement by themselves.
+        You set up where payouts go yourself, signed in to your own AZOA
+        account. Coming back to this site does not complete a payout.
       </p>
       <div className="flex flex-wrap gap-3">
         <Button asChild>

@@ -158,6 +158,9 @@ public class TokenBalanceService : ITokenBalanceService
         + "Unblocked by an API-key-reachable holdings read on AZOA (today only the wallet owner's "
         + "own principal can call GET /api/wallet/{id}/portfolio).";
 
+    /// <summary>Machine code for a member with no custodial account yet; the same word as the money refusal code.</summary>
+    public const string SetupRequiredCode = "setup_required";
+
     private readonly IRepository<TokenBalance> _tokenBalanceRepository;
     private readonly IRepository<ProjectTokenConfig> _projectTokenConfigRepository;
     private readonly IUnitOfWork _unitOfWork;
@@ -231,7 +234,8 @@ public class TokenBalanceService : ITokenBalanceService
         var holding = await ReadArdaHoldingAsync(userId, ct);
         if (!holding.IsSuccess || holding.Value is null)
         {
-            return Result<TokenBalanceDto>.Failure(holding.Error ?? NoHoldingsReadConfigured);
+            return Result<TokenBalanceDto>.Failure(holding.Error ?? NoHoldingsReadConfigured)
+                .WithCode(holding.Code);
         }
 
         return Result<TokenBalanceDto>.Success(ToArdaDto(userId, holding.Value));
@@ -598,7 +602,8 @@ public class TokenBalanceService : ITokenBalanceService
         if (!Guid.TryParse(user.azoaAvatarId, out var avatarId) || avatarId == Guid.Empty)
         {
             return Result<AvatarHolding>.Failure(
-                "This account has no custodial avatar on the node yet, so it holds nothing to report.");
+                "This account has no custodial avatar on the node yet, so it holds nothing to report.")
+                .WithCode(SetupRequiredCode);
         }
 
         var treasuries = await _treasuryRepository.GetAllAsync(ct);

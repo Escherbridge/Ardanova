@@ -194,6 +194,7 @@ public class TokenBalanceServiceTests
         // Assert
         result.IsSuccess.Should().BeFalse();
         result.Error.Should().Contain("custodial avatar");
+        result.Code.Should().Be(TokenBalanceService.SetupRequiredCode);
         _holdings.Verify(
             m => m.GetHoldingAsync(It.IsAny<Guid>(), It.IsAny<string>(), It.IsAny<CancellationToken>()),
             Times.Never);

@@ -66,6 +66,11 @@ export const tokenBalancesRouter = createTRPCRouter({
   getArdaBalance: protectedProcedure.query(async () => {
     const response = await apiClient.tokenBalances.getArdaBalance();
 
+    // No custodial account yet is setup-needed, not a fault: null reads as "nothing to show".
+    if (response.status === 409 && response.code === "setup_required") {
+      return null;
+    }
+
     if (response.error || !response.data) {
       throw new TRPCError({
         code: readFailureCode(response.status, "NOT_FOUND"),

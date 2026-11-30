@@ -3,6 +3,7 @@ namespace ArdaNova.API.Controllers;
 using System.Security.Claims;
 using ArdaNova.API.Middleware;
 using ArdaNova.Application.Common.Results;
+using ArdaNova.Application.Services.Implementations;
 using ArdaNova.Application.Services.Interfaces;
 using ArdaNova.Domain.Models.Enums;
 using Microsoft.AspNetCore.Authorization;
@@ -93,6 +94,10 @@ public class TokenBalanceController : ControllerBase
     {
         if (result.IsSuccess)
             return Ok(result.Value);
+
+        // A member with no custodial account is a typed 409, not a 400 fault (client maps it to setup-needed).
+        if (result.Code == TokenBalanceService.SetupRequiredCode)
+            return Conflict(new { error = result.Error, code = result.Code });
 
         return result.Type switch
         {
