@@ -5,7 +5,10 @@ import {
 } from "~/components/brand/legal-document";
 import { JsonLd } from "~/components/brand/json-ld";
 import { IDAHO_GOVERNING_LAW } from "~/lib/legal/governing-law";
-import { TERMS_DESCRIPTION } from "~/lib/public-copy";
+import {
+  TERMS_DESCRIPTION,
+  TERMS_SIMULATION_SENTENCE,
+} from "~/lib/public-copy";
 import { publicPageMetadata } from "~/lib/page-metadata";
 import { breadcrumbList } from "~/lib/schema";
 
@@ -44,11 +47,11 @@ export default function TermsPage() {
 
         <LegalSection heading="Records in a simulated economy">
           <p>
-            The economy on the deployed service is simulated. Balances, unit
-            counts, and funding records are bookkeeping inside the workspace.
-            Platform records do not automatically create legal ownership,
-            equity, or payment rights. A record here is not a promise that
-            anyone will pay you, and it does not transfer property.
+            {TERMS_SIMULATION_SENTENCE} Balances, unit counts, and funding
+            records are bookkeeping inside the workspace. Platform records do
+            not automatically create legal ownership, equity, or payment rights.
+            A record here is not a promise that anyone will pay you, and it does
+            not transfer property.
           </p>
           <p>
             Selling units and sending money to a bank stay unavailable unless

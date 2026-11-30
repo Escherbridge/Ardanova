@@ -1212,10 +1212,10 @@ ArdaNova uses a dual-asset architecture to separate governance rights from econo
 │  ┌──────────────────────────────────────────────────────────┐   │
 │  │ ProjectMember                                             │   │
 │  │ • shareBalance: decimal (economic rights, proportional)  │   │
-│  │ • votingPower: decimal (0 or 1, from MembershipCredential) │   │
+│  │ • votingPower: decimal (unused; always 0, writes refused) │   │
 │  │                                                           │   │
-│  │ votingPower = 1 if user has ACTIVE MembershipCredential  │   │
-│  │ votingPower = 0 otherwise                                │   │
+│  │ Ballots never read it: each ACTIVE MembershipCredential  │   │
+│  │ holder casts one ballot, weight 1 (GovernanceService)    │   │
 │  │ shareBalance is independent of votingPower               │   │
 │  └──────────────────────────────────────────────────────────┘   │
 │                                                                  │

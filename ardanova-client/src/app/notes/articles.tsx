@@ -1,7 +1,10 @@
 import type { ReactNode } from "react";
 import Link from "next/link";
 
+import { TERMS_SIMULATION_SENTENCE } from "~/lib/public-copy";
 import { type NoteSlug } from "~/lib/writing";
+
+import { quorumFloorRows } from "./quorum-table";
 
 export { noteBySlug, noteCanonical, notes } from "~/lib/writing";
 
@@ -143,30 +146,27 @@ const bodies: Record<NoteSlug, () => ReactNode> = {
   "why-a-quorum-needs-a-floor": () => (
     <>
       <p className="text-lg leading-relaxed">
-        Think of a housing co-op general meeting where the only people in the
-        room are the treasurer and a stack of proxy forms. Nobody broke a rule
-        you wrote down, yet it is not a meeting. A quorum that is only a
-        percentage can produce exactly that room in a small group. This note
-        gives you a one-sentence fix for your own bylaws, and shows how
-        ArdaNova counts it.
+        Picture the annual meeting of a small allotment society. The treasurer
+        arrives early with the minute book, and nobody else turns up. Can she
+        pass next year&apos;s rules by herself? Everyone knows she cannot, yet
+        few groups have written down the number that stops her. A quorum written
+        only as a percentage can quietly let her. That is an illustration, not a
+        real group. This note gives you one sentence to take to your own bylaws,
+        and shows how ArdaNova counts it.
       </p>
       <h2 className="pt-2 text-xl font-bold tracking-[-0.015em]">
         How a percentage alone fails a small group
       </h2>
       <p>
         Most groups write their quorum as a percentage: a tenth of members, a
-        quarter, half. The rule reads well and then meets arithmetic. An
-        example: a mutual-aid network has nine members and sets quorum at ten
-        percent. Ten percent of nine is 0.9, and rounding up gives one. One
-        person is now a quorum. If that person also proposes the motion, votes
-        for it and closes the meeting, the group has decided something and
-        nobody else knew there was a vote.
-      </p>
-      <p>
-        Nobody has to be a villain for this to go wrong. A tired organiser who
-        wants the minutes finished can do it by accident. Either way the rule
-        meant to protect the group&apos;s decisions lets one member produce a
-        decision alone, and nobody can point to the moment it happened.
+        quarter, half. The rule reads well and then meets arithmetic. Suppose a
+        mutual-aid network has nine members and sets quorum at ten percent. Ten
+        percent of nine is 0.9, and rounding up gives one. One person is now a
+        quorum. If that person also proposes the motion, votes for it and closes
+        the meeting, the group has decided something and nobody else knew there
+        was a vote. The rule meant to protect the group&apos;s decisions let one
+        member produce a decision alone, and nobody can point to the moment it
+        happened.
       </p>
       <h2 className="pt-2 text-xl font-bold tracking-[-0.015em]">
         The fix: a percentage and a floor
@@ -177,80 +177,110 @@ const bodies: Record<NoteSlug, () => ReactNode> = {
         words:
       </p>
       <p className="border-l-2 border-black/40 pl-4">
-        A vote is quorate when at least X percent of members, rounded up, and
-        in no case fewer than two members, have taken part.
+        A vote is quorate when at least X percent of all members on the register
+        when voting closes, rounded up to a whole person, and never fewer than
+        two members (or every member, if the group has fewer than two), have
+        voted.
       </p>
       <p>
-        Two is the smallest number that is more than one person acting alone.
-        It does not make a decision wise. It makes sure a decision needed
-        somebody besides its author.
+        This is a suggestion, not legal wording. Quorum and amendment rules can
+        be fixed by your articles or the law where you are registered, so take
+        it to whoever advises your group.
       </p>
       <p>
-        Think of it as the old meeting rule &quot;you can&apos;t hold the AGM
-        with just the treasurer&quot;, written down as a number. The comparison
-        has limits. A real meeting counts people in the room, and the room can
-        see who is there. A written quorum counts ballots, and nobody sees the
-        empty chairs unless the record shows them. A real general meeting also
-        sits under articles of association and the law of wherever the group is
-        registered. A floor in your bylaws is only as strong as your bylaws.
+        Two is the smallest number that is more than one person acting alone. It
+        does not make a decision wise. It makes sure a decision needed somebody
+        besides its author.
+      </p>
+      <p>
+        The treasurer comparison has limits. A real meeting counts people in the
+        room, and the room can see who is there. A written quorum counts
+        ballots, and nobody sees the empty chairs unless the record shows them.
+        A real general meeting also sits under articles of association and the
+        law of wherever the group is registered, while an ArdaNova vote is a
+        record inside a project, not a legal resolution. A floor in your bylaws
+        is only as strong as your bylaws.
       </p>
       <h2 className="pt-2 text-xl font-bold tracking-[-0.015em]">
-        What happens to a floor in a very small group
+        What happens in a very small group
       </h2>
       <p>
-        A floor can be larger than the group. A committee of two with a floor
-        of two needs both members, which is a fair demand. A group of one
-        cannot meet a floor of two at all, so decide in advance what your
-        bylaws do then. Some groups let the sole member act and record that
-        they did. Others pause decisions until a second member joins. Either
-        works if it is written down and applies only because the whole
-        membership took part, not because one person among many chose to act
-        alone.
+        A floor can be larger than the group, so the sentence above names the
+        exception: with fewer than two members, every member must vote. Here is
+        what that gives at a 50 percent quorum.
+      </p>
+      <table className="w-full max-w-md border-collapse text-left text-sm">
+        <caption className="text-muted-foreground pb-2 text-left">
+          Ballots needed at 50 percent quorum
+        </caption>
+        <thead>
+          <tr className="border-b border-black/40">
+            <th className="py-1 pr-4 font-semibold" scope="col">
+              Members
+            </th>
+            <th className="py-1 font-semibold" scope="col">
+              Ballots needed
+            </th>
+          </tr>
+        </thead>
+        <tbody>
+          {quorumFloorRows.map((row) => (
+            <tr className="border-b border-black/15" key={row.members}>
+              <td className="py-1 pr-4">{row.members}</td>
+              <td className="py-1">{row.ballots}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      <p>
+        A committee of two needs both members. A group of one needs its one
+        member. For what a single member&apos;s decision is worth on the record,
+        read the pattern on{" "}
+        <FollowLink href="/patterns/sole-member-decisions">
+          sole-member decisions
+        </FollowLink>
+        .
       </p>
       <h2 className="pt-2 text-xl font-bold tracking-[-0.015em]">
         How ArdaNova counts it
       </h2>
       <p>
         ArdaNova is a project workspace where members record decisions as
-        proposals and vote on them. Every proposal states a quorum between 1
-        and 100 percent. When the vote is counted, the server works out how
-        many ballots that needs: the percentage of eligible members, rounded
-        up, but never fewer than two. The constant is named
-        MinimumBallotsForQuorum and set to 2, and the comment beside the
-        arithmetic gives the reason: one percent of forty members rounds up to
-        a single ballot, and the one ballot an attacker can always produce is
-        their own.
+        proposals and vote on them. Every proposal states a quorum between 1 and
+        100 percent. When the vote is counted, the server works out how many
+        ballots that needs: the percentage of eligible members, rounded up, but
+        never fewer than two. The minimum is set to two ballots. The reason is
+        the one above: one percent of forty members rounds up to one ballot, and
+        a single ballot is always available: the proposer&apos;s own.
       </p>
       <p>
-        An example: a project has 40 eligible members. A proposal with 25
-        percent quorum needs 10 ballots. A proposal with 1 percent rounds up to
-        1, and the floor lifts it to 2. With 3 members at 50 percent, rounding
-        gives 2, so the floor changes nothing.
+        Suppose a project has 40 eligible members. A proposal with 25 percent
+        quorum needs 10 ballots. A proposal with 1 percent rounds up to 1, and
+        the floor lifts it to 2.
       </p>
       <p>
-        Two more details are worth borrowing. First, only a very small
-        electorate falls below the floor. The number needed is capped at the
-        number of eligible members, so a project with a single member reaches
-        quorum when that member votes, and a project with no eligible members
-        never reaches it. Second, a missed quorum is not a pass. A vote that
-        closes without enough ballots is recorded as expired. A vote with
-        enough ballots where no option clears the threshold is recorded as
-        rejected. Only a vote with both is recorded as passed.
+        If the group has fewer than two members, the number needed drops to the
+        whole membership. If it has no eligible members, quorum is never
+        reached.
       </p>
       <p>
-        Eligible means a member with an active membership in that project,
-        counted from the project&apos;s own register. Each of them gets one
-        ballot per proposal, and a second ballot from the same member is
-        refused. That matters because a floor guards the count, and the count
-        is only as honest as the list it is taken against. Whoever can add
-        names to your register can move your quorum, so ask who may do that
-        before you trust the number.
+        A missed quorum is not a pass. A vote that closes without enough ballots
+        is recorded as expired. A vote with enough ballots where no option gets
+        the share of ballots cast that the proposal required (its threshold) is
+        recorded as rejected, and so is a tie. Only a vote with both enough
+        ballots and a clear winner is recorded as passed.
       </p>
       <p>
-        As with the meeting comparison, this is a record inside a project, not
-        a legal resolution. The{" "}
-        <FollowLink href="/terms">terms of use</FollowLink> say what a
-        recorded vote does and does not do.
+        Eligible means a member with an active membership in that project, and
+        each of them gets one ballot per proposal. A second ballot from the same
+        member is refused.
+      </p>
+      <p>
+        ArdaNova counts the register when voting closes, so adding or removing
+        members during an open vote changes the number needed. Ballots already
+        cast stay counted. A floor guards the count, and the count is only as
+        honest as the list it is taken against, so ask who may change your
+        register and when.
       </p>
       <h2 className="pt-2 text-xl font-bold tracking-[-0.015em]">
         What a floor does not do
@@ -294,21 +324,21 @@ const bodies: Record<NoteSlug, () => ReactNode> = {
     </>
   ),
 
-  "one-member-one-vote-in-the-code": () => (
+  "one-member-one-vote-in-how-ardanova-counts": () => (
     <>
       <p className="text-lg leading-relaxed">
-        Think of a housing co-op general meeting. However much rent you pay and
-        however many weekends you gave to the roof, you raise one hand. The
-        hand does not get heavier. This note looks at how one project
-        workspace, ArdaNova, builds that rule into its ballots, which line does
-        it, and the one leftover column that still has to be tidied. The
+        Imagine a housing co-op general meeting. However long you have attended
+        and whatever you have done for the building, you raise one hand, and the
+        hand does not get heavier. This note looks at how one project workspace,
+        ArdaNova, applies that rule to its ballots, who decides which members
+        may vote, and one leftover field that still has to be tidied. The
         meeting is a comparison, not a claim that the two are the same thing.
       </p>
       <p>
-        First the plain statement from the{" "}
-        <FollowLink href="/terms">terms of use</FollowLink>: &quot;The economy
-        on the deployed service is simulated.&quot; Nothing here depends on
-        money. It is about votes.
+        First, the Terms of use say it in one line: &quot;
+        {TERMS_SIMULATION_SENTENCE}&quot; Nothing here depends on money. It is
+        about votes. The rest of the Terms are at{" "}
+        <FollowLink href="/terms">/terms</FollowLink>.
       </p>
       <h2 className="pt-2 text-xl font-bold tracking-[-0.015em]">
         Two ledgers, kept apart
@@ -318,113 +348,124 @@ const bodies: Record<NoteSlug, () => ReactNode> = {
         says who did and gave what. The other says who decides. When they merge
         into one number, whoever gives most decides most, and the group has
         changed its nature without a vote. The International Cooperative
-        Alliance puts the voting side of the rule this way: &quot;In primary
+        Alliance states the voting side of the rule this way: &quot;In primary
         cooperatives members have equal voting rights (one member, one
-        vote)&quot;. You can write that into any set of bylaws today, with or
-        without software.
+        vote)&quot;. You can write that into any set of bylaws, with or without
+        software.
+      </p>
+      <p>
+        A rule like that is easy to state and easy to erode. It erodes when a
+        system adds a place to store a weight and promises to use it only for
+        special cases. The useful test is whether anyone can set a weight at
+        all, and who. Everything below is that test applied to one platform.
       </p>
       <h2 className="pt-2 text-xl font-bold tracking-[-0.015em]">
-        Where the ballot is fixed at one
+        How a ballot is weighed
       </h2>
       <p>
-        In ArdaNova&apos;s governance service, a ballot&apos;s weight is a
-        constant. The code declares that every eligible member carries exactly
-        one vote, and when a ballot is stored it writes that constant into the
-        row. Nothing about the voter&apos;s XP, level or tier is read.
+        When a member votes, ArdaNova records the ballot with a weight of one.
+        The server sets the weight. The member&apos;s request does not, and the
+        server does not look up the member&apos;s XP, level or tier.
       </p>
       <p>
-        Three details make the constant hold up. The voter is the signed-in
-        member, never someone named in the request: both routes that accept a
-        ballot overwrite the voter and clear any weight the caller sent before
-        the service sees it. Only a member with an active membership in that
-        project can vote, and a second ballot from the same member on the same
-        proposal is refused. And the result is a count of rows. The tally groups
-        ballots by option and counts them, the pass mark is a percentage of
-        ballots cast, and the outcome of passed, rejected or expired follows
-        from that count.
+        If a request names a different voter or a different weight, ArdaNova
+        throws both away and uses the signed-in member and a weight of one.
       </p>
       <p>
-        Take an example: a proposal has two options, and ten members vote, six
-        for one and four for the other. The record shows 6 and 4. It would show
-        the same if the six were brand-new members and the four had done most
-        of the work.
+        Only confirmed members of the project can vote, and a second ballot from
+        the same member on the same proposal is refused.
+      </p>
+      <p>
+        To count a vote, ArdaNova counts ballots for each option. The pass mark
+        is a share of the ballots cast, not of all members. The result is
+        recorded as passed, rejected or expired.
+      </p>
+      <p>
+        An example: a proposal has two options, and ten members vote, six for
+        one and four for the other. The record shows 6 and 4. It would show the
+        same if the six were brand-new members and the four had done most of the
+        work.
       </p>
       <h2 className="pt-2 text-xl font-bold tracking-[-0.015em]">
-        The leftover column
+        Who counts as a member
       </h2>
       <p>
-        Here is the part a sceptic should hear from us first. The table of
-        project members still has a column named votingPower. Three facts keep
-        it harmless today, and one explains why it should go.
+        On ArdaNova a person first joins a project, then someone who manages the
+        project confirms them as a member, and only confirmed members can vote.
+        Nothing a person gives or does, and no badge or level, triggers that
+        step. The person who manages the project does it by hand, and can also
+        withdraw it. As the software works, a person&apos;s identity check must
+        be complete before they can be confirmed.
       </p>
-      <ul className="list-disc space-y-2 pl-5">
-        <li>
-          Every place that creates a member sets it to 0, and an attempt to
-          change it is refused. The member update refuses any value for it, and the
-          route that takes the update says every confirmed member gets one vote,
-          so there is nothing to set.
-        </li>
-        <li>
-          Ballots do not read it. The weight on a ballot is the constant above,
-          and the tally counts rows.
-        </li>
-        <li>
-          Some fields in the governance API are named VotingPower and
-          TotalVotingPower. They hold ballot counts, not weights. They equal the
-          count of ballots.
-        </li>
-        <li>
-          Why it should go: a field with a name like that invites a future
-          change to read it, and the names make a reader think weights exist.
-        </li>
-      </ul>
       <p>
-        Think of it as a founder&apos;s casting-vote clause that nobody uses
-        but that is still printed in the rulebook. The comparison breaks in one
-        place: this is a database column, not a rule, and the code already
-        refuses to write to it. The fix is to remove it and rename the API
-        fields. We have not done that yet.
+        That means the vote is only as fair as the list of confirmed members,
+        and a group should decide in its own rules who may keep that list.
+      </p>
+      <h2 className="pt-2 text-xl font-bold tracking-[-0.015em]">
+        The leftover field
+      </h2>
+      <p>
+        ArdaNova&apos;s member records still carry a field called voting power.
+        It is always 0 for members added through the product, any request to
+        change it is refused, and nothing uses it. Two other fields in the data
+        ArdaNova sends to other software are also called voting power, but they
+        hold the number of ballots, not a weight.
+      </p>
+      <p>
+        Think of a line from an earlier draft of the rules that was never struck
+        out of the book. Nobody applies it, but nothing stops someone from
+        reading it later. That is why it should go, and why the field names
+        should say what they hold. The comparison breaks in one place: this is a
+        column, not a rule. Removing it and renaming the fields has not been
+        done yet.
       </p>
       <h2 className="pt-2 text-xl font-bold tracking-[-0.015em]">
         What is shown but never counted at the ballot
       </h2>
       <p>
-        ArdaNova does keep score of other things. People accumulate XP and levels,
-        the people page shows a level and a tier from Bronze to Diamond next to
-        a member&apos;s name, and there are leaderboards. None of it feeds a
-        ballot. The governance service does not read XP, level or tier, so a
-        Diamond member and a brand-new member each hold one vote. Recognition
-        and voice are separate by construction, and you should still know the
-        recognition exists. A group can write the same habit into its own
-        bylaws in one sentence: a badge, a rank or a length of service may be
-        shown beside a name, and none of them adds to a vote.
+        ArdaNova does keep score of other things. People accumulate XP and
+        levels, the people page shows a level and a tier from Bronze to Diamond
+        next to a member&apos;s name, and there are leaderboards. None of it
+        feeds a ballot. A Diamond member and a brand-new member each hold one
+        vote.
+      </p>
+      <p>
+        Recognition and voice are separate. You should still know the
+        recognition exists.
       </p>
       <h2 className="pt-2 text-xl font-bold tracking-[-0.015em]">
         Where the meeting comparison breaks
       </h2>
       <p>
         A co-op general meeting runs under articles of association and legal
-        force. An ArdaNova vote is a record inside a project. The terms say a
-        recorded vote does not, by itself, change who is a member or rewrite a
-        project&apos;s terms, and platform records do not create legal rights.
-        Who gets onto the member register is also a separate question from how
-        a ballot is counted, and this note does not settle it.
+        force. An ArdaNova vote is a record inside a project.
       </p>
       <h2 className="pt-2 text-xl font-bold tracking-[-0.015em]">
-        Questions to ask of any platform
+        A line for your own rules, and questions for any platform
       </h2>
+      <p>
+        A suggestion to take to whoever advises your group, not legal wording:
+        &quot;A badge, level or record of contribution may be shown; none adds
+        to a member&apos;s vote.&quot;
+      </p>
       <ul className="list-disc space-y-2 pl-5">
-        <li>Is a ballot&apos;s weight a constant, or a field somebody can set?</li>
+        <li>
+          Is a ballot&apos;s weight fixed by the system, or a field somebody can
+          set?
+        </li>
         <li>Does the voter come from the sign-in, or from the request?</li>
         <li>
-          Do the field names in the API say what they hold? A field called
+          Do the field names in the data say what they hold? A field called
           voting power should not hold a head count.
         </li>
         <li>
           What does the platform show about members, and what does it count at
           the ballot? Ask for both lists.
         </li>
-        <li>Which old fields are still in the data, and who is tidying them?</li>
+        <li>Who confirms members, and who can withdraw that?</li>
+        <li>
+          Which old fields are still in the data, and who is tidying them?
+        </li>
       </ul>
       <p>
         For the wider case for keeping the two records apart, read{" "}
@@ -541,11 +582,12 @@ const bodies: Record<NoteSlug, () => ReactNode> = {
       <p>
         Social-ecology thinkers in the tradition of Murray Bookchin argue that
         the way human beings treat the living world mirrors the way we organize
-        power among ourselves. Extract from workers and neighbors, concentrate decisions in
-        an unaccountable tower, and every tool built on top reproduces that
-        imbalance. Organize around mutual aid, skilled guilds, and federated
-        commons—where small autonomous groups cooperate openly without handing
-        authority to one landlord—and resilience stops needing constant heroics.
+        power among ourselves. Extract from workers and neighbors, concentrate
+        decisions in an unaccountable tower, and every tool built on top
+        reproduces that imbalance. Organize around mutual aid, skilled guilds,
+        and federated commons—where small autonomous groups cooperate openly
+        without handing authority to one landlord—and resilience stops needing
+        constant heroics.
       </p>
       <h2 className="pt-2 text-xl font-bold tracking-[-0.015em]">
         How living commons stay balanced without a single boss
@@ -563,9 +605,9 @@ const bodies: Record<NoteSlug, () => ReactNode> = {
         guilds, and transparent covenants rather than top-down feeds. Local
         sponsors can back a specific watershed remediation, tool library, or
         neighborhood micro-grid under clear terms. In ArdaNova&apos;s simulated
-        economy, any shares are bookkeeping, not legal ownership. Craftsfolk and researchers
-        can contribute effort without surrendering autonomy to an opaque
-        intermediary.
+        economy, any shares are bookkeeping, not legal ownership. Craftsfolk and
+        researchers can contribute effort without surrendering autonomy to an
+        opaque intermediary.
       </p>
       <h2 className="pt-2 text-xl font-bold tracking-[-0.015em]">
         Protecting democracy from capital capture inside the commons
@@ -583,11 +625,10 @@ const bodies: Record<NoteSlug, () => ReactNode> = {
         </FollowLink>{" "}
         gives social ecology an institutional spine. In the simulated economy,
         contributors and community sponsors record agreed economic outcomes
-        (Record A) as bookkeeping, not legal ownership,
-        while collective decisions honor <em>one member, one voice</em> (Record
-        B)—making sure the people living with the consequences stay at the
-        steering wheel. Explore how federated groups reconcile shared
-        commitments in{" "}
+        (Record A) as bookkeeping, not legal ownership, while collective
+        decisions honor <em>one member, one voice</em> (Record B)—making sure
+        the people living with the consequences stay at the steering wheel.
+        Explore how federated groups reconcile shared commitments in{" "}
         <FollowLink href="/patterns/reconciling-two-ledgers-without-a-central-custodian">
           keeping partner commons aligned without a gatekeeper
         </FollowLink>
@@ -770,9 +811,10 @@ const bodies: Record<NoteSlug, () => ReactNode> = {
         </li>
       </ul>
       <p>
-        Primary cooperatives have long kept this boundary: equality of voice (<em>one member, one vote</em>) guarantees that
-        community capital serves the mission rather than buying control of it.
-        Read how this pattern works in{" "}
+        Primary cooperatives have long kept this boundary: equality of voice (
+        <em>one member, one vote</em>) guarantees that community capital serves
+        the mission rather than buying control of it. Read how this pattern
+        works in{" "}
         <FollowLink href="/patterns/two-records-one-agreement">
           Two records, one agreement
         </FollowLink>{" "}
@@ -842,10 +884,10 @@ const bodies: Record<NoteSlug, () => ReactNode> = {
       <p>
         Neither record replaces readable community agreements under real law.
         The site terms published by Escherbridge, LLC in Boise, Idaho are
-        governed by Idaho law. Instead, separating shared value from shared voice
-        keeps power transparent across seasons—and ensures a community can even
-        log an honest decision to pause or stop an effort when reality calls for
-        a different path. Explore the architecture in{" "}
+        governed by Idaho law. Instead, separating shared value from shared
+        voice keeps power transparent across seasons—and ensures a community can
+        even log an honest decision to pause or stop an effort when reality
+        calls for a different path. Explore the architecture in{" "}
         <FollowLink href="/patterns/two-records-one-agreement">
           Two records, one agreement
         </FollowLink>

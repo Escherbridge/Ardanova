@@ -76,7 +76,7 @@ export const notes = [
     title: "Why a quorum needs a floor, not just a percentage",
     publishedAt: "2026-11-29",
     description:
-      "A percentage quorum lets one person decide alone in a small group. A floor of two ballots on top of it stops that, and any group can write the rule into its bylaws.",
+      "A percentage quorum can let one person decide alone in a small group. A floor of two ballots on top of it stops that. Here is a rule to take to your own bylaws.",
     related: [
       {
         href: "/patterns/records-of-resolutions",
@@ -87,8 +87,8 @@ export const notes = [
         label: "Pattern: what belongs in the minutes",
       },
       {
-        href: "/notes/one-member-one-vote-in-the-code",
-        label: "One member, one vote, in the code",
+        href: "/notes/one-member-one-vote-in-how-ardanova-counts",
+        label: "One member, one vote, in how ArdaNova counts",
       },
     ],
     citations: [
@@ -97,11 +97,11 @@ export const notes = [
     ],
   },
   {
-    slug: "one-member-one-vote-in-the-code",
-    title: "One member, one vote, in the code",
+    slug: "one-member-one-vote-in-how-ardanova-counts",
+    title: "One member, one vote, in how ArdaNova counts",
     publishedAt: "2026-11-29",
     description:
-      "Money and voice are two ledgers. See where ArdaNova fixes every ballot at a weight of one, the leftover column we still have to tidy, and what to ask any platform.",
+      "Where ArdaNova fixes every ballot at a weight of one, who confirms the members who vote, the unused field we still have to tidy, and what to ask any platform.",
     related: [
       {
         href: "/notes/separating-contribution-ledgers-from-governance-votes",

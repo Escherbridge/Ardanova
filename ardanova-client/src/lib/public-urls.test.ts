@@ -60,7 +60,7 @@ describe("public sitemap URLs", () => {
       "https://ardanova.com/notes/why-a-quorum-needs-a-floor",
     );
     expect(urls).toContain(
-      "https://ardanova.com/notes/one-member-one-vote-in-the-code",
+      "https://ardanova.com/notes/one-member-one-vote-in-how-ardanova-counts",
     );
     expect(urls).toContain("https://ardanova.com/patterns");
     expect(urls).toContain(
