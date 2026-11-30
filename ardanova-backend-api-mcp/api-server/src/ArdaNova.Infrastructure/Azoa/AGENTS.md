@@ -245,3 +245,17 @@ route or custodial provisioning-consent route from authoritative ownership.
 Handoff carries verified server email and an application-controlled return address. Responses
 expose metadata and operator-stub state, never tokens or claim URLs. Checkout capabilities
 project availability and safe copy; missing configuration key names remain operator-only.
+
+## Payout-account status (AN-1)
+
+`AzoaCashOutClient.DestinationAsync` reads `/account` in two shapes. A member reading their own gets the
+full status; a partner (ArdaNova) gets only `available`, `accountOpened`, `readyToReceive`, `statusMessage`
+(AZOA marketplace-commerce rev 5, F-R5-1). We read only those four, so both parse. The fields only the full
+shape had (`detailsSubmitted`, `outstandingRequirementCount`, `setupUrl`, `setupUrlExpiresAt`) are gone from
+`CashOutDestination`, the controller JSON and the client schemas; nothing is derived for them. The SDK's
+`PayoutAccountStatus` type still requires them, so `ardanova-client/src/lib/azoa-money/transport.ts` fills
+neutral values (`outstandingRequirementCount: 0` hides the SDK's "items still needed" line; `setupUrl: null`).
+Tolerance: an absent `available` is true when either readiness flag is present; an absent `statusMessage` falls
+back to ArdaNova's own sentence ("Finish payout setup in AZOA. ArdaNova cannot do it for you."). `available:
+false` is the rail being off and is worded as such, never as "finish setup". Partner setup POST stays a local
+403 `account_holder_required`; ArdaNova cannot set up a payout account for a member.

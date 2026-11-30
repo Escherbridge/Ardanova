@@ -177,16 +177,17 @@ public sealed class AzoaCashOutClient : IAzoaCashOutNode
         if (wire.IsFailure)
             return Refused<CashOutDestination, PayoutAccountStatusWire>(wire);
 
+        // Dual shape: full (member's own read) and reduced (partner read) share these four fields;
+        // see Azoa/AGENTS.md "Payout-account status". Fields only the full shape carried are not read.
         var status = wire.Value!;
+        var opened = status.AccountOpened ?? false;
+        var ready = status.ReadyToReceive ?? false;
+        var available = status.Available ?? (status.AccountOpened.HasValue || status.ReadyToReceive.HasValue);
+        var fallback = !available ? "Cashing out is not available right now."
+            : ready ? "Your payout account is ready to receive money."
+            : "Finish payout setup in AZOA. ArdaNova cannot do it for you.";
         return Result<CashOutDestination>.Success(new CashOutDestination(
-            status.Available,
-            status.AccountOpened,
-            status.ReadyToReceive,
-            status.DetailsSubmitted,
-            status.OutstandingRequirementCount,
-            status.SetupUrl,
-            status.SetupUrlExpiresAt,
-            Sentence(status.StatusMessage, "We could not check where your money goes just now.")));
+            available, opened, ready, Sentence(status.StatusMessage, fallback)));
     }
 
     /// <summary>Sends a cash-out call, refusing any path outside the cash-out route family.</summary>
@@ -322,16 +323,12 @@ internal sealed class CashOutQuoteWire
     [JsonPropertyName("statusMessage")] public string? StatusMessage { get; set; }
 }
 
-/// <summary>Wire shape of where a person's money goes, as the node reports it.</summary>
+/// <summary>Wire shape of where a person's money goes; extra fields of the full shape are ignored.</summary>
 internal sealed class PayoutAccountStatusWire
 {
-    [JsonPropertyName("available")] public bool Available { get; set; }
-    [JsonPropertyName("accountOpened")] public bool AccountOpened { get; set; }
-    [JsonPropertyName("readyToReceive")] public bool ReadyToReceive { get; set; }
-    [JsonPropertyName("detailsSubmitted")] public bool DetailsSubmitted { get; set; }
-    [JsonPropertyName("outstandingRequirementCount")] public int OutstandingRequirementCount { get; set; }
-    [JsonPropertyName("setupUrl")] public string? SetupUrl { get; set; }
-    [JsonPropertyName("setupUrlExpiresAt")] public DateTimeOffset? SetupUrlExpiresAt { get; set; }
+    [JsonPropertyName("available")] public bool? Available { get; set; }
+    [JsonPropertyName("accountOpened")] public bool? AccountOpened { get; set; }
+    [JsonPropertyName("readyToReceive")] public bool? ReadyToReceive { get; set; }
     [JsonPropertyName("statusMessage")] public string? StatusMessage { get; set; }
 }
 

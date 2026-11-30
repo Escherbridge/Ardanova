@@ -99,10 +99,6 @@ const withdrawDestinationSchema = z.object({
   available: z.boolean(),
   opened: z.boolean(),
   readyToReceive: z.boolean(),
-  detailsSubmitted: z.boolean(),
-  outstandingRequirementCount: z.number(),
-  setupUrl: z.string().nullable(),
-  setupUrlExpiresAt: z.string().nullable(),
   statusMessage: z.string(),
 });
 

@@ -390,6 +390,81 @@ public sealed class MoneyRefusalCodeTests
         AsBody(response).Code.Should().Be(MoneyRefusalCodes.PaymentsNotConfigured);
     }
 
+    // -- AN-1: payout-account status arrives full (member) or reduced (partner) ------------------
+
+    private const string AccountOnlyAvailable = """{"isError":false,"result":{"available":true,"accountOpened":true,"readyToReceive":true,"statusMessage":"Ready."}}""";
+
+    public static TheoryData<string, bool, bool, bool, string> DestinationAnswers => new()
+    {
+        // Full shape (today): extra fields are ignored, the node's own sentence survives.
+        { """{"isError":false,"result":{"available":true,"accountOpened":true,"readyToReceive":true,"detailsSubmitted":true,"outstandingRequirementCount":0,"setupUrl":null,"setupUrlExpiresAt":null,"statusMessage":"Ready."}}""", true, true, true, "Ready." },
+        { """{"isError":false,"result":{"available":true,"accountOpened":true,"readyToReceive":false,"detailsSubmitted":false,"outstandingRequirementCount":2,"setupUrl":"https://x.example/s","setupUrlExpiresAt":null,"statusMessage":"Two items to go."}}""", true, true, false, "Two items to go." },
+        // Reduced shape: four fields.
+        { AccountOnlyAvailable, true, true, true, "Ready." },
+        { """{"isError":false,"result":{"available":true,"accountOpened":false,"readyToReceive":false,"statusMessage":"Not set up."}}""", true, false, false, "Not set up." },
+        // Rail switched off is not "finish setup".
+        { """{"isError":false,"result":{"available":false,"accountOpened":true,"readyToReceive":false,"statusMessage":"Paused."}}""", false, true, false, "Paused." },
+        { """{"isError":false,"result":{"available":false,"accountOpened":true,"readyToReceive":false}}""", false, true, false, "Cashing out is not available right now." },
+        // Tolerance: no available / statusMessage -> available, ArdaNova's own words.
+        { """{"isError":false,"result":{"accountOpened":true,"readyToReceive":false}}""", true, true, false, "Finish payout setup in AZOA. ArdaNova cannot do it for you." },
+        { """{"isError":false,"result":{"accountOpened":true,"readyToReceive":true}}""", true, true, true, "Your payout account is ready to receive money." },
+    };
+
+    [Theory]
+    [MemberData(nameof(DestinationAnswers))]
+    public async Task GetWithdrawDestination_AcceptsBothShapes(
+        string answer, bool available, bool opened, bool ready, string message)
+    {
+        var controller = CreatePayoutsController(_ => Json(HttpStatusCode.OK, answer));
+
+        var result = await controller.GetWithdrawDestination(CancellationToken.None);
+
+        var destination = result.Should().BeOfType<OkObjectResult>().Subject.Value.Should().BeOfType<CashOutDestination>().Subject;
+        destination.Available.Should().Be(available);
+        destination.Opened.Should().Be(opened);
+        destination.ReadyToReceive.Should().Be(ready);
+        destination.StatusMessage.Should().Be(message);
+    }
+
+    [Fact]
+    public async Task Withdraw_ReducedShapeReady_IsAllowed()
+    {
+        var posts = 0;
+        var controller = CreatePayoutsController(request =>
+        {
+            if (request.Method != HttpMethod.Post)
+                return Json(HttpStatusCode.OK, AccountOnlyAvailable);
+            posts++;
+            return Json(HttpStatusCode.OK,
+                """{"isError":false,"result":{"id":"c1","status":"requested","statusMessage":"On its way.","amountMinorUnits":500,"currencyCode":"USD","requestedAt":"2026-01-01T00:00:00Z"}}""");
+        });
+
+        var ready = (await controller.GetWithdrawDestination(CancellationToken.None))
+            .Should().BeOfType<OkObjectResult>().Subject.Value.Should().BeOfType<CashOutDestination>().Subject;
+        ready.ReadyToReceive.Should().BeTrue();
+        var sent = await controller.Withdraw(new WithdrawRequestDto { RequestKey = "key-1", AmountMinorUnits = 500 }, CancellationToken.None);
+
+        sent.Should().BeOfType<OkObjectResult>();
+        posts.Should().Be(1);
+    }
+
+    [Fact]
+    public async Task Withdraw_ReducedShapeNotReady_IsRefusedWithFinishSetupAndNothingIsRecorded()
+    {
+        var controller = CreatePayoutsController(request => request.Method != HttpMethod.Post
+            ? Json(HttpStatusCode.OK, """{"isError":false,"result":{"available":true,"accountOpened":true,"readyToReceive":false,"statusMessage":"Finish setup."}}""")
+            : NodeError(403, "FORBIDDEN", "Payout account is not ready."));
+
+        var status = (await controller.GetWithdrawDestination(CancellationToken.None))
+            .Should().BeOfType<OkObjectResult>().Subject.Value.Should().BeOfType<CashOutDestination>().Subject;
+        status.ReadyToReceive.Should().BeFalse();
+        var sent = await controller.Withdraw(new WithdrawRequestDto { RequestKey = "key-1", AmountMinorUnits = 500 }, CancellationToken.None);
+
+        var response = sent.Should().BeAssignableTo<ObjectResult>().Subject;
+        response.StatusCode.Should().Be(403);
+        AsBody(response).Message.Should().Contain("Finish setting up where your money goes");
+    }
+
     // -- helpers ------------------------------------------------------------------------------
 
     private static async Task<ObjectResult> Begin(AddFundsController controller)
@@ -483,6 +558,9 @@ public sealed class MoneyRefusalCodeTests
     private static PayoutsController CreatePayoutsController(Func<HttpRequestMessage, HttpResponseMessage> answer)
     {
         var cashOutNode = new AzoaCashOutClient(NodeTransport(answer), NullLogger<AzoaCashOutClient>.Instance);
+        var users = new Mock<IRepository<User>>();
+        users.Setup(repository => repository.GetByIdAsync(UserId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(new User { id = UserId, azoaAvatarId = AvatarId.ToString() });
         var payouts = new PayoutService(
             new Mock<IRepository<PayoutRequest>>().Object,
             new Mock<IRepository<ProjectTokenConfig>>().Object,
@@ -495,7 +573,8 @@ public sealed class MoneyRefusalCodeTests
                 AvatarId = AvatarId.ToString(), Ready = true, Ownership = "claimed", Consent = "granted",
                 ConsentScopes = ["transfer:sign"], ConsentExpiresAt = DateTimeOffset.UtcNow.AddHours(1),
             })).Object,
-            cashOutNode: cashOutNode);
+            cashOutNode: cashOutNode,
+            userRepository: users.Object);
 
         return new PayoutsController(payouts, payouts)
         {
