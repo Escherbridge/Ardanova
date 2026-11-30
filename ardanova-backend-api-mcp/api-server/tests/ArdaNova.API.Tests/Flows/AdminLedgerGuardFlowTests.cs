@@ -6,6 +6,7 @@ using ArdaNova.Application;
 using ArdaNova.Application.Common.Interfaces;
 using ArdaNova.Application.Common.Results;
 using ArdaNova.Application.DTOs;
+using ArdaNova.Application.Services.Implementations;
 using ArdaNova.Application.Services.Interfaces;
 using ArdaNova.Application.Tasks;
 using ArdaNova.Infrastructure.Tasks;
@@ -38,9 +39,12 @@ public sealed class AdminLedgerGuardFlowTests : IAsyncLifetime
     private const string ProjectId = "project-barn";
     private const string ConfigId = "config-barn";
     private const string InvestmentId = "investment-1";
+    private const string PlatformAsset = "platform-asset";
+    private const string ProjectAsset = "project-asset";
 
     private DbContextOptions<ArdaNovaDbContext>? _options;
     private NpgsqlDataSource? _dataSource;
+    private FakeNode? _node;
 
     public async Task InitializeAsync()
     {
@@ -122,6 +126,73 @@ public sealed class AdminLedgerGuardFlowTests : IAsyncLifetime
 
         StatusOf(result).Should().Be(503);
         ((ObjectResult)result).Value!.ToString().Should().Contain("unavailable");
+        (await TreasurySnapshotAsync()).LastReconciledAt.Should().BeNull();
+    }
+
+    // -- Reconciliation ----------------------------------------------------------------------------
+
+    [PostgresFact]
+    public async Task Reconcile_WhenTheNodeDisagreesInThePlatformAsset_ReportsConflict_AndDoesNotStamp()
+    {
+        // The USD receipt (10_000 cents) equals the PROJECT-asset balance, so a project-asset comparison would pass.
+        await SeedFundingAsync("key-1", receiptCents: 10_000, platformBaseUnits: 1_000_000);
+        _node = new FakeNode { [ProjectAsset] = 10_000, [PlatformAsset] = 900_000 };
+        await using var graph = Graph();
+
+        var result = await graph.Treasury().Reconcile(default);
+
+        StatusOf(result).Should().Be(409);
+        (await TreasurySnapshotAsync()).LastReconciledAt.Should().BeNull("drift must not read as a confirmed ledger");
+        _node.AssetsRead.Should().OnlyContain(asset => asset == PlatformAsset);
+    }
+
+    [PostgresFact]
+    public async Task Reconcile_WhenTheNodeMatchesThePlatformAmounts_StampsOnce()
+    {
+        await SeedFundingAsync("key-1", receiptCents: 10_000, platformBaseUnits: 1_000_000);
+        _node = new FakeNode { [PlatformAsset] = 1_000_000 };
+        await using var graph = Graph();
+
+        StatusOf(await graph.Treasury().Reconcile(default)).Should().Be(200);
+
+        (await TreasurySnapshotAsync()).LastReconciledAt.Should().NotBeNull();
+    }
+
+    [PostgresFact]
+    public async Task Reconcile_WhenANodeReadFails_DoesNotStamp()
+    {
+        await SeedFundingAsync("key-1", receiptCents: 10_000, platformBaseUnits: 1_000_000);
+        _node = new FakeNode();
+        await using var graph = Graph();
+
+        StatusOf(await graph.Treasury().Reconcile(default)).Should().Be(503);
+
+        (await TreasurySnapshotAsync()).LastReconciledAt.Should().BeNull();
+    }
+
+    [PostgresFact]
+    public async Task Reconcile_WhenTheProjectHasAnOutflowReceipt_CannotVerify_AndDoesNotStamp()
+    {
+        await SeedFundingAsync("key-1", receiptCents: 10_000, platformBaseUnits: 1_000_000);
+        await using (var context = NewContext())
+        {
+            context.Set<PlatformTreasuryTransaction>().Add(new PlatformTreasuryTransaction
+            {
+                id = "payout-debit",
+                type = PlatformTreasuryTransactionType.PAYOUT_DEBIT,
+                amountMinorUnits = 2_500,
+                relatedProjectId = ProjectId,
+                createdAt = DateTime.UtcNow,
+            });
+            await context.SaveChangesAsync();
+        }
+        _node = new FakeNode { [PlatformAsset] = 1_000_000 };
+        await using var graph = Graph();
+
+        var result = await graph.Treasury().Reconcile(default);
+
+        StatusOf(result).Should().Be(503);
+        ((ObjectResult)result).Value!.ToString().Should().Contain("cannot verify");
         (await TreasurySnapshotAsync()).LastReconciledAt.Should().BeNull();
     }
 
@@ -306,6 +377,8 @@ public sealed class AdminLedgerGuardFlowTests : IAsyncLifetime
         services.AddScoped<ITaskClaimStore, TaskClaimStore>();
         // The AZOA node is the process edge: nothing here reaches it.
         services.AddSingleton(new Mock<IAzoaCustodialAccountGateway>().Object);
+        if (_node is not null)
+            services.AddSingleton<IAzoaProjectTreasuryReadModel>(_node);
         return new ServiceGraph(services.BuildServiceProvider(new ServiceProviderOptions { ValidateScopes = true }));
     }
 
@@ -339,6 +412,56 @@ public sealed class AdminLedgerGuardFlowTests : IAsyncLifetime
         {
             _scope.Dispose();
             await provider.DisposeAsync();
+        }
+    }
+
+    private async Task SeedFundingAsync(string key, long receiptCents, long platformBaseUnits)
+    {
+        await using var context = NewContext();
+        context.Set<PlatformTreasuryTransaction>().Add(new PlatformTreasuryTransaction
+        {
+            id = "receipt-" + key,
+            type = PlatformTreasuryTransactionType.FUNDING_INFLOW,
+            amountMinorUnits = receiptCents,
+            relatedProjectId = ProjectId,
+            azoaIdempotencyKey = key,
+            chainAssetId = PlatformAsset,
+            createdAt = DateTime.UtcNow,
+        });
+        context.Set<FundingIntent>().Add(new FundingIntent
+        {
+            id = "intent-" + key,
+            semanticKey = "semantic-" + key,
+            idempotencyKey = "idem-" + key,
+            status = FundingIntentStatus.SETTLED,
+            funderUserId = Backer,
+            projectId = ProjectId,
+            projectTokenConfigId = ConfigId,
+            exchangeIdempotencyKey = key,
+            platformAmountBaseUnits = platformBaseUnits,
+            usdReferenceMinorUnits = receiptCents,
+            eligibilitySnapshot = "{}",
+            termsSnapshot = "{}",
+            declaredRateDeclaredAt = DateTime.UtcNow,
+            createdAt = DateTime.UtcNow,
+            updatedAt = DateTime.UtcNow,
+        });
+        await context.SaveChangesAsync();
+    }
+
+    /// <summary>The node, faked at the edge: a balance per asset id, and a failure for any asset it does not know.</summary>
+    private sealed class FakeNode : Dictionary<string, long>, IAzoaProjectTreasuryReadModel
+    {
+        public List<string?> AssetsRead { get; } = new();
+
+        public Task<Result<ProjectTreasuryBalance>> GetBalanceAsync(
+            string chainType, string projectReference, string? assetId, CancellationToken ct = default)
+        {
+            AssetsRead.Add(assetId);
+            return Task.FromResult(assetId is not null && TryGetValue(assetId, out var balance)
+                ? Result<ProjectTreasuryBalance>.Success(
+                    new ProjectTreasuryBalance(projectReference, chainType, "ADDR", assetId, balance, DateTimeOffset.UtcNow))
+                : Result<ProjectTreasuryBalance>.Failure("node unreachable"));
         }
     }
 
@@ -402,6 +525,7 @@ public sealed class AdminLedgerGuardFlowTests : IAsyncLifetime
             indexFundAnnualReturn = 0.08,
             platformProfitSharePct = 0.1,
             trustProtectionRate = 0.5,
+            ardaAssetId = PlatformAsset,
             updatedAt = at,
         });
         context.Set<ProjectTokenConfig>().Add(new ProjectTokenConfig
@@ -409,6 +533,9 @@ public sealed class AdminLedgerGuardFlowTests : IAsyncLifetime
             id = ConfigId,
             projectId = ProjectId,
             gateStatus = ProjectGateStatus.FAILED,
+            assetId = ProjectAsset,
+            treasuryChain = "Algorand",
+            treasuryReference = "barn-treasury",
             createdAt = at,
             updatedAt = at,
         });

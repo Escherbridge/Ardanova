@@ -96,9 +96,11 @@ public class TreasuryController : ControllerBase
     public async Task<IActionResult> Reconcile(CancellationToken ct)
     {
         var result = await _treasuryService.ReconcileAsync(ct);
-        // A reconcile that cannot read the node is "unavailable", not a bad request.
-        return result.IsSuccess
-            ? Ok(result.Value)
+        // Drift is a Conflict; a reconcile that cannot read or verify is "unavailable", not a bad request.
+        if (result.IsSuccess)
+            return Ok(result.Value);
+        return result.Type == ResultType.Conflict
+            ? Conflict(new { error = result.Error })
             : StatusCode(StatusCodes.Status503ServiceUnavailable, new { error = result.Error });
     }
 

@@ -47,7 +47,8 @@ public class TreasuryServiceTests
         _unitOfWork.Object,
         _mapper.Object,
         _projectTreasuryReadModel.Object,
-        _projectTokenConfigRepo.Object);
+        _projectTokenConfigRepo.Object,
+        fundingIntentRepository: new Mock<IRepository<FundingIntent>>().Object);
 
     [Fact]
     public async Task ProcessFundingInflowAsync_ValidAmount_SplitsAndRecords()
@@ -396,7 +397,7 @@ public class TreasuryServiceTests
         ArrangeProjectWithTreasury();
 
         _projectTreasuryReadModel
-            .Setup(m => m.GetBalanceAsync("Algorand", "project-1", "asset-1", It.IsAny<CancellationToken>()))
+            .Setup(m => m.GetBalanceAsync("Algorand", "project-1", "platform-asset", It.IsAny<CancellationToken>()))
             .ReturnsAsync(Result<ProjectTreasuryBalance>.Failure("node unreachable"));
 
         var result = await ChainBackedSut().ReconcileAsync(CancellationToken.None);
@@ -431,42 +432,6 @@ public class TreasuryServiceTests
             Times.Never);
     }
 
-    [Fact]
-    public async Task ReconcileAsync_WhenReceiptsDisagreeWithNode_ReportsConflict()
-    {
-        ArrangeTreasuryForReconcile();
-        ArrangeProjectWithTreasury();
-        ArrangeFundingReceipt(50_00);
-
-        _projectTreasuryReadModel
-            .Setup(m => m.GetBalanceAsync("Algorand", "project-1", "asset-1", It.IsAny<CancellationToken>()))
-            .ReturnsAsync(Result<ProjectTreasuryBalance>.Success(new ProjectTreasuryBalance(
-                "project-1", "Algorand", "ADDR", "asset-1", 100_00, DateTimeOffset.UtcNow)));
-
-        var result = await ChainBackedSut().ReconcileAsync(CancellationToken.None);
-
-        result.IsSuccess.Should().BeFalse();
-        result.Type.Should().Be(ResultType.Conflict);
-    }
-
-    [Fact]
-    public async Task ReconcileAsync_WhenReceiptsMatchNode_Succeeds()
-    {
-        var treasury = ArrangeTreasuryForReconcile();
-        ArrangeProjectWithTreasury();
-        ArrangeFundingReceipt(100_00);
-
-        _projectTreasuryReadModel
-            .Setup(m => m.GetBalanceAsync("Algorand", "project-1", "asset-1", It.IsAny<CancellationToken>()))
-            .ReturnsAsync(Result<ProjectTreasuryBalance>.Success(new ProjectTreasuryBalance(
-                "project-1", "Algorand", "ADDR", "asset-1", 100_00, DateTimeOffset.UtcNow)));
-
-        var result = await ChainBackedSut().ReconcileAsync(CancellationToken.None);
-
-        result.IsSuccess.Should().BeTrue();
-        treasury.lastReconciliationAt.Should().BeCloseTo(DateTime.UtcNow, TimeSpan.FromSeconds(5));
-    }
-
     private PlatformTreasury ArrangeTreasuryForReconcile()
     {
         var treasury = new PlatformTreasury
@@ -477,6 +442,7 @@ public class TreasuryServiceTests
             operationsBalance = 1000.0,
             ardaTotalSupply = 10000,
             ardaCirculatingSupply = 5000,
+            ardaAssetId = "platform-asset",
             updatedAt = DateTime.UtcNow
         };
 
@@ -505,25 +471,6 @@ public class TreasuryServiceTests
                     assetId = "asset-1",
                     treasuryChain = "Algorand",
                     treasuryReference = "project-1",
-                }
-            });
-    }
-
-    private void ArrangeFundingReceipt(long amountMinorUnits)
-    {
-        _transactionRepo
-            .Setup(r => r.FindAsync(
-                It.IsAny<Expression<Func<PlatformTreasuryTransaction, bool>>>(),
-                It.IsAny<CancellationToken>()))
-            .ReturnsAsync(new List<PlatformTreasuryTransaction>
-            {
-                new()
-                {
-                    id = "receipt-1",
-                    type = PlatformTreasuryTransactionType.FUNDING_INFLOW,
-                    amountMinorUnits = amountMinorUnits,
-                    relatedProjectId = "project-1",
-                    createdAt = DateTime.UtcNow,
                 }
             });
     }

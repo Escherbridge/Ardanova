@@ -207,6 +207,7 @@ public class TreasuryService : ITreasuryService, IProjectBuyBackReadModel
     private readonly IMapper _mapper;
     private readonly IAzoaProjectTreasuryReadModel? _projectTreasuryReadModel;
     private readonly IRepository<ProjectTokenConfig>? _projectTokenConfigRepository;
+    private readonly IRepository<FundingIntent>? _fundingIntentRepository;
     private readonly IProjectUnitRateSource? _projectUnitRateSource;
     private readonly IProjectVisibility? _projectVisibility;
     private readonly IHierarchyAuthorizationService? _hierarchyAuthorization;
@@ -231,8 +232,10 @@ public class TreasuryService : ITreasuryService, IProjectBuyBackReadModel
         IRepository<ProjectTokenConfig>? projectTokenConfigRepository = null,
         IProjectUnitRateSource? projectUnitRateSource = null,
         IProjectVisibility? projectVisibility = null,
-        IHierarchyAuthorizationService? hierarchyAuthorization = null)
+        IHierarchyAuthorizationService? hierarchyAuthorization = null,
+        IRepository<FundingIntent>? fundingIntentRepository = null)
     {
+        _fundingIntentRepository = fundingIntentRepository;
         _treasuryRepository = treasuryRepository;
         _transactionRepository = transactionRepository;
         _unitOfWork = unitOfWork;
@@ -470,6 +473,14 @@ public class TreasuryService : ITreasuryService, IProjectBuyBackReadModel
 
         var treasury = await GetOrCreateTreasuryAsync(ct);
 
+        // The node balance is read in the PLATFORM asset, the unit funding is credited in.
+        if (string.IsNullOrWhiteSpace(treasury.ardaAssetId) || _fundingIntentRepository is null)
+        {
+            return Result<bool>.Failure(
+                "Treasury reconciliation cannot verify: the platform asset is not declared, so the node balance "
+                + "has no like-for-like figure to be compared with. No reconciliation is recorded.");
+        }
+
         var configs = await _projectTokenConfigRepository.FindAsync(
             config => config.treasuryReference != null && config.treasuryChain != null, ct);
 
@@ -484,11 +495,12 @@ public class TreasuryService : ITreasuryService, IProjectBuyBackReadModel
 
         var drifted = new List<string>();
         var unreadable = new List<string>();
+        var unverifiable = new List<string>();
 
         foreach (var config in configs)
         {
             var balance = await _projectTreasuryReadModel.GetBalanceAsync(
-                config.treasuryChain!, config.treasuryReference!, config.assetId, ct);
+                config.treasuryChain!, config.treasuryReference!, treasury.ardaAssetId, ct);
 
             if (!balance.IsSuccess || balance.Value is null)
             {
@@ -496,13 +508,14 @@ public class TreasuryService : ITreasuryService, IProjectBuyBackReadModel
                 continue;
             }
 
-            var receipts = await _transactionRepository.FindAsync(
-                row => row.relatedProjectId == config.projectId, ct);
-            var recordedMinorUnits = receipts
-                .Where(row => row.type == PlatformTreasuryTransactionType.FUNDING_INFLOW)
-                .Sum(row => row.amountMinorUnits);
+            var expected = await TryExpectedPlatformBaseUnitsAsync(config.projectId, ct);
+            if (expected is null)
+            {
+                unverifiable.Add(config.projectId);
+                continue;
+            }
 
-            if (recordedMinorUnits != balance.Value.BalanceBaseUnits)
+            if (expected.Value != balance.Value.BalanceBaseUnits)
                 drifted.Add(config.projectId);
         }
 
@@ -513,15 +526,55 @@ public class TreasuryService : ITreasuryService, IProjectBuyBackReadModel
                 + "no reconciliation is recorded.");
         }
 
+        if (unverifiable.Count > 0)
+        {
+            return Result<bool>.Failure(
+                $"Treasury reconciliation cannot verify {unverifiable.Count} project treasuries: their receipts do not "
+                + "carry the platform-unit amounts (or include outflows with none). No reconciliation is recorded.");
+        }
+
+        // Drift is reported, never stamped: lastReconciliationAt means "the books were confirmed".
+        if (drifted.Count > 0)
+        {
+            return Result<bool>.Conflict(
+                $"Treasury reconciliation found {drifted.Count} projects whose receipts disagree with the node.");
+        }
+
         treasury.lastReconciliationAt = DateTime.UtcNow;
         treasury.updatedAt = DateTime.UtcNow;
         await _treasuryRepository.UpdateAsync(treasury, ct);
         await _unitOfWork.SaveChangesAsync(ct);
 
-        return drifted.Count == 0
-            ? Result<bool>.Success(true)
-            : Result<bool>.Conflict(
-                $"Treasury reconciliation found {drifted.Count} projects whose receipts disagree with the node.");
+        return Result<bool>.Success(true);
+    }
+
+    /// <summary>
+    /// What the node should hold for one project, in platform base units: the platform amounts of the funding
+    /// intents its FUNDING_INFLOW receipts attest. Null when that cannot be known - a receipt's own amount is USD
+    /// reference cents, and no row records an outflow in platform units.
+    /// </summary>
+    private async Task<long?> TryExpectedPlatformBaseUnitsAsync(string projectId, CancellationToken ct)
+    {
+        var receipts = await _transactionRepository.FindAsync(row => row.relatedProjectId == projectId, ct);
+
+        if (receipts.Any(row => row.type is PlatformTreasuryTransactionType.PAYOUT_DEBIT
+                or PlatformTreasuryTransactionType.TRUST_PROTECTION))
+            return null;
+
+        var inflows = receipts.Where(row => row.type == PlatformTreasuryTransactionType.FUNDING_INFLOW).ToList();
+        if (inflows.Any(row => string.IsNullOrWhiteSpace(row.azoaIdempotencyKey)))
+            return null;
+
+        var keys = inflows.Select(row => row.azoaIdempotencyKey!).Distinct().ToList();
+        if (keys.Count == 0)
+            return 0;
+
+        var intents = await _fundingIntentRepository!.FindAsync(
+            intent => intent.exchangeIdempotencyKey != null && keys.Contains(intent.exchangeIdempotencyKey), ct);
+
+        return intents.Select(intent => intent.exchangeIdempotencyKey).Distinct().Count() == keys.Count
+            ? intents.Sum(intent => intent.platformAmountBaseUnits)
+            : null;
     }
 
     public async Task<Result<TreasuryStatusDto>> GetStatusAsync(CancellationToken ct = default)
