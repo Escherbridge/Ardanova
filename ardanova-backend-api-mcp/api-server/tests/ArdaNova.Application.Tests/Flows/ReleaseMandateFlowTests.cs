@@ -352,6 +352,49 @@ public sealed class ReleaseMandateFlowTests : IAsyncLifetime
     }
 
     [PostgresFact]
+    public async Task ListedMandateWithAnUnrecognisedStatusNeverLeadsToANewOfferWhilePolling()
+    {
+        var at = Window.AddMinutes(1);
+        await SweepAsync(at);
+        _azoa.SetStatus("Suspended");
+
+        await SweepAsync(at + AfterLease);
+
+        _azoa.Offers.Should().ContainSingle("an unknown status is never permission to offer");
+        var attempt = (await AttemptsAsync()).Single();
+        attempt.state.Should().Be(ReleaseMandateAttemptState.UNKNOWN);
+        attempt.failureCode.Should().Be("MANDATE_STATUS_UNRECOGNISED");
+        (await StateAsync()).Should().Be(ReleaseMandateStates.Active);
+    }
+
+    [PostgresFact]
+    public async Task ListedMandateWithAnUnrecognisedStatusNeverLeadsToANewOfferWhenRetryingAnUnansweredAccept()
+    {
+        var at = Window.AddMinutes(1);
+        _azoa.TimeOutNextAccept = true;
+        await SweepAsync(at);
+        _azoa.SetStatus("Suspended");
+
+        await SweepAsync(at + AfterLease);
+
+        _azoa.Offers.Should().ContainSingle();
+        (await AttemptsAsync()).Single().state.Should().Be(ReleaseMandateAttemptState.UNKNOWN);
+    }
+
+    [PostgresFact]
+    public async Task ActiveUnexpiredMandateBlocksASecondOfferWhenRetryingAnUnansweredAccept()
+    {
+        var at = Window.AddMinutes(1);
+        _azoa.TimeOutNextAccept = true;
+        await SweepAsync(at);
+
+        await SweepAsync(at + AfterLease);
+
+        _azoa.Offers.Should().ContainSingle("the live mandate is adopted, not offered over");
+        _azoa.Mandates.Should().ContainSingle();
+    }
+
+    [PostgresFact]
     public async Task ExpiredMandateIsReOfferedInTheNextPeriodWithAFreshRequest()
     {
         await SweepAsync(Window.AddMinutes(1));

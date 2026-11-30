@@ -241,10 +241,26 @@ public sealed class AzoaReleaseMandateClient : IReleaseMandateNode
             return new(ReleaseMandateOutcomeKind.Active, live.Id, live.OperationId, null);
         if (views.FirstOrDefault(view => view.Status is "Revoked" or "Cancelled" && (view.Id is null || !acknowledged.Contains(view.Id))) is { } ended)
             return ReleaseMandateOutcome.NeedsReview(ended.Id, $"AZOA mandate {ended.Id} is {ended.Status}; a release is never re-requested past an unacknowledged revocation: {Truncate(ended.Detail)}", "MANDATE_" + ended.Status!.ToUpperInvariant());
-        return views.FirstOrDefault(view => view.Status == "Completed") is { } bare
-            ? ReleaseMandateOutcome.Ambiguous(bare.Id, "AZOA mandate Completed without an operation id is not a receipt.")
+        if (views.FirstOrDefault(view => view.Status == "Completed") is { } bare)
+            return ReleaseMandateOutcome.Ambiguous(bare.Id, "AZOA mandate Completed without an operation id is not a receipt.");
+        // Deny by default: a new offer needs EVERY listed mandate in a state known to free the hold. Unknown status is never permission.
+        return views.FirstOrDefault(view => !FreesTheHold(view, now, acknowledged)) is { } blocking
+            ? ReleaseMandateOutcome.Ambiguous(blocking.Id, $"AZOA mandate {blocking.Id} has status {blocking.Status ?? "missing"}, which this client does not treat as freeing the hold; not offering.", "MANDATE_STATUS_UNRECOGNISED")
             : null;
     }
+
+    /// <summary>
+    /// Expired (Services/Hold/AGENTS.md §mandate-expiry: Active to Expired clears the hold pointer), Active past expiry with no
+    /// operation (cannot execute, expired on the next list or offer, HoldReleaseMandateService.cs:121-135), and an acknowledged
+    /// Revoked/Cancelled (both clear the pointer, AGENTS.md §mandates).
+    /// </summary>
+    private static bool FreesTheHold(MandateViewWire view, DateTimeOffset now, IReadOnlySet<string> acknowledged) => view.Status switch
+    {
+        "Expired" => true,
+        "Active" => string.IsNullOrWhiteSpace(view.OperationId) && view.Terms?.ExpiresAt <= now,
+        "Revoked" or "Cancelled" => view.Id is not null && acknowledged.Contains(view.Id),
+        _ => false,
+    };
 
     /// <summary>
     /// Classifies a failed offer or accept by AZOA's machine code and status family, never by message text.
