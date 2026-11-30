@@ -1821,10 +1821,10 @@
 
 #### Share Balance and Voting Power
 - [ ] **[P1]** Member granted shares → Expected: ProjectMember.shareBalance updated
-- [ ] **[P1]** Share balance increases voting power → Expected: ProjectMember.votingPower updated proportionally
-- [ ] **[P2]** Voting power calculated based on shareBalance → Expected: votingPower = shareBalance or formula applied
+- [ ] **[P1]** Share balance does not change voting → Expected: ProjectMember.votingPower stays 0 (the column is unused); every ballot counts one
+- [ ] **[P2]** Request to set votingPower → Expected: Refused; ballots never read votingPower
 - [ ] **[P2]** Share transfer updates both sender and receiver shareBalance → Expected: Both ProjectMember records updated
-- [ ] **[P3]** Share delegation updates votingPower → Expected: Delegator votingPower reduced, delegatee increased
+- [ ] **[P3]** Vote weight stays one per confirmed member → Expected: Ballot weight is 1 regardless of shareBalance or delegation
 
 ---
 
@@ -4443,7 +4443,7 @@
 - [ ] **[P0]** User has credential but zero shares → Expected: User can vote but receives no dividends
 - [ ] **[P1]** Share transfer between users does not affect credential status → Expected: Seller retains credential and voting rights after selling shares
 - [ ] **[P1]** Credential revocation does not affect share balance → Expected: Revoked member still holds shares, receives dividends
-- [ ] **[P1]** ProjectMember.votingPower reflects credential status (0 or 1) → Expected: votingPower = 1 when credential ACTIVE, 0 otherwise
+- [ ] **[P1]** ProjectMember.votingPower is unused → Expected: votingPower is 0 for members added by the product; a member with an ACTIVE credential still casts exactly one ballot
 - [ ] **[P1]** ProjectMember.shareBalance reflects economic stake → Expected: shareBalance updated on share transactions, independent of credential
 - [ ] **[P2]** Revenue distribution uses shareBalance (economic), not votingPower (governance) → Expected: Dividends proportional to shares, not votes
 - [ ] **[P3]** Portfolio view shows both credential status and share balance per project → Expected: Clear visual separation of governance vs economic rights

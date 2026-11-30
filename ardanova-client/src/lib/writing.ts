@@ -72,6 +72,61 @@ export const PATTERN_SHELVES: readonly {
 
 export const notes = [
   {
+    slug: "why-a-quorum-needs-a-floor",
+    title: "Why a quorum needs a floor, not just a percentage",
+    publishedAt: "2026-11-29",
+    description:
+      "A percentage quorum can let one person decide alone in a small group. A floor of two ballots on top of it stops that. Here is a rule to take to your own bylaws.",
+    related: [
+      {
+        href: "/patterns/records-of-resolutions",
+        label: "Pattern: records of resolutions",
+      },
+      {
+        href: "/patterns/what-belongs-in-the-minutes",
+        label: "Pattern: what belongs in the minutes",
+      },
+      {
+        href: "/notes/one-member-one-vote-in-how-ardanova-counts",
+        label: "One member, one vote, in how ArdaNova counts",
+      },
+    ],
+    citations: [
+      { label: "ArdaNova homepage", href: "https://ardanova.com/" },
+      { label: "ArdaNova terms of use", href: "https://ardanova.com/terms" },
+    ],
+  },
+  {
+    slug: "one-member-one-vote-in-how-ardanova-counts",
+    title: "One member, one vote, in how ArdaNova counts",
+    publishedAt: "2026-11-29",
+    description:
+      "Where ArdaNova fixes every ballot at a weight of one, who confirms the members who vote, the unused field we still have to tidy, and what to ask any platform.",
+    related: [
+      {
+        href: "/notes/separating-contribution-ledgers-from-governance-votes",
+        label: "Separating shared value from democratic voice",
+      },
+      {
+        href: "/patterns/two-records-one-agreement",
+        label: "Pattern: two records, one agreement",
+      },
+      {
+        href: "/notes/why-a-quorum-needs-a-floor",
+        label: "Why a quorum needs a floor, not just a percentage",
+      },
+    ],
+    citations: [
+      { label: "ArdaNova homepage", href: "https://ardanova.com/" },
+      { label: "ArdaNova terms of use", href: "https://ardanova.com/terms" },
+      {
+        label: "International Cooperative Alliance Statement (1995)",
+        href: "https://ica.coop/en/cooperatives/cooperative-identity",
+        datePublished: "1995",
+      },
+    ],
+  },
+  {
     slug: "solutionary-thinking-in-practice",
     title:
       "What solutionary thinking looks like when a community stops doom-scrolling",

@@ -14,6 +14,10 @@ export const PATTERNS_DESCRIPTION =
 export const NEWS_DESCRIPTION =
   "No announcements yet. ArdaNova essays on shared ownership and its 15 stewardship patterns are listed on their own pages, with an RSS feed for new essays.";
 
+/** The Terms' own sentence; the Terms page and the notes quote this one string. */
+export const TERMS_SIMULATION_SENTENCE =
+  "The economy on the deployed service is simulated.";
+
 export const TERMS_DESCRIPTION =
   "Terms for the ArdaNova workspace, operated by Escherbridge, LLC. The economy on the deployed service is simulated. A record is not a promise of payment.";
 

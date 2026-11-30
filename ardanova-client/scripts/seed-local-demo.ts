@@ -295,7 +295,7 @@ async function seedLocalDemo(prisma: PrismaClient) {
     userId: owner.id,
     role: "FOUNDER",
     shareBalance: 0,
-    votingPower: 1,
+    votingPower: 0,
     invitedById: owner.id,
   } satisfies Prisma.ProjectMemberUncheckedCreateInput;
   await prisma.projectMember.upsert({
