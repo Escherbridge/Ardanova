@@ -229,7 +229,7 @@ hashed body), and is not sent at all once that instant has passed on this host's
 admitted nothing"); every other 409 on the route stays ambiguous. That is why `AzoaExchangeClient.MapFailure`
 now keeps the node's code (it used to drop it). The windows come from `Azoa:Exchange:*`
 (`AzoaExchangeAdmissionSettings`), validated at boot (W > W_admit + skew); the same registration
-(`AddAzoaExchangeProof`) runs the P6-03 value-key boot check. Rationale and the clock assumption:
+(`AddAzoaExchangeProof`) registers the running key's fingerprint, the per-row guard and the P6-03 boot check. Rationale and the clock assumption:
 `Application/Services/Implementations/AGENTS.md` §Node proof.
 
 `DisabledAzoaSettlementGateway` is what is registered when no node is selected to settle:

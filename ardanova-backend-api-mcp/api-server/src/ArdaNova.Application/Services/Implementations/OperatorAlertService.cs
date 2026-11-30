@@ -33,6 +33,9 @@ public static class EconomicOperatorAlertCodes
 
     /// <summary>Reconciliation ran out of attempts while the economic effect is still unreadable.</summary>
     public const string ReconciliationAttentionRequired = "AZOA_SETTLEMENT_RECONCILIATION_ATTENTION";
+
+    /// <summary>A settlement is stamped under another value key than the running one, so it was blocked, not sent.</summary>
+    public const string ValueKeyBlocked = "AZOA_VALUE_KEY_BLOCKED";
 }
 
 /// <summary>One economic condition a person must resolve, carrying everything needed to resolve it.</summary>

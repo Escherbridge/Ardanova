@@ -151,37 +151,82 @@ settlement until it is turned back on, so do it only when settlement itself is t
 variables are off unless someone set them; confirm they are unset. The `TaskEscrows` routes and the admin payout routes
 `{id}/process` and `{id}/cancel` are not covered by these switches (`Azoa/AGENTS.md`).
 
-### Rotating the AZOA value key (interim; replaced when settlements record the key they were sent with)
+### Rotating the AZOA value key
 
-**Why it is dangerous.** AZOA scopes exchange idempotency to the API key: the exchange source id is
-`hash(tenant, apiKeyId, requestKey)` (AZOA `Helpers/ExchangeHoldSourceIdentity.cs:10-11`), a repeat request is matched
-on that id (`Managers/ReserveExchangeManager.cs:129-131`), and a receipt read answers NOT_FOUND when the calling key is
-not the admitting key (`:246-254`). So a settlement sent under the old key can be admitted AGAIN under the new key, and
-a receipt read under the new key cannot see the first one. Code on main does not prevent this; the boot check
-(`Azoa/AzoaExchangeProof.cs`) only logs.
+**Why it is dangerous.** AZOA scopes exchange idempotency to the API key (`hash(tenant, apiKeyId, requestKey)`, AZOA
+`Helpers/ExchangeHoldSourceIdentity.cs:10-11`; `Managers/ReserveExchangeManager.cs:129-131`), and a receipt read answers
+NOT_FOUND when the calling key is not the admitting key (`:246-254`). A settlement sent under the old key could be admitted
+AGAIN under the new one. The backend now enforces this per row: every settlement records the fingerprint of the key it was
+prepared under, and a row stamped under another key is **not sent and not read** until that key is back.
 
-**The only safe procedure with today's code:**
+**Procedure.**
 
-1. Stop new money: set `Azoa__EnableFundingCheckout`, `Azoa__OnRamp__Enabled`, `Azoa__EnableSaleBack` and
-   `Azoa__EnableCashOut` to `false` and redeploy the backend (see "Switch money off").
-2. Let the settlement worker drain (leave `Azoa__EnableSettlementOutboxWorker` on until the counts below reach zero),
-   then confirm, read-only, that nothing is open:
+1. Stop new money (`Azoa__EnableFundingCheckout`, `Azoa__OnRamp__Enabled`, `Azoa__EnableSaleBack`, `Azoa__EnableCashOut` to
+   `false`, redeploy; see "Switch money off"). Leave `Azoa__EnableSettlementOutboxWorker` on so open rows drain.
+2. **Hard precondition: both queries must return no rows before you touch the key.** The second one covers sale-back, which the
+   value-key guard does NOT protect (see "Unguarded").
 
    ```sql
    SELECT status, count(*) FROM "EconomicSettlement"
    WHERE status IN ('PENDING_DISPATCH', 'SUBMITTED', 'AWAITING_RECONCILIATION') GROUP BY status;
-   -- sale-back uses the same key-scoped exchange route
    SELECT status, count(*) FROM "PayoutRequest" WHERE status IN ('PENDING', 'PROCESSING') GROUP BY status;
+   -- release mandates use the value key (AzoaReleaseMandateClient.cs:868-871) and AZOA's scoping of them is unverified: drain too
+   SELECT state, count(*) FROM "ReleaseMandateAttempt" WHERE state IN ('PENDING', 'UNKNOWN') GROUP BY state;
    ```
+   Not key-scoped, so no drain query: cash-out and fiat checkout send the CUSTODY key (`AzoaCashOutClient.cs:403-408`,
+   `AzoaFiatRailGateway.cs:697-702`), not the value key. Hold commands use the value key (`AzoaHoldClient.cs:670-675`) but their
+   operation id excludes it (AZOA `Helpers/HoldCommandIdentity.cs:11`, verified earlier); the NOT_FOUND handling of hold reads is
+   unverified. Fiat/cash-out request keys and fungible creation keys: unverified.
+3. Change `Azoa__ValueApiKey` only (there is no fingerprint to pin any more), deploy, switch money back on.
 
-   Both must return no rows.
-3. Only then change `Azoa__ValueApiKey` and `Azoa__ValueKeyFingerprint` together, in one deploy (the new fingerprint is
-   the 12 hex digits the backend logs at boot as `AZOA value key fingerprint`). Then switch money back on.
-4. If any row is open, do not rotate. If a rotation already happened with open rows, restore the old key AND the old
-   pin and wait for the worker to settle them. Never resolve a held, unknown or `AWAITING_RECONCILIATION` row by hand.
-5. Other keys: the hold-command door is NOT key-scoped — its operation id is `hash(actor, tenant, requestKey)` (AZOA
-   `Helpers/HoldCommandIdentity.cs:11`), verified. Not verified: fiat checkout / payout request keys and fungible
-   creation (`Helpers/FungibleCreationIdentity.cs`) — treat them with the same caution until checked.
+**If it was rotated with rows open.** What you see: the backend logs Critical at boot ("not the key N open settlement(s) were
+stamped under"), `/ready` shows `checks.valueKey.blockedRows > 0` (`mismatched` = stamped under the old key, `unproven` = legacy
+rows with no stamp), the affected rows sit in `PENDING_DISPATCH` or `AWAITING_RECONCILIATION` with
+`failureCode = 'AZOA_VALUE_KEY_MISMATCH'`, and a Critical `AZOA_VALUE_KEY_BLOCKED` alert repeats hourly. Nothing was sent or
+refunded. What to do: **restore the previous `Azoa__ValueApiKey` and redeploy**; the blocked rows resume by themselves within
+the hour and complete under their own key; watch `blockedRows` reach 0, then rotate (steps 1-3). Never re-send, refund or
+resolve a blocked row by hand.
+
+**Rows with no stamp (`AZOA_VALUE_KEY_UNPROVEN`).** Only rows already in flight before stamping shipped. They stay blocked under
+any key. Never overwrite a stamp that is already set: a row stamped under another key and blocked as MISMATCH is recovered only
+by restoring the key that sent it. If, and only if, you can show which key sent an UNSTAMPED row (your own rotation history) and
+that key is the one running, run this single block (it is one atomic statement: it raises, and changes nothing, unless exactly
+one open settlement was stamped, and it stamps the outbox row only where the outbox is unstamped):
+
+```sql
+DO $$
+DECLARE stamped integer;
+BEGIN
+  UPDATE "EconomicSettlement" SET "valueKeyFingerprint" = '<12 hex from the boot log>'
+  WHERE id = '<settlement id>' AND "valueKeyFingerprint" IS NULL
+    AND status IN ('PENDING_DISPATCH', 'SUBMITTED', 'AWAITING_RECONCILIATION');
+  GET DIAGNOSTICS stamped = ROW_COUNT;
+  IF stamped <> 1 THEN
+    RAISE EXCEPTION 'not stamped (% rows): already stamped, not open, or unknown id', stamped;
+  END IF;
+  UPDATE "EconomicOutbox" AS outbox SET "valueKeyFingerprint" = settlement."valueKeyFingerprint"
+  FROM "EconomicSettlement" AS settlement
+  WHERE settlement.id = '<settlement id>' AND outbox."settlementId" = settlement.id
+    AND outbox."valueKeyFingerprint" IS NULL AND settlement."valueKeyFingerprint" = '<12 hex from the boot log>';
+END $$;
+```
+
+The fingerprint is in the boot log only for a key of 32 or more characters (production requires that). For a shorter key the log
+says it is withheld and this procedure is not available: replace the key with a proper one while nothing is open (steps 1-3), not
+by hand-stamping.
+
+A row that was stamped and claimed but never actually sent also stays blocked after a rotation until the old key is restored.
+
+**Unguarded (the value-key guard does not cover these; owed work below).**
+- Sale-back: `PayoutService.ProcessPayoutAsync`, `PayoutService.CancelPayoutAsync` and the background parked-sale worker
+  (`ParkedPayoutReconcilerService`) read the exchange by key and can believe a NOT_FOUND under a new key, returning units for a
+  sale the node paid. `PayoutRequest` has no stamp column. The only protection is step 2: no `PENDING`/`PROCESSING` payout rows
+  before any rotation.
+- NOT_FOUND handling on hold, fiat checkout and cash-out reads, and fungible creation keys.
+- Owed: a stamp column on `PayoutRequest` plus the same gateway-level refusal (a schema slice).
+
+Other keys: the hold-command door is not key-scoped (`Helpers/HoldCommandIdentity.cs:11`). Fiat checkout / payout request keys and
+fungible creation (`Helpers/FungibleCreationIdentity.cs`) are not verified; treat them with the same caution.
 
 ## Current state (2026-11-27) - read this first
 
@@ -614,6 +659,6 @@ instead. Rationale: `ardanova-backend-api-mcp/api-server/src/ArdaNova.Applicatio
 - **Rolling the node back past 06abcd6c:** set the flag `false` and redeploy ArdaNova FIRST, then roll the
   node back. In the other order, a BFF still trusting NOT_FOUND talks to a node that no longer refuses late
   admissions.
-- **Value key:** never rotate it while P6-03 is open and any settlement is `PENDING_DISPATCH` or
-  `AWAITING_RECONCILIATION` (receipts are scoped to the admitting key). Pin `Azoa:ValueKeyFingerprint`; the
-  boot check logs Critical on a mismatch while settlements are open.
+- **Value key:** never rotate it while a settlement is `PENDING_DISPATCH`, `SUBMITTED` or `AWAITING_RECONCILIATION`
+  (receipts are scoped to the admitting key). Rows are stamped per row and blocked, not sent, under another key; see
+  "Rotating the AZOA value key".

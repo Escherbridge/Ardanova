@@ -30,6 +30,7 @@
   <ItemGroup>
     <Compile Include="..\ArdaNova.Application.Tests\Support\PostgresFactAttribute.cs" Link="Support\PostgresFactAttribute.cs" />
     <Compile Include="..\ArdaNova.Application.Tests\Support\CompositionRootWarnings.cs" Link="Support\CompositionRootWarnings.cs" />
+    <Compile Include="..\ArdaNova.Application.Tests\Support\ValueKeyFixture.cs" Link="Support\ValueKeyFixture.cs" />
   </ItemGroup>
 
   <!-- Link EventBus and WebSocket source files, excluding Extensions which have extra ASP.NET dependencies -->

@@ -120,13 +120,12 @@ public class ExchangeAdmissionTests
     // -- H3: the value key under open settlements ---------------------------------------------------
 
     [Theory]
-    [InlineData(null, 3, false)] // nothing pinned: the boot log still names the fingerprint, nothing to compare
-    [InlineData("aaaaaaaaaaaa", 3, false)] // the pinned key is the configured key
-    [InlineData("bbbbbbbbbbbb", 0, false)] // rotated with nothing open: allowed
-    [InlineData("bbbbbbbbbbbb", 3, true)] // rotated while settlements are open: P6-03
-    public void Mismatch_IsRaisedOnlyForARotatedKeyWhileSettlementsAreOpen(string? pinned, int open, bool raised)
+    [InlineData(0, 0, false)] // nothing open under another key
+    [InlineData(2, 0, true)] // rows stamped under a rotated key
+    [InlineData(0, 1, true)] // rows no key can be shown to have sent
+    public void BootCheck_IsLoudOnlyWhenOpenRowsAreBlocked(int mismatched, int unproven, bool raised)
     {
-        var verdict = AzoaExchangeProofBootCheck.Mismatch("aaaaaaaaaaaa", pinned, open);
+        var verdict = AzoaExchangeProofBootCheck.Blocked("aaaaaaaaaaaa", new ValueKeyBlockedRows(mismatched, unproven));
 
         (verdict is not null).Should().Be(raised);
     }
@@ -172,7 +171,10 @@ public class ExchangeAdmissionTests
             readiness.Object,
             new AzoaSettlementGatewayCapability("node-admit", true, DateTimeOffset.UtcNow.AddDays(1)),
             TimeProvider.System,
-            NullLogger<AzoaSettlementGateway>.Instance);
+            NullLogger<AzoaSettlementGateway>.Instance,
+            // The admission window is the subject here, not the key: every row reads as stamped under the running key.
+            Mock.Of<ISettlementValueKeyGuard>(guard => guard.CheckAsync(It.IsAny<string>(), It.IsAny<CancellationToken>())
+                == Task.FromResult(ValueKeyVerdict.Matches)));
     }
 
     private const string TermsSnapshot = """

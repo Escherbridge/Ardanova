@@ -4,9 +4,8 @@ using System.Globalization;
 using System.Security.Cryptography;
 using System.Text;
 using ArdaNova.Application.Services.Implementations;
-using ArdaNova.Domain.Models.Enums;
-using ArdaNova.Infrastructure.Data;
-using Microsoft.EntityFrameworkCore;
+using ArdaNova.Application.Services.Interfaces;
+using ArdaNova.Infrastructure.Outbox;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
@@ -61,12 +60,9 @@ public static class AzoaExchangeAdmissionSettings
     }
 }
 
-/// <summary>A short, non-reversible fingerprint of the value key, safe to log and to pin in configuration.</summary>
+/// <summary>A short, non-reversible fingerprint of the value key, safe to log and to stamp on settlement rows.</summary>
 public static class AzoaValueKeyFingerprint
 {
-    /// <summary>Configuration key an operator pins the expected fingerprint under (P6-03 precondition).</summary>
-    public const string PinPath = $"{AzoaSettings.SectionName}:ValueKeyFingerprint";
-
     /// <summary>First 12 hex digits of SHA-256 over the key; empty for an unconfigured key.</summary>
     public static string Of(string? valueApiKey)
         => string.IsNullOrWhiteSpace(valueApiKey)
@@ -74,71 +70,69 @@ public static class AzoaValueKeyFingerprint
             : Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(valueApiKey.Trim())))[..12].ToLowerInvariant();
 }
 
+/// <summary>The running value key's fingerprint; the key itself is not retained.</summary>
+public sealed class AzoaValueKeyIdentity : IAzoaValueKeyIdentity
+{
+    public AzoaValueKeyIdentity(string? valueApiKey)
+    {
+        Fingerprint = AzoaValueKeyFingerprint.Of(valueApiKey);
+    }
+
+    /// <inheritdoc/>
+    public string Fingerprint { get; }
+}
+
 /// <summary>
-/// Boot check for ledger P6-03 (receipts are scoped to the admitting API key): logs the value-key
-/// fingerprint, the admission-proof mode and how many settlements are open, and raises Critical when the
-/// key no longer matches its pinned fingerprint while any is open. See Implementations/AGENTS.md §Node proof.
+/// Boot check for ledger P6-03 (receipts are scoped to the admitting API key): logs the value-key fingerprint, the
+/// admission-proof mode and how many open settlements the per-row guard blocks, Critical when any. See Implementations/AGENTS.md §Node proof.
 /// </summary>
 public sealed class AzoaExchangeProofBootCheck : BackgroundService
 {
     private readonly IServiceScopeFactory _scopeFactory;
     private readonly ExchangeAdmissionPolicy _admission;
     private readonly string _fingerprint;
-    private readonly string? _pinnedFingerprint;
     private readonly ILogger<AzoaExchangeProofBootCheck> _logger;
 
     public AzoaExchangeProofBootCheck(
         IServiceScopeFactory scopeFactory,
         ExchangeAdmissionPolicy admission,
         string fingerprint,
-        string? pinnedFingerprint,
         ILogger<AzoaExchangeProofBootCheck> logger)
     {
         _scopeFactory = scopeFactory;
         _admission = admission;
         _fingerprint = fingerprint;
-        _pinnedFingerprint = string.IsNullOrWhiteSpace(pinnedFingerprint) ? null : pinnedFingerprint.Trim().ToLowerInvariant();
         _logger = logger;
     }
 
-    /// <summary>Settlements whose next step may read a receipt by key and trust a NOT_FOUND.</summary>
-    public static async Task<int> CountOpenAsync(ArdaNovaDbContext context, CancellationToken ct)
-        => await context.EconomicSettlements.CountAsync(
-            item => item.status == EconomicSettlementStatus.PENDING_DISPATCH
-                || item.status == EconomicSettlementStatus.AWAITING_RECONCILIATION,
-            ct);
-
-    /// <summary>The verdict, separate from I/O so it is testable: null when there is nothing to say loudly.</summary>
-    public static string? Mismatch(string fingerprint, string? pinnedFingerprint, int openSettlements)
-        => pinnedFingerprint is not null
-            && !string.Equals(fingerprint, pinnedFingerprint, StringComparison.Ordinal)
-            && openSettlements > 0
-                ? $"The AZOA value key (fingerprint {fingerprint}) does not match {AzoaValueKeyFingerprint.PinPath} "
-                    + $"({pinnedFingerprint}) while {openSettlements} settlement(s) are open. Receipts are scoped to the "
-                    + "admitting key (P6-03): under a rotated key the node answers NOT_FOUND for exchanges that exist, "
-                    + "which the outbox and the void trust as proof nothing was taken. Restore the previous key until "
-                    + "no settlement is open, then rotate and re-pin."
-                : null;
+    /// <summary>The verdict, separate from I/O so it is testable: null when no open row is blocked.</summary>
+    public static string? Blocked(string fingerprint, ValueKeyBlockedRows blocked)
+        => blocked.Total > 0
+            ? $"The AZOA value key now running (fingerprint {fingerprint}) is not the key {blocked.Mismatched} open settlement(s) "
+                + $"were stamped under, and {blocked.Unproven} open settlement(s) carry no stamp. Receipts are scoped to the "
+                + "admitting key (P6-03), so those settlements are BLOCKED: nothing is sent or read for them. Restore the previous "
+                + "key until they complete, then rotate (RUNBOOK: rotating the AZOA value key)."
+            : null;
 
     protected override async Task ExecuteAsync(CancellationToken stoppingToken)
     {
         try
         {
             await using var scope = _scopeFactory.CreateAsyncScope();
-            var context = scope.ServiceProvider.GetRequiredService<ArdaNovaDbContext>();
-            var open = await CountOpenAsync(context, stoppingToken);
+            var guard = scope.ServiceProvider.GetRequiredService<ISettlementValueKeyGuard>();
+            var blocked = await guard.CountBlockedAsync(stoppingToken);
 
             _logger.LogInformation(
-                "AZOA value key fingerprint {Fingerprint}; {OpenSettlements} settlement(s) open. Never rotate the value "
-                + "key while any is open (P6-03). Exchange admission: Admit-Before = send stamp + {AdmitSeconds}s; a NOT_FOUND "
+                "AZOA value key fingerprint {Fingerprint}; {BlockedSettlements} open settlement(s) blocked by key mismatch. "
+                + "Exchange admission: Admit-Before = send stamp + {AdmitSeconds}s; a NOT_FOUND "
                 + "is proof {ProofSeconds}s after the latest send ONLY when node enforcement is attested: {NodeEnforces}.",
                 _fingerprint,
-                open,
+                blocked.Total,
                 _admission.AdmitWindow.TotalSeconds,
                 _admission.QuietWindow.TotalSeconds,
                 _admission.NodeEnforcesAdmitBefore);
 
-            if (Mismatch(_fingerprint, _pinnedFingerprint, open) is { } problem)
+            if (Blocked(_fingerprint, blocked) is { } problem)
                 _logger.LogCritical("{Problem}", problem);
         }
         catch (OperationCanceledException) when (stoppingToken.IsCancellationRequested)
@@ -152,9 +146,11 @@ public sealed class AzoaExchangeProofBootCheck : BackgroundService
     }
 }
 
-/// <summary>Registration: one call registers the validated admission policy and the P6-03 boot check.</summary>
+/// <summary>Registration: one call registers the validated admission policy, the running key's identity and the P6-03 boot check.</summary>
 public static class AzoaExchangeProofRegistration
 {
+    public const int MinimumKeyLengthToLogFingerprint = 32;
+
     public static IServiceCollection AddAzoaExchangeProof(
         this IServiceCollection services,
         IConfiguration configuration,
@@ -162,16 +158,21 @@ public static class AzoaExchangeProofRegistration
     {
         var admission = AzoaExchangeAdmissionSettings.FromConfiguration(configuration);
         services.AddSingleton(admission);
+        // Registered even with no key (empty fingerprint): a stamped row then reads as a mismatch, never as unguarded.
+        var identity = new AzoaValueKeyIdentity(valueApiKey);
+        services.AddSingleton<IAzoaValueKeyIdentity>(identity);
+        services.AddScoped<ISettlementValueKeyGuard, SettlementValueKeyGuard>();
 
         if (!string.IsNullOrWhiteSpace(valueApiKey))
         {
-            var fingerprint = AzoaValueKeyFingerprint.Of(valueApiKey);
-            var pinned = configuration[AzoaValueKeyFingerprint.PinPath];
+            // A short dev key could be brute-forced from its digest, so the fingerprint is logged only for a key of real length.
+            var loggedFingerprint = valueApiKey.Trim().Length >= MinimumKeyLengthToLogFingerprint
+                ? identity.Fingerprint
+                : "withheld: key shorter than " + MinimumKeyLengthToLogFingerprint + " characters";
             services.AddHostedService(provider => new AzoaExchangeProofBootCheck(
                 provider.GetRequiredService<IServiceScopeFactory>(),
                 admission,
-                fingerprint,
-                pinned,
+                loggedFingerprint,
                 provider.GetRequiredService<ILogger<AzoaExchangeProofBootCheck>>()));
         }
 

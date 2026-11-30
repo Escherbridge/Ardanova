@@ -35,6 +35,16 @@ public static class EconomicSettlementFailureCodes
     /// </summary>
     public const string AdmissionDeadlinePassed = "AZOA_ADMISSION_DEADLINE_PASSED";
 
+    /// <summary>The row was stamped under another AZOA value key than the one running; nothing was sent or read for it.</summary>
+    public const string ValueKeyMismatch = "AZOA_VALUE_KEY_MISMATCH";
+
+    /// <summary>The row carries no value-key stamp (it predates stamping), so no key can be shown to have sent it.</summary>
+    public const string ValueKeyUnproven = "AZOA_VALUE_KEY_UNPROVEN";
+
+    /// <summary>True for the two refusals of the per-row value-key guard.</summary>
+    public static bool IsValueKeyBlock(string? code)
+        => code is ValueKeyMismatch or ValueKeyUnproven;
+
     /// <summary>True for the bookkeeping-only reconciliation outcomes that must not spend a dispatch attempt.</summary>
     public static bool IsNoEffectBookkeeping(string? code)
         => code is ExchangeNeverLanded or ExchangeAbsenceUnsettled;
@@ -328,6 +338,9 @@ public sealed class EconomicOutboxDispatchService : IEconomicOutboxDispatchServi
             return (renewed, AcceptedDecision(now, receipt), now);
         }
 
+        if (EconomicSettlementFailureCodes.IsValueKeyBlock(receipt.Code))
+            return (renewed, ValueKeyBlocked(renewed, now, receipt), now);
+
         if (receipt is not { Outcome: AzoaSettlementGatewayOutcome.Retry, Code: EconomicSettlementFailureCodes.ExchangeNeverLanded })
             return (renewed, ClosingUnproven(renewed, now, receipt, ReceiptUnreadable), now);
 
@@ -614,6 +627,10 @@ public sealed class EconomicOutboxDispatchService : IEconomicOutboxDispatchServi
                 null);
         }
 
+        // Before every ceiling and reopen rule: a key block sent and read nothing, so none of them may fire on it.
+        if (EconomicSettlementFailureCodes.IsValueKeyBlock(result.Code))
+            return ValueKeyBlocked(lease, now, result);
+
         if (result.Outcome == AzoaSettlementGatewayOutcome.Unknown
             || (result.Outcome == AzoaSettlementGatewayOutcome.Accepted
                 && string.IsNullOrWhiteSpace(result.OperationId)))
@@ -727,6 +744,41 @@ public sealed class EconomicOutboxDispatchService : IEconomicOutboxDispatchServi
                 EconomicSettlementFailureCodes.ExchangeNeverLanded,
                 result.Detail ?? "The node holds no operation for this settlement, so it may be dispatched again."),
             null);
+    }
+
+    /// <summary>
+    /// The row's value key is not the running one (or is unproven): nothing was sent or read. It stays where it was, is
+    /// re-checked hourly (a restored key resumes it), spends no attempt, and an operator is told every cycle.
+    /// </summary>
+    private EconomicOutboxDecision ValueKeyBlocked(
+        EconomicOutboxLease lease,
+        DateTime now,
+        AzoaSettlementGatewayResult result)
+    {
+        _logger?.LogCritical(
+            "Economic settlement {SettlementId} (outbox {OutboxId}) was BLOCKED by the value-key guard ({Code}): nothing was "
+            + "sent and no receipt was read. Restore the key it was stamped under; do not re-send or refund by hand.",
+            lease.SettlementId,
+            lease.OutboxId,
+            result.Code);
+
+        return new EconomicOutboxDecision(
+            new EconomicOutboxFinalization(
+                EconomicOutboxRecordedOutcome.Retry,
+                now.Add(CeilingBackoff),
+                null,
+                null,
+                null,
+                result.Code,
+                result.Detail),
+            Alert(
+                lease,
+                EconomicOperatorAlertCodes.ValueKeyBlocked,
+                OperatorAlertSeverity.Critical,
+                result.Code,
+                $"Blocked, not sent: {result.Detail}",
+                "Restore the AZOA value key this settlement was stamped under; it then resumes by itself on the next hourly "
+                + "check. Do NOT re-send, refund or edit the row by hand (RUNBOOK: rotating the AZOA value key)."));
     }
 
     /// <summary>Parks a settlement whose receipt kept reading 404 across every allowed reopen.</summary>

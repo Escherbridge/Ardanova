@@ -1224,6 +1224,9 @@ public sealed class FundingIntentService : IFundingIntentService
         // economic effect, which is why a poll may make it and a dispatch may not.
         intent.settlementAttemptCount += 1;
         var outcome = await _settlementGateway.ReconcileAsync(BuildSettlementRequest(intent), ct);
+        // A read the value-key guard refused asked the node nothing, so it spends no attempt.
+        if (EconomicSettlementFailureCodes.IsValueKeyBlock(outcome.Code))
+            intent.settlementAttemptCount -= 1;
         if (outcome.Outcome != AzoaSettlementGatewayOutcome.Accepted)
         {
             intent.updatedAt = DateTime.UtcNow;
@@ -1543,6 +1546,8 @@ public sealed class FundingIntentService : IFundingIntentService
     {
         intent.settlementAttemptCount += 1;
         var (verdict, receipt) = await ReadNodeReceiptAsync(intent, settlement, outbox, ct);
+        if (EconomicSettlementFailureCodes.IsValueKeyBlock(receipt.Code))
+            intent.settlementAttemptCount -= 1;
         return verdict == NodeReceipt.Landed
             ? await CompleteAsync(intent, settlement, outbox, config, project, receipt, ct)
             : await FollowPendingAsync(intent, project, receipt.Code, ct);

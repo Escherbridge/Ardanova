@@ -11,10 +11,12 @@ using Microsoft.EntityFrameworkCore;
 public sealed class EconomicOutboxLeaseStore : IEconomicOutboxLeaseStore
 {
     private readonly ArdaNovaDbContext _context;
+    private readonly IAzoaValueKeyIdentity _valueKey;
 
-    public EconomicOutboxLeaseStore(ArdaNovaDbContext context)
+    public EconomicOutboxLeaseStore(ArdaNovaDbContext context, IAzoaValueKeyIdentity valueKey)
     {
         _context = context;
+        _valueKey = valueKey;
     }
 
     /// <inheritdoc/>
@@ -48,6 +50,17 @@ public sealed class EconomicOutboxLeaseStore : IEconomicOutboxLeaseStore
             ? candidateLastAttemptAt
             : null;
 
+        // Intent-first stamp (§Value-key guard): only a row nothing ever tried takes the running key; a row with an earlier
+        // attempt and no stamp is legacy and stays unstamped, so the gateway refuses it as unproven.
+        var currentKey = _valueKey.Fingerprint;
+        var settlementStamp = candidateSettlement.valueKeyFingerprint;
+        var firstSend = kind == EconomicOutboxClaimKind.Dispatch
+            && candidateLastAttemptAt is null
+            && candidate.attemptCount == 0
+            && candidateSettlement.submittedAt is null
+            && candidateSettlement.sendStartedAt is null;
+        var settlementStampToWrite = settlementStamp is null && firstSend && currentKey.Length > 0 ? currentKey : null;
+
         var claimedInTransaction = await InOneTransactionAsync("economic_outbox_claim", async () =>
         {
             var claimed = await EligibleOutboxes(kind, now)
@@ -63,6 +76,36 @@ public sealed class EconomicOutboxLeaseStore : IEconomicOutboxLeaseStore
                     .SetProperty(item => item.updatedAt, now), ct);
             if (claimed != 1)
                 return false;
+
+            if (settlementStampToWrite is not null)
+            {
+                await _context.EconomicSettlements
+                    .Where(item => item.id == candidateSettlement.id
+                        && item.valueKeyFingerprint == null
+                        && item.submittedAt == null
+                        && item.sendStartedAt == null)
+                    .ExecuteUpdateAsync(setters => setters
+                        .SetProperty(item => item.valueKeyFingerprint, settlementStampToWrite), ct);
+            }
+
+            // The outbox stamp FOLLOWS the settlement's stamp in SQL, never the running key: a racing claim that lost the
+            // settlement stamp to another key must not stamp the outbox with its own.
+            await _context.Database.ExecuteSqlInterpolatedAsync(
+                $"""
+                UPDATE "EconomicOutbox" AS outbox SET "valueKeyFingerprint" = settlement."valueKeyFingerprint"
+                FROM "EconomicSettlement" AS settlement
+                WHERE settlement.id = outbox."settlementId" AND outbox.id = {candidate.id}
+                  AND outbox."valueKeyFingerprint" IS NULL AND settlement."valueKeyFingerprint" IS NOT NULL
+                """, ct);
+
+            if (kind == EconomicOutboxClaimKind.Dispatch && currentKey.Length > 0)
+            {
+                // Before the outbound call, and only for a row the running key owns; no version bump (a fact about the past).
+                await _context.EconomicSettlements
+                    .Where(item => item.id == candidateSettlement.id && item.valueKeyFingerprint == currentKey)
+                    .ExecuteUpdateAsync(setters => setters
+                        .SetProperty(item => item.sendStartedAt, now), ct);
+            }
 
             if (unansweredSendAt is { } sentAt)
             {
@@ -168,9 +211,11 @@ public sealed class EconomicOutboxLeaseStore : IEconomicOutboxLeaseStore
             && finalization.FailureCode == EconomicSettlementFailureCodes.ExchangeNeverLanded;
         // A receipt read that proved (or is waiting to prove) no effect is bookkeeping, not a
         // dispatch, so it hands back the attempt its own claim took (see AGENTS.md, "No-effect reopen").
+        // A value-key block sent and read nothing on either claim kind, so it never spends an attempt toward a ceiling.
         var refundsAttempt = finalization.Outcome == EconomicOutboxRecordedOutcome.Retry
-            && lease.ClaimKind == EconomicOutboxClaimKind.Reconciliation
-            && EconomicSettlementFailureCodes.IsNoEffectBookkeeping(finalization.FailureCode);
+            && ((lease.ClaimKind == EconomicOutboxClaimKind.Reconciliation
+                    && EconomicSettlementFailureCodes.IsNoEffectBookkeeping(finalization.FailureCode))
+                || EconomicSettlementFailureCodes.IsValueKeyBlock(finalization.FailureCode));
         var attemptRefund = refundsAttempt ? 1 : 0;
         var outboxFailureDetail = EconomicOutboxReopenLedger.Stamp(
             finalization.FailureDetail,
@@ -294,14 +339,33 @@ public sealed class EconomicOutboxLeaseStore : IEconomicOutboxLeaseStore
     {
         // submittedAt is the durable "a send may start now" stamp, written BEFORE the send exists, so a
         // lost answer still leaves the instant a receipt 404 is measured from (Implementations/AGENTS.md §Node proof).
-        var released = await _context.EconomicSettlements
-            .Where(item => item.id == settlementId && item.status == EconomicSettlementStatus.AUTHORIZED)
-            .ExecuteUpdateAsync(setters => setters
-                .SetProperty(item => item.status, EconomicSettlementStatus.PENDING_DISPATCH)
-                .SetProperty(item => item.submittedAt, now)
-                .SetProperty(item => item.updatedAt, now)
-                .SetProperty(item => item.version, item => item.version + 1), ct);
-        return released == 1;
+        // The stamp and sendStartedAt are written in the same statement, so no send can start unstamped.
+        var currentKey = _valueKey.Fingerprint.Length > 0 ? _valueKey.Fingerprint : null;
+        return await InOneTransactionAsync("economic_outbox_release", async () =>
+        {
+            var released = await _context.EconomicSettlements
+                .Where(item => item.id == settlementId && item.status == EconomicSettlementStatus.AUTHORIZED)
+                .ExecuteUpdateAsync(setters => setters
+                    .SetProperty(item => item.status, EconomicSettlementStatus.PENDING_DISPATCH)
+                    .SetProperty(item => item.valueKeyFingerprint, item => item.valueKeyFingerprint ?? currentKey)
+                    .SetProperty(item => item.sendStartedAt, now)
+                    .SetProperty(item => item.submittedAt, now)
+                    .SetProperty(item => item.updatedAt, now)
+                    .SetProperty(item => item.version, item => item.version + 1), ct);
+            if (released != 1)
+                return false;
+
+            var stamp = await _context.EconomicSettlements
+                .AsNoTracking()
+                .Where(item => item.id == settlementId)
+                .Select(item => item.valueKeyFingerprint)
+                .SingleAsync(ct);
+            await _context.EconomicOutboxes
+                .Where(item => item.settlementId == settlementId && item.valueKeyFingerprint == null)
+                .ExecuteUpdateAsync(setters => setters
+                    .SetProperty(item => item.valueKeyFingerprint, stamp), ct);
+            return true;
+        }, ct);
     }
 
     /// <inheritdoc/>

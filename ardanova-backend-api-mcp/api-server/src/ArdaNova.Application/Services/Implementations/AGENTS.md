@@ -332,10 +332,10 @@ An exchange that never landed debited nobody, so its close alert says to refund 
 **P6-03: never rotate the value key while a settlement is open.** Receipts are scoped to the calling API
 key (the node's `ForRequest(tenant, apiKeyId, key)`), so after a value-key rotation a receipt read is a
 typed NOT_FOUND for an exchange that exists - and this section, the outbox reopen and the worker's close
-now all trust a NOT_FOUND. Precondition until P6-03 (tenant-scoped receipt reads) closes: rotate only
-when no settlement is PENDING_DISPATCH or AWAITING_RECONCILIATION. `AzoaExchangeProofBootCheck` logs the
-key's fingerprint and the open count at boot, and logs Critical when `Azoa:ValueKeyFingerprint` is pinned
-and no longer matches while any is open.
+now all trust a NOT_FOUND. The system enforces the rule per row: every settlement and outbox row carries the
+fingerprint of the key it was prepared under (`valueKeyFingerprint`), and `AzoaSettlementGateway` refuses to send or
+read a receipt for a row whose stamp is not the running key's (`Infrastructure/Outbox/AGENTS.md` §Value-key guard).
+`AzoaExchangeProofBootCheck` logs the fingerprint and the number of open rows the guard blocks, Critical when any.
 
 **The one exemption: released-and-proven-unsent within THIS call.** `DispatchJustReleasedAsync` runs
 only right after this call's own release. The gateway raises a readiness refusal before it sends, no

@@ -194,6 +194,7 @@ app.MapGet("/ready", async (
     IFundingSettlementReadiness fundingSettlementReadiness,
     IAzoaCustodialAccountGateway custodialAccountGateway,
     ISettlementOutboxRuntimeCapability outboxRuntime,
+    ISettlementValueKeyGuard valueKeyGuard,
     AlgorandProviderCapabilities algorandCapabilities,
     ReadinessSummaryCache summaryCache,
     HttpContext httpContext,
@@ -306,6 +307,7 @@ app.MapGet("/ready", async (
     var releaseSchemaReady = false;
     var requiredMigrationReady = false;
     MigrationState? migrationState = null;
+    ValueKeyBlockedRows? valueKeyBlocked = null;
     try
     {
         using var timeout = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
@@ -316,6 +318,8 @@ app.MapGet("/ready", async (
             releaseSchemaReady = await ReleaseSchemaReadiness.CheckAsync(dbContext, timeout.Token);
             requiredMigrationReady = await RequiredMigrationReadiness.CheckAsync(dbContext, timeout.Token);
             migrationState = await ReadMigrationStateAsync(dbContext, timeout.Token);
+            // Informational: a blocked row never fails readiness, or a restart to restore the old key could not deploy.
+            valueKeyBlocked = await valueKeyGuard.CountBlockedAsync(timeout.Token);
         }
     }
     catch (Exception) when (!cancellationToken.IsCancellationRequested)
@@ -352,6 +356,9 @@ app.MapGet("/ready", async (
             migrations = migrationState is null
                 ? new { known = false, applied = 0, unfinished = 0 }
                 : new { known = true, applied = migrationState.Applied, unfinished = migrationState.Unfinished },
+            valueKey = valueKeyBlocked is null
+                ? new { known = false, blockedRows = 0, mismatched = 0, unproven = 0 }
+                : new { known = true, blockedRows = valueKeyBlocked.Total, mismatched = valueKeyBlocked.Mismatched, unproven = valueKeyBlocked.Unproven },
             azoa = new
             {
                 enabled = azoaEnabled,

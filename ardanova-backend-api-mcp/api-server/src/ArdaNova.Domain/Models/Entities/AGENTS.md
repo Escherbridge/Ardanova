@@ -437,4 +437,5 @@ its own, and leaves the hot `User` row (which EF selects everywhere) unchanged.
 `EconomicOutbox.valueKeyFingerprint` (12 chars) records which AZOA value key a dispatch used, so a key
 rotation with an open settlement can be detected (G-10). Null on rows dispatched before it existed.
 `EconomicSettlement` carries the same `valueKeyFingerprint` plus `sendStartedAt`, because the dispatch
-claim (outbox) and the node send are separate transactions.
+claim (outbox) and the node send are separate transactions. Written by `EconomicOutboxLeaseStore`, enforced by
+`SettlementValueKeyGuard` (`Infrastructure/Outbox/AGENTS.md` §Value-key guard).
