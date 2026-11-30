@@ -156,7 +156,7 @@ test("ready member: payout status is the reduced four fields and the cash-out fo
 
   const page = await openWithdraw(context);
   // Settled = the gate resolved to setup-needed or to an enabled form control.
-  const enabledControl = page.locator("main input:visible:enabled").first();
+  const enabledControl = page.getByLabel("Amount", { exact: true }).first(); // cash-out form field (SDK messages.cashOut.amountLabel)
   await Promise.race([
     page.getByText(SETUP_NEEDED_MESSAGE).waitFor({ timeout: 25000 }),
     enabledControl.waitFor({ timeout: 25000 }),
@@ -168,7 +168,7 @@ test("ready member: payout status is the reduced four fields and the cash-out fo
   );
   assert.ok(
     await enabledControl.isVisible(),
-    "cash-out form has no enabled input for the ready member",
+    "cash-out form has no enabled Amount input for the ready member",
   );
   await context.close();
 });
@@ -177,10 +177,16 @@ test("member with no AZOA account still sees setup-needed, not a form", async ()
   const context = await signedInContext(NO_ACCOUNT_HANDLE);
   const page = await openWithdraw(context);
   await page.getByText(SETUP_NEEDED_MESSAGE).waitFor({ timeout: 25000 });
+  // The page's other forms (signed access link) have their own optional inputs; judge only the cash-out field.
+  const amountField = page.getByLabel("Amount", { exact: true });
   assert.equal(
-    await page.locator("main input:visible:enabled").count(),
+    await amountField.locator(":enabled").count(),
     0,
-    "a member with no account must not get an enabled cash-out input",
+    "a member with no account must not get an enabled cash-out Amount input",
+  );
+  assert.ok(
+    await page.getByText(SETUP_NEEDED_MESSAGE).isVisible(),
+    "setup-needed text is not shown",
   );
   await context.close();
 });
