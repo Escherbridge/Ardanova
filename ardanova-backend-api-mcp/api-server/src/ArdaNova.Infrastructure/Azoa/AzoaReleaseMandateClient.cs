@@ -745,35 +745,63 @@ public sealed class EfReleaseMandateStore(ArdaNovaDbContext context, IOptions<Az
         return true;
     }
 
+    private const string RearmedOutcome = "REARMED";
+    private const string RefusedOutcome = "REFUSED";
+    private static readonly TimeSpan RearmWindow = TimeSpan.FromHours(24);
+
     /// <inheritdoc />
     public async Task<ReleaseMandateRearm> RearmAsync(string allocationId, IReadOnlyCollection<string> acknowledgedMandateIds,
-        string acknowledgedByUserId, string reason, DateTimeOffset now, string? windowHoldId = null, CancellationToken ct = default)
+        string? acknowledgedByUserId, string? reason, DateTimeOffset now, int maximumRearmsPer24Hours, string? windowHoldId = null, CancellationToken ct = default)
     {
         var at = now.UtcDateTime;
         await using var transaction = await context.Database.BeginTransactionAsync(ct);
+        // The row lock serialises re-arms of one allocation: the cap count below is read after it and committed with the new event.
         await LockAsync(allocationId, ct);
         var row = await context.TokenAllocations.AsNoTracking().Where(item => item.id == allocationId)
             .Select(item => new { item.workerHoldState, item.workerHoldId }).SingleOrDefaultAsync(ct);
-        if (row?.workerHoldState != ReleaseMandateStates.NeedsReview)
-            return new(false, ReleaseMandateRearm.NotInReview);
-        // The caller named a window: refuse when the allocation has moved on to another one.
-        if (windowHoldId is not null && !string.Equals(row.workerHoldId, windowHoldId, StringComparison.Ordinal))
-            return new(false, ReleaseMandateRearm.WindowMismatch);
-        if (!await context.Users.AnyAsync(user => user.id == acknowledgedByUserId, ct))
-            return new(false, ReleaseMandateRearm.AcknowledgerRequired);
-
+        var actorKnown = !string.IsNullOrWhiteSpace(acknowledgedByUserId) && await context.Users.AnyAsync(user => user.id == acknowledgedByUserId, ct);
         var ids = acknowledgedMandateIds.Where(id => !string.IsNullOrWhiteSpace(id)).Distinct(StringComparer.Ordinal).ToList();
-        var known = await context.ReleaseMandateAcknowledgements.AsNoTracking().Where(item => ids.Contains(item.mandateId))
-            .Select(item => new { item.mandateId, item.tokenAllocationId }).ToListAsync(ct);
-        // An id acknowledged under another allocation is a mistake to surface, not skip.
-        if (known.Any(item => item.tokenAllocationId != allocationId))
-            return new(false, ReleaseMandateRearm.AcknowledgedElsewhere);
-        foreach (var id in ids.Except(known.Select(item => item.mandateId)))
-            context.ReleaseMandateAcknowledgements.Add(new ReleaseMandateAcknowledgement
-            {
-                id = Guid.NewGuid().ToString("N"), tokenAllocationId = allocationId, mandateId = id,
-                acknowledgedByUserId = acknowledgedByUserId, acknowledgedAt = at, note = reason,
-            });
+
+        string? refusal = null;
+        if (row?.workerHoldState != ReleaseMandateStates.NeedsReview)
+            refusal = ReleaseMandateRearm.NotInReview;
+        // The caller named a window: refuse when the allocation has moved on to another one.
+        else if (windowHoldId is not null && !string.Equals(row.workerHoldId, windowHoldId, StringComparison.Ordinal))
+            refusal = ReleaseMandateRearm.WindowMismatch;
+        else if (!actorKnown)
+            refusal = ReleaseMandateRearm.AcknowledgerRequired;
+        else if (await context.ReleaseMandateRearmEvents.CountAsync(item => item.tokenAllocationId == allocationId && item.holdId == row.workerHoldId
+                     && item.outcome == RearmedOutcome && item.createdAt > at - RearmWindow, ct) >= maximumRearmsPer24Hours)
+            refusal = ReleaseMandateRearm.RearmLimitReached;
+
+        List<ReleaseMandateAcknowledgement> fresh = [];
+        if (refusal is null)
+        {
+            var known = await context.ReleaseMandateAcknowledgements.AsNoTracking().Where(item => ids.Contains(item.mandateId))
+                .Select(item => new { item.mandateId, item.tokenAllocationId }).ToListAsync(ct);
+            // An id acknowledged under another allocation is a mistake to surface, not skip.
+            if (known.Any(item => item.tokenAllocationId != allocationId))
+                refusal = ReleaseMandateRearm.AcknowledgedElsewhere;
+            else
+                fresh = ids.Except(known.Select(item => item.mandateId)).Select(id => new ReleaseMandateAcknowledgement
+                {
+                    id = Guid.NewGuid().ToString("N"), tokenAllocationId = allocationId, mandateId = id,
+                    acknowledgedByUserId = acknowledgedByUserId!, acknowledgedAt = at, note = reason,
+                }).ToList();
+        }
+
+        if (refusal is not null)
+        {
+            // A refused request changes nothing else, but its event commits.
+            context.ReleaseMandateRearmEvents.Add(NewRearmEvent(allocationId, windowHoldId, actorKnown ? acknowledgedByUserId : null, reason, ids, RefusedOutcome, ReleaseMandateRearm.CodeFor(refusal), at));
+            await context.SaveChangesAsync(ct);
+            await transaction.CommitAsync(ct);
+            return new(false, refusal);
+        }
+
+        // The accepted event is saved with the acknowledgements and committed with the reset below: no re-arm without its event.
+        context.ReleaseMandateAcknowledgements.AddRange(fresh);
+        context.ReleaseMandateRearmEvents.Add(NewRearmEvent(allocationId, row!.workerHoldId, acknowledgedByUserId, reason, ids, RearmedOutcome, null, at));
         await context.SaveChangesAsync(ct);
 
         // Only this allocation's current window, and only while it is in review: an older window's RELEASED row is never touched.
@@ -796,7 +824,31 @@ public sealed class EfReleaseMandateStore(ArdaNovaDbContext context, IOptions<Az
     }
 
     /// <inheritdoc />
-    public async Task<IReadOnlyList<ReleaseMandateReviewRow>> ListReviewAsync(int maximumAttempts, int limit, CancellationToken ct = default)
+    public async Task RecordRearmRefusalAsync(string allocationId, IReadOnlyCollection<string>? mandateIds, string? actorUserId, string? reason,
+        string? windowHoldId, string refusal, DateTimeOffset now, CancellationToken ct = default)
+    {
+        var actorKnown = !string.IsNullOrWhiteSpace(actorUserId) && await context.Users.AnyAsync(user => user.id == actorUserId, ct);
+        context.ReleaseMandateRearmEvents.Add(NewRearmEvent(allocationId, windowHoldId, actorKnown ? actorUserId : null, reason,
+            mandateIds ?? [], RefusedOutcome, ReleaseMandateRearm.CodeFor(refusal), now.UtcDateTime));
+        await context.SaveChangesAsync(ct);
+    }
+
+    // Append-only audit row; ids and reason are clipped to the request bounds so a refused oversized request cannot store unbounded text.
+    private static ReleaseMandateRearmEvent NewRearmEvent(string allocationId, string? holdId, string? actorUserId, string? reason,
+        IEnumerable<string> mandateIds, string outcome, string? refusalCode, DateTime at)
+    {
+        static string Clip(string value, int length) => value.Length <= length ? value : value[..length];
+        return new ReleaseMandateRearmEvent
+        {
+            id = Guid.NewGuid().ToString("N"), tokenAllocationId = allocationId, holdId = holdId is null ? null : Clip(holdId, 200),
+            actorUserId = actorUserId, reason = reason is null ? null : Clip(reason, ReleaseMandateRearm.MaximumReasonLength),
+            mandateIdsJson = JsonSerializer.Serialize(mandateIds.Take(ReleaseMandateRearm.MaximumMandateIds).Select(id => Clip(id, ReleaseMandateRearm.MaximumMandateIdLength))),
+            outcome = outcome, refusalCode = refusalCode, createdAt = at,
+        };
+    }
+
+    /// <inheritdoc />
+    public async Task<IReadOnlyList<ReleaseMandateReviewRow>> ListReviewAsync(int maximumAttempts, int limit, DateTimeOffset now, CancellationToken ct = default)
     {
         var rows = await (
             from attempt in context.ReleaseMandateAttempts.AsNoTracking()
@@ -810,10 +862,25 @@ public sealed class EfReleaseMandateStore(ArdaNovaDbContext context, IOptions<Az
                 attempt.tokenAllocationId, attempt.holdId, attempt.state, attempt.attemptCount, attempt.failureCode, attempt.lastFailureMessage,
                 attempt.mandateId, attempt.nextAttemptAt, attempt.updatedAt, allocation.workerHoldState,
             }).Take(limit).ToListAsync(ct);
+
+        // Two grouped reads for the whole page, not one per row.
+        var allocationIds = rows.Select(row => row.tokenAllocationId).Distinct().ToList();
+        var since = now.UtcDateTime - RearmWindow;
+        var accepted = context.ReleaseMandateRearmEvents.AsNoTracking().Where(item => allocationIds.Contains(item.tokenAllocationId) && item.outcome == RearmedOutcome);
+        var counts = (await accepted.Where(item => item.createdAt > since).GroupBy(item => new { item.tokenAllocationId, item.holdId })
+            .Select(group => new { group.Key.tokenAllocationId, group.Key.holdId, Count = group.Count() }).ToListAsync(ct))
+            .ToDictionary(item => (item.tokenAllocationId, item.holdId), item => item.Count);
+        var latest = (await accepted.GroupBy(item => new { item.tokenAllocationId, item.holdId })
+            .Select(group => group.OrderByDescending(item => item.createdAt).First()).ToListAsync(ct))
+            .ToDictionary(item => (item.tokenAllocationId, item.holdId));
+
         return rows.Select(row => new ReleaseMandateReviewRow(row.tokenAllocationId, row.holdId, row.state.ToString(), row.workerHoldState,
             row.attemptCount, row.failureCode, row.lastFailureMessage, row.mandateId,
             row.nextAttemptAt is { } next ? AsUtc(next) : null, AsUtc(row.updatedAt),
-            ReadOnlyReconcile: row.state != ReleaseMandateAttemptState.NEEDS_REVIEW)).ToList();
+            ReadOnlyReconcile: row.state != ReleaseMandateAttemptState.NEEDS_REVIEW,
+            RearmsLast24Hours: counts.GetValueOrDefault((row.tokenAllocationId, (string?)row.holdId)),
+            LastRearm: latest.TryGetValue((row.tokenAllocationId, (string?)row.holdId), out var last)
+                ? new ReleaseMandateLastRearm(last.actorUserId, AsUtc(last.createdAt), last.reason) : null)).ToList();
     }
 
     private Task<int> LockAsync(string allocationId, CancellationToken ct)

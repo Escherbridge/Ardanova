@@ -12,8 +12,6 @@ using Microsoft.AspNetCore.Mvc;
 [Authorize(Policy = AuthorizationPolicies.ActorAdministrator)]
 public sealed class AdminReleaseMandatesController(IReleaseMandateService mandates) : ControllerBase
 {
-    private const int MaximumReasonLength = 1000;
-
     /// <summary>Windows in review or past the attempt ceiling, with the code and operator message; also says whether the switch is on.</summary>
     [HttpGet("review")]
     public async Task<IActionResult> Review(CancellationToken ct)
@@ -27,8 +25,10 @@ public sealed class AdminReleaseMandatesController(IReleaseMandateService mandat
             return Unauthorized();
 
         var reason = request?.Reason?.Trim();
-        if (string.IsNullOrWhiteSpace(request?.HoldId) || string.IsNullOrWhiteSpace(reason) || reason.Length > MaximumReasonLength)
-            return BadRequest(new { error = $"The window (holdId) and a reason of 1-{MaximumReasonLength} characters are required." });
+        if (string.IsNullOrWhiteSpace(request?.HoldId) || string.IsNullOrWhiteSpace(reason))
+            return BadRequest(new { error = "The window (holdId) and a reason are required." });
+        if (ReleaseMandateRearm.InputError(request.MandateIds, reason) is { } bounds)
+            return BadRequest(new { error = bounds });
 
         var result = await mandates.RearmAsync(allocationId, request.MandateIds, actorId, reason, request.HoldId.Trim(), ct);
         if (result.Rearmed)
@@ -38,7 +38,8 @@ public sealed class AdminReleaseMandatesController(IReleaseMandateService mandat
         return result.Refusal switch
         {
             ReleaseMandateRearm.SwitchedOff => StatusCode(StatusCodes.Status403Forbidden, body),
-            ReleaseMandateRearm.NotInReview or ReleaseMandateRearm.AcknowledgedElsewhere or ReleaseMandateRearm.WindowMismatch => Conflict(body),
+            ReleaseMandateRearm.NotInReview or ReleaseMandateRearm.AcknowledgedElsewhere or ReleaseMandateRearm.WindowMismatch
+                or ReleaseMandateRearm.RearmLimitReached => Conflict(body),
             _ => BadRequest(body),
         };
     }
