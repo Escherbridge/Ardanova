@@ -15,6 +15,11 @@ import {
 
 import { Button } from "~/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "~/components/ui/card";
+import {
+  PostToFeedControls,
+  afterCreateHref,
+  usePostToFeed,
+} from "~/components/feed/post-to-feed";
 import { api } from "~/trpc/react";
 import type { Guild } from "~/lib/api";
 import { buildSignInHref } from "~/lib/auth-navigation";
@@ -54,9 +59,12 @@ export function GuildForm({ mode, guild }: GuildFormProps) {
 
   const [errors, setErrors] = useState<Record<string, string>>({});
 
+  const postToFeed = usePostToFeed("GUILD");
   const createMutation = api.guild.create.useMutation({
     onSuccess: (data) => {
-      router.push(`/guilds/${data.slug}`);
+      void postToFeed.afterCreate(data.id, () =>
+        router.push(afterCreateHref(`/guilds/${data.slug}`)),
+      );
     },
     onError: (error) => {
       setErrors({ submit: error.message });
@@ -479,12 +487,19 @@ export function GuildForm({ mode, guild }: GuildFormProps) {
             </Card>
           )}
 
+          {mode === "create" ? (
+            <PostToFeedControls
+              state={postToFeed}
+              audienceLine="Visible to whoever can see the guild."
+            />
+          ) : null}
+
           {/* Submit Button */}
           <div className="flex flex-col gap-3 sm:flex-row sm:gap-4">
             <Button
               type="submit"
               className="bg-neon hover:bg-neon/90 flex-1 py-6 font-semibold text-black"
-              disabled={isLoading}
+              disabled={isLoading || postToFeed.stalled}
             >
               {isLoading ? (
                 <>

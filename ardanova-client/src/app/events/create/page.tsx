@@ -26,6 +26,11 @@ import {
   SelectValue,
 } from "~/components/ui/select";
 import { useEnumOptions } from "~/hooks/use-enum";
+import {
+  PostToFeedControls,
+  afterCreateHref,
+  usePostToFeed,
+} from "~/components/feed/post-to-feed";
 import { api } from "~/trpc/react";
 import { toast } from "sonner";
 
@@ -79,10 +84,13 @@ interface EventFormData {
 
 export default function CreateEventPage() {
   const router = useRouter();
+  const postToFeed = usePostToFeed("EVENT");
   const createEvent = api.event.create.useMutation({
-    onSuccess: () => {
+    onSuccess: (event) => {
       toast.success("Event created");
-      router.push("/events");
+      void postToFeed.afterCreate(event.id, () =>
+        router.push(afterCreateHref("/events")),
+      );
     },
     onError: (e) => toast.error(describeMutationError(e, "create the event")),
   });
@@ -640,12 +648,17 @@ export default function CreateEventPage() {
             </Card>
           )}
 
+          <PostToFeedControls
+            state={postToFeed}
+            audienceLine="Visible to whoever can see the event."
+          />
+
           {/* Submit Button */}
           <div className="flex flex-col gap-3 sm:flex-row sm:gap-4">
             <Button
               type="submit"
               className="bg-system text-system-foreground hover:bg-system/90 flex-1 py-6 font-semibold"
-              disabled={isSubmitting}
+              disabled={isSubmitting || postToFeed.stalled}
             >
               {isSubmitting ? (
                 <>

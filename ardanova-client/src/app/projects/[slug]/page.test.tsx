@@ -261,30 +261,6 @@ const benchNote: StreamCard = {
 };
 const WRITTEN = "Raised the east wall today #carpentry";
 
-/** .NET PostDto for the post `POST /api/posts` stored. */
-function storedPost(body: Record<string, unknown> | undefined) {
-  return {
-    id: "post-east-wall",
-    authorId: browser.viewer?.id,
-    projectId: body?.projectId ?? null,
-    guildId: null,
-    type: body?.type ?? "POST",
-    visibility: body?.visibility ?? "PUBLIC",
-    title: null,
-    content: body?.content,
-    metadata: null,
-    hashtags: ["carpentry"],
-    taskId: null,
-    likesCount: 0,
-    commentsCount: 0,
-    sharesCount: 0,
-    viewsCount: 0,
-    isPinned: false,
-    createdAt: NOW,
-    updatedAt: NOW,
-  };
-}
-
 /** The API's state: the project's stream (newest first) and whether the signed-in reader follows the project. */
 const server = {
   stream: [] as StreamCard[],
@@ -328,7 +304,26 @@ function serve() {
       server.following = false;
       return ok({ following: false });
     },
-    "POST /api/posts": ({ body }) => ({ status: 201, body: storedPost(body) }),
+    // feed.publish: the API stores the note and the stream reads it back as a card.
+    "POST /api/feed/items": ({ body }) => {
+      server.stream = [
+        {
+          id: "post-east-wall",
+          postType: "PROJECT_UPDATE",
+          sourceType: null,
+          body: String(body?.content),
+          occurredAt: NOW,
+        },
+        ...server.stream,
+      ];
+      return ok({
+        cardId: "post-east-wall",
+        outcome: "Created",
+        subjectKind: "NOTE",
+        subjectId: null,
+        audience: "PUBLIC",
+      });
+    },
     "GET /api/taxonomy": () => ok([]),
   };
 }
@@ -414,8 +409,11 @@ describe("Project page: the feed is the default tab (SR-03 P3 §1, Lane H)", () 
     await waitFor(() => expect(articles()).toHaveLength(1));
     expect(articles()[0]?.textContent).toContain(legacyUpdate.body);
 
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Post an update" }),
+    );
     const words = await screen.findByRole<HTMLTextAreaElement>("textbox", {
-      name: "What moved?",
+      name: "Your update",
     });
     fireEvent.change(words, { target: { value: WRITTEN } });
     fireEvent.click(button("Post update"));
@@ -424,14 +422,15 @@ describe("Project page: the feed is the default tab (SR-03 P3 §1, Lane H)", () 
     const [published] = articles();
     expect(published?.textContent).toContain(WRITTEN);
     expect(published?.textContent).toContain(people["user-b"]);
-    expect(callsTo("POST", "/api/posts")[0]?.body).toMatchObject({
+    expect(callsTo("POST", "/api/feed/items")[0]?.body).toMatchObject({
+      subjectKind: "NOTE",
       projectId: "project-p",
       content: WRITTEN,
     });
-    // At once: the card came from the publish, not from reading the stream again. The scope names the id, not the slug.
+    // The card is the server's: the stream read the project's first page again. The scope names the id, not the slug.
     expect(
       callsTo("GET", "/api/feed").map((call) => call.query.get("scope")),
-    ).toEqual(["project:project-p"]);
+    ).toEqual(["project:project-p", "project:project-p"]);
     // The composer is the one writer, and a member never reads or sees Follow.
     expect(
       calls.filter((call) =>
@@ -466,7 +465,7 @@ describe("Project page: the feed is the default tab (SR-03 P3 §1, Lane H)", () 
     openProjectPage();
 
     await waitFor(isEnabled("Follow"));
-    expect(screen.queryByRole("textbox", { name: "What moved?" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Post an update" })).toBeNull();
     await waitFor(() => expect(articles()).toHaveLength(2));
     const chips = (label: string) =>
       screen.queryAllByRole("button", { name: `${label} Barn raising` });
@@ -504,7 +503,7 @@ describe("Project page: the feed is the default tab (SR-03 P3 §1, Lane H)", () 
     expect(screen.queryByRole("tab", { name: "Updates" })).toBeNull();
     expect(screen.queryByRole("button", { name: /new update/i })).toBeNull();
     // The creator writes through the composer, and the creator never sees Follow either.
-    await screen.findByRole("textbox", { name: "What moved?" });
+    await screen.findByRole("button", { name: "Post an update" });
     expect(screen.queryByRole("button", { name: "Follow" })).toBeNull();
 
     fireEvent.click(screen.getByRole("tab", { name: "Overview" }));

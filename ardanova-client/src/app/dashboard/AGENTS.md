@@ -8,29 +8,43 @@ Plan: `conductor/tracks/mvp-readiness-loop_20261026/SR-03-PHASE3-PLAN.md` §1, �
 
 ## page.tsx, top to bottom
 
-Main column (≤40rem): `SetupPrompt` (verification nudge, unchanged) → composer → the record notes (below lg only) →
-`FeedStream scope="home"` → the cold-start row where `nextCursor` is null. Rail (lg+ only, sticky): "Your work" (up
-to three open assigned tasks) → the record notes. Final-review M3: below lg the rail used to stack after an infinite
-stream, so its notes were effectively never reached; the rail is now hidden there and the same `RecordNotes`
-(`components/feed/record-notes.tsx`) renders above the stream instead (two placements, one shown per breakpoint).
+Main column (<=40rem): the Feed | Market switch -> in the feed panel: `SetupPrompt` -> `IntroduceYourself` (only when
+`feed.intro().show`) -> the composer (`<section id="compose">`) -> `FeedViews` (tabs + kind chips) -> `FeedStream
+scope="home"` with the "N updated" pill -> the end row. Rail (lg+, sticky): "Your work" -> the record notes. Below lg
+the record notes close the stream (rendered by `renderEnd`) instead of preceding its first card.
 
-The hero, the Discover/Define/Iterate lists, featured projects, the platform-wide proposals/events lists and both
-Studio CTAs ("Open Nova Studio", "Draft with Nova") are gone. Studio is reachable from the sidebar utilities.
+## Views, filters and the URL
 
-## Composer
+`?view=` (all | needs-you | following | mine) and `?kinds=` (comma list of subject kinds) are the state
+(`useFeedFilters`, History API + `useSyncExternalStore`, the same pattern as `?mode=`); both survive reload and the back
+button. Every change is a new `feed.getPage` input, so the infinite query starts at no cursor: a stale cursor against
+a new view or kinds is a 400. Changing the view clears the kinds. The Feed | Market `?mode=` is never touched.
 
-`FieldNoteComposer` is mounted bare with `author` (final join a): its own attach picker offers every project and
-guild the person belongs to (`project.getMyMemberships` / `guild.getMyMemberships`, see
-`components/feed/composer/AGENTS.md` §Attach list), or nothing at all for a plain `POST`. Anyone signed in gets the
-composer; there is no Home-side "Post to" picker.
+Empty copy lives in `FeedEmpty` (page.tsx): All "No posts yet" + "Post an update" (focuses the composer), Needs you
+"Nothing needs you", Following, Mine, and a kind filter "No {kind} here" + "Clear filter".
 
-A just-published post goes first via `leadingCards`. `usePublishedCards` observes the mutation cache for
-`post.create` and `post.update` successes while Home is open (Observer pattern) instead of relying on the composer's
-callback, so it keeps working whatever callback shape the composer ends up with, and it holds the posts in state so
-mutation-cache garbage collection cannot drop them. `post.update` is the composer's "Edit your ask": the edited ask
-sits at the top once (same id), showing the stream's copy, which the composer patched with the new words. The card is `feedCardFromPost` (the composer's own builder) with the
-project or guild looked up in the composer's attach lists, which share its query cache, so a guild note names its
-guild and a joined project names its project without another read.
+## Publishing and the "N updated" pill
+
+Home keeps no cards of its own. After `feed.publish` succeeds the composer calls `onPublishResult`, and Home asks the
+stream to `restartAndReveal(cardId)`: trim the infinite query to its first page, refetch, then focus and scroll to that
+card (or the first). The pill is the same call with no card id. `FeedStream` pins `asOf` to when the first page last
+landed (later than the server's own pin, so the count can only under-report) and polls `feed.newSince` every 60 s and
+on window focus; the stream itself no longer refetches on focus, because that would refresh every loaded page and leave
+the count measured from a stale pin. The pill floats over the stream's top edge in a zero-height live region: nothing
+moves when it appears.
+
+## Rail
+
+"Your work" is `feed.getPage({ view: "needs-you", limit: 3 })`: the top of the Needs-you view, so the two cannot
+disagree. Each row links to its task, project, job post, guild or the events page.
+
+## Introduce yourself
+
+`IntroduceYourself` asks `feed.intro()` (`{ show }`) and renders nothing while that loads or if it fails. Either button
+calls `feed.dismissIntro()` and hides the card; "Write an introduction" first opens the composer on the introduction
+(`requestCompose({ introduction: true })`). The two procedures arrive with the backend lane, so the client reaches
+them through one typed seam (`introduce-yourself.tsx`); on a router without them the answer is NOT_FOUND, read as
+"nothing to show".
 
 ## Hydration (walkthrough W-L3)
 

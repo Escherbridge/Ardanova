@@ -122,7 +122,8 @@ describe("Home hydrates without a mismatch (walkthrough W-L3)", () => {
       .spyOn(Storage.prototype, "getItem")
       .mockReturnValue(null);
     const serverHtml = renderToString(homeTree());
-    expect(serverHtml).toContain('data-prompt="moved"');
+    expect(serverHtml).toContain('id="compose"');
+    expect(serverHtml).toContain("Post an update</button>");
     storedValue.mockReturnValue('{"saved":true}');
 
     const container = document.createElement("div");
@@ -143,6 +144,8 @@ describe("Home hydrates without a mismatch (walkthrough W-L3)", () => {
     expect(recovered).toEqual([]);
     expect(logged.filter((line) => /hydrat/i.test(line))).toEqual([]);
     // Hydration kept the server's composer rather than replacing it.
-    expect(container.querySelector('form[data-prompt="moved"]')).not.toBeNull();
+    expect(
+      container.querySelector('#compose button[type="button"]')?.textContent,
+    ).toBe("Post an update");
   });
 });

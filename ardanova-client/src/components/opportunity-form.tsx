@@ -23,6 +23,11 @@ import {
   SelectValue,
 } from "~/components/ui/select";
 import { useEnumOptions } from "~/hooks/use-enum";
+import {
+  PostToFeedControls,
+  afterCreateHref,
+  usePostToFeed,
+} from "~/components/feed/post-to-feed";
 import { api } from "~/trpc/react";
 import EntitySelector from "~/components/opportunities/entity-selector";
 
@@ -160,13 +165,16 @@ export function OpportunityForm({
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [isSubmitting, setIsSubmitting] = useState(false);
 
+  const postToFeed = usePostToFeed("OPPORTUNITY");
   const createOpportunity = api.opportunity.create.useMutation({
-    onSuccess: () => {
-      if (resolvedEntitySlug && resolvedEntityType === "project") {
-        router.push(`/projects/${resolvedEntitySlug}`);
-      } else {
-        router.push("/opportunities");
-      }
+    onSuccess: (created) => {
+      const next =
+        resolvedEntitySlug && resolvedEntityType === "project"
+          ? `/projects/${resolvedEntitySlug}`
+          : "/opportunities";
+      void postToFeed.afterCreate(created.id, () =>
+        router.push(afterCreateHref(next)),
+      );
     },
     onError: (error) => {
       setErrors({ submit: error.message });
@@ -735,12 +743,19 @@ export function OpportunityForm({
             </Card>
           )}
 
+          {isEditMode ? null : (
+            <PostToFeedControls
+              state={postToFeed}
+              audienceLine="Visible to whoever can see the job post."
+            />
+          )}
+
           {/* Submit Button */}
           <div className="flex flex-col gap-3 sm:flex-row sm:gap-4">
             <Button
               type="submit"
               className="bg-neon hover:bg-neon/90 flex-1 py-6 font-semibold text-black"
-              disabled={isSubmitting}
+              disabled={isSubmitting || postToFeed.stalled}
             >
               {isSubmitting ? (
                 <>

@@ -11,16 +11,20 @@ final join); the old project field-notes list and card were deleted at the final
 
 ## Component map
 
-| Export                                      | File                  | Role                                                                                                            |
-| ------------------------------------------- | --------------------- | --------------------------------------------------------------------------------------------------------------- |
-| `FeedStream`                                | `feed-stream.tsx`     | `feed.getPage` infinite query for one `scope`, sentinel + "Load more", end row, optimistic Follow               |
-| `FeedCard`                                  | `feed-card.tsx`       | One card: author/time/subject chip, body, attachment, tag chips, reason, counters, one action                   |
-| `CardAttachment`                            | `card-attachment.tsx` | Renderer half of `lib/feed/registry.ts`: help state chip, funding mark, event time, launch summary              |
-| `InlineReply`                               | `inline-reply.tsx`    | Mounted only while open: newest reply (at most one) + composer. Closed cards make no reply reads                |
-| `LikeToggle`, `LikeCount`                   | `like-toggle.tsx`     | The quiet approval toggle beside the counters (§Like toggle); the bare count where there is no toggle           |
-| `SubjectChip`                               | `subject-chip.tsx`    | Project/guild link + Follow toggle (handler supplied by the mounting lane)                                      |
-| `ColdStartRow`                              | `cold-start-row.tsx`  | Where `nextCursor` is null: sector chips passed in + "Start a project"; empty platform = one line + same action |
-| `HashtagText`, `HashtagChip`, `HashtagList` | `../hashtags/`        | `#tag` → `/tag/[tag]` links; see §Hashtags                                                                      |
+| Export                                      | File                     | Role                                                                                                            |
+| ------------------------------------------- | ------------------------ | --------------------------------------------------------------------------------------------------------------- |
+| `FeedStream`                                | `feed-stream.tsx`        | `feed.getPage` infinite query for one `scope`, sentinel + "Load more", end row, optimistic Follow               |
+| `FeedCard`                                  | `feed-card.tsx`          | One card: author/time/subject chip, body, attachment, tag chips, reason, counters, one action                   |
+| `CardAttachment`                            | `card-attachment.tsx`    | Renderer half of `lib/feed/registry.ts`: help state chip, funding mark, event time, launch summary              |
+| `InlineReply`                               | `inline-reply.tsx`       | Mounted only while open: newest reply (at most one) + composer. Closed cards make no reply reads                |
+| `LikeToggle`, `LikeCount`                   | `like-toggle.tsx`        | The quiet approval toggle beside the counters (§Like toggle); the bare count where there is no toggle           |
+| `SubjectChip`                               | `subject-chip.tsx`       | Project/guild link + Follow toggle (handler supplied by the mounting lane)                                      |
+| `ColdStartRow`                              | `cold-start-row.tsx`     | Where `nextCursor` is null: sector chips passed in + "Start a project"; empty platform = one line + same action |
+| `FeedViews`, `useFeedFilters`               | `feed-views.tsx`         | View tabs (`?view=`) and kind chips (`?kinds=`) in the URL; see `app/dashboard/AGENTS.md`                       |
+| `UpdatedPill`                               | `updated-pill.tsx`       | "N updated" / "99+ updated" button in a zero-height live region                                                 |
+| `IntroduceYourself`                         | `introduce-yourself.tsx` | One quiet card above the stream while `feed.intro().show`                                                       |
+| `PostToFeedControls`, `ShareToFeedButton`   | `post-to-feed.tsx`       | "Post to the feed" checkbox on create forms; "Share to feed" on object pages (`usePostToFeed`)                  |
+| `HashtagText`, `HashtagChip`, `HashtagList` | `../hashtags/`           | `#tag` → `/tag/[tag]` links; see §Hashtags                                                                      |
 
 Pure logic lives in `src/lib/feed/` (`primaryActionFor`, `FEED_CARD_REGISTRY`, `reasonFragment`, `feedRoutes`,
 `mergeFeedPages`, `sectorsSeen`, `feedSubjectKey`) so pages can reuse it without React. The one hook there,
@@ -79,6 +83,9 @@ does not already link inline.
   scroll would stall (zero-latency edge). `!isFetchNextPageError` stops a failed page from re-requesting itself
   while the sentinel stays in view (5 ms edge, so the in-flight render commits). `!isFetching` also keeps
   auto-paging from cancelling a background refetch, which `fetchNextPage` does by default.
+- **Views, kinds, restart:** `view` and `kinds` are part of the query input (`feedInputFor`; `all` and no kinds are
+  left out), so changing either is a new query with no cursor. `restartAndReveal` (imperative handle) trims to the first
+  page and refetches; `showUpdates` adds the "N updated" pill. The stream does not refetch on window focus.
 - **Dedupe:** `mergeFeedPages` shows each id once. `leadingCards` (a just-published post) keep their place at the
   top, but once a page carries the same id the stream's copy is what shows there (final-review L1): it is the
   server's word, so an ask flips to "Picked up", counters move, and a later read wins over the local guess. An ask

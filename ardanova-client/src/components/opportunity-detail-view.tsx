@@ -12,6 +12,7 @@ import {
   Users,
 } from "lucide-react";
 
+import { ShareToFeedButton } from "~/components/feed/post-to-feed";
 import { Button } from "~/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "~/components/ui/card";
 import { Badge } from "~/components/ui/badge";
@@ -69,28 +70,34 @@ const roleLabels: Record<string, string> = {
   OBSERVER: "Observer",
 };
 
-export function OpportunityDetailView({ opportunity, isOwner }: OpportunityDetailViewProps) {
+export function OpportunityDetailView({
+  opportunity,
+  isOwner,
+}: OpportunityDetailViewProps) {
   const skills = opportunity.skills
-    ? opportunity.skills.split(",").map((s) => s.trim()).filter(Boolean)
+    ? opportunity.skills
+        .split(",")
+        .map((s) => s.trim())
+        .filter(Boolean)
     : [];
 
   return (
-    <div className="min-h-screen bg-background">
-      <div className="max-w-3xl mx-auto px-4 py-8">
+    <div className="bg-background min-h-screen">
+      <div className="mx-auto max-w-3xl px-4 py-8">
         {/* Header */}
         <div className="mb-8">
           <Button variant="ghost" asChild className="mb-4 -ml-2">
             <Link href="/opportunities">
-              <ArrowLeft className="h-4 w-4 mr-2" />
+              <ArrowLeft className="mr-2 h-4 w-4" />
               Back to opportunities
             </Link>
           </Button>
 
           <div className="flex items-start justify-between gap-4">
             <div>
-              <div className="flex items-center gap-3 mb-2">
-                <div className="w-10 h-10 bg-neon-pink/20 rounded-lg flex items-center justify-center">
-                  <Briefcase className="h-5 w-5 text-neon-pink" />
+              <div className="mb-2 flex items-center gap-3">
+                <div className="bg-neon-pink/20 flex h-10 w-10 items-center justify-center rounded-lg">
+                  <Briefcase className="text-neon-pink h-5 w-5" />
                 </div>
                 <Badge
                   variant="outline"
@@ -108,19 +115,25 @@ export function OpportunityDetailView({ opportunity, isOwner }: OpportunityDetai
             </div>
 
             {isOwner && (
-              <Button asChild variant="outline">
-                <Link href={`/opportunities/${opportunity.slug}/edit`}>
-                  <Edit className="h-4 w-4 mr-2" />
-                  Edit
-                </Link>
-              </Button>
+              <div className="flex flex-wrap items-start gap-2">
+                <Button asChild variant="outline">
+                  <Link href={`/opportunities/${opportunity.slug}/edit`}>
+                    <Edit className="mr-2 h-4 w-4" />
+                    Edit
+                  </Link>
+                </Button>
+                <ShareToFeedButton
+                  subjectKind="OPPORTUNITY"
+                  subjectId={opportunity.id}
+                />
+              </div>
             )}
           </div>
         </div>
 
         <div className="space-y-6">
           {/* Quick Info Bar */}
-          <div className="flex flex-wrap gap-4 text-sm text-muted-foreground">
+          <div className="text-muted-foreground flex flex-wrap gap-4 text-sm">
             <span className="flex items-center gap-1.5">
               <Briefcase className="h-4 w-4" />
               {formatEnumLabel(opportunity.type)}
@@ -136,7 +149,9 @@ export function OpportunityDetailView({ opportunity, isOwner }: OpportunityDetai
               </span>
             )}
             {opportunity.isRemote && (
-              <Badge variant="secondary" className="text-xs">Remote</Badge>
+              <Badge variant="secondary" className="text-xs">
+                Remote
+              </Badge>
             )}
             {opportunity.projectRole && (
               <span className="flex items-center gap-1.5">
@@ -152,7 +167,7 @@ export function OpportunityDetailView({ opportunity, isOwner }: OpportunityDetai
               <CardTitle className="text-lg">Description</CardTitle>
             </CardHeader>
             <CardContent>
-              <p className="whitespace-pre-wrap text-sm leading-relaxed">
+              <p className="text-sm leading-relaxed whitespace-pre-wrap">
                 {opportunity.description}
               </p>
             </CardContent>
@@ -180,8 +195,8 @@ export function OpportunityDetailView({ opportunity, isOwner }: OpportunityDetai
           {(opportunity.compensationDetails || opportunity.compensation) && (
             <Card className="bg-card border-border">
               <CardHeader className="pb-3">
-                <CardTitle className="text-lg flex items-center gap-2">
-                  <DollarSign className="h-5 w-5 text-neon-green" />
+                <CardTitle className="flex items-center gap-2 text-lg">
+                  <DollarSign className="text-neon-green h-5 w-5" />
                   Compensation
                 </CardTitle>
               </CardHeader>
@@ -189,7 +204,9 @@ export function OpportunityDetailView({ opportunity, isOwner }: OpportunityDetai
                 <div className="grid grid-cols-2 gap-4">
                   {opportunity.compensationDetails && (
                     <div>
-                      <p className="text-sm text-muted-foreground mb-1">Model</p>
+                      <p className="text-muted-foreground mb-1 text-sm">
+                        Model
+                      </p>
                       <p className="font-medium">
                         {formatEnumLabel(opportunity.compensationDetails)}
                       </p>
@@ -197,7 +214,9 @@ export function OpportunityDetailView({ opportunity, isOwner }: OpportunityDetai
                   )}
                   {opportunity.compensation != null && (
                     <div>
-                      <p className="text-sm text-muted-foreground mb-1">Amount</p>
+                      <p className="text-muted-foreground mb-1 text-sm">
+                        Amount
+                      </p>
                       <p className="font-medium">{opportunity.compensation}</p>
                     </div>
                   )}
@@ -209,7 +228,7 @@ export function OpportunityDetailView({ opportunity, isOwner }: OpportunityDetai
           {/* Deadline & Stats */}
           <Card className="bg-card border-border">
             <CardHeader className="pb-3">
-              <CardTitle className="text-lg flex items-center gap-2">
+              <CardTitle className="flex items-center gap-2 text-lg">
                 <Calendar className="h-5 w-5" />
                 Details
               </CardTitle>

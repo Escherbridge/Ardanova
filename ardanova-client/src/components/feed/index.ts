@@ -1,4 +1,14 @@
 export { FieldNoteComposer } from "./field-note-composer";
+export { requestCompose } from "./composer/compose-request";
+export { FeedViews, useFeedFilters } from "./feed-views";
+export { IntroduceYourself } from "./introduce-yourself";
+export { UpdatedPill } from "./updated-pill";
+export {
+  PostToFeedControls,
+  ShareToFeedButton,
+  afterCreateHref,
+  usePostToFeed,
+} from "./post-to-feed";
 export {
   audienceDescription,
   audienceLabel,
@@ -12,6 +22,7 @@ export {
   FeedStream,
   defaultFeedEnd,
   type FeedEndState,
+  type FeedStreamHandle,
   type FeedStreamProps,
 } from "./feed-stream";
 export { FeedCard, type FeedCardProps } from "./feed-card";

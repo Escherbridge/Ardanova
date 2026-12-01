@@ -27,6 +27,7 @@ import {
   Zap,
 } from "lucide-react";
 
+import { ShareToFeedButton } from "~/components/feed/post-to-feed";
 import { api } from "~/trpc/react";
 import { Avatar, AvatarFallback, AvatarImage } from "~/components/ui/avatar";
 import { Badge } from "~/components/ui/badge";
@@ -357,6 +358,13 @@ export default function ProjectDetailPage() {
                 <ProjectFollowButton
                   follow={follow}
                   projectTitle={project.title}
+                />
+                <ShareToFeedButton
+                  subjectKind="PROJECT"
+                  subjectId={project.id}
+                  canShare={
+                    Boolean(currentUserId) && (!membershipKnown || isMember)
+                  }
                 />
               </div>
             </div>
