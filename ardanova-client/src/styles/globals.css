@@ -15,6 +15,10 @@
   --grid-margin: 2rem;
   --space-unit: 0.25rem;
 
+  /* Smallest type size: mono meta and labels. Nothing in the app renders below it. */
+  --text-meta: 0.75rem;
+  --text-meta--line-height: 1.4;
+
   /* Fixed brand palette: does not flip with .dark. See src/styles/AGENTS.md §brand-palette. */
   --color-brand-paper: #f4efeb;
   --color-brand-paper-bright: #fffdfa;
@@ -299,11 +303,12 @@
     text-wrap: balance;
   }
 
-  h1 {
+  /* Marketing scale: signed-in pages size their own headings (.page-title). */
+  .public-shell h1 {
     @apply text-4xl md:text-5xl lg:text-6xl;
   }
 
-  h2 {
+  .public-shell h2 {
     @apply text-3xl md:text-4xl;
   }
 
@@ -365,6 +370,29 @@
 
   .skip-link:focus {
     translate: 0;
+  }
+
+  .page-title {
+    font-size: 1.5rem;
+    font-weight: 800;
+    line-height: 1.15;
+    letter-spacing: -0.02em;
+    text-wrap: balance;
+  }
+
+  @media (min-width: 64rem) {
+    .page-title {
+      font-size: 1.875rem;
+    }
+  }
+
+  .label {
+    font-family: var(--font-mono);
+    font-size: var(--text-meta);
+    line-height: 1.4;
+    font-weight: 600;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
   }
 
   .display-type {
@@ -756,4 +784,24 @@
     background: #ffffff;
     color: #000000;
   }
+}
+
+/* Unlayered, so it beats `outline-none` utilities: form controls and links keep the 3px ring unless they draw their own `ring-*`. */
+:where(
+    input,
+    textarea,
+    select,
+    button,
+    summary,
+    a[href],
+    [role="button"],
+    [role="combobox"],
+    [role="tab"],
+    [role="switch"],
+    [role="checkbox"],
+    [role="radio"],
+    [tabindex="0"]
+  ):focus-visible:not([class*="focus-visible:ring"], [class*="focus:ring"]) {
+  outline: 3px solid var(--ring);
+  outline-offset: 3px;
 }

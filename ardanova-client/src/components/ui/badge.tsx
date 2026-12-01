@@ -4,6 +4,18 @@ import { cva, type VariantProps } from "class-variance-authority";
 
 import { cn } from "~/lib/utils";
 
+/** One state-tone table: `signal` needs you, `system` is in progress, the rest read as named. */
+const stateTones = {
+  neutral: "border-border bg-secondary text-secondary-foreground",
+  signal: "border-primary bg-primary/10 text-primary",
+  system: "border-system bg-system/10 text-system",
+  success: "border-success bg-success/10 text-success",
+  warning: "border-warning bg-warning/10 text-warning",
+  danger: "border-destructive bg-destructive/10 text-destructive",
+} as const;
+
+type StateTone = keyof typeof stateTones;
+
 const badgeVariants = cva(
   "inline-flex w-fit shrink-0 items-center justify-center gap-1.5 whitespace-nowrap border px-2.5 py-0.5 font-mono text-xs font-semibold uppercase tracking-[0.08em] transition-colors [&>svg]:pointer-events-none [&>svg]:size-3",
   {
@@ -26,9 +38,10 @@ const badgeVariants = cva(
         "neon-pink-solid": "border-primary bg-primary text-primary-foreground",
         "neon-green-solid": "border-success bg-success text-success-foreground",
       },
+      tone: stateTones,
       size: {
         default: "px-2.5 py-0.5 text-xs",
-        sm: "px-2 py-0 text-[10px]",
+        sm: "px-2 py-0 text-xs",
         lg: "px-3 py-1 text-sm",
       },
     },
@@ -40,14 +53,14 @@ const badgeVariants = cva(
 );
 
 export interface BadgeProps
-  extends React.ComponentProps<"span">,
-    VariantProps<typeof badgeVariants> {
+  extends React.ComponentProps<"span">, VariantProps<typeof badgeVariants> {
   asChild?: boolean;
 }
 
 function Badge({
   className,
   variant,
+  tone,
   size,
   asChild = false,
   ...props
@@ -57,10 +70,13 @@ function Badge({
   return (
     <Comp
       data-slot="badge"
-      className={cn(badgeVariants({ variant, size }), className)}
+      className={cn(
+        badgeVariants({ variant: tone ? null : variant, tone, size }),
+        className,
+      )}
       {...props}
     />
   );
 }
 
-export { Badge, badgeVariants };
+export { Badge, badgeVariants, stateTones, type StateTone };
