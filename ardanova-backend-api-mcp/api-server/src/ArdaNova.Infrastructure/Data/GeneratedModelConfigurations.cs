@@ -30,6 +30,7 @@ public static class GeneratedModelConfigurations
         modelBuilder.Entity<Post>().HasIndex(e => new { e.guildId, e.createdAt });
         modelBuilder.Entity<Post>().HasIndex(e => new { e.authorId, e.createdAt });
         modelBuilder.Entity<Post>().HasIndex(e => new { e.sourceType, e.sourceId }).IsUnique();
+        modelBuilder.Entity<FeedActivity>().HasIndex(e => new { e.postId, e.occurredAt });
         modelBuilder.Entity<PostLike>().HasIndex(e => new { e.postId, e.userId }).IsUnique();
         modelBuilder.Entity<PostLike>().HasIndex(e => new { e.userId, e.createdAt });
         modelBuilder.Entity<PostComment>().HasIndex(e => new { e.authorId, e.createdAt });

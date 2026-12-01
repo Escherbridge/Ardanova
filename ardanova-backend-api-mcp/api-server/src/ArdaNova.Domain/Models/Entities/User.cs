@@ -157,6 +157,8 @@ public partial class User
 
     public virtual ICollection<LiquidityProvider> LiquidityProviders { get; set; } = new List<LiquidityProvider>();
 
+    public virtual ICollection<FeedActivity> FeedActivities { get; set; } = new List<FeedActivity>();
+
     public virtual ICollection<Post> Posts { get; set; } = new List<Post>();
 
     public virtual ICollection<PostLike> PostLikes { get; set; } = new List<PostLike>();

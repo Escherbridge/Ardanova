@@ -10,6 +10,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
 using Npgsql;
 using Npgsql.NameTranslation;
+using System.Text.Json.Nodes;
 using UnitOfWorkOverContext = ArdaNova.Infrastructure.UnitOfWork.UnitOfWork;
 
 /// <summary>
@@ -284,6 +285,77 @@ public sealed class MoneyRecordsMigrationFlowTests : IAsyncLifetime
     {
         id = id, userId = UserId, tokenAllocationId = "allocation-1", holdId = "hold-1", holdVersion = 9_007_199_254_740_993,
         definitionHash = definitionHash, disclosureVersionId = "dv-terms", acknowledgedAt = at,
+    };
+
+    [PostgresFact]
+    public async Task FeedSubjectsExpand_LegacyPostReadsZeroNewColumnsRoundTripAndActivityIsKeyedAndCascades()
+    {
+        await ApplyMigrationsAsync(MigrationDirectories());
+        await SqlAsync($"INSERT INTO \"User\"(id, email, \"updatedAt\") VALUES ('{UserId}', 'money@example.test', now())");
+        BuildEf();
+        var at = new DateTime(2026, 12, 4, 10, 0, 0, 250, DateTimeKind.Utc);
+        var subject = NewPost("post-subject", at);
+        subject.subjectKind = FeedSubjectKind.TASK;
+        subject.subjectId = "task-1";
+        subject.lastActivityAt = at.AddMinutes(5);
+        subject.activityState = "CLAIMED";
+        subject.activityCount = 2;
+        subject.snapshot = """{"title": "Ship the feed", "tags": ["feed"]}""";
+
+        await using (var context = NewContext())
+        {
+            await new Repository<Post>(context).AddAsync(NewPost("post-legacy", at));
+            await new Repository<Post>(context).AddAsync(subject);
+            await new Repository<FeedActivity>(context).AddAsync(NewActivity("activity-1", "post-subject", "TASK:task-1:CLAIMED", at.AddMinutes(5)));
+            await new UnitOfWorkOverContext(context).SaveChangesAsync();
+        }
+
+        await using (var context = NewContext())
+        {
+            var legacy = await context.Posts.SingleAsync(p => p.id == "post-legacy");
+            legacy.activityCount.Should().Be(0, "a Post that never sets activityCount is written as 0");
+            legacy.subjectKind.Should().BeNull();
+            legacy.subjectId.Should().BeNull();
+            legacy.lastActivityAt.Should().BeNull();
+
+            var row = await context.Posts.SingleAsync(p => p.id == "post-subject");
+            row.subjectKind.Should().Be(FeedSubjectKind.TASK);
+            row.subjectId.Should().Be("task-1");
+            row.activityState.Should().Be("CLAIMED");
+            row.activityCount.Should().Be(2);
+            row.lastActivityAt.Should().Be(at.AddMinutes(5));
+            row.lastActivityAt!.Value.Kind.Should().Be(DateTimeKind.Utc);
+            JsonNode.DeepEquals(JsonNode.Parse(row.snapshot), JsonNode.Parse(subject.snapshot)).Should().BeTrue("jsonb keeps the document, whitespace aside");
+
+            var activity = await context.FeedActivities.SingleAsync(a => a.postId == "post-subject");
+            activity.sourceKey.Should().Be("TASK:task-1:CLAIMED");
+            activity.actorId.Should().Be(UserId);
+            activity.occurredAt.Should().Be(at.AddMinutes(5));
+            activity.occurredAt.Kind.Should().Be(DateTimeKind.Utc);
+            activity.createdAt.Kind.Should().Be(DateTimeKind.Utc);
+        }
+
+        (await UniqueViolationAsync(NewActivity("activity-2", "post-subject", "TASK:task-1:CLAIMED", at.AddMinutes(6))))
+            .Should().Be("FeedActivity_sourceKey_key", "projector writes are idempotent per sourceKey");
+
+        await using (var context = NewContext())
+        {
+            context.Posts.Remove(await context.Posts.SingleAsync(p => p.id == "post-subject"));
+            await new UnitOfWorkOverContext(context).SaveChangesAsync();
+        }
+        (await ScalarAsync("""SELECT count(*) FROM "FeedActivity" WHERE "postId" = 'post-subject'"""))
+            .Should().Be("0", "deleting a card removes its activity");
+    }
+
+    private static Post NewPost(string id, DateTime at) => new()
+    {
+        id = id, authorId = UserId, type = PostType.POST, visibility = PostVisibility.PUBLIC, content = $"Card {id}.",
+        createdAt = at, updatedAt = at,
+    };
+
+    private static FeedActivity NewActivity(string id, string postId, string sourceKey, DateTime at) => new()
+    {
+        id = id, postId = postId, kind = "TASK", state = "CLAIMED", actorId = UserId, occurredAt = at, sourceKey = sourceKey, createdAt = at,
     };
 
     private static ReleaseMandateAttempt NewMandate(string id, string window, string key, string? receipt, DateTime at, string? mandateId = null) => new()

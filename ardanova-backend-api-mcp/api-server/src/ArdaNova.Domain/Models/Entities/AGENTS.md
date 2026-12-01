@@ -448,3 +448,13 @@ Expand, then use: the EF entities, DbSets and mappings are in the model and `Req
 - `ReleaseTermsAcknowledgement`: a member agreed to a hold's terms before any mandate exists. Unique per user + hold + `definitionHash`, so a changed hash needs a new row. `disclosureVersionId` is the `DisclosureVersion` text shown (scope `release-terms`).
 - `PayoutRequest.valueKeyFingerprint` and `sendStartedAt` mirror `EconomicSettlement`; null on rows sent before they existed.
 - `CashOutIntent.attemptCount` (default 0) counts node sends under the stored key. The one-open-intent index is owed, not shipped (`prisma/migrations/README.md` §Owed).
+
+## Feed subjects and activity (migration `20261204000000_feed_subjects_activity_expand`)
+
+Expand, then use: the EF mappings are in the model and `RequiredMigrationReadiness.RequiredMigration` points here, but no service reads or writes `subjectKind`, `subjectId`, `lastActivityAt`, `activityState`, `activityCount`, `snapshot` or `FeedActivity` yet (the backfill and projector change are the follow-ups).
+
+- `Post.subjectKind` (`FeedSubjectKind`, null until backfilled) and `Post.subjectId` name the object a card is about. The unique index on that pair is owed (`prisma/migrations/README.md` §Owed), so EF must not assume it.
+- `Post.activityCount` is a plain `int` with a database default of 0, so EF inserts 0 explicitly; rows written before the migration read 0.
+- `Post.snapshot` is jsonb, mapped like `Post.metadata`.
+- `FeedActivity`: one row per state change folded into a card. `sourceKey` (`{kind}:{id}:{state}`) is unique, so a repeated projector write is refused; `Post` delete cascades to it, `User` delete sets `actorId` null.
+- `lastActivityAt`, `FeedActivity.occurredAt` and `FeedActivity.createdAt` are UTC in `timestamp(3)` (`ArdaNovaDbContext`, the converters next to `PayoutRequest.sendStartedAt`).

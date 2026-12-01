@@ -46,13 +46,13 @@ public sealed class RequiredMigrationReadinessTests : IAsyncLifetime
     }
 
     [PostgresFact]
-    public async Task Startup_OnlyThePreviousRoundApplied_RefusesToStartAndNamesRoundTwo()
+    public async Task Startup_OnlyThePreviousMigrationApplied_RefusesToStartAndNamesFeedExpand()
     {
         await CreateLedgerAsync();
-        await SqlAsync("INSERT INTO _prisma_migrations (id, checksum, finished_at, migration_name) VALUES ('1', 'x', now(), '20261201000000_production_readiness_money_records')");
+        await SqlAsync("INSERT INTO _prisma_migrations (id, checksum, finished_at, migration_name) VALUES ('1', 'x', now(), '20261203000000_cash_out_one_open_per_member')");
 
         (await StartAsync(_connectionString!)).Should().BeFalse();
-        _logger.Critical.Should().ContainSingle().Which.Should().Contain("20261202000000_money_records_rearm_terms_stamp");
+        _logger.Critical.Should().ContainSingle().Which.Should().Contain("20261204000000_feed_subjects_activity_expand");
     }
 
     [PostgresFact]

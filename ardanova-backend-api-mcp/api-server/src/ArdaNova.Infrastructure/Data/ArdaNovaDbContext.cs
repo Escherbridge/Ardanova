@@ -177,6 +177,8 @@ public class ArdaNovaDbContext : DbContext
     public DbSet<ReleaseMandateAcknowledgement> ReleaseMandateAcknowledgements => Set<ReleaseMandateAcknowledgement>();
     public DbSet<ReleaseMandateRearmEvent> ReleaseMandateRearmEvents => Set<ReleaseMandateRearmEvent>();
     public DbSet<ReleaseTermsAcknowledgement> ReleaseTermsAcknowledgements => Set<ReleaseTermsAcknowledgement>();
+    public DbSet<FeedActivity> FeedActivities => Set<FeedActivity>();
+
 
 
 
@@ -242,6 +244,9 @@ public class ArdaNovaDbContext : DbContext
         modelBuilder.Entity<AccountDocumentRecord>().Property(d => d.generatedAt).HasColumnType("timestamp(3)").HasConversion(utcTimestamp);
         modelBuilder.Entity<PayoutRequest>().Property(p => p.reversedAt).HasColumnType("timestamp(3)").HasConversion(utcTimestamp);
         modelBuilder.Entity<PayoutRequest>().Property(p => p.sendStartedAt).HasColumnType("timestamp(3)").HasConversion(utcTimestamp);
+        modelBuilder.Entity<Post>().Property(p => p.lastActivityAt).HasColumnType("timestamp(3)").HasConversion(utcTimestamp);
+        modelBuilder.Entity<FeedActivity>().Property(f => f.occurredAt).HasColumnType("timestamp(3)").HasConversion(utcTimestamp);
+        modelBuilder.Entity<FeedActivity>().Property(f => f.createdAt).HasColumnType("timestamp(3)").HasConversion(utcTimestamp);
 
         // Money records (Domain/Models/Entities/AGENTS.md, "Money records"): every timestamp is UTC in timestamp(3).
         foreach (var moneyRecord in new[] { typeof(CashOutIntent), typeof(DisclosureVersion), typeof(DisclosureAcknowledgement), typeof(HoldOpenIntent),
