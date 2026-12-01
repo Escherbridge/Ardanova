@@ -78,21 +78,32 @@ public sealed class ReleaseMandateService : IReleaseMandateService
     public async Task<ReleaseMandateRearm> RearmAsync(string allocationId, IReadOnlyCollection<string>? acknowledgedMandateIds = null,
         string? acknowledgedByUserId = null, string? reason = null, string? windowHoldId = null, CancellationToken ct = default)
     {
+        var now = _clock.GetUtcNow();
+        var acknowledged = acknowledgedMandateIds?.Where(id => !string.IsNullOrWhiteSpace(id)).Select(id => id.Trim()).ToList() ?? [];
+        var trimmedReason = reason?.Trim();
+        // Every refusal leaves an event: the store writes the ones it decides, this writes the ones decided here.
+        async Task<ReleaseMandateRearm> Refuse(string refusal)
+        {
+            await _store.RecordRearmRefusalAsync(allocationId, acknowledgedMandateIds, acknowledgedByUserId, trimmedReason, windowHoldId, refusal, now, ct);
+            return new(false, refusal);
+        }
+
         if (!_switch.Enabled)
-            return new(false, ReleaseMandateRearm.SwitchedOff);
-        var acknowledged = acknowledgedMandateIds?.Where(id => !string.IsNullOrWhiteSpace(id)).ToList() ?? [];
+            return await Refuse(ReleaseMandateRearm.SwitchedOff);
+        if (ReleaseMandateRearm.InputError(acknowledgedMandateIds, trimmedReason) is { } bounds)
+            return await Refuse(bounds);
         if (acknowledged.Count == 0)
-            return new(false, ReleaseMandateRearm.MandateIdsRequired);
+            return await Refuse(ReleaseMandateRearm.MandateIdsRequired);
         if (string.IsNullOrWhiteSpace(acknowledgedByUserId))
-            return new(false, ReleaseMandateRearm.AcknowledgerRequired);
-        if (string.IsNullOrWhiteSpace(reason))
-            return new(false, ReleaseMandateRearm.ReasonRequired);
-        return await _store.RearmAsync(allocationId, acknowledged, acknowledgedByUserId, reason.Trim(), _clock.GetUtcNow(), windowHoldId, ct);
+            return await Refuse(ReleaseMandateRearm.AcknowledgerRequired);
+        if (string.IsNullOrWhiteSpace(trimmedReason))
+            return await Refuse(ReleaseMandateRearm.ReasonRequired);
+        return await _store.RearmAsync(allocationId, acknowledged, acknowledgedByUserId, trimmedReason, now, _limits.MaximumRearmsPer24Hours, windowHoldId, ct);
     }
 
     /// <inheritdoc />
     public async Task<ReleaseMandateReview> ListReviewAsync(CancellationToken ct = default)
-        => new(_switch.Enabled, await _store.ListReviewAsync(_limits.MaximumAttempts, ReviewLimit, ct));
+        => new(_switch.Enabled, await _store.ListReviewAsync(_limits.MaximumAttempts, ReviewLimit, _clock.GetUtcNow(), ct));
 
     /// <inheritdoc />
     public async Task<ReleaseMandateSweep> SweepAsync(DateTimeOffset now, CancellationToken ct = default)
