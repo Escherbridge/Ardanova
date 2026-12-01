@@ -42,6 +42,9 @@ public sealed record CashOutIntentPolicy(
         => age / 2 < MinimumRecheck ? MinimumRecheck : age / 2 > MaximumRecheck ? MaximumRecheck : age / 2;
 }
 
+/// <summary>One page of the review read; Truncated says more rows were held than the cap returned.</summary>
+public sealed record CashOutReviewPage(IReadOnlyList<CashOutIntent> Rows, bool Truncated);
+
 public enum CashOutAdmissionKind { Created, Existing, KeyNamesAnotherAmount, AnotherOpen }
 
 public sealed record CashOutAdmission(CashOutAdmissionKind Kind, CashOutIntent Intent);
@@ -314,10 +317,14 @@ public sealed class CashOutIntentStore(
     public const int ReviewReadLimit = 200;
 
     /// <summary>Intents held for review (open ones past a bound, and reopens beside another open intent), oldest first, capped.</summary>
-    public async Task<IReadOnlyList<CashOutIntent>> ListNeedingReviewAsync(CancellationToken ct, int limit = ReviewReadLimit)
-        => await intents.Query().Where(row => row.failureCode == CashOutIntentCodes.NeedsReview
+    public async Task<CashOutReviewPage> ListNeedingReviewAsync(CancellationToken ct, int limit = ReviewReadLimit)
+    {
+        // Oldest first and oldest kept: the longest-waiting intents need an operator most; id breaks createdAt ties; one extra row detects truncation.
+        var rows = await intents.Query().Where(row => row.failureCode == CashOutIntentCodes.NeedsReview
                 && (row.state == CashOutIntentState.PENDING || row.state == CashOutIntentState.SUBMITTED || row.state == CashOutIntentState.FAILED))
-            .OrderBy(row => row.createdAt).Take(limit).ToListAsync(ct);
+            .OrderBy(row => row.createdAt).ThenBy(row => row.id).Take(limit + 1).ToListAsync(ct);
+        return new(rows.Take(limit).ToList(), rows.Count > limit);
+    }
 
     public TimeSpan AgeOf(CashOutIntent intent) => clock.GetUtcNow().UtcDateTime - intent.createdAt;
 

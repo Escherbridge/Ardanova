@@ -391,23 +391,41 @@ public sealed partial class CashOutIntentFlowTests
         var now = DateTime.UtcNow;
         await using (var db = NewContext())
         {
-            for (var index = 0; index < CashOutIntentStore.ReviewReadLimit + 1; index++)
+            // Inserted in scrambled id order with one shared createdAt: only the id tie-break can produce the expected order.
+            for (var step = 0; step <= CashOutIntentStore.ReviewReadLimit; step++)
             {
+                var index = step * 73 % (CashOutIntentStore.ReviewReadLimit + 1);
                 db.CashOutIntents.Add(new CashOutIntent
                 {
                     id = $"intent-{index:D3}", userId = "user-1", avatarId = AvatarOf("user-1").ToString(), requestKey = $"key-{index:D3}",
                     amountMinorUnits = 100, currencyCode = "USD", state = CashOutIntentState.PENDING, failureCode = CashOutIntentCodes.NeedsReview,
-                    createdAt = now.AddMinutes(index), updatedAt = now,
+                    createdAt = now, updatedAt = now,
                 });
             }
 
             await db.SaveChangesAsync();
+
+            // Rewriting the low ids moves their row versions to the end of the heap, so an unordered scan would meet them last.
+            await db.CashOutIntents.Where(row => string.Compare(row.id, "intent-100") < 0).ExecuteUpdateAsync(set => set.SetProperty(row => row.attemptCount, 1));
         }
 
         var rows = await ReviewRows();
 
         rows.GetArrayLength().Should().Be(CashOutIntentStore.ReviewReadLimit);
         rows[0].GetProperty("requestKey").GetString().Should().Be("key-000");
+        rows.EnumerateArray().Select(row => row.GetProperty("requestKey").GetString()).Should().NotContain("key-200", "the tie-break keeps the lowest ids");
+    }
+
+    [PostgresFact]
+    public async Task AResolveRouteIdWithANewline_IsRefusedWithoutEverReachingALogLine()
+    {
+        await EnsureAdminHostAsync(On);
+
+        var reply = await AdminSendAsync(HttpMethod.Post, ResolveRoute("abc%0AForgedLine"), Admin, AdminRole, true, """{"reason":"why"}""");
+
+        reply.Status.Should().Be(HttpStatusCode.NotFound);
+        _logs.Lines.Where(line => line.StartsWith("Cash-out intent", StringComparison.Ordinal)).Should().NotContain(line => line.Contains("ForgedLine", StringComparison.Ordinal));
+        _logs.Lines.Should().Contain(line => line.Contains("refused-malformed-id", StringComparison.Ordinal));
     }
 
     // -- the host: the production auth pipeline over the real service graph ---------------------------------
@@ -485,7 +503,7 @@ public sealed partial class CashOutIntentFlowTests
         if (adminKey) request.Headers.Add("X-Admin-Api-Key", AdminKey);
         if (correlationId is not null) request.Headers.Add(CorrelationIdMiddleware.HeaderName, correlationId);
         if (actor is not null)
-            request.Headers.Add(ActorAssertionMiddleware.HeaderName, Sign(actor, role ?? "INDIVIDUAL", method.Method, target, contentType, bytes));
+            request.Headers.Add(ActorAssertionMiddleware.HeaderName, Sign(actor, role ?? "INDIVIDUAL", method.Method, Uri.UnescapeDataString(target), contentType, bytes));
         var response = await _adminClient!.SendAsync(request);
         var text = await response.Content.ReadAsStringAsync();
         return new AdminReply(response.StatusCode, string.IsNullOrWhiteSpace(text) ? default : JsonDocument.Parse(text).RootElement.Clone());

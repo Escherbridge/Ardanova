@@ -20,6 +20,7 @@ public sealed class AdminCashOutIntentsController(
     ILogger<AdminCashOutIntentsController> logger) : ControllerBase
 {
     private const int MaximumReasonLength = 1000;
+    private static readonly System.Text.RegularExpressions.Regex IntentIdShape = new(@"\A[A-Za-z0-9_-]{1,64}\z", System.Text.RegularExpressions.RegexOptions.Compiled);
     public const string ConsentWithdrawnMessage = "This cannot be resolved while the member's consent is withdrawn.";
     public const string NodeRefusedMessage =
         "The node refused this resolution for this member (consent, verification or access); check the member's account before retrying.";
@@ -27,9 +28,13 @@ public sealed class AdminCashOutIntentsController(
     /// <summary>Intents held for review, oldest first, at most <see cref="CashOutIntentStore.ReviewReadLimit"/>.</summary>
     [HttpGet("review")]
     public async Task<IActionResult> Review(CancellationToken ct)
-        => Ok((await intents.ListNeedingReviewAsync(ct)).Select(row => new CashOutIntentReviewRow(
+    {
+        var page = await intents.ListNeedingReviewAsync(ct);
+        Response.Headers["X-Review-Truncated"] = page.Truncated ? "true" : "false";
+        return Ok(page.Rows.Select(row => new CashOutIntentReviewRow(
             row.id, row.userId, row.requestKey, row.amountMinorUnits, row.currencyCode, row.state.ToString(), row.nodeStatus,
             row.createdAt, row.lastCheckedAt, row.attemptCount)));
+    }
 
     /// <summary>
     /// Void-or-reveal on behalf of the intent's member; only the node's answer changes the intent. The actor is the verified
@@ -40,6 +45,13 @@ public sealed class AdminCashOutIntentsController(
     {
         if (!ActorAssertionMiddleware.TryGetActorId(User, out var actorId))
             return Unauthorized();
+
+        // Ids are short tokens; anything else is refused before it can reach a log line.
+        if (!IntentIdShape.IsMatch(intentId))
+        {
+            LogResolution("(malformed)", null, actorId, "refused-malformed-id", "-", CorrelationIdMiddleware.Current(HttpContext));
+            return NotFound(new { error = "No such cash-out intent." });
+        }
 
         var reason = request?.Reason?.Trim();
         if (string.IsNullOrWhiteSpace(reason) || reason.Length > MaximumReasonLength)

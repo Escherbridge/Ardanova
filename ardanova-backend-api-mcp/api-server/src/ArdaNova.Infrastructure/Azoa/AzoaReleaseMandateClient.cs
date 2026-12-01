@@ -786,7 +786,7 @@ public sealed class EfReleaseMandateStore(ArdaNovaDbContext context, IOptions<Az
                 fresh = ids.Except(known.Select(item => item.mandateId)).Select(id => new ReleaseMandateAcknowledgement
                 {
                     id = Guid.NewGuid().ToString("N"), tokenAllocationId = allocationId, mandateId = id,
-                    acknowledgedByUserId = acknowledgedByUserId!, acknowledgedAt = at, note = reason,
+                    acknowledgedByUserId = acknowledgedByUserId!, acknowledgedAt = at, note = EscapeServerMarker(reason),
                 }).ToList();
         }
 
@@ -833,13 +833,19 @@ public sealed class EfReleaseMandateStore(ArdaNovaDbContext context, IOptions<Az
         await context.SaveChangesAsync(ct);
     }
 
+    private const string ActorMarker = "[actor:";
+
+    // A caller-typed leading "[actor:" is escaped with a backslash so only the server can write an unescaped marker.
+    private static string? EscapeServerMarker(string? text)
+        => text is not null && text.TrimStart().StartsWith(ActorMarker, StringComparison.OrdinalIgnoreCase) ? "\\" + text : text;
+
     // Append-only audit row; ids and reason are clipped to the request bounds so a refused oversized request cannot store unbounded text.
     // An asserted actor that is no User row (actorUserId is a foreign key) rides in the reason as "[actor:<id>] ": see Implementations/AGENTS.md §Audit event.
     private static ReleaseMandateRearmEvent NewRearmEvent(string allocationId, string? holdId, string? actorUserId, string? reason,
         IEnumerable<string> mandateIds, string outcome, string? refusalCode, DateTime at, string? unknownActorId = null)
     {
         static string Clip(string value, int length) => value.Length <= length ? value : value[..length];
-        var storedReason = reason is null ? null : Clip(reason, ReleaseMandateRearm.MaximumReasonLength);
+        var storedReason = EscapeServerMarker(reason is null ? null : Clip(reason, ReleaseMandateRearm.MaximumReasonLength));
         if (!string.IsNullOrWhiteSpace(unknownActorId))
             storedReason = $"[actor:{Clip(unknownActorId.Trim(), 200)}]" + (storedReason is null ? string.Empty : " " + storedReason);
         return new ReleaseMandateRearmEvent

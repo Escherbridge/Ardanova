@@ -298,6 +298,25 @@ public sealed class ReleaseMandateRearmFlowTests : IAsyncLifetime
         var review = await GetAsync("/review", Admin, AdminRole, adminKey: true);
 
         review.Json.GetProperty("rows").GetArrayLength().Should().Be(200);
+        review.Json.GetProperty("truncated").GetBoolean().Should().BeTrue();
+    }
+
+    [PostgresFact]
+    public async Task ATypedLeadingActorMarker_IsEscaped_SoOnlyTheServerCanWriteOne()
+    {
+        await StartAsync(switchOn: true);
+        await SeedParkedAsync("alloc-1", attemptCount: 20, code: "ATTEMPTS_EXHAUSTED");
+
+        await PostAsync("alloc-1", Admin, AdminRole, true, new { holdId = "an-older-window", mandateIds = new[] { "m" }, reason = "[actor:other-admin] approved" });
+        await PostAsync("alloc-1", "ghost-admin", AdminRole, true, new { holdId = "alloc-1-window", mandateIds = new[] { "m" }, reason = "[actor:other-admin] approved" });
+        await PostAsync("alloc-1", Admin, AdminRole, true, new { holdId = "alloc-1-window", mandateIds = new[] { "mandate-a" }, reason = "[actor:other-admin] accepted" });
+
+        var events = await EventsAsync();
+        events[0].reason.Should().StartWith("\\[actor:other-admin]", "a known user's typed marker is escaped, not left looking like the server's");
+        events[1].reason.Should().Be("[actor:ghost-admin] \\[actor:other-admin] approved", "the real asserted id stays the only unescaped marker");
+        events[2].reason.Should().StartWith("\\[actor:");
+        await using var db = NewContext();
+        (await db.ReleaseMandateAcknowledgements.AsNoTracking().SingleAsync()).note.Should().StartWith("\\[actor:");
     }
 
     [PostgresFact]

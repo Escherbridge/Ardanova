@@ -103,7 +103,11 @@ public sealed class ReleaseMandateService : IReleaseMandateService
 
     /// <inheritdoc />
     public async Task<ReleaseMandateReview> ListReviewAsync(CancellationToken ct = default)
-        => new(_switch.Enabled, await _store.ListReviewAsync(_limits.MaximumAttempts, ReviewLimit, _clock.GetUtcNow(), ct));
+    {
+        // Oldest-updated first and oldest kept (longest-parked need attention first); the store orders by updatedAt then id; one extra row detects truncation.
+        var rows = await _store.ListReviewAsync(_limits.MaximumAttempts, ReviewLimit + 1, _clock.GetUtcNow(), ct);
+        return new(_switch.Enabled, rows.Take(ReviewLimit).ToList(), rows.Count > ReviewLimit);
+    }
 
     /// <inheritdoc />
     public async Task<ReleaseMandateSweep> SweepAsync(DateTimeOffset now, CancellationToken ct = default)
