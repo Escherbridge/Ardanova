@@ -196,6 +196,20 @@ public sealed partial class FeedEnvelopeStore
         return written;
     }
 
+    /// <summary>True while the card's latest MODERATED activity has no later MODERATION_LIFTED (<see cref="FeedModeration"/>).</summary>
+    public async Task<bool> IsModeratedAsync(string postId, CancellationToken ct)
+    {
+        var moderated = await _context.FeedActivities
+            .Where(row => row.postId == postId && row.kind == FeedActivityKinds.Moderated)
+            .MaxAsync(row => (DateTime?)row.occurredAt, ct);
+        if (moderated is null)
+            return false;
+        var lifted = await _context.FeedActivities
+            .Where(row => row.postId == postId && row.kind == FeedActivityKinds.ModerationLifted)
+            .MaxAsync(row => (DateTime?)row.occurredAt, ct);
+        return FeedModeration.IsModerated(moderated, lifted);
+    }
+
     /// <summary>A card at OPEN already shows a REOPENED task's state, and the reverse: they are one state to a reader.</summary>
     private static bool AlreadyShows(string? shown, string? wanted)
         => shown is not null && wanted is not null
@@ -310,6 +324,17 @@ public sealed partial class FeedEnvelopeStore
                 {
                     var subject = item.Subject!.Value;
                     await LockSubjectAsync(_context, subject, ct);
+                    var heldBy = await _context.Posts
+                        .Where(post => post.subjectKind == subject.Kind && post.subjectId == subject.Id)
+                        .OrderBy(post => post.createdAt).Select(post => post.id).FirstOrDefaultAsync(ct);
+                    if (heldBy is not null && await IsModeratedAsync(heldBy, ct))
+                    {
+                        // Moderated: nothing is folded into it and nothing restores it; the legacy card stays as it is.
+                        conflicts++;
+                        await SetNoteAsync(item.PostId, retract: false, now, ct);
+                        break;
+                    }
+
                     var outcome = FeedActivityOutcome.AlreadyApplied;
                     foreach (var write in item.Activities ?? [])
                     {

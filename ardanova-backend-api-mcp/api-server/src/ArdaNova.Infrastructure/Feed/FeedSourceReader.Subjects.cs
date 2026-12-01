@@ -36,17 +36,19 @@ public sealed partial class FeedSourceReader
                 u => new MemberSource(u.id, u.name, u.image, u.bio, u.emailVerified, u.createdAt, u.updatedAt), ct),
 
             FeedSubjectKind.PROPOSAL => await ReadRows<Proposal, FeedSubjectSource>(
-                Within(_context.Proposals, scope, p => ids.Contains(p.id), p => p.updatedAt >= since),
+                Within(_context.Proposals, scope, p => ids.Contains(p.id), p => p.updatedAt >= since || p.Project!.updatedAt >= since),
                 p => new ProposalSource(p.id, p.projectId, p.creatorId, p.title, p.type, p.status, p.quorum,
-                    p.threshold, p.createdAt, p.updatedAt, p.votingStart, p.Project!.status)
+                    p.threshold, p.createdAt, p.updatedAt, p.votingStart, p.Project!.status,
+                    p.Project.status != ProjectStatus.DRAFT && p.Project.publishedAt != null)
                 {
                     Copy = p.title + "\n" + p.description,
                 }, ct),
 
             FeedSubjectKind.PRODUCT => await ReadRows<Product, FeedSubjectSource>(
-                Within(_context.Products, scope, p => ids.Contains(p.id), p => p.updatedAt >= since),
+                Within(_context.Products, scope, p => ids.Contains(p.id), p => p.updatedAt >= since || p.Project!.updatedAt >= since),
                 p => new ProductSource(p.id, p.projectId, p.userId, p.name, p.price, p.category, p.isActive,
-                    p.createdAt, p.updatedAt, p.Project!.status)
+                    p.createdAt, p.updatedAt, p.Project!.status,
+                    p.Project.status != ProjectStatus.DRAFT && p.Project.publishedAt != null)
                 {
                     Copy = p.name + "\n" + (p.description ?? ""),
                 }, ct),

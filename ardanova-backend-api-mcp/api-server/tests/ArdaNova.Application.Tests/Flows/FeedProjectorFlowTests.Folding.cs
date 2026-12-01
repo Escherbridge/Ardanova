@@ -364,10 +364,15 @@ public sealed partial class FeedProjectorFlowTests
         var noteId = await WriteFieldNoteAsync("Hidden after a retraction.");
         await using (var context = NewContext())
             await context.Posts.Where(post => post.id == noteId)
-                .ExecuteUpdateAsync(setters => setters.SetProperty(post => post.retractedAt, Now()));
+                .ExecuteUpdateAsync(setters => setters.SetProperty(post => post.visibility, PostVisibility.PUBLIC));
+        await using (var read = NewContext())
+            Succeeded(await Posts(read).GetByUserIdAsync(Founder)).Should().ContainSingle("the listing is not vacuous: a public note shows");
 
-        await using var read = NewContext();
-        Succeeded(await Posts(read).GetByUserIdAsync(Founder)).Should().BeEmpty();
+        await using (var context = NewContext())
+            await context.Posts.Where(post => post.id == noteId)
+                .ExecuteUpdateAsync(setters => setters.SetProperty(post => post.retractedAt, Now()));
+        await using var after = NewContext();
+        Succeeded(await Posts(after).GetByUserIdAsync(Founder)).Should().BeEmpty();
     }
 
     [PostgresFact]
@@ -465,6 +470,124 @@ public sealed partial class FeedProjectorFlowTests
             .Which.EmailVerified.Should().BeNull("an ineligible subject is a row the rules can judge");
         (await reader.ReadSubjectsByIdsAsync(FeedSubjectKind.PROPOSAL, ["proposal-team"])).Single().Should().BeOfType<ProposalSource>()
             .Which.ProjectStatus.Should().Be(ProjectStatus.DRAFT, "the parent project's state rides with the proposal");
+    }
+
+    [PostgresFact]
+    public async Task AModeratedCard_StaysRetractedAcrossTheProjectorAndTheBackfill_UntilAnOperatorLiftsIt()
+    {
+        await TouchProjectAsync(PublishedProjectId);
+        await RunCycleAsync();
+        var card = await SubjectCardAsync(FeedSubjectKind.PROJECT, PublishedProjectId);
+
+        // What the operator's retract does: retract the row and record MODERATED.
+        var moderatedAt = Now();
+        await using (var context = NewContext())
+        {
+            await context.Posts.Where(post => post.id == card.id)
+                .ExecuteUpdateAsync(setters => setters.SetProperty(post => post.retractedAt, moderatedAt));
+            context.FeedActivities.Add(new FeedActivity
+            {
+                id = Guid.NewGuid().ToString(), postId = card.id, kind = FeedActivityKinds.Moderated, actorId = Founder,
+                occurredAt = moderatedAt, sourceKey = $"MODERATED:{card.id}:1", createdAt = moderatedAt,
+            });
+            await context.SaveChangesAsync();
+        }
+
+        var cycle = await RunCycleAsync(sweep: true);
+        cycle.Restored.Should().Be(0, "the project still earns a card, which is not a reason to undo a moderator");
+        (await SubjectCardAsync(FeedSubjectKind.PROJECT, PublishedProjectId)).retractedAt.Should().NotBeNull();
+        await using (var context = NewContext())
+        {
+            await Cycle(context).BackfillAsync(dryRun: false);
+            context.ProjectMembers.Add(new ProjectMember
+            {
+                id = "member-late", projectId = PublishedProjectId, userId = Backer, role = ProjectRole.CONTRIBUTOR, joinedAt = Now(),
+            });
+            context.Posts.Add(new Post
+            {
+                id = "legacy-member-card", authorId = Backer, projectId = PublishedProjectId, type = PostType.MEMBER_JOINED,
+                visibility = PostVisibility.PUBLIC, content = "Joined.", sourceType = FeedSourceType.PROJECT_MEMBER,
+                sourceId = "member-late", createdAt = Now(), updatedAt = Now(),
+            });
+            await context.SaveChangesAsync();
+        }
+
+        var activitiesBefore = (await ActivitiesOfAsync(card.id)).Count;
+        await using (var context = NewContext())
+        {
+            var backfill = new FeedSubjectBackfill(
+                new ArdaNova.Infrastructure.Repositories.Repository<Post>(context), new FeedEnvelopeStore(context),
+                new FeedProjectorOptions(), _clock);
+            (await backfill.RunAsync(dryRun: false)).Conflicts.Should().BeGreaterThan(0, "nothing is folded into a moderated card");
+        }
+
+        (await ActivitiesOfAsync(card.id)).Should().HaveCount(activitiesBefore);
+        (await SubjectCardAsync(FeedSubjectKind.PROJECT, PublishedProjectId)).retractedAt.Should().NotBeNull("backfill never restores either");
+
+        _clock.Advance(TimeSpan.FromHours(1));
+        await using (var context = NewContext())
+        {
+            context.FeedActivities.Add(new FeedActivity
+            {
+                id = Guid.NewGuid().ToString(), postId = card.id, kind = FeedActivityKinds.ModerationLifted, actorId = Founder,
+                occurredAt = Now(), sourceKey = $"MODERATION_LIFTED:{card.id}:1", createdAt = Now(),
+            });
+            await context.SaveChangesAsync();
+        }
+
+        (await RunCycleAsync(sweep: true)).Restored.Should().Be(1);
+        (await SubjectCardAsync(FeedSubjectKind.PROJECT, PublishedProjectId)).retractedAt.Should().BeNull();
+    }
+
+    [PostgresFact]
+    public async Task AProjectBackInDraft_NarrowsItsCardsToTheTeamAndRetractsItsOwn_AndPublishingWidensThemAgain()
+    {
+        await TouchProjectAsync(PublishedProjectId);
+        var taskId = await CreateTaskAsync("Hang the doors");
+        await SetTaskTimesAsync(taskId, createdAt: Now(), updatedAt: Now());
+        await AddProposalAsync("proposal-p", PublishedProjectId, ProposalStatus.ACTIVE);
+        await AddProductAsync("product-p", PublishedProjectId);
+        var opportunityId = await OpenOpportunityAsync();
+        await SetOpportunityAsync(opportunityId, OpportunityStatus.OPEN, Now());
+        var eventId = await ScheduleEventAsync("Barn raising", EventVisibility.PUBLIC);
+        await SetEventAsync(eventId, EventStatus.SCHEDULED, Now());
+        await RunCycleAsync();
+
+        async Task<Dictionary<string, Post>> CardsAsync()
+        {
+            await using var context = NewContext();
+            return (await context.Posts.AsNoTracking().Where(post => post.subjectKind != null && post.subjectKind != FeedSubjectKind.NOTE).ToListAsync())
+                .ToDictionary(post => post.subjectId!);
+        }
+
+        var cards = await CardsAsync();
+        cards.Values.Should().OnlyContain(post => post.visibility == PostVisibility.PUBLIC && post.retractedAt == null);
+
+        _clock.Advance(TimeSpan.FromMinutes(1));
+        await using (var context = NewContext())
+            await context.Projects.Where(row => row.id == PublishedProjectId).ExecuteUpdateAsync(setters => setters
+                .SetProperty(row => row.status, ProjectStatus.DRAFT).SetProperty(row => row.updatedAt, Now()));
+        var narrowed = await RunCycleAsync();
+        narrowed.Retracted.Should().Be(1, "the project's own card");
+        narrowed.Resynced.Should().Be(5, "task, proposal, product, opportunity and event");
+
+        cards = await CardsAsync();
+        cards[PublishedProjectId].retractedAt.Should().NotBeNull();
+        foreach (var id in new[] { taskId, "proposal-p", "product-p", opportunityId, eventId })
+        {
+            cards[id].visibility.Should().Be(PostVisibility.PROJECT_MEMBERS, id);
+            (await ReadAsAsync(cards[id].id, Stranger)).Type.Should().Be(ResultType.NotFound, id);
+            (await ReadAsAsync(cards[id].id, Teammate)).IsSuccess.Should().BeTrue(id);
+        }
+
+        _clock.Advance(TimeSpan.FromMinutes(1));
+        await using (var context = NewContext())
+            await context.Projects.Where(row => row.id == PublishedProjectId).ExecuteUpdateAsync(setters => setters
+                .SetProperty(row => row.status, ProjectStatus.PUBLISHED).SetProperty(row => row.updatedAt, Now()));
+        var widened = await RunCycleAsync();
+        widened.Restored.Should().Be(1);
+        widened.Resynced.Should().Be(5);
+        (await CardsAsync()).Values.Should().OnlyContain(post => post.visibility == PostVisibility.PUBLIC && post.retractedAt == null);
     }
 
     [PostgresFact]

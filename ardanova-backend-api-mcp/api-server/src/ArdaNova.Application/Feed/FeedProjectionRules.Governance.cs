@@ -13,13 +13,15 @@ public static partial class FeedProjectionRules
     private static FeedEnvelope? EnterProposal(ProposalSource proposal)
         => proposal.Status is ProposalStatus.ACTIVE or ProposalStatus.PASSED or ProposalStatus.REJECTED or ProposalStatus.EXECUTED
             && ProposalFacts(proposal) is { } facts
-            ? SubjectEnvelope(PostType.PROPOSAL, proposal, PostVisibility.PUBLIC, proposal.CreatorId,
+            ? SubjectEnvelope(PostType.PROPOSAL, proposal, Scoped(PostVisibility.PUBLIC, proposal.ProjectId, proposal.ProjectPublished), proposal.CreatorId,
                 proposal.VotingStart ?? proposal.CreatedAt, proposal.Title, FeedEnvelopeCopy.ProposalOpened, facts)
             : null;
 
     /// <summary>A proposal that lapsed (EXPIRED) stays on its page and keeps its card; a DRAFT or CANCELLED one has none.</summary>
     private static PostVisibility? RetainProposal(ProposalSource proposal)
-        => proposal.Status is ProposalStatus.DRAFT or ProposalStatus.CANCELLED ? null : PostVisibility.PUBLIC;
+        => proposal.Status is ProposalStatus.DRAFT or ProposalStatus.CANCELLED
+            ? null
+            : Scoped(PostVisibility.PUBLIC, proposal.ProjectId, proposal.ProjectPublished);
 
     private static FeedCardFacts? ProposalFacts(ProposalSource proposal)
     {

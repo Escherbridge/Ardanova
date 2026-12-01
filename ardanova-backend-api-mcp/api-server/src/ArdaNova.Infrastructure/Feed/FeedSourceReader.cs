@@ -42,7 +42,7 @@ public sealed partial class FeedSourceReader : IFeedSourceReader
                 Within(_context.Projects, scope, p => ids.Contains(p.id),
                     p => p.publishedAt >= since || p.updatedAt >= since),
                 p => new ProjectLaunchSource(p.id, p.title, p.createdById, p.publishedAt, p.assignedGuildId,
-                    p.updatedAt, p.ProjectMembers.Count)
+                    p.updatedAt, p.ProjectMembers.Count, p.status)
                 {
                     Copy = p.title + "\n" + (p.summary ?? "") + "\n" + p.description,
                 }, ct),
@@ -66,7 +66,7 @@ public sealed partial class FeedSourceReader : IFeedSourceReader
 
             FeedSourceType.PROJECT_TASK => Read(
                 Within(_context.ProjectTasks, scope, t => ids.Contains(t.id),
-                    t => t.completedAt >= since || t.updatedAt >= since
+                    t => t.completedAt >= since || t.updatedAt >= since || t.Project!.updatedAt >= since
                         || t.Posts.Any(post => post.type == PostType.HELP_WANTED && post.createdAt >= since)),
                 // The one public help request on the task (Post.taskId is unique) rides along as a fact of the task.
                 t => new ProjectTaskSource(t.id, t.projectId, t.Project!.createdById, t.title, t.completedAt,
@@ -79,7 +79,8 @@ public sealed partial class FeedSourceReader : IFeedSourceReader
                         .Select(post => post.authorId).FirstOrDefault(),
                     t.Posts.Where(post => post.type == PostType.HELP_WANTED && (post.retractedAt == null || post.activityState == FeedStates.Absorbed)
                             && post.visibility == PostVisibility.PUBLIC)
-                        .Select(post => (DateTime?)post.createdAt).FirstOrDefault())
+                        .Select(post => (DateTime?)post.createdAt).FirstOrDefault(),
+                    t.Project!.status != ProjectStatus.DRAFT && t.Project.publishedAt != null)
                 {
                     Copy = t.title + "\n" + (t.description ?? ""),
                 }, ct),
@@ -123,9 +124,11 @@ public sealed partial class FeedSourceReader : IFeedSourceReader
                 m => new GuildMemberSource(m.id, m.guildId, m.Guild!.ownerId, m.Guild.name, m.userId, m.joinedAt), ct),
 
             FeedSourceType.OPPORTUNITY => Read(
-                Within(_context.Opportunities, scope, o => ids.Contains(o.id), o => o.updatedAt >= since),
+                Within(_context.Opportunities, scope, o => ids.Contains(o.id),
+                    o => o.updatedAt >= since || (o.Project != null && o.Project.updatedAt >= since)),
                 o => new OpportunitySource(o.id, o.title, o.posterId, o.status, o.projectId, o.guildId, o.updatedAt,
-                    o.applicationsCount)
+                    o.applicationsCount,
+                    o.Project == null || (o.Project.status != ProjectStatus.DRAFT && o.Project.publishedAt != null))
                 {
                     Copy = o.title + "\n" + o.description,
                 }, ct),
@@ -153,9 +156,11 @@ public sealed partial class FeedSourceReader : IFeedSourceReader
                 }, ct),
 
             FeedSourceType.EVENT => Read(
-                Within(_context.Events, scope, e => ids.Contains(e.id), e => e.updatedAt >= since),
+                Within(_context.Events, scope, e => ids.Contains(e.id),
+                    e => e.updatedAt >= since || (e.Project != null && e.Project.updatedAt >= since)),
                 e => new EventSource(e.id, e.title, e.organizerId, e.status, e.visibility, e.projectId, e.guildId,
-                    e.startDate, e.updatedAt)
+                    e.startDate, e.updatedAt,
+                    e.Project == null || (e.Project.status != ProjectStatus.DRAFT && e.Project.publishedAt != null))
                 {
                     Copy = e.title + "\n" + (e.description ?? ""),
                 }, ct),

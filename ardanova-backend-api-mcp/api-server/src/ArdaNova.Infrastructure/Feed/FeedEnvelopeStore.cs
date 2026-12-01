@@ -134,17 +134,23 @@ public sealed partial class FeedEnvelopeStore : IFeedEnvelopeStore
     }
 
     /// <inheritdoc/>
-    public Task<int> RestoreAsync(
+    public async Task<int> RestoreAsync(
         string envelopeId,
         PostVisibility visibility,
         DateTime restoredAt,
         CancellationToken ct = default)
-        => _context.Posts
+    {
+        // An operator's retraction sticks until an operator lifts it: the source still earning a card is not a reason.
+        if (await IsModeratedAsync(envelopeId, ct))
+            return 0;
+
+        return await _context.Posts
             .Where(post => post.id == envelopeId && post.retractedAt != null).Where(FeedProjectionRules.IsProjectorCard)
             .ExecuteUpdateAsync(setters => setters
                 .SetProperty(post => post.retractedAt, (DateTime?)null)
                 .SetProperty(post => post.visibility, visibility)
                 .SetProperty(post => post.updatedAt, restoredAt), ct);
+    }
 
     /// <inheritdoc/>
     public Task<int> SetHashtagsAsync(string envelopeId, string[] hashtags, CancellationToken ct = default)

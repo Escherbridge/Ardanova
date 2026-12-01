@@ -14,12 +14,13 @@ public static partial class FeedProjectionRules
 
     private static FeedEnvelope? EnterProduct(ProductSource product)
         => product.IsActive
-            ? SubjectEnvelope(PostType.SHOP_ITEM, product, PostVisibility.PUBLIC, product.UserId, product.CreatedAt,
+            ? SubjectEnvelope(PostType.SHOP_ITEM, product, Scoped(PostVisibility.PUBLIC, product.ProjectId, product.ProjectPublished), product.UserId, product.CreatedAt,
                 product.Name, FeedEnvelopeCopy.ProductListed, ProductFacts(product))
             : null;
 
     /// <summary>A product taken off sale (sold out, unlisted) keeps its card with that state rather than vanishing.</summary>
-    private static PostVisibility? RetainProduct(ProductSource product) => PostVisibility.PUBLIC;
+    private static PostVisibility? RetainProduct(ProductSource product)
+        => Scoped(PostVisibility.PUBLIC, product.ProjectId, product.ProjectPublished);
 
     private static FeedCardFacts ProductFacts(ProductSource product)
         => new(

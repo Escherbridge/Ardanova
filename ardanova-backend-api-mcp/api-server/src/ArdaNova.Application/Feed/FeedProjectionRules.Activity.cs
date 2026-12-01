@@ -14,6 +14,15 @@ public static partial class FeedProjectionRules
         post.sourceType != null
         || (post.subjectKind != null && post.subjectKind != FeedSubjectKind.NOTE);
 
+    /// <summary>
+    /// No PUBLIC card while the parent project is unpublished or DRAFT (the publish lane's rule, so the two writers never
+    /// disagree): such a card is the project team's until it is published, then widens again.
+    /// </summary>
+    public static PostVisibility Scoped(PostVisibility audience, string? projectId, bool projectPublished)
+        => !projectPublished && !string.IsNullOrWhiteSpace(projectId) && audience == PostVisibility.PUBLIC
+            ? PostVisibility.PROJECT_MEMBERS
+            : audience;
+
     /// <summary>The kinds with no card of their own: their rows are history folded into a parent's card.</summary>
     public static bool FoldsIntoParent(FeedSourceType kind)
         => kind is FeedSourceType.PROJECT_MILESTONE or FeedSourceType.PROJECT_TOKEN_CONFIG
@@ -69,7 +78,7 @@ public static partial class FeedProjectionRules
     /// <summary>The state a source's card should show NOW, and the snapshot beside it; null while the source has no card.</summary>
     public static FeedCardFacts? FactsOf(FeedSource source) => source switch
     {
-        ProjectLaunchSource { PublishedAt: { } publishedAt } project => new(
+        ProjectLaunchSource { PublishedAt: { } publishedAt } project when project.Status != ProjectStatus.DRAFT => new(
             new(FeedSubjectKind.PROJECT, project.Id),
             FeedStates.Published,
             JsonSerializer.Serialize(new { title = project.Title, members = project.Members }),

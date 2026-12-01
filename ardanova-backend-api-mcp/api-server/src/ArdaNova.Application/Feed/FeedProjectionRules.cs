@@ -74,7 +74,8 @@ public sealed record ProjectLaunchSource(
     DateTime? PublishedAt,
     string? AssignedGuildId = null,
     DateTime UpdatedAt = default,
-    int Members = 0)
+    int Members = 0,
+    ProjectStatus Status = ProjectStatus.PUBLISHED)
     : FeedSource(Id)
 {
     public override FeedSourceType Kind => FeedSourceType.PROJECT;
@@ -112,7 +113,8 @@ public sealed record ProjectTaskSource(
     int? EstimatedHours = null,
     string? HelpPostId = null,
     string? HelpAuthorId = null,
-    DateTime? HelpRequestedAt = null)
+    DateTime? HelpRequestedAt = null,
+    bool ProjectPublished = true)
     : FeedSource(Id)
 {
     public override FeedSourceType Kind => FeedSourceType.PROJECT_TASK;
@@ -180,7 +182,8 @@ public sealed record OpportunitySource(
     string? ProjectId,
     string? GuildId,
     DateTime UpdatedAt,
-    int Applications = 0)
+    int Applications = 0,
+    bool ProjectPublished = true)
     : FeedSource(Id)
 {
     public override FeedSourceType Kind => FeedSourceType.OPPORTUNITY;
@@ -223,7 +226,8 @@ public sealed record EventSource(
     string? ProjectId,
     string? GuildId,
     DateTime StartDate,
-    DateTime UpdatedAt)
+    DateTime UpdatedAt,
+    bool ProjectPublished = true)
     : FeedSource(Id)
 {
     public override FeedSourceType Kind => FeedSourceType.EVENT;
@@ -260,7 +264,7 @@ public static partial class FeedProjectionRules
     /// <summary>The envelope a source row should have, or null while it should have none.</summary>
     public static FeedEnvelope? Enter(FeedSource source) => source switch
     {
-        ProjectLaunchSource project => project.PublishedAt is { } publishedAt
+        ProjectLaunchSource project => project.PublishedAt is { } publishedAt && project.Status != ProjectStatus.DRAFT
             ? Envelope(PostType.PROJECT_LAUNCHED, project, PostVisibility.PUBLIC, project.OwnerId, publishedAt,
                 project.Title, FeedEnvelopeCopy.ProjectLaunched, null, FactsOf(project))
             : null,
@@ -273,7 +277,7 @@ public static partial class FeedProjectionRules
         ProjectMilestoneSource or ProjectFundingSource or ProjectMemberSource or GuildMemberSource => null,
 
         // Every task earns its card the moment it exists (open) and keeps it as it is claimed, reviewed and done.
-        ProjectTaskSource task => Envelope(PostType.TASK_COMPLETED, task, PostVisibility.PUBLIC,
+        ProjectTaskSource task => Envelope(PostType.TASK_COMPLETED, task, Scoped(PostVisibility.PUBLIC, task.ProjectId, task.ProjectPublished),
             CreditFor(task.AssigneeId, task.ProjectOwnerId), TaskOpenedAt(task),
             task.Title, FeedEnvelopeCopy.Task, null, FactsOf(task)),
 
@@ -299,7 +303,8 @@ public static partial class FeedProjectionRules
             update.CreatedAt, update.Title, FeedEnvelopeCopy.HydratedFromSource, null),
 
         OpportunitySource opportunity => opportunity.Status == OpportunityStatus.OPEN
-            ? Envelope(PostType.OPPORTUNITY_OPENED, opportunity, PostVisibility.PUBLIC, opportunity.PosterId,
+            ? Envelope(PostType.OPPORTUNITY_OPENED, opportunity,
+                Scoped(PostVisibility.PUBLIC, opportunity.ProjectId, opportunity.ProjectPublished), opportunity.PosterId,
                 opportunity.UpdatedAt, opportunity.Title, FeedEnvelopeCopy.OpportunityOpened, null, FactsOf(opportunity))
             : null,
 
@@ -325,7 +330,7 @@ public static partial class FeedProjectionRules
 
         EventSource evt => evt.Status is EventStatus.SCHEDULED or EventStatus.LIVE
             && EventAudience(evt) is { } audience
-            ? Envelope(PostType.EVENT_SCHEDULED, evt, audience, evt.OrganizerId, evt.UpdatedAt, evt.Title,
+            ? Envelope(PostType.EVENT_SCHEDULED, evt, Scoped(audience, evt.ProjectId, evt.ProjectPublished), evt.OrganizerId, evt.UpdatedAt, evt.Title,
                 FeedEnvelopeCopy.EventScheduled,
                 JsonSerializer.Serialize(new { startsAt = evt.StartDate }), FactsOf(evt))
             : null,
@@ -371,10 +376,14 @@ public static partial class FeedProjectionRules
     /// finished really did open or happen. Never wider on privacy - a draft or invite-only row always goes.</remarks>
     public static PostVisibility? Retain(FeedSource source) => source switch
     {
-        OpportunitySource opportunity => opportunity.Status == OpportunityStatus.DRAFT ? null : PostVisibility.PUBLIC,
-        EventSource evt => evt.Status is EventStatus.DRAFT or EventStatus.CANCELLED ? null : EventAudience(evt),
+        OpportunitySource opportunity => opportunity.Status == OpportunityStatus.DRAFT
+            ? null
+            : Scoped(PostVisibility.PUBLIC, opportunity.ProjectId, opportunity.ProjectPublished),
+        EventSource evt => evt.Status is EventStatus.DRAFT or EventStatus.CANCELLED
+            ? null
+            : EventAudience(evt) is { } audience ? Scoped(audience, evt.ProjectId, evt.ProjectPublished) : null,
         // A task keeps its card for good: finished work is still the task's page.
-        ProjectTaskSource => PostVisibility.PUBLIC,
+        ProjectTaskSource task => Scoped(PostVisibility.PUBLIC, task.ProjectId, task.ProjectPublished),
         _ => Enter(source)?.Visibility,
     };
 

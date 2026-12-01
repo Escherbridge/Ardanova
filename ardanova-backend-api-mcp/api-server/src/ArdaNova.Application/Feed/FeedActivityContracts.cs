@@ -82,6 +82,10 @@ public static class FeedActivityKinds
     public const string ProjectAdded = "PROJECT_ADDED";
     public const string HelpRequested = "HELP_REQUESTED";
     public const string HelpWithdrawn = "HELP_WITHDRAWN";
+
+    /// <summary>An operator retracted the card; the projector and the backfill leave it retracted until a later MODERATION_LIFTED.</summary>
+    public const string Moderated = "MODERATED";
+    public const string ModerationLifted = "MODERATION_LIFTED";
     public const string Updated = "UPDATED";
 }
 
@@ -167,6 +171,13 @@ public static class FeedSnapshots
             return false;
         }
     }
+}
+
+/// <summary>The moderation rule: a card is held while its latest MODERATED is not followed by a later MODERATION_LIFTED.</summary>
+public static class FeedModeration
+{
+    public static bool IsModerated(DateTime? lastModeratedAt, DateTime? lastLiftedAt)
+        => lastModeratedAt is { } moderated && (lastLiftedAt is not { } lifted || lifted <= moderated);
 }
 
 /// <summary>When a folded event may advance a card's <c>lastActivityAt</c>.</summary>
