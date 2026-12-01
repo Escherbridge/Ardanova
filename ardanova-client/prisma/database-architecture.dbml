@@ -417,6 +417,7 @@ Enum ProjectStatus {
 
 // Legacy; vocabulary from TaxonomyTerm. No column uses this enum: Project.categories is
 // comma-separated TEXT, and every value below is seeded as a TaxonomyTerm SECTOR slug.
+// Additive only: the labels after OTHER (20261204000000) name the PrimusNeo industries the first ten lacked.
 Enum ProjectCategory {
   TECHNOLOGY
   HEALTHCARE
@@ -428,6 +429,17 @@ Enum ProjectCategory {
   AGRICULTURE
   FINANCE
   OTHER
+  CONSTRUCTION
+  MANUFACTURING
+  ENERGY
+  TRANSPORT_LOGISTICS
+  CIVIC
+  ROBOTICS
+  WATER_SANITATION
+  RESEARCH
+  HOUSING
+  RETAIL
+  FOOD_BEVERAGE
 }
 
 Enum TaskStatus {
@@ -3375,3 +3387,45 @@ Table AccountHandoffAttempt {
   }
 }
 Ref: AccountHandoffAttempt.userId > User.id
+
+// ============================================================================
+// 21. TAG METADATA (pilot scenario, 20261204000000)
+// ============================================================================
+
+// Meaning for a hashtag or project tag: a label, a kind, an optional parent and a palette colour.
+// Reference data, never a gate: a tag with no row here keeps working as a plain string everywhere.
+// The backend does not read this table; the client resolves labels through the `tag` tRPC router.
+Table Tag {
+  id varchar [not null, pk, default: `cuid()`]
+  slug varchar [not null, unique, note: 'The canonical hashtag: lowercase, 2-40 characters of letters, digits, dash or underscore']
+  label varchar [not null]
+  kind varchar(16) [not null, note: 'INDUSTRY, SKILL, TOPIC or IMPACT_AREA (CHECK in the migration; text so a new kind needs no enum label)']
+  description text
+  parentId varchar [note: 'A narrower tag points at the broader one, e.g. a TOPIC under its INDUSTRY']
+  sectorCode varchar [note: 'An INDUSTRY tag names the Project.categories code it groups, e.g. CONSTRUCTION']
+  colorToken varchar(24) [note: 'A semantic colour token from the app palette (primary, system, success, ...); the client maps it to classes']
+  sortOrder int [not null, default: 0]
+  isActive boolean [not null, default: true]
+  createdAt datetime [not null, default: `now()`]
+  updatedAt datetime [not null, note: 'Updated at']
+
+  indexes {
+    (kind, sortOrder)
+  }
+}
+Ref: Tag.parentId > Tag.id
+
+// Which tags a project carries, so a project can be grouped by industry or filtered by topic with a join.
+Table ProjectTag {
+  id varchar [not null, pk, default: `cuid()`]
+  projectId varchar [not null]
+  tagId varchar [not null]
+  createdAt datetime [not null, default: `now()`]
+
+  indexes {
+    (projectId, tagId) [unique]
+    tagId
+  }
+}
+Ref: ProjectTag.projectId > Project.id [delete: cascade]
+Ref: ProjectTag.tagId > Tag.id [delete: cascade]

@@ -178,6 +178,9 @@ public class ArdaNovaDbContext : DbContext
     public DbSet<ReleaseMandateRearmEvent> ReleaseMandateRearmEvents => Set<ReleaseMandateRearmEvent>();
     public DbSet<ReleaseTermsAcknowledgement> ReleaseTermsAcknowledgements => Set<ReleaseTermsAcknowledgement>();
     public DbSet<FeedActivity> FeedActivities => Set<FeedActivity>();
+    public DbSet<Tag> Tags => Set<Tag>();
+    public DbSet<ProjectTag> ProjectTags => Set<ProjectTag>();
+
 
 
 
