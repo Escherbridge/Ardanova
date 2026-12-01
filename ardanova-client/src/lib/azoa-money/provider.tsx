@@ -11,6 +11,7 @@ import {
   type MoneyHost,
 } from "./transport";
 import { durableMoneyStore } from "./storage";
+import { verificationMessages } from "./verification-status";
 import { ardaMoneySlots } from "./slots";
 import type { MoneyHolding } from "./contracts";
 
@@ -165,6 +166,7 @@ function SubjectMoney({
       keyStore={storage}
       slots={ardaMoneySlots}
       messages={{
+        ...verificationMessages,
         // Also the code every unanswered READ arrives as (transport.ts READ_UNAVAILABLE_MESSAGE).
         refusal: {
           rail_busy: READ_UNAVAILABLE_MESSAGE,

@@ -55,7 +55,13 @@ function edge(
   let registered = options.registered ?? [];
   let attendees = options.attendees ?? [attendee("user-x")];
   return {
-    "event.getById": options.event ?? (() => raisingDay),
+    // The server blanks the join link for anyone who is not registered or hosting.
+    "event.getById":
+      options.event ??
+      (() =>
+        registered.length > 0 || session.user?.id === raisingDay.organizerId
+          ? raisingDay
+          : { ...raisingDay, meetingUrl: null }),
     "event.getAttendees": () => attendees,
     "event.getRegisteredEvents": () => registered,
     "event.register": () => {
@@ -82,6 +88,7 @@ function edge(
 
 beforeEach(() => {
   session.user = { id: "user-ada" };
+  process.env.TZ = "America/Denver";
 });
 afterEach(cleanup);
 
@@ -96,7 +103,8 @@ describe("Event page", () => {
       screen.getByRole("link", { name: "Hana Host" }).getAttribute("href"),
     ).toBe("/dashboard/profile/user-host");
     await screen.findByText("1 of 3");
-    screen.getByText(/UTC$/);
+    // 18:00-20:00 UTC read in the viewer's own zone, with that zone named.
+    screen.getByText(/January 10, 2099, 11:00 AM - 1:00 PM MST$/);
     screen.getByText("Scheduled");
   });
 

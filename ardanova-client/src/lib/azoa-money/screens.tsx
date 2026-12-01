@@ -6,7 +6,6 @@ import { useSession } from "next-auth/react";
 import {
   AddFundsForm,
   BalanceSummary,
-  IdentomatVerificationRide,
   KycStep,
   SellUnitsForm,
   WithdrawForm,
@@ -19,6 +18,7 @@ import { ArdaMoneyProvider } from "./provider";
 import { AccountAccessStep } from "./access-step";
 import { ArdaConsentStatus } from "./consent-status";
 import { ArdaMoneyGate } from "./money-gate";
+import { IdentityVerification } from "./identity-verification";
 import { OpenCashOutCheck } from "./open-cash-out";
 import { ardaMoneySlots } from "./slots";
 import type { MoneyHolding } from "./contracts";
@@ -214,7 +214,8 @@ function VerificationSteps() {
         <ardaMoneySlots.Alert tone="success">
           Your account is ready.
         </ardaMoneySlots.Alert>
-      ) : account.gate === "revoked" ? null : (
+      ) : account.gate === "revoked" ||
+        account.account?.kycStatus === "PendingVendorCredentials" ? null : (
         <KycStep />
       )}
       {expectedSubject ? (
@@ -223,18 +224,21 @@ function VerificationSteps() {
             error={startIdentomat.error}
             action="start verification"
           />
-          <IdentomatVerificationRide
+          <IdentityVerification
+            status={
+              account.account?.kycStatus === "PendingVendorCredentials"
+                ? "PendingVendorCredentials"
+                : (identomat.data?.status ?? "Unknown")
+            }
             session={identomat.data ?? null}
-            onStartVerification={async () => {
-              try {
-                await startIdentomat.mutateAsync({ expectedSubject });
-              } catch {
-                // Exposed through startIdentomat.error
-              }
-            }}
-            onRefresh={() => identomat.refetch().then(() => undefined)}
-            slots={ardaMoneySlots}
             busy={identomat.isFetching || startIdentomat.isPending}
+            onStart={() => {
+              startIdentomat
+                .mutateAsync({ expectedSubject })
+                // Exposed through startIdentomat.error
+                .catch(() => undefined);
+            }}
+            onRefresh={() => void identomat.refetch()}
           />
         </div>
       ) : null}
