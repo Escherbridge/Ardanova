@@ -19,6 +19,7 @@ import {
 import { Button } from "~/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "~/components/ui/card";
 import { Badge } from "~/components/ui/badge";
+import { EmptyState } from "~/components/ui/empty-state";
 import {
   Select,
   SelectContent,
@@ -240,6 +241,25 @@ export default function CreateTaskPage() {
       setIsSubmitting(false);
     }
   };
+
+  // A task or backlog item belongs to a project; with none, say so and offer the step that unblocks it.
+  if (projectsData && projectsData.items.length === 0) {
+    return (
+      <div className="bg-background min-h-screen">
+        <div className="mx-auto max-w-2xl px-4 py-8">
+          <EmptyState
+            title={`You need a project to add a ${itemType === "pbi" ? "PBI" : "task"}`}
+            description="Tasks live inside a project. Define one, then add work to it."
+            action={
+              <Button asChild>
+                <Link href="/projects/create">Define a project</Link>
+              </Button>
+            }
+          />
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="bg-background min-h-screen">

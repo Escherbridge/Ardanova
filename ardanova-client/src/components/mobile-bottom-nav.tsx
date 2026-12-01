@@ -14,6 +14,7 @@ import {
   type WorkspaceUser,
 } from "~/components/app-sidebar";
 import { ArdaNovaWordmark } from "~/components/brand/wordmark";
+import { requestCompose } from "~/components/feed/composer/compose-request";
 import {
   Sheet,
   SheetContent,
@@ -90,6 +91,7 @@ export function MobileBottomNav({
         <BottomNavLink item={tasksItem} pathname={pathname} />
         <Link
           href="/dashboard#compose"
+          onClick={() => requestCompose()}
           className={cn(targetClassName, "hover:bg-accent")}
         >
           <PenSquare className="size-5" aria-hidden="true" />

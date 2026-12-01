@@ -45,7 +45,7 @@ export function FeedCardFrame({
   className,
   ...meta
 }: FeedCardFrameProps) {
-  const { card, ids, raised } = meta;
+  const { card, ids, raised, state } = meta;
   return (
     <article
       aria-labelledby={[ids.author, ids.kind, ids.time, raised && ids.updated]
@@ -55,8 +55,8 @@ export function FeedCardFrame({
       aria-posinset={position}
       aria-setsize={setSize}
       tabIndex={-1}
-      data-post-type={card.postType}
       data-subject-kind={card.subject?.kind ?? "NOTE"}
+      data-state={state?.label}
       data-priority={raised ? "raised" : undefined}
       style={style}
       className={cn(

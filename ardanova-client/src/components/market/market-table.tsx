@@ -152,13 +152,8 @@ function MarketRowView({ row }: { row: MarketRow }) {
       </td>
       <td className={cn(rowCell, "md:text-right")}>
         <span className={statLabel}>Funding</span>
-        {row.amountsWithheld ? (
-          <>
-            <span className="font-semibold">Withheld</span>
-            <span className="text-muted-foreground hidden text-xs md:block">
-              Fewer than 3 holders
-            </span>
-          </>
+        {funding.percent === null && row.amountsWithheld ? (
+          <span className="text-muted-foreground">Fewer than 3 holders</span>
         ) : (
           <>
             <span className="font-mono font-semibold tabular-nums">

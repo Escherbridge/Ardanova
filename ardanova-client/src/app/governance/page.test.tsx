@@ -132,4 +132,14 @@ describe("GovernancePage states", () => {
     expect(headings).toHaveLength(1);
     expect(headings[0]).toHaveProperty("textContent", "Governance");
   });
+
+  it("gives the page one primary, Start a proposal, that takes a member to choose a project", () => {
+    render(<GovernancePage />);
+    const start = screen.getByRole("link", { name: "Start a proposal" });
+    expect(start.getAttribute("href")).toBe("/governance/create");
+    expect(start.className).toContain("bg-primary");
+    // The empty state's own action stays secondary, so the screen keeps a single filled primary.
+    const browse = screen.getByRole("link", { name: "Browse projects" });
+    expect(browse.className).not.toContain("bg-primary");
+  });
 });

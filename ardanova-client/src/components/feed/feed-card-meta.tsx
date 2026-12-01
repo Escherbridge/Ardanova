@@ -3,6 +3,7 @@ import type { LucideIcon } from "lucide-react";
 
 import { formatNoteAge } from "~/components/feed/field-note-audience";
 import { Avatar, AvatarFallback, AvatarImage } from "~/components/ui/avatar";
+import { isOwnSubjectCard } from "~/lib/feed/card-facts";
 import { feedRoutes } from "~/lib/feed/routes";
 import type { FeedObjectState } from "~/lib/feed/state-tones";
 import type { FeedKitCard, FeedSubject } from "~/lib/feed/types";
@@ -49,6 +50,7 @@ export function FeedCardMeta({
   followPending,
 }: FeedCardMetaProps) {
   const authorName = card.author.name?.trim() || "Someone";
+  const ownSubject = isOwnSubjectCard(card);
   return (
     <header className="flex flex-wrap items-center gap-x-2.5 gap-y-2">
       <span data-meta="avatar">
@@ -91,10 +93,11 @@ export function FeedCardMeta({
           Updated
         </span>
       ) : null}
-      {subject ? (
+      {subject && (!ownSubject || (onToggleFollow && !card.viewer.isMember)) ? (
         <span data-meta="subject" className="min-w-0">
           <SubjectChip
             subject={subject}
+            showName={!ownSubject}
             following={following}
             onToggleFollow={card.viewer.isMember ? undefined : onToggleFollow}
             pending={followPending}
