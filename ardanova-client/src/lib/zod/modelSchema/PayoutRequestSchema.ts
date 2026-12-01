@@ -36,6 +36,8 @@ export const PayoutRequestSchema = z.object({
   reversalReasonCode: z.string().nullable(),
   reversalReceiptReference: z.string().nullable(),
   reversalShortfallMinorUnits: z.bigint().nullable(),
+  valueKeyFingerprint: z.string().nullable(),
+  sendStartedAt: z.coerce.date().nullable(),
 })
 
 export type PayoutRequest = z.infer<typeof PayoutRequestSchema>

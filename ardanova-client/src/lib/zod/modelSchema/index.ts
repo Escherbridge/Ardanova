@@ -116,4 +116,6 @@ export * from './DisclosureAcknowledgementSchema';
 export * from './HoldOpenIntentSchema';
 export * from './ReleaseMandateAttemptSchema';
 export * from './ReleaseMandateAcknowledgementSchema';
+export * from './ReleaseMandateRearmEventSchema';
+export * from './ReleaseTermsAcknowledgementSchema';
 export * from './AccountHandoffAttemptSchema';

@@ -142,8 +142,8 @@ configured pin: an operator-editable pin was the earlier design's flaw (editing 
 - **Unguarded.** Sale-back (`PayoutService.ProcessPayoutAsync`, `CancelPayoutAsync`, and the background
   `ParkedPayoutReconcilerService` via `ApplyExchangeOutcomeAsync`) reads the exchange without this guard and can believe a NOT_FOUND
   under a new key; `PayoutRequest` has no stamp column. Operator rule: no PENDING/PROCESSING payouts before a rotation (RUNBOOK
-  step 2). Also unguarded: NOT_FOUND handling on hold, fiat and cash-out reads, and fungible creation keys. Owed: a stamp column on
-  `PayoutRequest` plus the same gateway-level refusal.
+  step 2). Also unguarded: NOT_FOUND handling on hold, fiat and cash-out reads, and fungible creation keys. Owed: the same gateway-level refusal.
+  The stamp columns (`PayoutRequest.valueKeyFingerprint`, `sendStartedAt`) exist since migration `20261202000000_money_records_rearm_terms_stamp` and nothing writes them yet.
 - **Outbox stamp follows the settlement's.** The claim copies the settlement's stamp onto the outbox row in SQL and never writes
   the running key there, so a claim that lost a stamping race cannot leave the two rows disagreeing. The guard evaluates every
   outbox stamp on the settlement (the unique `settlementId` index means one today).

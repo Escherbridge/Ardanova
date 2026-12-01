@@ -57,5 +57,18 @@ transaction), then mark it rolled back and redeploy, for example:
 Applying a migration by hand? Use `psql -1 -f <file>` so it runs as one transaction like Prisma
 runs it: without `-1`, `SET LOCAL lock_timeout` only warns and has no effect.
 
+## Raw-SQL-only objects
+
+Prisma has no model for a partial index, so `schema.prisma` and the DBML cannot name one. `prisma migrate diff`
+(the CI step "Assert migrations match schema.prisma") does not see it either: verified on 20261202000000, where
+`CashOutIntent_userId_open_key` (`UNIQUE (userId) WHERE state NOT IN (PAID, FAILED, VOIDED, REVERSED)`) exists in the
+shadow database and the diff still exits 0. Rules for such an object:
+
+- Write it in the migration SQL with `IF NOT EXISTS`, name it in a comment beside the model it guards, and list it here.
+- Never let a later `prisma migrate dev` "fix" it: its absence from `schema.prisma` is expected, not drift.
+- Only labels that already exist may appear in the predicate (a label added in the same migration cannot be used there).
+
+Raw-SQL-only today: `CashOutIntent_userId_open_key`, one open cash-out per member.
+
 Only use `--rolled-back` when the file really did roll back (it runs as one transaction, so a failed
 file leaves nothing behind); never `--applied` a migration that did not finish.
