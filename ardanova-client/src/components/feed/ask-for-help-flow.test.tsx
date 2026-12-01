@@ -16,12 +16,10 @@ import { FieldNoteComposer } from "./field-note-composer";
 import { renderWithTrpcEdge } from "./trpc-test-edge";
 
 class QuietIntersectionObserver {
-  observe() {}
-  unobserve() {}
-  disconnect() {}
-  takeRecords() {
-    return [];
-  }
+  observe = vi.fn();
+  unobserve = vi.fn();
+  disconnect = vi.fn();
+  takeRecords = () => [];
 }
 
 beforeEach(() =>
