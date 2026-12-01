@@ -11,16 +11,18 @@ final join); the old project field-notes list and card were deleted at the final
 
 ## Component map
 
-| Export                                      | File                  | Role                                                                                                            |
-| ------------------------------------------- | --------------------- | --------------------------------------------------------------------------------------------------------------- |
-| `FeedStream`                                | `feed-stream.tsx`     | `feed.getPage` infinite query for one `scope`, sentinel + "Load more", end row, optimistic Follow               |
-| `FeedCard`                                  | `feed-card.tsx`       | One card: author/time/subject chip, body, attachment, tag chips, reason, counters, one action                   |
-| `CardAttachment`                            | `card-attachment.tsx` | Renderer half of `lib/feed/registry.ts`: help state chip, funding mark, event time, launch summary              |
-| `InlineReply`                               | `inline-reply.tsx`    | Mounted only while open: newest reply (at most one) + composer. Closed cards make no reply reads                |
-| `LikeToggle`, `LikeCount`                   | `like-toggle.tsx`     | The quiet approval toggle beside the counters (§Like toggle); the bare count where there is no toggle           |
-| `SubjectChip`                               | `subject-chip.tsx`    | Project/guild link + Follow toggle (handler supplied by the mounting lane)                                      |
-| `ColdStartRow`                              | `cold-start-row.tsx`  | Where `nextCursor` is null: sector chips passed in + "Start a project"; empty platform = one line + same action |
-| `HashtagText`, `HashtagChip`, `HashtagList` | `../hashtags/`        | `#tag` → `/tag/[tag]` links; see §Hashtags                                                                      |
+| Export                                      | File                                        | Role                                                                                                                                                            |
+| ------------------------------------------- | ------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `FeedStream`                                | `feed-stream.tsx`                           | `feed.getPage` infinite query for one `scope`, sentinel + "Load more", end row, optimistic Follow                                                               |
+| `FeedCard`                                  | `feed-card.tsx`                             | One card for every object: resolves the registry spec, the one action, the reason, and hands them to the frame                                                  |
+| `FeedCardFrame`, `FeedCardMeta`             | `feed-card-frame.tsx`, `feed-card-meta.tsx` | The one frame: fixed meta row, reason line, body slot, tags, footer, reply slot (§Unified card)                                                                 |
+| `FeedStateBadge`                            | `feed-state-badge.tsx`                      | The card's one state badge (wraps `ui/state-badge`; tone from `lib/feed/state-tones.ts`)                                                                        |
+| bodies                                      | `bodies/*`                                  | `NoteBody`, `TaskBody`, `ProjectBody`, `OpportunityBody`, `EventBody`, `GuildBody`, `ProposalBody`, `ProductBody`, `MemberBody`, `ActivityStrip`, legacy bodies |
+| `InlineReply`                               | `inline-reply.tsx`                          | Mounted only while open: newest reply (at most one) + composer. Closed cards make no reply reads                                                                |
+| `LikeToggle`, `LikeCount`                   | `like-toggle.tsx`                           | The quiet approval toggle beside the counters (§Like toggle); the bare count where there is no toggle                                                           |
+| `SubjectChip`                               | `subject-chip.tsx`                          | Project/guild link + Follow toggle (handler supplied by the mounting lane)                                                                                      |
+| `ColdStartRow`                              | `cold-start-row.tsx`                        | Where `nextCursor` is null: sector chips passed in + "Start a project"; empty platform = one line + same action                                                 |
+| `HashtagText`, `HashtagChip`, `HashtagList` | `../hashtags/`                              | `#tag` → `/tag/[tag]` links; see §Hashtags                                                                                                                      |
 
 Pure logic lives in `src/lib/feed/` (`primaryActionFor`, `FEED_CARD_REGISTRY`, `reasonFragment`, `feedRoutes`,
 `mergeFeedPages`, `sectorsSeen`, `feedSubjectKey`) so pages can reuse it without React. The one hook there,
@@ -44,6 +46,55 @@ A help ask may add one secondary "Message" (a draft DM; never on your own or a f
 | HELP_WANTED, first row wins                                                                   | no task facts → Reply · DONE → Open board · PICKED_UP → Reply · `canClaim` → **Pick up task** → `/tasks/{id}` (paid or not: the task page makes the one readiness read) · otherwise → Reply. No Apply row (plan Revision 2). |
 
 A missing fact (no project, no opportunity) falls back to the inline Reply rather than a broken link.
+
+**Object cards (a `subject` other than NOTE) are routed by `subject.kind` and `state.code`, never by `postType`.**
+`primaryActionFor(card, viewerId?)` checks the subject first; a NOTE falls through to the table above.
+
+| Subject     | Action                                                                                                     |
+| ----------- | ---------------------------------------------------------------------------------------------------------- |
+| NOTE        | Reply (legacy PostType rows keep the table above)                                                          |
+| TASK        | `viewer.canClaim` → **Pick up task**, else Open task → `/tasks/{id}`                                       |
+| PROJECT     | Open project → `/projects/{slug}`                                                                          |
+| OPPORTUNITY | Apply, or View role once `FILLED`/`CLOSED` → `/opportunities/{slug ?? id}`                                 |
+| EVENT       | RSVP, or View event once `ENDED` → `/events` (no per-event page exists)                                    |
+| GUILD       | Open guild → `/guilds/{slug}`                                                                              |
+| PROPOSAL    | Vote while `OPENED`, else Open → `/governance/{id}`                                                        |
+| PRODUCT     | View item → its project page (no product page exists)                                                      |
+| MEMBER      | Say hello (inline reply) when they wrote an introduction and the viewer is someone else, else View profile |
+
+The label stays "Pick up task" (the task page's own button and the legacy row use it), not the shorter "Pick up".
+
+## Unified card
+
+One frame, many bodies (study §4.3). `FeedCard` → `feedObjectOf(card)` (`lib/feed/registry.ts`) → `FeedCardFrame`.
+
+- **Meta row, fixed order** (each slot has `data-meta`, so the order is testable): avatar, author, KIND LABEL + icon,
+  time, subject chip, then at most one state badge pushed right. Text never below 12px.
+- **Registry.** `FEED_OBJECTS` is keyed by `subject.kind` (`satisfies Record<FeedSubjectKind, ...>`): label, icon, `Body`,
+  `stateOf`, `priorityOf`. `LEGACY_FEED_OBJECTS` keeps the old PostType kinds for NOTE-subject rows (HELP_WANTED, FUNDING_PROGRESS,
+  ...). An unknown subject kind is already NOTE after the contract parse and again in `subjectKindOf`; an unknown PostType is a note.
+- **Task cards keep `postType: "TASK_COMPLETED"` whatever their state.** Nothing reads "completed" from the type: a task's
+  words come from `state`. A task asking for help is a TASK card with a `HELP_REQUESTED` activity entry or `task` facts; its
+  badge reads "Help requested" (signal) while it is still OPEN/REOPENED. Legacy HELP_WANTED rows still render (Ask label, chip
+  from `task.state`, red rule, Message).
+- **Priority.** `priority === "raised"` sets `data-priority="raised"`, the red left rule and a visually hidden "Updated" in the
+  article's accessible name. No other colour or badge. A legacy help ask keeps the rule it always had.
+- **Reason line** sits under the meta row. `StateChanged` is not in the contract's `FEED_REASON_KINDS` yet, so `reason.ts`
+  reads it by name and renders "Moved to {state.label} · {age}" from `card.state`; without `state` the server text is the fallback.
+- **State tones** live in one table, `lib/feed/state-tones.ts` (`stateToneOf`); an unknown code is neutral, never an alarm.
+- **Activity strip** (`lib/feed/card-facts.ts`): the latest 1-3 entries as sentences, omitting the actor when the contract does
+  ("Completed · 2h", never "undefined completed"). Entries with no sentence and no text are dropped rather than shown as codes.
+  Members joining inside a week collapse to "N members joined this week". A body that shows an entry itself (the help ask, a
+  member's introduction) tells the strip to omit it.
+
+### Not on the card contract (asks for the backend lane)
+
+- Product price and category, a proposal's close time or tally, an opportunity's key requirement: the bodies show title only.
+- The asker's id on a task's help ask: the legacy "Message" secondary is therefore legacy-only.
+- `StateChanged` in `FEED_REASON_KINDS`, and a per-event route (`/events/[id]`), a product page and `feedRoutes.proposal`
+  (the proposal href is built in `primary-action.ts` until `routes.ts` is next touched).
+- Tag labels: `tag.resolve` takes a batch of slugs, but the cards render `HashtagList`/`HashtagText` (not this lane's files) and
+  the stream would have to batch for the page. Cards still show the raw slug.
 
 ## Tolerant reader
 

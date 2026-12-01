@@ -2,11 +2,9 @@
 
 import { useId, useState, type CSSProperties } from "react";
 import Link from "next/link";
-import { CornerDownRight, MessageSquare } from "lucide-react";
+import { MessageSquare } from "lucide-react";
 
-import { formatNoteAge } from "~/components/feed/field-note-audience";
-import { HashtagList, HashtagText, hashtagsIn } from "~/components/hashtags";
-import { Avatar, AvatarFallback, AvatarImage } from "~/components/ui/avatar";
+import { hashtagsIn } from "~/components/hashtags";
 import { Button } from "~/components/ui/button";
 import type { FeedScope } from "~/lib/contracts/feed-contract";
 import {
@@ -14,17 +12,17 @@ import {
   primaryActionFor,
   type FeedPrimaryAction,
 } from "~/lib/feed/primary-action";
+import { subjectKindOf } from "~/lib/feed/card-facts";
 import { reasonFragment } from "~/lib/feed/reason";
-import { feedCardKindOf } from "~/lib/feed/registry";
-import { feedRoutes } from "~/lib/feed/routes";
+import { feedCardKindOf, feedObjectOf } from "~/lib/feed/registry";
 import { feedSubjectOf } from "~/lib/feed/stream";
 import type { FeedKitCard } from "~/lib/feed/types";
-import { cn } from "~/lib/utils";
 
-import { CardAttachment } from "./card-attachment";
+import { FeedCardFrame } from "./feed-card-frame";
+import type { FeedCardIds } from "./feed-card-meta";
 import { InlineReply } from "./inline-reply";
 import { LikeCount, LikeToggle } from "./like-toggle";
-import { SubjectChip, type FollowToggleHandler } from "./subject-chip";
+import type { FollowToggleHandler } from "./subject-chip";
 
 export interface FeedCardProps {
   card: FeedKitCard;
@@ -44,7 +42,7 @@ export interface FeedCardProps {
   className?: string;
 }
 
-/** One polymorphic feed card: the person's words first, near-silent chrome, exactly one primary action. */
+/** One feed card for every object: the registry picks its label, body and state; the frame lays it out. */
 export function FeedCard({
   card,
   viewerId,
@@ -61,123 +59,54 @@ export function FeedCard({
   const [replyOpen, setReplyOpen] = useState(false);
   const [repliesSent, setRepliesSent] = useState(0);
 
-  const kind = feedCardKindOf(card.postType);
-  const action = primaryActionFor(card);
+  const object = feedObjectOf(card);
+  const action = primaryActionFor(card, viewerId);
   const message = messageActionFor(card, viewerId);
-  const reason = reasonFragment(card, scope);
   const subject = feedSubjectOf(card);
-  const isFollowing = following ?? card.viewer.isFollowing;
+  const raised = object.priorityOf(card) === "raised";
+  // A legacy HELP_WANTED row keeps the red rule it always had.
+  const legacyAsk =
+    subjectKindOf(card) === "NOTE" && feedCardKindOf(card.postType) === "help";
 
   const authorName = card.author.name?.trim() || "Someone";
-  const words = card.bodyIsUserWritten;
   // Chips only for tags the visible copy does not already link inline.
-  const linkedInline = words
+  const linkedInline = card.bodyIsUserWritten
     ? hashtagsIn(`${card.title ?? ""}\n${card.body}`)
     : new Set<string>();
   const extraTags = card.hashtags.filter((tag) => !linkedInline.has(tag));
   const replies = card.counters.replies + repliesSent;
 
-  const ids = {
+  const ids: FeedCardIds = {
     author: `${baseId}-author`,
+    kind: `${baseId}-kind`,
     time: `${baseId}-time`,
+    updated: `${baseId}-updated`,
     body: `${baseId}-body`,
     replies: `${baseId}-replies`,
   };
 
   return (
-    <article
-      aria-labelledby={`${ids.author} ${ids.time}`}
-      aria-describedby={ids.body}
-      aria-posinset={position}
-      aria-setsize={setSize}
-      tabIndex={-1}
-      data-post-type={card.postType}
+    <FeedCardFrame
+      card={card}
+      ids={ids}
+      kindLabel={object.label}
+      KindIcon={object.icon}
+      state={object.stateOf(card)}
+      raised={raised}
+      ruled={raised || legacyAsk}
+      subject={subject}
+      following={following ?? card.viewer.isFollowing}
+      onToggleFollow={onToggleFollow}
+      followPending={followPending}
+      reason={reasonFragment(card, scope)}
+      body={<object.Body card={card} />}
+      tags={extraTags}
+      position={position}
+      setSize={setSize}
       style={style}
-      className={cn(
-        "bg-card border-border focus-visible:outline-ring relative min-w-0 border px-4 py-4 focus-visible:outline-2 focus-visible:-outline-offset-2 sm:px-5",
-        kind === "help" && "border-l-primary border-l-[3px]",
-        className,
-      )}
-    >
-      <header className="flex flex-wrap items-start justify-between gap-x-3 gap-y-2">
-        <div className="flex min-w-0 items-center gap-2.5">
-          <Avatar className="border-border size-8 border">
-            {card.author.image ? (
-              <AvatarImage src={card.author.image} alt="" />
-            ) : null}
-            <AvatarFallback className="font-mono text-[11px] font-semibold">
-              {initialsOf(authorName)}
-            </AvatarFallback>
-          </Avatar>
-          <div className="min-w-0 leading-tight">
-            <Link
-              id={ids.author}
-              href={feedRoutes.person(card.author.id)}
-              className="block truncate text-sm font-semibold hover:underline"
-            >
-              {authorName}
-            </Link>
-            <time
-              id={ids.time}
-              dateTime={card.occurredAt}
-              suppressHydrationWarning
-              className="text-muted-foreground font-mono text-[11px]"
-            >
-              {formatNoteAge(card.occurredAt)}
-            </time>
-          </div>
-        </div>
-        {subject ? (
-          <SubjectChip
-            subject={subject}
-            following={isFollowing}
-            onToggleFollow={card.viewer.isMember ? undefined : onToggleFollow}
-            pending={followPending}
-          />
-        ) : null}
-      </header>
-
-      {words ? (
+      className={className}
+      counters={
         <>
-          {card.title ? (
-            <h3 className="mt-3 text-base leading-snug font-semibold">
-              <HashtagText text={card.title} />
-            </h3>
-          ) : null}
-          <div
-            id={ids.body}
-            className={cn(
-              "text-[15px] leading-relaxed break-words whitespace-pre-wrap",
-              card.title ? "mt-1.5" : "mt-3",
-            )}
-          >
-            <HashtagText text={card.body} />
-          </div>
-        </>
-      ) : (
-        <div id={ids.body} className="mt-3">
-          <p className="text-muted-foreground text-sm">{card.body}</p>
-          {card.title ? (
-            <p className="mt-0.5 text-base leading-snug font-semibold">
-              {card.title}
-            </p>
-          ) : null}
-        </div>
-      )}
-
-      <CardAttachment kind={kind} card={card} />
-
-      <HashtagList tags={extraTags} className="mt-3" />
-
-      {reason ? (
-        <p className="text-muted-foreground mt-3 flex items-center gap-1.5 font-mono text-[11px]">
-          <CornerDownRight aria-hidden className="size-3 shrink-0" />
-          <span className="truncate">{reason}</span>
-        </p>
-      ) : null}
-
-      <footer className="mt-3 flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
-        <div className="text-muted-foreground flex items-center gap-3 font-mono text-[11px]">
           {/* Signed-in readers approve others' cards; the author and a signed-out reader see the count only. */}
           {viewerId && viewerId !== card.author.id ? (
             <LikeToggle
@@ -189,8 +118,10 @@ export function FeedCard({
             <LikeCount likes={card.counters.likes} />
           )}
           <ReplyCount replies={replies} />
-        </div>
-        <div className="flex items-center gap-2">
+        </>
+      }
+      actions={
+        <>
           {message ? (
             <Button asChild variant="ghost" size="sm">
               {/* The name starts with the visible label (WCAG 2.5.3). */}
@@ -208,24 +139,30 @@ export function FeedCard({
             repliesId={ids.replies}
             onToggleReply={() => setReplyOpen((open) => !open)}
           />
-        </div>
-      </footer>
-
-      {replyOpen && action.kind === "reply" ? (
-        <InlineReply
-          postId={card.id}
-          panelId={ids.replies}
-          placeholder={
-            kind === "help" ? "How can you help?" : "What do you think?"
-          }
-          viewerId={viewerId}
-          askerId={card.author.id}
-          askerName={card.author.name}
-          onSent={() => setRepliesSent((count) => count + 1)}
-        />
-      ) : null}
-    </article>
+        </>
+      }
+      reply={
+        replyOpen && action.kind === "reply" ? (
+          <InlineReply
+            postId={card.id}
+            panelId={ids.replies}
+            placeholder={replyPlaceholder(card, action)}
+            viewerId={viewerId}
+            askerId={card.author.id}
+            askerName={card.author.name}
+            onSent={() => setRepliesSent((count) => count + 1)}
+          />
+        ) : null
+      }
+    />
   );
+}
+
+function replyPlaceholder(card: FeedKitCard, action: FeedPrimaryAction) {
+  if (action.label === "Say hello") return "Say hello";
+  return feedCardKindOf(card.postType) === "help"
+    ? "How can you help?"
+    : "What do you think?";
 }
 
 /** The single primary action; `data-primary-action` marks it so tests can prove there is exactly one. */
@@ -277,14 +214,5 @@ function ReplyCount({ replies }: { replies: number }) {
       {replies}{" "}
       <span className="sr-only">{replies === 1 ? "reply" : "replies"}</span>
     </span>
-  );
-}
-
-function initialsOf(name: string): string {
-  const parts = name.split(/\s+/).filter(Boolean);
-  const letters =
-    parts.length > 1 ? [parts[0], parts[parts.length - 1]] : parts;
-  return (
-    letters.map((part) => part?.charAt(0).toUpperCase() ?? "").join("") || "?"
   );
 }

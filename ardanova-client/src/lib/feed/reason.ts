@@ -6,7 +6,12 @@ import {
 } from "~/lib/contracts/feed-contract";
 import { categoryLabel } from "~/lib/taxonomy/labels";
 
+import { activityAge } from "./card-facts";
+import { stateBadgeOf } from "./state-tones";
 import type { FeedKitCard } from "./types";
+
+/** The server's state-change reason; not in the contract's known kinds yet, so it is read here by name. */
+const STATE_CHANGED = "StateChanged";
 
 const isKnownReasonKind = (kind: string): kind is FeedReasonKind =>
   (FEED_REASON_KINDS as readonly string[]).includes(kind);
@@ -25,6 +30,15 @@ export function reasonFragment(
     (reason) =>
       !restatesScope(reason, scope) && !noveltyOnSubjectPage(reason, scope),
   );
+  // A state change is the news on a raised card, so it leads: "Moved to In review · 2h".
+  const state = stateBadgeOf(card);
+  if (
+    card.state &&
+    state &&
+    relevant.some((reason) => reason.kind === STATE_CHANGED)
+  ) {
+    return `Moved to ${state.label} · ${activityAge(card.state.changedAt)}`;
+  }
   for (const reason of relevant) {
     if (!isKnownReasonKind(reason.kind)) continue;
     const fragment = knownFragment(reason.kind, reason, card);
