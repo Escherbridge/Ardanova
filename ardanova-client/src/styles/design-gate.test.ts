@@ -13,12 +13,13 @@ const KNOWN_UNDEFINED_TOKENS = new Set([
   "app/tasks/create/page.tsx:system-purple",
 ]);
 
-/** Ceilings re-measured at loop3/design. Lower them when debt is paid; never raise them. */
-const RAW_PALETTE_CEILING = 144;
-const RAW_ERROR_MESSAGE_CEILING = 52;
+/** Ceilings re-measured at ui/s3-tokens (S3). Lower them when debt is paid; never raise them. */
+const RAW_PALETTE_CEILING = 143;
+const RAW_ERROR_MESSAGE_CEILING = 39;
 const RAW_ERROR_NOTIFIER_CEILING = 1;
-const WHITE_ALPHA_BORDER_CEILING = 30;
-const UNTITLED_PAGE_CEILING = 48;
+const WHITE_ALPHA_BORDER_CEILING = 29;
+const UNTITLED_PAGE_CEILING = 35;
+const SUB_12PX_TEXT_CEILING = 99;
 
 /** WCAG 2.x AA for normal-size text. */
 const AA_TEXT = 4.5;
@@ -82,6 +83,9 @@ const rawMessageArgument = /\b\w+\??\.message\b/;
 /** Dark-theme leftovers such as `border-white/10`: invisible on the light paper background. */
 const whiteAlphaBorder =
   /(?<![\w-])(?:[\w-]+:)*(?:border(?:-[trblxy])?|divide(?:-[xy])?)-white\/\d+(?![\w-])/g;
+/** Arbitrary sub-12px type, e.g. `text-[10px]`; use `text-xs` or `text-meta`. */
+const subTwelvePixelText =
+  /(?<![\w-])(?:[\w-]+:)*text-\[(?:9|10|11)px\](?![\w-])/g;
 /** A page or layout that sets a document title (static `metadata.title` or `generateMetadata`). */
 const declaresTitle =
   /export\s+(?:async\s+)?function\s+generateMetadata\b|export\s+const\s+metadata\b[^;]*?\btitle\s*:/s;
@@ -258,6 +262,15 @@ describe("design tokens", () => {
     expect(count).toBeLessThanOrEqual(WHITE_ALPHA_BORDER_CEILING);
   });
 
+  it("arbitrary sub-12px text does not grow past the ceiling", () => {
+    const count = files.reduce(
+      (total, { text }) =>
+        total + (text.match(subTwelvePixelText)?.length ?? 0),
+      0,
+    );
+    expect(count).toBeLessThanOrEqual(SUB_12PX_TEXT_CEILING);
+  });
+
   it("pages without a document title do not grow past the ceiling", () => {
     const app = path.join(SRC, "app");
     const hasTitle = (file: string) =>
@@ -334,4 +347,30 @@ describe("token contrast (WCAG AA)", () => {
       expect(contrastFailures(selector)).toEqual([]);
     },
   );
+});
+
+describe("type and focus utilities", () => {
+  it("defines the meta size, page title and label utilities", () => {
+    expect(globalsCss).toMatch(/--text-meta:\s*0\.75rem;/);
+    expect(globalsCss).toMatch(/--text-meta--line-height:\s*1\.4;/);
+    expect(globalsCss).toMatch(/\.page-title\s*\{/);
+    expect(globalsCss).toMatch(/\.label\s*\{/);
+  });
+
+  it("applies the marketing heading scale only under .public-shell", () => {
+    const bareHeadingScale = [
+      ...globalsCss.matchAll(/^\s*(h[12])\s*\{[^}]*text-\dxl/gm),
+    ];
+    expect(bareHeadingScale).toEqual([]);
+    expect(globalsCss).toMatch(/\.public-shell h1\s*\{[^}]*text-4xl/);
+    expect(globalsCss).toMatch(/\.public-shell h2\s*\{[^}]*text-3xl/);
+  });
+
+  it("keeps the focus ring on controls even when a utility sets outline-none", () => {
+    const unlayered = /^:where\(([^)]*)\):focus-visible[\s\S]*?\}/m.exec(
+      globalsCss,
+    )?.[0];
+    expect(unlayered).toContain("input,");
+    expect(unlayered).toMatch(/outline:\s*3px solid var\(--ring\)/);
+  });
 });
