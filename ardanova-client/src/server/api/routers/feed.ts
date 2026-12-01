@@ -1,6 +1,10 @@
 import { z } from "zod";
 import { TRPCError } from "@trpc/server";
-import { createTRPCRouter, publicProcedure } from "~/server/api/trpc";
+import {
+  createTRPCRouter,
+  protectedProcedure,
+  publicProcedure,
+} from "~/server/api/trpc";
 import { runWithActorAssertion } from "~/server/actor-assertion";
 import { apiClient } from "~/lib/api";
 import { feedPageSchema, feedScopeSchema } from "~/lib/contracts/feed-contract";
@@ -13,10 +17,23 @@ import { feedPageSchema, feedScopeSchema } from "~/lib/contracts/feed-contract";
 
 type FeedReader = { id?: string | null; role?: string } | null | undefined;
 
-async function readAsViewer<T>(reader: FeedReader, call: () => Promise<T>): Promise<T> {
+async function readAsViewer<T>(
+  reader: FeedReader,
+  call: () => Promise<T>,
+): Promise<T> {
   if (!reader?.id) return call();
   return runWithActorAssertion({ subject: reader.id, role: reader.role }, call);
 }
+
+/** tRPC codes for a publish refusal; 404 also answers an object the caller cannot see. */
+const PUBLISH_STATUS_CODES: Partial<Record<number, TRPCError["code"]>> = {
+  400: "BAD_REQUEST",
+  401: "UNAUTHORIZED",
+  403: "FORBIDDEN",
+  404: "NOT_FOUND",
+  422: "UNPROCESSABLE_CONTENT",
+  429: "TOO_MANY_REQUESTS",
+};
 
 export const feedRouter = createTRPCRouter({
   getPage: publicProcedure
@@ -57,5 +74,43 @@ export const feedRouter = createTRPCRouter({
         });
       }
       return page.data;
+    }),
+
+  // ---- publish (S3): the one write path; the API derives the author and the audience ----
+
+  publish: protectedProcedure
+    .input(
+      z.object({
+        subjectKind: z.enum([
+          "NOTE",
+          "PROJECT",
+          "TASK",
+          "OPPORTUNITY",
+          "EVENT",
+          "GUILD",
+          "PROPOSAL",
+          "PRODUCT",
+          "MEMBER",
+        ]),
+        subjectId: z.string().min(1).optional(),
+        content: z.string().optional(),
+        visibility: z
+          .enum(["PUBLIC", "PROJECT_MEMBERS", "GUILD_MEMBERS", "PRIVATE"])
+          .optional(),
+        ask: z.boolean().optional(),
+        projectId: z.string().min(1).optional(),
+        guildId: z.string().min(1).optional(),
+      }),
+    )
+    .mutation(async ({ input }) => {
+      const response = await apiClient.feed.publish(input);
+      if (response.error || !response.data) {
+        throw new TRPCError({
+          code:
+            PUBLISH_STATUS_CODES[response.status] ?? "INTERNAL_SERVER_ERROR",
+          message: response.error ?? "Failed to publish to the feed",
+        });
+      }
+      return response.data;
     }),
 });

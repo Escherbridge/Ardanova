@@ -93,6 +93,10 @@ public static class DependencyInjection
         services.AddScoped<IPostFieldNotesService>(sp => (IPostFieldNotesService)sp.GetRequiredService<IPostService>());
         // The ranked feed; its read ports (IFeedSourceReader, IFeedReadStore) are registered by AddFeedProjector.
         services.AddScoped<ArdaNova.Application.Feed.IFeedService, ArdaNova.Application.Feed.FeedService>();
+        // The one write path of the feed; needs IFeedPublishLock from Infrastructure. Limits come from Feed:PublishPerHour / Feed:BumpCooldown.
+        services.AddSingleton(sp => ArdaNova.Application.Feed.FeedPublishOptions.FromConfiguration(
+            sp.GetService<Microsoft.Extensions.Configuration.IConfiguration>()));
+        services.AddScoped<ArdaNova.Application.Feed.IFeedPublishService, ArdaNova.Application.Feed.FeedPublishService>();
 
         // Task services
         services.AddScoped<ITaskService, TaskService>();

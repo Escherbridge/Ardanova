@@ -55,15 +55,15 @@ namespace ArdaNova.Application.Services.Implementations
         /// (PROJECT_LAUNCHED onward in database-architecture.dbml) - is written only by a system
         /// process (the feed projector, task/milestone completion), never by a person through
         /// this endpoint. See database-architecture.dbml, Enum PostType, for the full list and the
-        /// additive-only ordering it is appended in.
+        /// additive-only ordering it is appended in. PROPOSAL and SHOP_ITEM are no longer written by hand: a proposal
+        /// or a product is a feed subject (FeedSubjectKind) published through FeedPublishService; rows already stored
+        /// with those types still read. See Feed/AGENTS.md §S3 publish.
         /// </summary>
         private static readonly HashSet<PostType> UserAuthorablePostTypes = new()
         {
             PostType.POST,
             PostType.PROJECT_UPDATE,
             PostType.GUILD_ACTIVITY,
-            PostType.PROPOSAL,
-            PostType.SHOP_ITEM,
             // A person's ask for help on one task; its own rules in ResolveAskAsync (Implementations/AGENTS.md §Help wanted).
             PostType.HELP_WANTED
         };
@@ -100,7 +100,8 @@ namespace ArdaNova.Application.Services.Implementations
             => visibility is PostVisibility.PUBLIC or PostVisibility.PROJECT_MEMBERS;
 
         /// <summary>A post a person wrote; feed envelopes (sourceType set) are system rows. See Implementations/AGENTS.md §Posts.</summary>
-        private static readonly Expression<Func<Post, bool>> WrittenByAPerson = p => p.sourceType == null;
+        private static readonly Expression<Func<Post, bool>> WrittenByAPerson = p =>
+            p.sourceType == null && (p.subjectKind == null || p.subjectKind == FeedSubjectKind.NOTE);
 
         private const string UniqueViolationSqlState = "23505";
 
@@ -224,8 +225,8 @@ namespace ArdaNova.Application.Services.Implementations
         public async Task<Result<IReadOnlyList<PostDto>>> GetByUserIdAsync(string userId, CancellationToken ct = default)
         {
             Expression<Func<Post, bool>> publicByAuthor =
-                p => p.authorId == userId && p.visibility == PostVisibility.PUBLIC && p.sourceType == null;
-            var list = await _posts.FindAsync(publicByAuthor.And(OnAVisibleProject(null)), ct);
+                p => p.authorId == userId && p.visibility == PostVisibility.PUBLIC;
+            var list = await _posts.FindAsync(publicByAuthor.And(WrittenByAPerson).And(OnAVisibleProject(null)), ct);
             var ordered = list.OrderByDescending(p => p.createdAt).ToList();
             return Result<IReadOnlyList<PostDto>>.Success(MapPosts(ordered));
         }
@@ -292,6 +293,9 @@ namespace ArdaNova.Application.Services.Implementations
                 isPinned = false,
                 isTrending = false,
                 trendingScore = 0,
+                // A written note is the NOTE subject; an ask keeps its task link and is stamped by the backfill.
+                subjectKind = dto.Type == PostType.HELP_WANTED ? null : FeedSubjectKind.NOTE,
+                lastActivityAt = dto.Type == PostType.HELP_WANTED ? null : now,
                 createdAt = now,
                 updatedAt = now
             };

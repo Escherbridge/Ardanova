@@ -557,3 +557,68 @@ means "a row the system wrote" and tests `sourceType is not null` misses them: a
 card) could edit or delete it and would see it under "my posts". Use `FeedProjectionRules.IsProjectorWritten(post)` (in memory)
 or the `FeedProjectionRules.IsProjectorCard` expression (in SQL) = `sourceType != null OR subjectKind NOT IN (NULL, NOTE)` in
 `PostService`: `WrittenByAPerson`, `UpdateAsync`, `DeleteAsync`, the comment-as-owner guard and `GetByUserIdAsync`.
+## S3 publish (`FeedPublishService`, `FeedItemsController`)
+
+One write path: `POST /api/feed/items {subjectKind, subjectId?, content?, visibility?, ask?, projectId?, guildId?}`
+(tRPC `feed.publish`) answers `200 {cardId, outcome, subjectKind, subjectId, audience}`; `outcome` is `Created`,
+`Restored`, `Updated` or `Unchanged`. The author is the signed actor. Refusals: 400 malformed, 401, 403 (sees it, may not
+share it), 404 (cannot see it - never reveals existence), 422 (no card possible now), 429 + `Retry-After`.
+
+- **NOTE** writes a new post each time through `PostService.CreateAsync` (so `post.create` and `feed.publish` share one
+  writer; both stamp `subjectKind = NOTE` and `lastActivityAt`). Optional `projectId`/`guildId` follow
+  `PostsController.ActorMayPostToAsync` (member only) and `PostVisibilityPolicy.HasCoherentAudience`.
+- **Object kinds** upsert the object's single card under `pg_advisory_xact_lock(hashtextextended('feed-subject:{kind}:{id}'))`
+  (`IFeedPublishLock`, Infrastructure/Feed/FeedPublishLock.cs; the unique index ships after the backfill). Lookup order:
+  oldest card stamped with the subject, else the projector's legacy envelope for that object (adopted by stamping the
+  subject on it), else create. Duplicates are tolerated, never created. A new card is `type POST`, `sourceType` NULL.
+- **Locks are taken author first, subject second, always**, so two publishers can never wait on each other. The author
+  lock also makes the hourly count (check-then-act) race-free.
+- **The words** are a `FeedActivity` of kind `SHARED` (`INTRODUCED` for a member). `FeedActivity` has no text column, so
+  the words live in `state` (max 2000 chars). **S4 must read `latest[].text` from `state` for kinds SHARED and INTRODUCED**
+  until a nullable `text` column exists (that is the migration to ask for). `sourceKey =
+shared:{kind}:{id}:{author}:{sha256[..16] of the words}:{cooldown window}`; an identical repeat by the same author inside
+  `Feed:BumpCooldown` is a no-op (checked by query under the lock, with the unique key as the multi-instance backstop).
+  Every new activity bumps `activityCount`; `lastActivityAt` moves at most once per cooldown (default 6 h).
+- **Ask** (TASK only): activity `ASKED_FOR_HELP`, state `HELP_WANTED`, `sourceKey asked:{taskId}` (once per task); sets
+  `activityState = HELP_WANTED` only while it is empty or `OPEN`. No HELP_WANTED post is written; old HELP_WANTED rows
+  still read. Members of the task's project only; a COMPLETED task is 422.
+- **Audience** comes from the object, never the request: new cards use `FeedProjectionRules.Enter`, kept or restored cards
+  `Retain` (PROJECT, OPPORTUNITY, EVENT, GUILD reuse them so they cannot drift). `visibility` only NARROWS at creation or
+  restore (`Narrow`: PUBLIC, then project/guild members, then PRIVATE; a members-only ask needs the matching scope); on an
+  existing card it is ignored. A card found wider than its object allows is narrowed on the next publish.
+- **Limits**: `Feed:PublishPerHour` (20) counts notes written plus SHARED/INTRODUCED activities by the author in the last
+  hour, read from the rows, so every instance and the old route agree; `Feed:BumpCooldown` (`hh:mm:ss`, 06:00:00). No
+  client idempotency header: `X-Idempotency-Key` is the money-route convention tied to the actor-assertion replay guard,
+  so repeat-safety here is the sourceKey rule above.
+- **Moderation**: `POST /api/admin/feed/cards/{id}/retract {reason}` (same two admin policies as the backfill) sets
+  `retractedAt`, records a `MODERATED` activity (reason in `state`) and logs operator and correlation id. A card with a
+  MODERATED activity is never restored by its author's re-publish (422). **Other lanes must know:** the projector's
+  `Judge` restores any retracted card whose source still earns one, so S2 has to skip cards that carry a MODERATED
+  activity or an operator's retraction of an envelope card is undone within a cycle. S4 must ignore the MODERATED kind in
+  `activity.latest`.
+- **Field notes stay notes**: `PostService.WrittenByAPerson` now also requires `subjectKind` NULL or NOTE, so a project's
+  field-note stream never shows an object's card.
+- `PostService.UserAuthorablePostTypes` no longer lists PROPOSAL or SHOP_ITEM (object kinds now); stored rows of those
+  types read as before.
+
+### Who may publish what
+
+Seen = the object's own page rule; may share = plan assumption 7 (creator/owner or member of its project or guild).
+Order of answers: 404, then 403, then 422 (no card possible), then 429.
+
+| kind        | seen when (404 otherwise)                                                                                                                                                                                                                                                                     | may share (403 otherwise)                                                       | card possible when (422 otherwise)                                                        | audience               |
+| ----------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------- | ---------------------- |
+| PROJECT     | not DRAFT, or creator/member (`ProjectQueryFilters.VisibleTo`, ProjectServices.cs:106)                                                                                                                                                                                                        | creator or member (`IsProjectMemberAsync`, HierarchyAuthorizationService.cs:69) | `publishedAt` set (`Enter`, FeedProjectionRules.cs:219)                                   | PUBLIC                 |
+| TASK        | its project is visible (TasksController.cs:271)                                                                                                                                                                                                                                               | member of its project                                                           | project out of DRAFT                                                                      | PUBLIC                 |
+| OPPORTUNITY | `VisibleOpportunities` (OpportunityServices.cs:131): visible project and (not DRAFT, or poster, or project team)                                                                                                                                                                              | poster, or member of its project, or owner/member of its guild                  | new: OPEN; kept: not DRAFT (`Enter` :284, `Retain` :358)                                  | PUBLIC                 |
+| EVENT       | project visible AND (organizer, or the event's own audience: PUBLIC and not DRAFT; PROJECT_MEMBERS needs project membership; GUILD_MEMBERS guild membership; INVITE_ONLY organizer only). EventServices.cs:41 has no viewer rule; the audience is `EventAudience`, FeedProjectionRules.cs:456 | organizer, or member of its project or guild                                    | SCHEDULED/LIVE with an audience (`Enter` :309); kept: not DRAFT/CANCELLED (`Retain` :359) | the event's own        |
+| GUILD       | everyone (GuildsController.cs:52 has no gate)                                                                                                                                                                                                                                                 | owner or member                                                                 | always                                                                                    | PUBLIC                 |
+| PROPOSAL    | `VisibleProposals` (GovernanceServices.cs:271): visible project and (not DRAFT, or creator, or project manager)                                                                                                                                                                               | creator or member of its project                                                | not DRAFT, not CANCELLED                                                                  | PUBLIC                 |
+| PRODUCT     | its project is visible; an inactive product only to its owner and the team. **No rule exists today** (ProductsController.cs:19 and routers/product.ts are ungated), so this is the stricter fail-closed choice                                                                                | owner or member of its project                                                  | `isActive`                                                                                | PUBLIC                 |
+| MEMBER      | yourself only (anyone else: 403)                                                                                                                                                                                                                                                              | yourself                                                                        | account exists                                                                            | PUBLIC (see below)     |
+| NOTE        | n/a                                                                                                                                                                                                                                                                                           | with `projectId`/`guildId`: member only (PostsController.cs:184)                | non-empty content                                                                         | the request, or PUBLIC |
+
+Introduction: the second call edits the one `INTRODUCED` activity (`sourceKey introduced:{userId}`). The member card is
+`PUBLIC` because `PostVisibility` has no "signed-in members" value; the owner addendum's audience needs one (or the read
+gate to treat MEMBER cards specially), flagged for the read lane. `intro` / `dismissIntro` are NOT built: no per-user
+preferences or onboarding store exists, and the lane forbids a migration.
