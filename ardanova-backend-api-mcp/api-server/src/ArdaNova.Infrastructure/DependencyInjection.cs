@@ -137,6 +137,7 @@ public static class DependencyInjection
         {
             AllowAutoRedirect = false,
         });
+        AddEconomyStateObservation(services, azoaSettings);
         services.AddHttpClient<IAzoaQuestNodeClient, AzoaQuestNodeClient>(client =>
         {
             ConfigureAzoaHttpClient(client, azoaSettings, questApiKey);
@@ -352,6 +353,23 @@ public static class DependencyInjection
             throw new InvalidOperationException(
                 "Azoa:BaseUrl must be an absolute origin URL without credentials, path, query, or fragment (HTTPS in Production).");
         }
+    }
+
+    /// <summary>Registers the anonymous network probe and the economy-state provider; shared with tests that fake the node at HTTP.</summary>
+    public static IServiceCollection AddEconomyStateObservation(IServiceCollection services, AzoaSettings settings)
+    {
+        services.AddHttpClient(EconomyStateProvider.NetworkProbeClientName, client =>
+        {
+            if (Uri.TryCreate(settings.BaseUrl, UriKind.Absolute, out var baseUri))
+                client.BaseAddress = baseUri;
+            client.Timeout = EconomyStateProvider.ReadBudget;
+        }).ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler
+        {
+            AllowAutoRedirect = false,
+        });
+        services.TryAddSingleton(TimeProvider.System);
+        services.AddSingleton<EconomyStateProvider>();
+        return services;
     }
 
     private static void ConfigureAzoaHttpClient(

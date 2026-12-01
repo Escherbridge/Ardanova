@@ -85,6 +85,7 @@
     <Compile Include="..\..\src\ArdaNova.API\Middleware\ActorRateLimiting.cs" Link="Middleware\ActorRateLimiting.cs" />
     <Compile Include="..\..\src\ArdaNova.API\Middleware\CorrelationIdMiddleware.cs" Link="Middleware\CorrelationIdMiddleware.cs" />
     <Compile Include="..\..\src\ArdaNova.API\Middleware\RequestLoggingMiddleware.cs" Link="Middleware\RequestLoggingMiddleware.cs" />
+    <Compile Include="..\..\src\ArdaNova.API\HealthChecks\EconomyModeHealthCheck.cs" Link="HealthChecks\EconomyModeHealthCheck.cs" />
     <Compile Include="..\..\src\ArdaNova.API\Readiness\ReadinessSummaryCache.cs" Link="Readiness\ReadinessSummaryCache.cs" />
     <Compile Include="..\..\src\ArdaNova.API\Readiness\RequiredMigrationReadiness.cs" Link="Readiness\RequiredMigrationReadiness.cs" />
     <Compile Include="..\..\src\ArdaNova.API\EventBus\Abstractions\*.cs" Link="EventBus\Abstractions\%(Filename)%(Extension)" />

@@ -335,3 +335,29 @@ the wait from which call was refused (begin: about an hour, resend: a minute).
 Follow-up (not built): the schema slice's `AccountHandoffAttempt` table is not on main yet. Once it is, a bare begin
 should start from the member's latest stored attempt instead of walking from `:first`; that removes the residual case
 where a client with more than four dead attempts must pass its saved request id to continue.
+
+## Economy state
+
+`EconomyStateProvider` / `EconomyStateResolution` (`EconomyState.cs`) decide what /health and /ready may call the economy:
+`simulated`, `testnet`, `live` (or `disabled` when no value rail is on). `Azoa:Mode` is only a label, so the answer comes
+from what the node REPORTS combined with ArdaNova's own settings, and the safer state always wins.
+
+What the node exposes (AZOA `Controllers/NetworkController.cs:26-68`, public GET `/api/network`): `defaultNetwork` and, per
+network, `algorand.isEnabled`. It does NOT say whether `Blockchain:Mode` is Simulated or Live (`BlockchainProviderFactory.cs`
+`IsSimulatedMode` is internal; `/health` only reports mode when real-value bridging is armed). The one observable proof of a
+non-simulated chain is the tenant custody capabilities (`/api/tenant/custodial-accounts/capabilities`): AZOA's
+`CustodyModeResolver` makes `Platform`/`Node` custody available only when `Blockchain:Mode` is not Simulated. So:
+`ChainProvenLive` = custodial accounts enabled AND capabilities say `custodyMode` Platform/Node AND `custodyAvailable`.
+Anything else is "cannot prove live", which is simulated. A node-side `blockchainMode` field on `/api/network` would remove
+this indirect proof; add it there first, then read it here.
+
+Rule (`EconomyStateResolution.Resolve`): simulated unless the node proves a live chain; `testnet` needs live chain + default
+network devnet/testnet + algorand enabled there + mainnet explicitly off + `Azoa:Mode=Live` + a chain-backed provider; `live`
+needs live chain + default `mainnet` with mainnet enabled + the same settings. Label Live without proof, an unreadable node
+(2.5 s budget, 10 s cache, single flight), contradictory network flags, or settings that say simulated while the node is live
+all report simulated with `mismatch: true` (except: unreadable or unproven while the label is simulated is no mismatch).
+`Algorand:Provider=Azoa` alone is delegation, not a claim, so it never raises a mismatch.
+
+Logging: Warning once per change of (economy, mismatch, reason) for a mismatch, Information for other changes; the startup
+guard in Program.cs logs Critical when `Azoa:Mode=Live` is not backed by the node and keeps serving. Deprecated /ready fields
+`nodeValueMovesAreReal`, `chainValueMovesAreReal`, `partiallyReal` now mean "observed live mainnet" (remove next release).

@@ -144,6 +144,10 @@ var economyMode = EconomyModeHealthCheck.Resolve(
     app.Services.GetRequiredService<AlgorandProviderCapabilities>());
 EconomyModeResolution.ThrowIfNotLiveInProduction(economyMode, app.Environment.IsProduction());
 EconomyModeHealthCheck.LogStartupBanner(app.Logger, economyMode, app.Environment.IsProduction());
+// Guard rail: a Live label the node cannot back is logged Critical and reported simulated, never a crash.
+EconomyModeHealthCheck.LogStartupObservation(
+    app.Logger,
+    await app.Services.GetRequiredService<EconomyStateProvider>().GetAsync(economyMode));
 
 // Configure the HTTP request pipeline
 // Correlation and request logging wrap the exception handler so even a 500 gets its log line and id.
@@ -177,15 +181,8 @@ app.MapControllers();
 // Map SignalR hubs
 app.MapArdaNovaHubs();
 
-// Health check endpoint (no authentication required)
-app.MapGet("/health", () => Results.Ok(new
-{
-    status = "healthy",
-    timestamp = DateTime.UtcNow,
-    service = "ardanova-api",
-    // "live" | "simulated" | "disabled" -- a healthy API is not evidence of a working economy.
-    economy = economyMode.Economy
-})).AllowAnonymous();
+// Health check endpoint (no authentication required); HealthChecks/AGENTS.md §Economy state.
+app.MapHealth(app.Services.GetRequiredService<AlgorandProviderCapabilities>());
 
 app.MapGet("/ready", async (
     ArdaNovaDbContext dbContext,
@@ -197,6 +194,7 @@ app.MapGet("/ready", async (
     ISettlementValueKeyGuard valueKeyGuard,
     AlgorandProviderCapabilities algorandCapabilities,
     ReadinessSummaryCache summaryCache,
+    EconomyStateProvider economyStateProvider,
     HttpContext httpContext,
     CancellationToken cancellationToken) =>
 {
@@ -295,7 +293,9 @@ app.MapGet("/ready", async (
         }
     }
     var azoaReady = azoaTransportReady && fundingSettlementReady && custodialAccountsReady;
-    var economy = EconomyModeHealthCheck.Resolve(configuration, algorandCapabilities);
+    var economy = await economyStateProvider.GetAsync(
+        EconomyModeHealthCheck.Resolve(configuration, algorandCapabilities),
+        cancellationToken);
 
     var configurationReady = ApiKeyMiddleware.IsStrongApiKey(apiKey)
         && ApiKeyMiddleware.IsStrongSecret(actorAssertionKey)

@@ -2,6 +2,9 @@ namespace ArdaNova.API.HealthChecks;
 
 using ArdaNova.Application.Services.Interfaces;
 using ArdaNova.Infrastructure.Azoa;
+using Microsoft.AspNetCore.Builder;
+using Microsoft.AspNetCore.Http;
+using Microsoft.AspNetCore.Routing;
 
 /// <summary>
 /// The API host's view of the economy mode: the /health and /ready projection, and the startup
@@ -33,26 +36,87 @@ public static class EconomyModeHealthCheck
             configuration.GetValue<bool>($"{ArdaOnRampOptions.SectionName}:Enabled"));
     }
 
-    /// <summary>The /ready projection: the mode plus the per-leg facts that justify it.</summary>
-    public static object Describe(EconomyModeReport report)
+    /// <summary>The /health body: additive over the original shape; `economy` may now be "testnet" and `network` names the chain when known.</summary>
+    public static object HealthBody(EconomyStateReport state)
     {
-        ArgumentNullException.ThrowIfNull(report);
+        ArgumentNullException.ThrowIfNull(state);
 
         return new
         {
-            mode = report.Economy,
+            status = "healthy",
+            timestamp = DateTime.UtcNow,
+            service = "ardanova-api",
+            // "live" | "testnet" | "simulated" | "disabled": derived from what the node reports, never from the label alone.
+            economy = state.Economy,
+            network = state.Network,
+            mismatch = state.Mismatch,
+        };
+    }
+
+    /// <summary>Maps the anonymous /health probe; a healthy API process is not evidence of a working economy.</summary>
+    public static void MapHealth(this IEndpointRouteBuilder app, AlgorandProviderCapabilities algorandCapabilities)
+    {
+        ArgumentNullException.ThrowIfNull(app);
+
+        app.MapGet("/health", async (
+            IConfiguration configuration,
+            EconomyStateProvider provider,
+            CancellationToken cancellationToken) =>
+            Results.Ok(HealthBody(await provider.GetAsync(Resolve(configuration, algorandCapabilities), cancellationToken))))
+            .AllowAnonymous();
+    }
+
+    /// <summary>The /ready projection: the derived state, what the node reported, and the settings compared to it.</summary>
+    public static object Describe(EconomyStateReport state)
+    {
+        ArgumentNullException.ThrowIfNull(state);
+
+        var report = state.Configured;
+        return new
+        {
+            mode = state.Economy,
+            network = state.Network,
+            mismatch = state.Mismatch,
+            reason = state.Reason,
+            nodeReadable = state.Observed.Readable,
+            nodeDefaultNetwork = state.Observed.DefaultNetwork,
+            nodeDefaultNetworkEnabled = state.Observed.DefaultNetworkEnabled,
+            nodeMainnetEnabled = state.Observed.MainnetEnabled,
+            nodeChainProvenLive = state.Observed.ChainProvenLive,
             azoaMode = report.AzoaMode,
             algorandProvider = report.AlgorandProvider,
-            nodeValueMovesAreReal = report.NodeValueMovesAreReal,
-            chainValueMovesAreReal = report.ChainValueMovesAreReal,
+            // Deprecated names kept for one release; both now say what was OBSERVED (true only for a live mainnet chain).
+            nodeValueMovesAreReal = state.ObservedValueIsReal,
+            chainValueMovesAreReal = state.ObservedValueIsReal,
+            partiallyReal = state.IsPartiallyReal,
             fundingCheckoutEnabled = report.FundingCheckoutEnabled,
             settlementOutboxEnabled = report.SettlementOutboxEnabled,
             custodialAccountsEnabled = report.CustodialAccountsEnabled,
             addFundsEnabled = report.AddFundsEnabled,
-            partiallyReal = report.IsPartiallyReal,
-            liveWithNoWayIn = report.IsLiveWithNoWayIn,
-            reason = report.Reason,
+            liveWithNoWayIn = state.State == EconomyState.Live && !report.AddFundsEnabled,
         };
+    }
+
+    /// <summary>
+    /// Startup guard rail: a configuration that claims Live while the node cannot prove a live chain is
+    /// logged Critical and keeps reporting simulated; it never crashes the service.
+    /// </summary>
+    public static void LogStartupObservation(ILogger logger, EconomyStateReport state)
+    {
+        ArgumentNullException.ThrowIfNull(logger);
+        ArgumentNullException.ThrowIfNull(state);
+
+        if (state.ConfiguredRealButReportedSimulated)
+        {
+            logger.LogCritical(
+                "ECONOMY MISMATCH: Azoa:Mode={AzoaMode} claims real value but the AZOA node does not prove it; reporting simulated. {Reason}",
+                state.Configured.AzoaMode,
+                state.Reason);
+        }
+        else
+        {
+            logger.LogInformation("Economy observed as {Economy}: {Reason}", state.Economy, state.Reason);
+        }
     }
 
     /// <summary>
