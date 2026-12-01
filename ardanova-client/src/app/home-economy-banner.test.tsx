@@ -34,20 +34,28 @@ describe("home economy banner", () => {
     vi.unstubAllEnvs();
   });
 
-  it("shows the sandbox claim when the backend reports a simulated economy", async () => {
+  it("shows practice mode when the backend reports a simulated economy", async () => {
     const health = backendHealth(() => Response.json({ economy: "simulated" }));
     const html = await renderHome();
-    expect(html).toContain("ECONOMY: SIMULATED");
+    expect(html).toContain("Practice mode: nothing here has real value.");
+    expect(html).toContain('role="status"');
     expect(html).toContain("not a payment");
     expect(String(health.mock.calls[0]?.[0])).toBe(
       "http://backend.test/health",
     );
   });
 
-  it("omits the sandbox claim when the backend reports a live economy", async () => {
+  it("shows the test network notice when the backend reports testnet", async () => {
+    backendHealth(() => Response.json({ economy: "testnet", network: "algorand-testnet" }));
+    const html = await renderHome();
+    expect(html).toContain("Test network: tokens here have no real value.");
+    expect(html).not.toContain("Practice mode");
+  });
+
+  it("omits the economy status when the backend reports a live economy", async () => {
     backendHealth(() => Response.json({ economy: "live" }));
     const html = await renderHome();
-    expect(html).not.toMatch(/SIMULATED|not a payment|Sandbox/);
+    expect(html).not.toMatch(/Practice mode|Test network|not a payment|Sandbox/);
     expect(html).toContain("Legal boundary");
   });
 
@@ -56,14 +64,14 @@ describe("home economy banner", () => {
     ["network failure", () => Promise.reject(new TypeError("fetch failed"))],
     ["malformed body", () => new Response("<html>")],
     ["disabled economy", () => Response.json({ economy: "disabled" })],
-  ])("makes no claim either way on %s", async (_name, answer) => {
+    ["live with a mismatch", () => Response.json({ economy: "live", mismatch: true })],
+  ])("keeps the practice-mode banner on %s", async (_name, answer) => {
     backendHealth(answer);
     const html = await renderHome();
-    expect(html).not.toMatch(/SIMULATED|not a payment|Sandbox/);
-    expect(html).toContain("Legal boundary");
+    expect(html).toContain("Practice mode: nothing here has real value.");
   });
 
-  it("makes no claim when the backend never answers", async () => {
+  it("keeps the practice-mode banner when the backend never answers", async () => {
     vi.useFakeTimers();
     try {
       vi.stubGlobal(
@@ -77,7 +85,7 @@ describe("home economy banner", () => {
       );
       const pending = renderHome();
       await vi.advanceTimersByTimeAsync(2_000);
-      expect(await pending).not.toMatch(/SIMULATED|not a payment|Sandbox/);
+      expect(await pending).toContain("Practice mode: nothing here has real value.");
     } finally {
       vi.useRealTimers();
     }

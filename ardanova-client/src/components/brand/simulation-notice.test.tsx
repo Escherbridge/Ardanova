@@ -29,18 +29,32 @@ describe("sandbox notice on /news, /notes and /patterns", () => {
     vi.unstubAllEnvs();
   });
 
-  it("claims a simulated economy only when the backend reports one", async () => {
+  it("says practice mode when the backend reports a simulated economy", async () => {
     backendHealth(() => Response.json({ economy: "simulated" }));
     const html = await renderNotice();
-    expect(html).toContain("ECONOMY: SIMULATED");
+    expect(html).toContain(
+      '<p role="status"',
+    );
+    expect(html).toContain("Practice mode: nothing here has real value.");
     expect(html).toContain("simulated workflow payloads");
     expect(html).toContain("do not automatically create legal ownership");
   });
 
-  it("drops every simulated claim when the economy is live", async () => {
+  it("says test network, not practice mode, when the backend reports testnet", async () => {
+    backendHealth(() =>
+      Response.json({ economy: "testnet", network: "algorand-testnet" }),
+    );
+    const html = await renderNotice();
+    expect(html).toContain('role="status"');
+    expect(html).toContain("Test network: tokens here have no real value.");
+    expect(html).not.toMatch(/practice mode|simulated/i);
+    expect(html).toContain("do not automatically create legal ownership");
+  });
+
+  it("shows no economy status when the economy is live", async () => {
     backendHealth(() => Response.json({ economy: "live" }));
     const html = await renderNotice();
-    expect(html).not.toMatch(/simulated|sandbox|demo/i);
+    expect(html).not.toMatch(/role="status"|practice mode|test network|simulated|sandbox|demo/i);
     expect(html).toContain("do not automatically create legal ownership");
     expect(html).toContain("not legal advice");
   });
@@ -48,11 +62,14 @@ describe("sandbox notice on /news, /notes and /patterns", () => {
   it.each([
     ["server error", () => new Response("down", { status: 503 })],
     ["network failure", () => Promise.reject(new TypeError("fetch failed"))],
+    ["malformed body", () => new Response("<html>")],
     ["disabled economy", () => Response.json({ economy: "disabled" })],
-  ])("makes no simulated claim on %s", async (_name, answer) => {
+    ["live with a mismatch", () => Response.json({ economy: "live", mismatch: true })],
+    ["testnet with a mismatch", () => Response.json({ economy: "testnet", mismatch: true })],
+  ])("never drops the banner on %s", async (_name, answer) => {
     backendHealth(answer);
     const html = await renderNotice();
-    expect(html).not.toMatch(/simulated|sandbox|demo/i);
+    expect(html).toContain("Practice mode: nothing here has real value.");
     expect(html).toContain("do not automatically create legal ownership");
   });
 });

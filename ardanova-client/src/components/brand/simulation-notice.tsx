@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { Suspense } from "react";
 
+import { EconomyStatus } from "~/components/brand/economy-status";
 import { readEconomyMode, type EconomyMode } from "~/lib/health/economy-mode";
 
 type NoticeOptions = {
@@ -8,7 +9,7 @@ type NoticeOptions = {
   includeLegalAdvice?: boolean;
 };
 
-/** Quiet footer notice; the sandbox claim shows only when the backend reports "simulated". */
+/** Quiet footer notice; the one-line economy status shows unless the backend reports "live". */
 export function SimulationNoticeView({
   mode,
   includeAzoa = false,
@@ -18,18 +19,11 @@ export function SimulationNoticeView({
 
   return (
     <aside
-      aria-label={simulated ? "Sandbox and legal notice" : "Legal notice"}
-      className="text-muted-foreground border-t border-black/30 pt-5 text-sm leading-relaxed"
+      aria-label={mode === "live" ? "Legal notice" : "Sandbox and legal notice"}
+      className="text-muted-foreground space-y-2 border-t border-black/30 pt-5 text-sm leading-relaxed"
     >
+      <EconomyStatus mode={mode} />
       <p>
-        {simulated ? (
-          <>
-            <span className="text-foreground font-mono text-xs font-semibold tracking-[0.12em] uppercase">
-              Sandbox / Demo Environment (ECONOMY: SIMULATED)
-            </span>{" "}
-            —{" "}
-          </>
-        ) : null}
         Platform records inside the hosted ArdaNova workspace do not
         automatically create legal ownership, equity, or payment rights.
         {includeLegalAdvice
@@ -66,10 +60,10 @@ export async function ResolvedSimulationNotice(props: NoticeOptions) {
   return <SimulationNoticeView mode={mode} {...props} />;
 }
 
-/** Neutral notice streams first; the sandbox claim only replaces it once /health says "simulated". */
+/** The practice-mode notice streams first; it only drops once /health says "live". */
 export function SimulationNotice(props: NoticeOptions) {
   return (
-    <Suspense fallback={<SimulationNoticeView mode="unknown" {...props} />}>
+    <Suspense fallback={<SimulationNoticeView mode="simulated" {...props} />}>
       <ResolvedSimulationNotice {...props} />
     </Suspense>
   );
