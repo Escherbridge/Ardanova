@@ -39,6 +39,10 @@ public sealed partial class FeedProjectorFlowTests : IAsyncLifetime
     private const string Stranger = "user-stranger";
     private const string Backer = "user-backer";
     private const string BackerName = "Bea Backerly";
+    // 73191.5 is exactly half of the goal: a distinctive private amount whose decimal text no timestamp or id can contain.
+    private const double RaisedAmount = 73191.5;
+    private const double FundingGoal = 146383;
+    private const string RaisedAmountText = "73191.5";
     private const string PublishedProjectId = "project-published";
     private const string DraftProjectId = "project-draft";
 
@@ -420,7 +424,7 @@ public sealed partial class FeedProjectorFlowTests : IAsyncLifetime
                 assetName = "Solar barn units",
                 unitName = "BARN",
                 totalSupply = 1000,
-                fundingGoal = 1000,
+                fundingGoal = FundingGoal,
                 fundingRaised = 0,
                 createdAt = DateTime.UtcNow,
                 updatedAt = DateTime.UtcNow,
@@ -437,13 +441,13 @@ public sealed partial class FeedProjectorFlowTests : IAsyncLifetime
                 id = "investment-1",
                 projectTokenConfigId = configId,
                 userId = Backer,
-                usdAmount = 612.5,
+                usdAmount = RaisedAmount,
                 tokenAmount = 61,
                 investedAt = DateTime.UtcNow,
                 showBackerName = true,
             });
             var config = await context.ProjectTokenConfigs.SingleAsync(row => row.id == configId);
-            config.fundingRaised = 612.5;
+            config.fundingRaised = RaisedAmount;
             config.updatedAt = DateTime.UtcNow;
             await context.SaveChangesAsync();
         }
@@ -456,8 +460,43 @@ public sealed partial class FeedProjectorFlowTests : IAsyncLifetime
         card.activityState.Should().Be("FUNDING_50");
         var history = await ActivitiesOfAsync(card.id);
         history.Select(row => row.sourceKey).Should().BeEquivalentTo($"PROJECT:{PublishedProjectId}:PUBLISHED:" + UnixSeconds(card.createdAt), $"PROJECT:{PublishedProjectId}:FUNDING_50");
-        var everythingShown = $"{card.title} {card.content} {card.metadata} {card.snapshot} {string.Join(' ', history.Select(row => row.sourceKey + row.kind + row.state + row.actorId))}";
-        everythingShown.Should().NotContain("612").And.NotContain("1000").And.NotContain(BackerName).And.NotContain(Backer);
+        var shownTexts = new string?[] { card.title, card.content, card.metadata, card.snapshot }
+            .Concat(history.SelectMany(row => new[] { row.sourceKey, row.kind, row.state, row.actorId, row.text }))
+            .OfType<string>().ToList();
+        foreach (var shown in shownTexts)
+            AssertNoLedgerFigure(shown);
+        shownTexts.Should().NotContain(text => text.Contains(BackerName) || text.Contains(Backer), "a backer's name and id never reach the card or its history");
+    }
+
+    /// <summary>Fails if a JSON number in the text equals the raised amount or goal, or if the amount's decimal text appears anywhere.</summary>
+    private static void AssertNoLedgerFigure(string text)
+    {
+        text.Should().NotContain(RaisedAmountText, "the funding amount is never shown, only the percent");
+        if (!text.StartsWith('{') && !text.StartsWith('['))
+            return;
+        var stack = new Stack<JsonElement>();
+        stack.Push(JsonDocument.Parse(text).RootElement);
+        while (stack.Count > 0)
+        {
+            var element = stack.Pop();
+            switch (element.ValueKind)
+            {
+                case JsonValueKind.Object:
+                    foreach (var property in element.EnumerateObject())
+                        stack.Push(property.Value);
+                    break;
+                case JsonValueKind.Array:
+                    foreach (var child in element.EnumerateArray())
+                        stack.Push(child);
+                    break;
+                case JsonValueKind.Number:
+                    new[] { (decimal)RaisedAmount, (decimal)FundingGoal }.Should().NotContain(element.GetDecimal(), "a ledger figure is a number nobody on the card may receive");
+                    break;
+                case JsonValueKind.String:
+                    AssertNoLedgerFigure(element.GetString()!);
+                    break;
+            }
+        }
     }
 
     [PostgresFact]

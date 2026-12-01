@@ -76,7 +76,7 @@ public class FeedSubjectRulesTests
         var card = FeedProjectionRules.Enter(member)!;
 
         card.Subject!.Ref.Should().Be(new FeedSubjectRef(FeedSubjectKind.MEMBER, "u"));
-        card.Subject.Snapshot.Should().Contain("Beekeeper.").And.NotContain("555").And.NotContain("example");
+        card.Subject.Snapshot.Should().Contain("Beekeeper.").And.NotContain("555-0100").And.NotContain("example");
         card.AuthorId.Should().Be("u");
         card.Targets.Should().Be(new FeedEnvelopeTargets());
     }

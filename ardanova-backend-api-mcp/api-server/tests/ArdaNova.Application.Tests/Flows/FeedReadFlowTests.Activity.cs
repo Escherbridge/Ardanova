@@ -328,7 +328,8 @@ public sealed partial class FeedReadFlowTests
         seen.Title.Should().Be("newbie");
         seen.Body.Should().Be("Welder and tinkerer.", "the first line of the bio is the headline, the rest is private");
         seen.Author.Should().Be(new FeedPersonDto("user-newbie", "newbie", "https://img.example.test/n.png"));
-        System.Text.Json.JsonSerializer.Serialize(seen).Should().NotContain("555").And.NotContain("private@");
+        StringValuesOf(System.Text.Json.JsonSerializer.SerializeToElement(seen)).Should()
+            .NotContain(text => text.Contains("555-0100") || text.Contains("private@"), "the phone and the email are private, whichever field would carry them");
 
         (await PageAsync(null!)).Items.Select(item => item.Id).Should().NotContain(card, "a signed-out reader never sees a member card");
         Succeeded(await Feed().CountNewSinceAsync(new FeedNewSinceRequest(null, since))).Count.Should().Be(0);
@@ -823,4 +824,13 @@ public sealed partial class FeedReadFlowTests
         });
         await context.SaveChangesAsync();
     }
+
+    /// <summary>Every string value in a JSON tree, however deeply nested; numbers and timestamps are skipped so no digit run is matched by accident.</summary>
+    private static IEnumerable<string> StringValuesOf(System.Text.Json.JsonElement element) => element.ValueKind switch
+    {
+        System.Text.Json.JsonValueKind.String => [element.GetString()!],
+        System.Text.Json.JsonValueKind.Object => element.EnumerateObject().SelectMany(property => StringValuesOf(property.Value)),
+        System.Text.Json.JsonValueKind.Array => element.EnumerateArray().SelectMany(StringValuesOf),
+        _ => [],
+    };
 }
