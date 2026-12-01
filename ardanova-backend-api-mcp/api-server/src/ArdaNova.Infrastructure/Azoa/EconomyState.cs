@@ -26,15 +26,31 @@ public enum EconomyState
 /// <param name="MainnetEnabled">The node's chain is enabled on mainnet; null when the node did not say.</param>
 /// <param name="ChainProvenLive">The node's custody capabilities prove its chain is not simulated.</param>
 /// <param name="Detail">One plain sentence on what could not be observed, or null.</param>
+/// <param name="BlockchainMode">The node's own blockchainMode word, trimmed and lower-cased; null when the node did not send the field (an older node).</param>
 public sealed record NodeChainObservation(
     bool Readable,
     string? DefaultNetwork,
     bool DefaultNetworkEnabled,
     bool? MainnetEnabled,
     bool ChainProvenLive,
-    string? Detail)
+    string? Detail,
+    string? BlockchainMode = null)
 {
+    public const string SimulatedBlockchainMode = "simulated";
+    public const string LiveBlockchainMode = "live";
+
     public static NodeChainObservation Unreadable(string detail) => new(false, null, false, null, false, detail);
+
+    /// <summary>
+    /// What the node's blockchainMode proves about its chain: null when the node did not state one (caller falls back to custody
+    /// inference); true only for exactly "live"; false for "simulated" and for any unrecognised word (deny by default).
+    /// </summary>
+    public static bool? ProofFromBlockchainMode(string? blockchainMode) => blockchainMode switch
+    {
+        null => null,
+        LiveBlockchainMode => true,
+        _ => false,
+    };
 
     /// <summary>The kind of chain the node's own report supports, independent of ArdaNova's settings.</summary>
     public ObservedChain Chain
@@ -101,6 +117,20 @@ public sealed record EconomyStateReport(
 /// <summary>Derives <see cref="EconomyStateReport"/> from ArdaNova's settings and the node's report; the safer state always wins.</summary>
 public static class EconomyStateResolution
 {
+    /// <summary>
+    /// Production guard on the OBSERVED state: a test network is not "live" however the config is labelled. Config-only
+    /// ThrowIfNotLiveInProduction cannot see this; an unreadable or simulated node is reported, never thrown on (boot must not depend on the node being up).
+    /// </summary>
+    public static void ThrowIfTestNetworkInProduction(EconomyStateReport report, bool isProduction)
+    {
+        ArgumentNullException.ThrowIfNull(report);
+
+        if (isProduction && report.State == EconomyState.Testnet)
+            throw new InvalidOperationException(
+                $"Production refuses a test-network economy: the AZOA node reports a live chain on {report.Observed.DefaultNetwork} "
+                + "with mainnet off, so tokens have no real value. Point Azoa:BaseUrl at a mainnet node, or run this host outside Production.");
+    }
+
     public static EconomyStateReport Resolve(EconomyModeReport configured, NodeChainObservation observed)
     {
         ArgumentNullException.ThrowIfNull(configured);

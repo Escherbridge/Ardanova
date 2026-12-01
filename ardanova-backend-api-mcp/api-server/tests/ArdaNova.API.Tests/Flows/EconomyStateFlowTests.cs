@@ -80,6 +80,83 @@ public sealed class EconomyStateFlowTests : IAsyncLifetime
             network != NodeNetwork.Unreachable && chain == NodeChain.Live);
     }
 
+    public static IEnumerable<object?[]> NodeModeCases() =>
+    [
+        // label, node blockchainMode field (null = absent), custody says live?, expected economy, expected mismatch, expected nodeBlockchainMode
+        ["Live", "simulated", true, "simulated", true, "simulated"],
+        ["Simulated", "simulated", true, "simulated", false, "simulated"],
+        ["Live", "live", false, "testnet", false, "live"],
+        ["Live", "LIVE ", false, "testnet", false, "live"],
+        ["Live", "staging", true, "simulated", true, "staging"],
+        ["Live", "", true, "simulated", true, ""],
+        ["Live", null, true, "testnet", false, null],
+        ["Live", null, false, "simulated", true, null],
+    ];
+
+    [Theory]
+    [MemberData(nameof(NodeModeCases))]
+    public async Task TheNodeBlockchainMode_IsTheAuthority_WhenItIsReported(
+        string label,
+        string? blockchainMode,
+        bool custodySaysLive,
+        string expectedEconomy,
+        bool expectedMismatch,
+        string? expectedNodeMode)
+    {
+        _node.Network = NodeNetwork.TestnetLive;
+        _node.Chain = custodySaysLive ? NodeChain.Live : NodeChain.Simulated;
+        _node.BlockchainMode = blockchainMode;
+        await StartAsync(label, algorandIsNoChain: false);
+
+        var health = await GetJsonAsync("/health");
+        health.GetProperty("economy").GetString().Should().Be(expectedEconomy);
+        health.GetProperty("mismatch").GetBoolean().Should().Be(expectedMismatch);
+
+        var checkedEconomy = (await GetJsonAsync("/ready")).GetProperty("checks").GetProperty("economy");
+        checkedEconomy.GetProperty("nodeBlockchainMode").GetString().Should().Be(expectedNodeMode);
+    }
+
+    [Fact]
+    public async Task ANonStringBlockchainMode_IsNotProvenLive_EvenWhenCustodySaysLive()
+    {
+        _node.Network = NodeNetwork.TestnetLive;
+        _node.Chain = NodeChain.Live;
+        _node.RawBlockchainMode = 1;
+        await StartAsync("Live", algorandIsNoChain: false);
+
+        (await GetJsonAsync("/health")).GetProperty("economy").GetString().Should().Be("simulated");
+    }
+
+    [Fact]
+    public async Task AnObservedTestNetwork_IsRefusedInProduction_ButNotElsewhere()
+    {
+        _node.Network = NodeNetwork.TestnetLive;
+        _node.Chain = NodeChain.Live;
+        _node.BlockchainMode = "live";
+        await StartAsync("Live", algorandIsNoChain: false);
+        var state = await _app!.Services.GetRequiredService<EconomyStateProvider>()
+            .GetAsync(ConfiguredReport("Live", algorandIsNoChain: false));
+        state.Economy.Should().Be("testnet");
+
+        var refuse = () => EconomyStateResolution.ThrowIfTestNetworkInProduction(state, isProduction: true);
+        refuse.Should().Throw<InvalidOperationException>().WithMessage("*test-network*");
+        EconomyStateResolution.ThrowIfTestNetworkInProduction(state, isProduction: false);
+    }
+
+    [Fact]
+    public async Task ALiveMainnet_IsNotRefusedInProduction()
+    {
+        _node.Network = NodeNetwork.MainnetLive;
+        _node.Chain = NodeChain.Live;
+        _node.BlockchainMode = "live";
+        await StartAsync("Live", algorandIsNoChain: false);
+        var state = await _app!.Services.GetRequiredService<EconomyStateProvider>()
+            .GetAsync(ConfiguredReport("Live", algorandIsNoChain: false));
+
+        state.Economy.Should().Be("live");
+        EconomyStateResolution.ThrowIfTestNetworkInProduction(state, isProduction: true);
+    }
+
     [Fact]
     public async Task ALiveLabelTheNodeCannotBack_IsLoggedCriticalAtStartup_AndStillServes()
     {
@@ -194,6 +271,10 @@ public sealed class EconomyStateFlowTests : IAsyncLifetime
         private int _networkReads;
         public NodeNetwork Network { get; set; }
         public NodeChain Chain { get; set; }
+        /// <summary>The blockchainMode word the node sends; null leaves the field out, as an older node does.</summary>
+        public string? BlockchainMode { get; set; }
+        /// <summary>A non-string blockchainMode value, sent as-is when set.</summary>
+        public object? RawBlockchainMode { get; set; }
         public int NetworkReads => _networkReads;
 
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
@@ -211,20 +292,21 @@ public sealed class EconomyStateFlowTests : IAsyncLifetime
                     NodeNetwork.TestnetWithMainnetOn => ("testnet", true),
                     _ => ("testnet", false),
                 };
-                return Task.FromResult(Json(new
+                var result = new Dictionary<string, object?>
                 {
-                    result = new
+                    ["defaultNetwork"] = defaultNetwork,
+                    ["networks"] = new
                     {
-                        defaultNetwork,
-                        networks = new
-                        {
-                            devnet = new { algorand = new { isEnabled = true } },
-                            testnet = new { algorand = new { isEnabled = true } },
-                            mainnet = new { algorand = new { isEnabled = mainnet } },
-                        },
+                        devnet = new { algorand = new { isEnabled = true } },
+                        testnet = new { algorand = new { isEnabled = true } },
+                        mainnet = new { algorand = new { isEnabled = mainnet } },
                     },
-                    message = "Network configuration.",
-                }));
+                };
+                if (RawBlockchainMode is not null)
+                    result["blockchainMode"] = RawBlockchainMode;
+                else if (BlockchainMode is not null)
+                    result["blockchainMode"] = BlockchainMode;
+                return Task.FromResult(Json(new { result, message = "Network configuration." }));
             }
 
             if (path == "/api/tenant/custodial-accounts/capabilities")

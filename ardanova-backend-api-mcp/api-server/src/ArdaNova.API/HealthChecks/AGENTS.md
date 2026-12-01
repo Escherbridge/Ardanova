@@ -58,7 +58,7 @@ unnoticed the way an Information line would.
 `Azoa/AGENTS.md` §Economy state) asks the AZOA node what it reports and returns `simulated | testnet | live | disabled`.
 `/health` stays additive: `economy` (may now be `testnet`), `network` (e.g. `algorand-testnet`, null when not testnet/live),
 `mismatch`. `/ready` `checks.economy` carries `mode`, `network`, `mismatch`, `reason`, and the observed `nodeReadable`,
-`nodeDefaultNetwork`, `nodeDefaultNetworkEnabled`, `nodeMainnetEnabled`, `nodeChainProvenLive`; the old `partiallyReal`,
+`nodeDefaultNetwork`, `nodeDefaultNetworkEnabled`, `nodeMainnetEnabled`, `nodeChainProvenLive`, `nodeBlockchainMode` (the node's own word, null from an older node); the old `partiallyReal`,
 `nodeValueMovesAreReal`, `chainValueMovesAreReal` remain for one release and are computed from observation.
 A mismatch is a distinct, visible state: the economy reads `simulated` and `mismatch` is true. The client shows the
 practice-mode notice for simulated, mismatch, disabled and unreadable answers; only `live` hides it.
