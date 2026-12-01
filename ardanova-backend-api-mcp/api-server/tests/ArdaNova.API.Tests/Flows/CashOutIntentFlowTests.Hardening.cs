@@ -27,7 +27,7 @@ using Microsoft.Extensions.Logging;
 namespace ArdaNova.API.Tests.Flows;
 
 /// <summary>
-/// Round-3 hardening of the durable cash-out record: a conflict-safe reopen (proved against the partial unique index that ships later),
+/// Round-3 hardening of the durable cash-out record: a conflict-safe reopen (proved against the partial unique index, created here under its real name),
 /// the send-count bound, and the operator's resolve route over real HTTP through the production auth pipeline.
 /// See Implementations/AGENTS.md §Cash-out intent.
 /// </summary>
@@ -95,7 +95,48 @@ public sealed partial class CashOutIntentFlowTests
     {
         await using var db = NewContext();
         await db.Database.ExecuteSqlRawAsync(
-            "CREATE UNIQUE INDEX \"CashOutIntent_one_open_per_member\" ON \"CashOutIntent\" (\"userId\") WHERE state NOT IN ('PAID', 'FAILED', 'VOIDED', 'REVERSED')");
+            $"CREATE UNIQUE INDEX \"{CashOutIntentStore.OpenIntentIndexName}\" ON \"CashOutIntent\" (\"userId\") WHERE state NOT IN ('PAID', 'FAILED', 'VOIDED', 'REVERSED')");
+    }
+
+    [PostgresFact]
+    public async Task AnOpenRowThatCommitsBesideAnAdmission_OutsideTheMemberLock_IsAnsweredAsAlreadyInProgress_NotAServerError()
+    {
+        await CreateOpenIntentIndexAsync();
+        var now = DateTime.UtcNow;
+        await using var rival = NewContext();
+        await using var rivalTransaction = await rival.Database.BeginTransactionAsync();
+        rival.CashOutIntents.Add(new CashOutIntent
+        {
+            id = "rival", userId = "user-1", avatarId = AvatarOf("user-1").ToString(), requestKey = "rival", amountMinorUnits = 100,
+            currencyCode = "USD", state = CashOutIntentState.PENDING, createdAt = now, updatedAt = now,
+        });
+        await rival.SaveChangesAsync();
+
+        // The admission's check cannot see the uncommitted rival, so its insert waits on the index, then collides when the rival commits.
+        var admission = Controller("user-1", On).Withdraw(new WithdrawRequestDto { RequestKey = "k1", AmountMinorUnits = 500 }, default);
+        await WaitForAnInsertBlockedOnALockAsync();
+        await rivalTransaction.CommitAsync();
+        var reply = Read(await admission);
+
+        reply.Status.Should().Be(400);
+        reply.Body.GetProperty("message").GetString().Should().Be(CashOutIntentStore.InFlightMessage);
+        Intents("user-1").Select(row => row.requestKey).Should().Equal("rival");
+        _node.Posts.Should().BeEmpty("the refused admission never reached the node");
+    }
+
+    private async Task WaitForAnInsertBlockedOnALockAsync()
+    {
+        await using var probe = await _source!.OpenConnectionAsync();
+        for (var attempt = 0; attempt < 100; attempt++)
+        {
+            await using var command = probe.CreateCommand();
+            command.CommandText = "SELECT count(*) FROM pg_stat_activity WHERE datname = current_database() AND wait_event_type = 'Lock'";
+            if ((long)(await command.ExecuteScalarAsync())! > 0)
+                return;
+            await Task.Delay(50);
+        }
+
+        throw new InvalidOperationException("The admission never blocked on the rival row.");
     }
 
     // -- attempt bound ----------------------------------------------------------------------------------
