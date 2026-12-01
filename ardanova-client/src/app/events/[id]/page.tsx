@@ -1,5 +1,6 @@
 "use client";
 
+import { safeExternalUrl } from "~/lib/utils";
 import { useMemo, type ReactNode } from "react";
 import Link from "next/link";
 import { useParams } from "next/navigation";
@@ -255,14 +256,20 @@ export default function EventDetailPage() {
                         Join link
                       </dt>
                       <dd className="truncate">
-                        <a
-                          href={loaded.meetingUrl}
-                          rel="noopener noreferrer"
-                          target="_blank"
-                          className="hover:underline"
-                        >
-                          {loaded.meetingUrl}
-                        </a>
+                        {safeExternalUrl(loaded.meetingUrl) ? (
+                          <a
+                            href={
+                              safeExternalUrl(loaded.meetingUrl) ?? undefined
+                            }
+                            rel="noopener noreferrer"
+                            target="_blank"
+                            className="hover:underline"
+                          >
+                            {loaded.meetingUrl}
+                          </a>
+                        ) : (
+                          loaded.meetingUrl
+                        )}
                       </dd>
                     </div>
                   </div>

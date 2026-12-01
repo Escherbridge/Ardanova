@@ -1,11 +1,16 @@
 "use client";
 
+import { safeExternalUrl } from "~/lib/utils";
 import { Paperclip } from "lucide-react";
 
 import { parseProjectMediaItems } from "~/lib/contracts/project-create-contract";
 
 /** Attachments on an update, shown as files rather than as the raw stored column. */
-export function UpdateMediaStrip({ stored }: { stored: string | null | undefined }) {
+export function UpdateMediaStrip({
+  stored,
+}: {
+  stored: string | null | undefined;
+}) {
   const media = parseProjectMediaItems(stored);
   if (media.length === 0) return null;
 
@@ -17,14 +22,14 @@ export function UpdateMediaStrip({ stored }: { stored: string | null | undefined
       {media.map((item) => {
         const caption = item.fileName || "Attachment";
 
-        if (item.kind === "image" && item.url) {
+        if (item.kind === "image" && safeExternalUrl(item.url)) {
           return (
             <li key={item.bucketPath}>
               {/* next/image is not used: bucket hosts are deployment-specific and are
                   not in an images.remotePatterns allow-list. */}
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img
-                src={item.url}
+                src={safeExternalUrl(item.url) ?? undefined}
                 alt={caption}
                 loading="lazy"
                 className="border-border size-20 rounded-lg border-2 object-cover"
@@ -42,9 +47,9 @@ export function UpdateMediaStrip({ stored }: { stored: string | null | undefined
 
         return (
           <li key={item.bucketPath}>
-            {item.url ? (
+            {safeExternalUrl(item.url) ? (
               <a
-                href={item.url}
+                href={safeExternalUrl(item.url) ?? undefined}
                 target="_blank"
                 rel="noopener noreferrer"
                 className="focus-visible:ring-ring inline-flex rounded-lg focus-visible:ring-2 focus-visible:outline-none"

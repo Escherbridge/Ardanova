@@ -96,9 +96,11 @@ public static partial class FieldRules
     }
 
     public static bool IsWebUrl(string value)
-        => Uri.TryCreate(value, UriKind.Absolute, out var uri)
+        => !value.Any(character => char.IsControl(character) || char.IsWhiteSpace(character))
+            && Uri.TryCreate(value, UriKind.Absolute, out var uri)
             && (uri.Scheme == Uri.UriSchemeHttps || uri.Scheme == Uri.UriSchemeHttp)
-            && !string.IsNullOrEmpty(uri.Host);
+            && !string.IsNullOrEmpty(uri.Host)
+            && string.IsNullOrEmpty(uri.UserInfo);
 
     public static bool IsKnownTimezone(string value)
         => value.Length is > 0 and <= 64

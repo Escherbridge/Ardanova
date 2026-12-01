@@ -3,7 +3,7 @@
 import * as React from "react";
 import * as AvatarPrimitive from "@radix-ui/react-avatar";
 
-import { cn } from "~/lib/utils";
+import { cn, safeExternalUrl } from "~/lib/utils";
 
 function Avatar({
   className,
@@ -24,13 +24,20 @@ function Avatar({
 function AvatarImage({
   className,
   alt = "",
+  src,
   ...props
 }: React.ComponentProps<typeof AvatarPrimitive.Image>) {
+  // Member-supplied: https/http or an app-rooted path only.
+  const safeSrc =
+    typeof src === "string" && src.startsWith("/") && !src.startsWith("//")
+      ? src
+      : (safeExternalUrl(src) ?? undefined);
   return (
     <AvatarPrimitive.Image
       data-slot="avatar-image"
       className={cn("aspect-square size-full", className)}
       alt={alt}
+      src={safeSrc}
       {...props}
     />
   );

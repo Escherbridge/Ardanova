@@ -132,6 +132,34 @@ describe("Event page", () => {
     screen.getByText("https://meet.example/raising");
   });
 
+  it("renders a script-scheme join link as text, never as a link", async () => {
+    session.user = { id: "user-host" };
+    renderWithTrpcEdge(
+      <EventDetailPage />,
+      edge({
+        event: () => ({
+          ...raisingDay,
+          meetingUrl: "javascript:alert(document.cookie)",
+        }),
+      }),
+    );
+    await screen.findByText("javascript:alert(document.cookie)");
+    const hrefs = screen
+      .queryAllByRole("link")
+      .map((link) => link.getAttribute("href") ?? "");
+    expect(hrefs.some((href) => href.startsWith("javascript:"))).toBe(false);
+  });
+
+  it("links an https join link safely for the organizer", async () => {
+    session.user = { id: "user-host" };
+    renderWithTrpcEdge(<EventDetailPage />, edge());
+    const link = await screen.findByRole("link", {
+      name: "https://meet.example/raising",
+    });
+    expect(link.getAttribute("href")).toBe("https://meet.example/raising");
+    expect(link.getAttribute("rel")).toBe("noopener noreferrer");
+  });
+
   it("is full for everyone who has not registered", async () => {
     renderWithTrpcEdge(
       <EventDetailPage />,

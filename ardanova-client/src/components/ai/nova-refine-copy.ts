@@ -1,3 +1,4 @@
+import { safeExternalUrl } from "~/lib/utils";
 import type {
   NovaRefineResponse,
   NovaStatus,
@@ -45,12 +46,5 @@ export function refineDisclosure(
 
 /** The URL when it is an absolute http(s) link a member can safely open, else null (rendered as plain text). */
 export function linkableSourceUrl(url: string): string | null {
-  try {
-    const parsed = new URL(url);
-    return parsed.protocol === "https:" || parsed.protocol === "http:"
-      ? parsed.toString()
-      : null;
-  } catch {
-    return null;
-  }
+  return safeExternalUrl(url);
 }

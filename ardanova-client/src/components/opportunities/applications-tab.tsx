@@ -1,5 +1,6 @@
 "use client";
 
+import { safeExternalUrl } from "~/lib/utils";
 import { useState } from "react";
 import {
   User,
@@ -221,11 +222,11 @@ export default function ApplicationsTab({
               </p>
             </div>
 
-            {application.portfolio && (
+            {safeExternalUrl(application.portfolio) && (
               <div>
                 <Button variant="outline" size="sm" asChild className="gap-2">
                   <a
-                    href={application.portfolio}
+                    href={safeExternalUrl(application.portfolio) ?? undefined}
                     target="_blank"
                     rel="noopener noreferrer"
                   >
