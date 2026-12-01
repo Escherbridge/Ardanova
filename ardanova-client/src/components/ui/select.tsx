@@ -103,6 +103,8 @@ function SelectItem({
   children,
   ...props
 }: React.ComponentProps<typeof SelectPrimitive.Item>) {
+  // Radix throws on an empty value; an option with no value is data noise, so it is not rendered.
+  if (!props.value) return null;
   return (
     <SelectPrimitive.Item
       data-slot="select-item"

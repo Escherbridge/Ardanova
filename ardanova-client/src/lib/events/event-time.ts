@@ -130,17 +130,17 @@ const COMMON_ZONES = [
   "Australia/Sydney",
 ];
 
-/** The organiser's own zone first, then common ones. */
+/** The organiser's own zone first, then common ones; never contains an empty entry. */
 export function eventZoneOptions(ownZone: string): readonly string[] {
-  return COMMON_ZONES.includes(ownZone)
-    ? COMMON_ZONES
-    : [ownZone, ...COMMON_ZONES];
+  if (!ownZone || COMMON_ZONES.includes(ownZone)) return COMMON_ZONES;
+  return [ownZone, ...COMMON_ZONES];
 }
 
-/** The browser's zone, or UTC when it cannot be read. */
+/** The browser's zone when it is a real IANA zone, otherwise UTC. */
 export function browserZone(): string {
   try {
-    return Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";
+    const zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+    return zone && resolveEventZone(zone) ? zone : "UTC";
   } catch {
     return "UTC";
   }

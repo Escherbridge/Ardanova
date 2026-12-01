@@ -102,10 +102,16 @@ export default function CreateEventPage() {
     maxAttendees: "",
     tags: [],
   });
+  // Options come from the browser zone, not the current value: Radix reports "" while the value changes.
+  const [zoneOptions, setZoneOptions] = useState<readonly string[]>(
+    eventZoneOptions("UTC"),
+  );
   // Default to the organiser's own zone once the browser is known (the server render cannot know it).
   useEffect(() => {
+    const ownZone = browserZone();
+    setZoneOptions(eventZoneOptions(ownZone));
     setFormData((prev) =>
-      prev.timezone === "UTC" ? { ...prev, timezone: browserZone() } : prev,
+      prev.timezone === "UTC" ? { ...prev, timezone: ownZone } : prev,
     );
   }, []);
   const [newTag, setNewTag] = useState("");
@@ -474,13 +480,15 @@ export default function CreateEventPage() {
                   </label>
                   <Select
                     value={formData.timezone}
-                    onValueChange={(value) => handleChange("timezone", value)}
+                    onValueChange={(value) => {
+                      if (value) handleChange("timezone", value);
+                    }}
                   >
                     <SelectTrigger id="event-timezone">
                       <SelectValue placeholder="Select timezone" />
                     </SelectTrigger>
                     <SelectContent>
-                      {eventZoneOptions(formData.timezone).map((zone) => (
+                      {zoneOptions.map((zone) => (
                         <SelectItem key={zone} value={zone}>
                           {zone.replaceAll("_", " ")}
                         </SelectItem>
