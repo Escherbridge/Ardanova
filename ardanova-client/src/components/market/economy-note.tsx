@@ -1,6 +1,6 @@
 "use client";
 
-import { Badge } from "~/components/ui/badge";
+import { StateBadge } from "~/components/ui/state-badge";
 import { api } from "~/trpc/react";
 
 import { ECONOMY_NOTES } from "./market-format";
@@ -18,7 +18,9 @@ export function EconomyNote() {
       aria-label="Economy"
       className="flex flex-wrap items-center gap-x-3 gap-y-1 text-sm"
     >
-      <Badge tone={mode === "live" ? "neutral" : "warning"}>{label}</Badge>
+      <StateBadge tone={mode === "live" ? "neutral" : "warning"} dot>
+        {label}
+      </StateBadge>
       <span className="text-muted-foreground">{note}</span>
     </p>
   );

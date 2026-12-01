@@ -26,8 +26,9 @@ export const marketRowSchema = z.object({
     status: z.string(),
     gate: z.string(),
     totalSupply: z.number().int(),
-    allocated: z.number().int(),
-    remaining: z.number().int(),
+    /** Null while amounts are withheld (fewer than 3 holders). */
+    allocated: z.number().int().nullable(),
+    remaining: z.number().int().nullable(),
   }),
   funding: z.object({
     raised: z.number().nullable(),
@@ -36,6 +37,8 @@ export const marketRowSchema = z.object({
     lastMark: z.number().int().nullable(),
     lastMarkAt: dotNetDateTimeSchema.nullable(),
     markChange7d: z.number().int().nullable(),
+    /** Declared primary-raise price in US dollars; a project setting, not a trade. */
+    offerPerUnit: z.number().nullable(),
     markHistory: z.array(
       z.object({ mark: z.number().int(), at: dotNetDateTimeSchema }),
     ),
@@ -48,8 +51,8 @@ export const marketRowSchema = z.object({
     events24h: z.number().int(),
     events7d: z.number().int(),
   }),
-  /** The latest sale-back quote per unit: a quote, not a price anyone traded at. */
-  quote: z
+  /** The VIEWER'S OWN latest sale-back quote per unit; the API never sends anyone else's. */
+  yourQuote: z
     .object({
       currencyCode: z.string(),
       perUnit: z.number(),
@@ -63,6 +66,8 @@ export const marketRowSchema = z.object({
     volume24h: z.number().nullable(),
     priceChange24h: z.number().nullable(),
   }),
+  /** Fewer than 3 holders: the count is shown, amounts derived from their units are not. */
+  amountsWithheld: z.boolean(),
 });
 
 export const marketPageSchema = z.object({

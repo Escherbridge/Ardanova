@@ -38,7 +38,7 @@ const router = createTRPCRouter({
 });
 
 const barn = marketRowFixture({
-  quote: {
+  yourQuote: {
     currencyCode: "ARDA",
     perUnit: 0.5,
     quotedAt: "2026-11-30T03:00:00Z",
@@ -53,9 +53,15 @@ const seeds = marketRowFixture({
     categories: ["AGRICULTURE"],
     stage: "IN_PROGRESS",
   },
-  token: { symbol: "SEED", totalSupply: 500, allocated: 0, remaining: 500 },
+  token: {
+    symbol: "SEED",
+    totalSupply: 500,
+    allocated: null,
+    remaining: null,
+  },
   funding: {
     raised: 0,
+    offerPerUnit: null,
     target: null,
     percent: null,
     lastMark: null,
@@ -64,6 +70,7 @@ const seeds = marketRowFixture({
     markHistory: [],
   },
   holders: 0,
+  amountsWithheld: true,
   activity: {
     lastEventType: null,
     lastEventAt: null,
@@ -98,7 +105,7 @@ afterEach(() => {
 afterAll(() => vi.unstubAllEnvs());
 
 describe("Market view", () => {
-  it("lists each token with what exists, calls a missing price unavailable, and labels a quote as a quote", async () => {
+  it("lists each token with what exists, calls a missing price unavailable, and shows only the viewer’s own quote, labelled as theirs", async () => {
     render(market(() => ({ body: marketPageFixture([barn, seeds]) })));
 
     await screen.findByRole("link", { name: "Barn raising" });
@@ -115,14 +122,16 @@ describe("Market view", () => {
     expect(funded.getByText("$5,000 of $10,000")).toBeTruthy();
     expect(funded.getByText("+25 points in 7 d")).toBeTruthy();
     expect(funded.getByRole("img", { name: /25%, then 50%/ })).toBeTruthy();
-    expect(funded.getByText(/^Quote 0.5 ARDA per unit/)).toBeTruthy();
+    expect(funded.getByText("Offer $20 per unit")).toBeTruthy();
+    expect(funded.getByText(/^Your last quote 0.5 ARDA per unit/)).toBeTruthy();
 
     const unfunded = within(seedsRow);
-    expect(unfunded.getByText("$0 raised")).toBeTruthy();
-    expect(unfunded.getByText("No target")).toBeTruthy();
+    expect(unfunded.getByText("Withheld")).toBeTruthy();
+    expect(unfunded.getByText("Fewer than 3 holders")).toBeTruthy();
+    expect(unfunded.getByText("500 units in all")).toBeTruthy();
     expect(unfunded.getByText("No activity yet")).toBeTruthy();
     expect(unfunded.getByText("Unavailable")).toBeTruthy();
-    expect(unfunded.queryByText(/^Quote/)).toBeNull();
+    expect(unfunded.queryByText(/quote/i)).toBeNull();
     expect(unfunded.queryByRole("img")).toBeNull();
 
     expect(
@@ -191,9 +200,7 @@ describe("Market view", () => {
     });
     expect(await screen.findByText("No projects match")).toBeTruthy();
 
-    fireEvent.click(
-      screen.getAllByRole("button", { name: "Clear filters" })[0]!,
-    );
+    fireEvent.click(screen.getByRole("button", { name: "Clear filters" }));
     expect(await screen.findByText("No market data yet")).toBeTruthy();
     // Let the refetch the clear started finish, so it cannot reach the next test's fetch stub.
     await waitFor(() =>
@@ -221,9 +228,9 @@ describe("Market view", () => {
       }),
     );
 
-    expect(
-      await screen.findByRole("status", { name: "Loading the market" }),
-    ).toBeTruthy();
+    expect((await screen.findByRole("status")).textContent).toContain(
+      "Loading the market",
+    );
     release();
 
     const alert = await screen.findByRole("alert");

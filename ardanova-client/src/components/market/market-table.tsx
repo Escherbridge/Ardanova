@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 
-import { Badge } from "~/components/ui/badge";
+import { StateBadge, type StateTone } from "~/components/ui/state-badge";
 import type { MarketRow, MarketSort } from "~/lib/contracts/market-contract";
 import { humanizeCode } from "~/lib/taxonomy/labels";
 import { cn } from "~/lib/utils";
@@ -11,6 +11,7 @@ import {
   UNAVAILABLE,
   describeCounts,
   describeLatest,
+  describeOffer,
   describeQuote,
   describeSupply,
   formatCount,
@@ -108,12 +109,28 @@ function SortHeader({
   );
 }
 
+/** Stage as a tone; a stage this client does not know reads as neutral. */
+function stageTone(stage: string): StateTone {
+  switch (stage) {
+    case "FUNDED":
+    case "COMPLETED":
+      return "success";
+    case "SEEKING_SUPPORT":
+    case "IN_PROGRESS":
+      return "system";
+    case "CANCELLED":
+      return "danger";
+    default:
+      return "neutral";
+  }
+}
+
 const rowCell = "block px-3 md:table-cell md:py-3 md:align-top";
 const statLabel =
   "text-muted-foreground block font-mono text-xs uppercase md:hidden";
 
 function MarketRowView({ row }: { row: MarketRow }) {
-  const { project, token, funding, activity, quote } = row;
+  const { project, token, funding, activity, yourQuote } = row;
   return (
     <tr className="border-border hover:bg-secondary relative grid grid-cols-3 gap-x-3 gap-y-2 border-b py-3 md:table-row md:py-0">
       <td className={cn(rowCell, "col-span-3 md:col-span-1")}>
@@ -125,9 +142,9 @@ function MarketRowView({ row }: { row: MarketRow }) {
         </Link>
         <span className="text-muted-foreground mt-1 flex flex-wrap items-center gap-x-2 gap-y-1 font-mono text-xs">
           <span>{token.symbol}</span>
-          <Badge variant="outline" size="sm">
+          <StateBadge tone={stageTone(project.stage)}>
             {humanizeCode(project.stage)}
-          </Badge>
+          </StateBadge>
         </span>
         <span className="text-muted-foreground mt-1 hidden text-xs md:block">
           {describeSupply(token)}
@@ -135,12 +152,23 @@ function MarketRowView({ row }: { row: MarketRow }) {
       </td>
       <td className={cn(rowCell, "md:text-right")}>
         <span className={statLabel}>Funding</span>
-        <span className="font-mono font-semibold tabular-nums">
-          {formatPercent(funding.percent)}
-        </span>
-        <span className="text-muted-foreground hidden text-xs md:block">
-          {formatRaise(funding)}
-        </span>
+        {row.amountsWithheld ? (
+          <>
+            <span className="font-semibold">Withheld</span>
+            <span className="text-muted-foreground hidden text-xs md:block">
+              Fewer than 3 holders
+            </span>
+          </>
+        ) : (
+          <>
+            <span className="font-mono font-semibold tabular-nums">
+              {formatPercent(funding.percent)}
+            </span>
+            <span className="text-muted-foreground hidden text-xs md:block">
+              {formatRaise(funding)}
+            </span>
+          </>
+        )}
         {funding.markChange7d !== null && funding.markChange7d > 0 ? (
           <span className="text-muted-foreground hidden font-mono text-xs tabular-nums md:block">
             +{funding.markChange7d} points in 7 d
@@ -164,12 +192,21 @@ function MarketRowView({ row }: { row: MarketRow }) {
         </span>
       </td>
       <td className="hidden px-3 md:table-cell md:py-3 md:text-right md:align-top">
-        {quote ? (
-          <span className="text-muted-foreground text-xs">
-            {describeQuote(quote)}
-          </span>
-        ) : (
+        {funding.offerPerUnit === null && !yourQuote ? (
           <span className="text-muted-foreground">{UNAVAILABLE}</span>
+        ) : (
+          <>
+            {funding.offerPerUnit !== null ? (
+              <span className="block text-xs">
+                {describeOffer(funding.offerPerUnit)}
+              </span>
+            ) : null}
+            {yourQuote ? (
+              <span className="text-muted-foreground block text-xs">
+                {describeQuote(yourQuote)}
+              </span>
+            ) : null}
+          </>
         )}
       </td>
     </tr>

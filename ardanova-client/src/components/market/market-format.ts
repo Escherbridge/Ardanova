@@ -59,12 +59,21 @@ export function describeCounts(activity: MarketRow["activity"]): string {
 
 /** "350 of 1,000 units left". */
 export function describeSupply(token: MarketRow["token"]): string {
+  if (token.remaining === null)
+    return `${formatCount(token.totalSupply)} units in all`;
   return `${formatCount(token.remaining)} of ${formatCount(token.totalSupply)} units left`;
 }
 
-/** The quote cell: always said to be a quote, never a price. */
-export function describeQuote(quote: NonNullable<MarketRow["quote"]>): string {
-  return `Quote ${quote.perUnit} ${quote.currencyCode} per unit, ${formatNoteAge(quote.quotedAt)}`;
+/** The viewer's own quote, said to be theirs and a quote, never a price. */
+export function describeQuote(
+  quote: NonNullable<MarketRow["yourQuote"]>,
+): string {
+  return `Your last quote ${quote.perUnit} ${quote.currencyCode} per unit, ${formatNoteAge(quote.quotedAt)}`;
+}
+
+/** The project's declared raise price, said to be an offer. */
+export function describeOffer(offerPerUnit: number): string {
+  return `Offer ${dollarFormat.format(offerPerUnit)} per unit`;
 }
 
 export const ECONOMY_NOTES: Readonly<
@@ -80,7 +89,7 @@ export const ECONOMY_NOTES: Readonly<
   },
   live: {
     label: "Live economy",
-    note: "A quote is an offer from the platform, not a price anyone traded at.",
+    note: "An offer is a project's declared price, not a price anyone traded at.",
   },
   unknown: {
     label: "Economy status unavailable",

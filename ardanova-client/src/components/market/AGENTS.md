@@ -22,7 +22,9 @@ Server side: `ArdaNova.Application/Market/AGENTS.md` (every field's source, visi
 
 - A missing figure reads "Unavailable" or "No target", never 0 and never a dash. Price, volume and change have no source until
   trades settle (swap execution is refused), so they are null and the table says so once, in one line.
-- A sale-back quote is shown as "Quote ... per unit, <age>" and always labelled "Quote" and never worded as a price anyone traded at.
+- Only the viewer's own sale-back quote is ever sent, shown as "Your last quote"; another member's is private and never reaches this view. The
+  "Offer" line is the project's declared raise price (ask over sponsor units), a setting, not a trade.
+- Fewer than 3 holders: the count shows, amounts do not ("Withheld"), so a one- or two-person token cannot reveal who holds what.
 - No wording about returns, gains or value. Funding change is "+N points in 7 d" (marks reached), not a performance figure.
 - Holders is a count. The API sends no identity and this view never asks for one.
 

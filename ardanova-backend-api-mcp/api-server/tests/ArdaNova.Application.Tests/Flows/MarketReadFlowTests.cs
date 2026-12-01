@@ -107,7 +107,7 @@ public sealed class MarketReadFlowTests : IClassFixture<MarketReadFlowTests.Data
     public async Task EachSort_OrdersTheRows_AndAFilterNeverWidensWhatAViewerMaySee()
     {
         (await SymbolsAsync(Stranger, sort: "activity")).Should().Equal("ALPHA", "GAMMA", "BETA", "EPSILON");
-        (await SymbolsAsync(Stranger, sort: "funding")).Should().Equal("BETA", "ALPHA", "GAMMA", "EPSILON");
+        (await SymbolsAsync(Stranger, sort: "funding")).Should().Equal("ALPHA", "GAMMA", "EPSILON", "BETA");
         (await SymbolsAsync(Stranger, sort: "holders")).Should().Equal("ALPHA", "GAMMA", "EPSILON", "BETA");
         (await SymbolsAsync(Stranger, sort: "newest")).Should().Equal("BETA", "EPSILON", "GAMMA", "ALPHA");
 
@@ -161,14 +161,13 @@ public sealed class MarketReadFlowTests : IClassFixture<MarketReadFlowTests.Data
         beta.Trading.LastPrice.Should().BeNull();
         beta.Trading.Volume24h.Should().BeNull();
         beta.Trading.PriceChange24h.Should().BeNull();
-        beta.Quote.Should().BeNull();
+        beta.YourQuote.Should().BeNull();
         beta.Activity.LastEventType.Should().BeNull();
         beta.Activity.LastEventAt.Should().BeNull();
         beta.Funding.MarkChange7d.Should().BeNull("the token is two days old, so there is no seven-day baseline");
         beta.Funding.LastMarkAt.Should().BeNull("the mark is derived from the figures but no card was recorded");
-        beta.Funding.LastMark.Should().Be(75);
         beta.Funding.MarkHistory.Should().BeEmpty();
-        beta.Funding.Percent.Should().BeApproximately(90, 0.0001);
+        beta.Funding.OfferPerUnit.Should().BeNull("no sponsor partition was declared");
 
         var epsilon = (await PageAsync(Stranger, search: "epsilon")).Items.Single();
         epsilon.Funding.Target.Should().BeNull("no ask was declared");
@@ -177,7 +176,7 @@ public sealed class MarketReadFlowTests : IClassFixture<MarketReadFlowTests.Data
     }
 
     [PostgresFact]
-    public async Task ATokenWithHistory_ReportsSupplyFundingActivityAndAQuoteLabelledAsAQuote()
+    public async Task ATokenWithHistory_ReportsSupplyFundingActivityAndTheDeclaredOffer()
     {
         var alpha = (await PageAsync(Stranger, search: "alpha")).Items.Single();
 
@@ -197,10 +196,48 @@ public sealed class MarketReadFlowTests : IClassFixture<MarketReadFlowTests.Data
         alpha.Activity.LastEventType.Should().Be("MILESTONE");
         alpha.Activity.Events24h.Should().Be(1);
         alpha.Activity.Events7d.Should().Be(3, "the milestone, the update and the 50 mark; the 25 mark is older");
-        alpha.Quote.Should().NotBeNull();
-        alpha.Quote!.PerUnit.Should().Be(0.5m, "the latest quote: 50.00 for 100 units");
-        alpha.Quote.CurrencyCode.Should().Be("ARDA");
+        alpha.Funding.OfferPerUnit.Should().Be(20m, "a $10,000 ask over 500 sponsor units");
+        alpha.AmountsWithheld.Should().BeFalse();
         alpha.Trading.LastPrice.Should().BeNull("a quote is not a trade");
+    }
+
+    [PostgresFact]
+    public async Task AMembersSaleQuote_IsNeverInAnyoneElsesResponse_AndTheirOwnSeesOnlyTheirOwn()
+    {
+        foreach (var other in new string?[] { null, Stranger, HolderOne })
+        {
+            var page = await PageAsync(other, search: "alpha");
+            var quote = page.Items.Single().YourQuote;
+            if (other == HolderOne)
+                quote.Should().NotBeNull("their own quote, and not the newer one by someone else");
+            else
+                quote.Should().BeNull();
+        }
+
+        var own = (await PageAsync(HolderTwo, search: "alpha")).Items.Single().YourQuote;
+        own!.PerUnit.Should().Be(0.5m, "50.00 for 100 units");
+        own.CurrencyCode.Should().Be("ARDA");
+
+        var firstHoldersQuote = (await PageAsync(HolderOne, search: "alpha")).Items.Single().YourQuote;
+        firstHoldersQuote!.PerUnit.Should().Be(0.4m);
+
+        JsonSerializer.Serialize(await PageAsync(Stranger, limit: 50)).Should().NotContain("0.5").And.NotContain("0.4");
+    }
+
+    [PostgresFact]
+    public async Task ATokenWithFewerThanThreeHolders_ShowsTheCountAndNoAmounts()
+    {
+        var gamma = (await PageAsync(Stranger, search: "gamma")).Items.Single();
+
+        gamma.Holders.Should().Be(2);
+        gamma.AmountsWithheld.Should().BeTrue();
+        gamma.Token.Allocated.Should().BeNull();
+        gamma.Token.Remaining.Should().BeNull();
+        gamma.Funding.Raised.Should().BeNull();
+        gamma.Funding.Percent.Should().BeNull();
+        gamma.Funding.LastMark.Should().BeNull();
+        gamma.Funding.MarkHistory.Should().BeEmpty();
+        gamma.Token.TotalSupply.Should().Be(500, "the supply is the project's own declaration, not anyone's holding");
     }
 
     [PostgresFact]
@@ -288,7 +325,9 @@ public sealed class MarketReadFlowTests : IClassFixture<MarketReadFlowTests.Data
         await context.SaveChangesAsync();
 
         // Config ids sort the opposite way round to creation, so a tie-break on id is visible.
-        context.ProjectTokenConfigs.Add(NewConfig("cfg-alpha", "project-alpha", "ALPHA", now.AddDays(-30), 1000, 100, 200, 300, 50, 10000, 5000));
+        var alphaConfig = NewConfig("cfg-alpha", "project-alpha", "ALPHA", now.AddDays(-30), 1000, 100, 200, 300, 50, 10000, 5000);
+        alphaConfig.investorPartitionSupply = 500;
+        context.ProjectTokenConfigs.Add(alphaConfig);
         context.ProjectTokenConfigs.Add(NewConfig("cfg-beta", "project-beta", "BETA", now.AddDays(-2), 500, 0, 0, 0, 0, 1000, 900));
         context.ProjectTokenConfigs.Add(NewConfig("cfg-gamma", "project-gamma", "GAMMA", now.AddDays(-20), 500, 0, 0, 0, 0, 0, 0));
         context.ProjectTokenConfigs.Add(NewConfig("cfg-epsilon", "project-epsilon", "EPSILON", now.AddDays(-10), 500, 0, 0, 0, 0, 0, 0));

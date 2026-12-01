@@ -22,6 +22,9 @@ public sealed class MarketService : IMarketService
 {
     public const int DefaultLimit = 25;
     public const int MaxLimit = 50;
+
+    /// <summary>Fewer holders than this and no amount derived from their units is returned, only the count.</summary>
+    public const int DisclosureFloor = 3;
     private const int MaxSearchLength = 100;
 
     /// <summary>The events that count as news about a token: launch, update, milestone and funding mark.</summary>
@@ -96,6 +99,11 @@ public sealed class MarketService : IMarketService
         var term = string.IsNullOrEmpty(search) ? null : search.ToLowerInvariant();
         var rows = from project in projects
                    from config in project.ProjectTokenConfigs
+                   let holders = config.TokenBalances
+                       .Where(balance => balance.balance > 0)
+                       .Select(balance => balance.userId)
+                       .Distinct()
+                       .Count()
                    where term == null
                        || project.title.ToLower().Contains(term)
                        || config.unitName.ToLower().Contains(term)
@@ -120,16 +128,13 @@ public sealed class MarketService : IMarketService
                        FundingGoal = config.fundingGoal,
                        FundingRaised = config.fundingRaised,
                        ConfigCreatedAt = config.createdAt,
-                       Holders = config.TokenBalances
-                           .Where(balance => balance.balance > 0)
-                           .Select(balance => balance.userId)
-                           .Distinct()
-                           .Count(),
+                       Holders = holders,
+                       InvestorPartition = config.investorPartitionSupply,
                        LastEventAt = posts
                            .Where(post => post.projectId == project.id)
                            .Max(post => (DateTime?)post.createdAt),
-                       // Funding percent as a sort key; -1 puts a token with no readable ask last.
-                       PercentKey = config.fundingGoal > 0 && config.fundingRaised >= 0
+                       // Funding percent as a sort key; -1 (no readable ask, or amounts withheld) sorts last.
+                       PercentKey = holders >= DisclosureFloor && config.fundingGoal > 0 && config.fundingRaised >= 0
                            ? config.fundingRaised * 100.0 / config.fundingGoal
                            : -1.0,
                    };
@@ -209,7 +214,7 @@ public sealed class MarketService : IMarketService
         if (page.Count == 0)
             return Result<MarketPageDto>.Success(new MarketPageDto([], null));
 
-        var facts = await ReadPageFactsAsync(page, posts, since24, since7, ct);
+        var facts = await ReadPageFactsAsync(page, posts, request.ViewerId, since24, since7, ct);
         var items = page.Select(row => ToDto(row, facts, since7)).ToList();
         return Result<MarketPageDto>.Success(new MarketPageDto(items, nextCursor));
     }
@@ -221,6 +226,7 @@ public sealed class MarketService : IMarketService
     private async Task<PageFacts> ReadPageFactsAsync(
         IReadOnlyList<Row> page,
         IQueryable<Post> posts,
+        string? viewerId,
         DateTime since24,
         DateTime since7,
         CancellationToken ct)
@@ -251,7 +257,10 @@ public sealed class MarketService : IMarketService
             .Select(post => new { ProjectId = post.projectId!, post.sourceId, post.createdAt })
             .ToListAsync(ct);
 
-        var quotes = _quotes.Query().AsNoTracking();
+        // Only the viewer's own quotes are ever read: a quote is one member's private request.
+        var quotes = viewerId is null
+            ? _quotes.Query().AsNoTracking().Where(quote => false)
+            : _quotes.Query().AsNoTracking().Where(quote => quote.userId == viewerId);
         var latestQuotes = await quotes
             .Where(quote => configIds.Contains(quote.projectTokenConfigId)
                 && quote.createdAt == quotes.Where(other => other.projectTokenConfigId == quote.projectTokenConfigId)
@@ -309,16 +318,18 @@ public sealed class MarketService : IMarketService
 
     private static MarketRowDto ToDto(Row row, PageFacts facts, DateTime since7)
     {
+        var withheld = row.Holders < DisclosureFloor;
         var config = new ProjectTokenConfig { fundingGoal = row.FundingGoal, fundingRaised = row.FundingRaised };
         var readable = ProjectFundingLedger.TryRead(config, out var figures);
-        var lastMark = FeedProjectionRules.HighestFundingThreshold(row.FundingGoal, row.FundingRaised);
+        int? lastMark = FeedProjectionRules.HighestFundingThreshold(row.FundingGoal, row.FundingRaised);
+        if (withheld) lastMark = null;
 
-        var marks = facts.Marks.GetValueOrDefault(row.ProjectId) ?? [];
+        var marks = withheld ? [] : facts.Marks.GetValueOrDefault(row.ProjectId) ?? [];
         DateTime? lastMarkAt = lastMark is { } reached
             ? marks.Where(mark => mark.Mark == reached).Select(mark => (DateTime?)mark.At).Max()
             : null;
         // Only a token that already existed 7 days ago has a 7-day-old baseline to compare with.
-        int? markChange = row.ConfigCreatedAt <= since7
+        int? markChange = !withheld && row.ConfigCreatedAt <= since7
             ? (lastMark ?? 0) - marks.Where(mark => mark.At <= since7).Select(mark => mark.Mark).DefaultIfEmpty(0).Max()
             : null;
 
@@ -351,16 +362,19 @@ public sealed class MarketService : IMarketService
                 row.TokenStatus.ToString(),
                 row.Gate.ToString(),
                 row.TotalSupply,
-                allocated,
-                row.TotalSupply - allocated - row.BurnedSupply),
+                withheld ? null : allocated,
+                withheld ? null : row.TotalSupply - allocated - row.BurnedSupply),
             new MarketFundingDto(
-                readable && !figures.RaisedIsBroken ? figures.RaisedUsd : null,
+                !withheld && readable && !figures.RaisedIsBroken ? figures.RaisedUsd : null,
                 readable && figures.GoalIsSet ? figures.GoalUsd : null,
                 row.PercentKey >= 0 ? row.PercentKey : null,
                 lastMark,
                 lastMarkAt is { } markedAt ? Utc(markedAt) : null,
                 markChange,
-                marks.OrderBy(mark => mark.At).Select(mark => new MarketMarkDto(mark.Mark, Utc(mark.At))).ToList()),
+                marks.OrderBy(mark => mark.At).Select(mark => new MarketMarkDto(mark.Mark, Utc(mark.At))).ToList(),
+                readable && figures.GoalIsSet && row.InvestorPartition > 0
+                    ? decimal.Round(figures.GoalUsd / row.InvestorPartition, 4)
+                    : null),
             row.Holders,
             new MarketActivityDto(
                 hasEvent ? latest.Type.ToString() : null,
@@ -368,7 +382,8 @@ public sealed class MarketService : IMarketService
                 counts.Last24h,
                 counts.Last7d),
             quote,
-            MarketTradingDto.Unavailable);
+            MarketTradingDto.Unavailable,
+            withheld);
     }
 
     /// <summary>Stored times are UTC; stamping the kind makes the wire form say so ("Z"), not read as local.</summary>
@@ -395,6 +410,7 @@ public sealed class MarketService : IMarketService
         public double FundingRaised { get; set; }
         public DateTime ConfigCreatedAt { get; set; }
         public int Holders { get; set; }
+        public int InvestorPartition { get; set; }
         public DateTime? LastEventAt { get; set; }
         public double PercentKey { get; set; }
     }

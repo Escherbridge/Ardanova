@@ -6,7 +6,8 @@ interface RowOverrides {
   funding?: Partial<MarketRow["funding"]>;
   holders?: number;
   activity?: Partial<MarketRow["activity"]>;
-  quote?: MarketRow["quote"];
+  yourQuote?: MarketRow["yourQuote"];
+  amountsWithheld?: boolean;
   trading?: Partial<MarketRow["trading"]>;
 }
 
@@ -38,6 +39,7 @@ export function marketRowFixture(overrides: RowOverrides = {}): MarketRow {
       lastMark: 50,
       lastMarkAt: "2026-11-28T09:00:00Z",
       markChange7d: 25,
+      offerPerUnit: 20,
       markHistory: [
         { mark: 25, at: "2026-11-10T09:00:00Z" },
         { mark: 50, at: "2026-11-28T09:00:00Z" },
@@ -52,13 +54,14 @@ export function marketRowFixture(overrides: RowOverrides = {}): MarketRow {
       events7d: 3,
       ...overrides.activity,
     },
-    quote: overrides.quote ?? null,
+    yourQuote: overrides.yourQuote ?? null,
     trading: {
       lastPrice: null,
       volume24h: null,
       priceChange24h: null,
       ...overrides.trading,
     },
+    amountsWithheld: overrides.amountsWithheld ?? false,
   };
 }
 

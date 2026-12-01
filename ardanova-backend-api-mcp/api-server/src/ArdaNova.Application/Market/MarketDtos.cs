@@ -10,8 +10,9 @@ public sealed record MarketRowDto(
     MarketFundingDto Funding,
     int Holders,
     MarketActivityDto Activity,
-    MarketQuoteDto? Quote,
-    MarketTradingDto Trading);
+    MarketQuoteDto? YourQuote,
+    MarketTradingDto Trading,
+    bool AmountsWithheld);
 
 public sealed record MarketProjectDto(
     string Id,
@@ -21,16 +22,16 @@ public sealed record MarketProjectDto(
     string Stage);
 
 /// <param name="Symbol">The unit name the project's units are counted in.</param>
-/// <param name="Allocated">Contributor + investor + founder units.</param>
-/// <param name="Remaining">Total less allocated and burned, the same figure the project page shows as available.</param>
+/// <param name="Allocated">Contributor + investor + founder units; null while amounts are withheld.</param>
+/// <param name="Remaining">Total less allocated and burned; null while amounts are withheld.</param>
 public sealed record MarketTokenDto(
     string Symbol,
     string Name,
     string Status,
     string Gate,
     int TotalSupply,
-    int Allocated,
-    int Remaining);
+    int? Allocated,
+    int? Remaining);
 
 /// <param name="Raised">US dollars settled into the raise; null when the stored figure is unreadable.</param>
 /// <param name="Target">The founder's declared ask in US dollars; null when none was declared.</param>
@@ -38,6 +39,7 @@ public sealed record MarketTokenDto(
 /// <param name="LastMark">The highest of the 25/50/75/100 funding marks reached, or null.</param>
 /// <param name="LastMarkAt">When that mark's card was recorded.</param>
 /// <param name="MarkChange7d">Points of mark gained in the last 7 days; null until the token is 7 days old.</param>
+/// <param name="OfferPerUnit">The declared primary-raise price in US dollars: ask over the sponsor partition. A project setting, not a trade.</param>
 /// <param name="MarkHistory">Every recorded funding mark, oldest first; the only real time series a token has today.</param>
 public sealed record MarketFundingDto(
     decimal? Raised,
@@ -46,7 +48,8 @@ public sealed record MarketFundingDto(
     int? LastMark,
     DateTime? LastMarkAt,
     int? MarkChange7d,
-    IReadOnlyList<MarketMarkDto> MarkHistory);
+    IReadOnlyList<MarketMarkDto> MarkHistory,
+    decimal? OfferPerUnit);
 
 public sealed record MarketMarkDto(int Mark, DateTime At);
 
@@ -57,7 +60,7 @@ public sealed record MarketActivityDto(
     int Events24h,
     int Events7d);
 
-/// <summary>The latest sale-back quote, as a per-unit figure: a quote, not a price anyone traded at.</summary>
+/// <summary>The VIEWER'S OWN latest sale-back quote per unit. Never another member's: a quote is a private request.</summary>
 /// <param name="PerUnit">Quoted amount for one unit, in whole <paramref name="CurrencyCode"/>.</param>
 public sealed record MarketQuoteDto(string CurrencyCode, decimal PerUnit, DateTime QuotedAt, DateTime ExpiresAt);
 
