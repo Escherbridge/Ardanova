@@ -42,6 +42,7 @@ public sealed class FeedPublishFlowTests : IAsyncLifetime
     private const string Cy = "user-cy"; // a stranger to all of it
     private const string Bea = "user-bea"; // owns the guild
     private const string Zed = "user-zed"; // new to the platform
+    private const string Nia = "user-nia"; // signed up, email not yet verified
     private static readonly string[] Crew = ["user-ari", "user-ash", "user-ola", "user-pip"]; // more barn members, to race
 
     private const string BarnId = "project-barn";
@@ -329,9 +330,9 @@ public sealed class FeedPublishFlowTests : IAsyncLifetime
             context.Posts.Count(post => post.type == PostType.HELP_WANTED).Should().Be(0);
             var card = await context.Posts.SingleAsync(post => post.id == asked.CardId);
             card.subjectKind.Should().Be(FeedSubjectKind.TASK);
-            card.activityState.Should().Be(FeedPublishService.HelpWantedState);
+            card.activityState.Should().NotBe("HELP_REQUESTED", "asking for help is a flag on the card, not a state");
             var kinds = await context.FeedActivities.Where(row => row.postId == card.id).Select(row => row.kind).ToListAsync();
-            kinds.Should().BeEquivalentTo(new[] { FeedPublishService.SharedKind, FeedPublishService.AskedForHelpKind });
+            kinds.Should().BeEquivalentTo(new[] { FeedPublishService.SharedKind, FeedActivityKinds.HelpRequested });
         }
 
         var again = await PublishOkAsync(Fern, FeedSubjectKind.TASK, "task-open", ask: true);
@@ -345,6 +346,31 @@ public sealed class FeedPublishFlowTests : IAsyncLifetime
         };
         foreach (var refusal in refusals)
             StatusOf(await PublishAsync(refusal.Actor, refusal.Kind, refusal.Id, ask: true)).Should().Be(refusal.Status, refusal.Why);
+    }
+
+    [PostgresFact]
+    public async Task AskOnATaskTheProjectorAlreadyMarked_AddsNoSecondHelpRequest()
+    {
+        var card = await PublishOkAsync(Fern, FeedSubjectKind.TASK, "task-open");
+        await using (var context = NewContext())
+        {
+            context.FeedActivities.Add(new FeedActivity
+            {
+                id = Guid.NewGuid().ToString(),
+                postId = card.CardId,
+                kind = FeedActivityKinds.HelpRequested,
+                actorId = Lee,
+                occurredAt = DateTime.UtcNow,
+                sourceKey = "TASK:task-open:HELP_REQUESTED:legacy-ask-post",
+                createdAt = DateTime.UtcNow,
+            });
+            await context.SaveChangesAsync();
+        }
+
+        (await PublishOkAsync(Lee, FeedSubjectKind.TASK, "task-open", ask: true)).Outcome.Should().Be("Unchanged");
+        await using var check = NewContext();
+        (await check.FeedActivities.CountAsync(row => row.postId == card.CardId && row.kind == FeedActivityKinds.HelpRequested))
+            .Should().Be(1);
     }
 
     // -- Introduction ----------------------------------------------------------------------------
@@ -369,6 +395,21 @@ public sealed class FeedPublishFlowTests : IAsyncLifetime
         introduction.actorId.Should().Be(Zed);
         introduction.state.Should().Be("Hi, I build timber frames and teach it.");
         (await context.Posts.SingleAsync(post => post.id == first.CardId)).authorId.Should().Be(Zed);
+    }
+
+    [PostgresFact]
+    public async Task AnIntroductionNeedsTheSameMemberCardTheProjectorWouldDraw()
+    {
+        StatusOf(await PublishAsync(Nia, FeedSubjectKind.MEMBER, null, "Hello")).Should().Be(422, "no verified email, no member card");
+        await using var context = NewContext();
+        (await context.Posts.CountAsync(post => post.subjectKind == FeedSubjectKind.MEMBER)).Should().Be(0);
+
+        var card = await PublishOkAsync(Zed, FeedSubjectKind.MEMBER, null, "Hello");
+        var stored = await ReadCardAsync(card.CardId);
+        stored.type.Should().Be(PostType.MEMBER_JOINED);
+        stored.activityState.Should().Be(FeedStates.Joined);
+        (await context.Posts.ReadableBy(null).AnyAsync(post => post.id == card.CardId)).Should().BeFalse("anonymous viewers never see member cards");
+        (await context.Posts.ReadableBy(Cy).AnyAsync(post => post.id == card.CardId)).Should().BeTrue();
     }
 
     // -- The old route ---------------------------------------------------------------------------
@@ -545,7 +586,7 @@ public sealed class FeedPublishFlowTests : IAsyncLifetime
         await using var scope = _services!.CreateAsyncScope();
         var controller = typeof(TController) == typeof(AdminFeedController)
             ? (TController)(object)new AdminFeedController(
-                null!, null!, scope.ServiceProvider.GetRequiredService<IFeedPublishService>(), NullLogger<AdminFeedController>.Instance)
+                null!, null!, null!, scope.ServiceProvider.GetRequiredService<IFeedPublishService>(), NullLogger<AdminFeedController>.Instance)
             : ActivatorUtilities.CreateInstance<TController>(scope.ServiceProvider);
         controller.ControllerContext = ContextFor(scope, actor);
         return await request(controller);
@@ -581,11 +622,12 @@ public sealed class FeedPublishFlowTests : IAsyncLifetime
     private static async Task SeedAsync(ArdaNovaDbContext context)
     {
         var monthAgo = DateTime.UtcNow.AddDays(-30);
-        foreach (var id in new[] { Fern, Lee, Cy, Bea, Zed }.Concat(Crew))
+        foreach (var id in new[] { Fern, Lee, Cy, Bea, Zed, Nia }.Concat(Crew))
             context.Users.Add(new User
             {
                 id = id,
                 email = $"{id}@example.test",
+                emailVerified = id == Nia ? null : monthAgo,
                 name = char.ToUpperInvariant(id[5]) + id[6..],
                 createdAt = monthAgo,
                 updatedAt = monthAgo,

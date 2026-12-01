@@ -10,4 +10,7 @@ public sealed class FeedPublishLock(ArdaNovaDbContext context) : IFeedPublishLoc
     public Task AcquireAsync(string key, CancellationToken ct)
         => context.Database.ExecuteSqlInterpolatedAsync(
             $"SELECT pg_advisory_xact_lock(hashtextextended({key}, 0))", ct);
+
+    public Task AcquireSubjectAsync(FeedSubjectRef subject, CancellationToken ct)
+        => FeedEnvelopeStore.LockSubjectAsync(context, subject, ct);
 }
