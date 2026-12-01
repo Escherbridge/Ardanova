@@ -6,8 +6,6 @@ import {
   Search,
   Filter,
   Star,
-  Users,
-  User as UserIcon,
   Briefcase,
   CheckCircle,
   Plus,
@@ -16,7 +14,6 @@ import {
   Sparkles,
   Award,
   SlidersHorizontal,
-  X,
   UserPlus,
   UserCheck,
   Shield,
@@ -26,6 +23,10 @@ import { Button } from "~/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "~/components/ui/card";
 import { Badge } from "~/components/ui/badge";
 import { Avatar, AvatarFallback, AvatarImage } from "~/components/ui/avatar";
+import { FilterBar, FilterChip } from "~/components/ui/filter-bar";
+import { PageFrame } from "~/components/ui/page-frame";
+import { PageHeader } from "~/components/ui/page-header";
+import { QueryRegion } from "~/components/ui/query-region";
 import { cn } from "~/lib/utils";
 import { handleTabListKeyDown } from "~/lib/accessibility";
 import { api } from "~/trpc/react";
@@ -78,6 +79,11 @@ const userTypeVariants: Record<
   SME_OWNER: "warning",
   GUILD_MEMBER: "secondary",
 };
+
+const ratingFilterOptions = [
+  { id: "4+", label: "4+ Stars" },
+  { id: "3+", label: "3+ Stars" },
+];
 
 function formatRelativeTime(date: Date): string {
   const now = new Date();
@@ -187,24 +193,20 @@ export default function PeoplePage() {
   const [selectedRating, setSelectedRating] = useState("all");
 
   // Fetch guilds from API
-  const {
-    data: guildsResult,
-    isLoading: guildsLoading,
-    error: guildsError,
-  } = api.guild.getAll.useQuery({
+  const guildsQuery = api.guild.getAll.useQuery({
     limit: 50,
     page: 1,
   });
+  const guildsResult = guildsQuery.data;
+  const guildsError = guildsQuery.error;
 
   // Fetch users from API
-  const {
-    data: usersResult,
-    isLoading: usersLoading,
-    error: usersError,
-  } = api.user.getAll.useQuery({
+  const usersQuery = api.user.getAll.useQuery({
     limit: 50,
     page: 1,
   });
+  const usersResult = usersQuery.data;
+  const usersError = usersQuery.error;
 
   const guilds = guildsResult?.items ?? [];
   const users = usersResult?.items ?? [];
@@ -316,6 +318,41 @@ export default function PeoplePage() {
   const setCurrentSubTab =
     activeSection === "guilds" ? setGuildTab : setPeopleTab;
 
+  // Filter-caused emptiness gets "Clear filters"; a directory with no records gets the section's own action.
+  const guildsEmpty =
+    guilds.length > 0
+      ? {
+          title: "No matches",
+          action: (
+            <Button variant="outline" onClick={clearFilters}>
+              Clear filters
+            </Button>
+          ),
+        }
+      : {
+          title: "No guilds yet",
+          action: (
+            <Button asChild>
+              <Link href="/guilds/create">
+                <Plus className="mr-2 size-4" />
+                Create guild
+              </Link>
+            </Button>
+          ),
+        };
+
+  const peopleEmpty =
+    users.length > 0
+      ? {
+          title: "No matches",
+          action: (
+            <Button variant="outline" onClick={clearFilters}>
+              Clear filters
+            </Button>
+          ),
+        }
+      : { title: "No people yet" };
+
   return (
     <FeedLayout
       sidebar={
@@ -330,9 +367,7 @@ export default function PeoplePage() {
             </CardHeader>
             <CardContent className="space-y-3">
               <div className="flex justify-between">
-                <span className="text-muted-foreground text-sm">
-                  People
-                </span>
+                <span className="text-muted-foreground text-sm">People</span>
                 <span className="text-foreground font-medium">
                   {usersError ? "—" : userStats.total}
                 </span>
@@ -346,9 +381,7 @@ export default function PeoplePage() {
                 </span>
               </div>
               <div className="flex justify-between">
-                <span className="text-muted-foreground text-sm">
-                  Guilds
-                </span>
+                <span className="text-muted-foreground text-sm">Guilds</span>
                 <span className="text-foreground font-medium">
                   {guildsError ? "—" : guildStats.total}
                 </span>
@@ -445,26 +478,24 @@ export default function PeoplePage() {
         </>
       }
     >
-      {/* Header */}
-      <div className="border-border bg-background relative z-10 border-b-2">
-        <div className="flex items-center justify-between p-4">
-          <h1 className="text-foreground flex items-center gap-2 text-xl font-bold">
-            <Users className="text-neon-pink size-5" />
-            People
-          </h1>
-          {activeSection === "guilds" && (
-            <Button variant="neon" size="sm" asChild>
-              <Link href="/guilds/create">
-                <Plus className="mr-2 size-4" />
-                Create guild
-              </Link>
-            </Button>
-          )}
-        </div>
+      <PageFrame variant="canvas" className="px-4 pt-4">
+        <PageHeader
+          title="People"
+          actions={
+            activeSection === "guilds" ? (
+              <Button size="sm" asChild>
+                <Link href="/guilds/create">
+                  <Plus className="mr-2 size-4" />
+                  Create guild
+                </Link>
+              </Button>
+            ) : undefined
+          }
+        />
 
         {/* Primary Section Tabs */}
         <div
-          className="border-border flex overflow-x-auto border-b-2"
+          className="border-border -mx-4 mt-4 flex overflow-x-auto border-b-2 px-4"
           role="tablist"
           aria-label="People directory section"
           onKeyDown={handleTabListKeyDown}
@@ -503,14 +534,30 @@ export default function PeoplePage() {
           role="tabpanel"
           id={`people-section-panel-${activeSection}`}
           aria-labelledby={`people-section-tab-${activeSection}`}
+          className="space-y-4 pt-4"
         >
-          {/* Search */}
-          <div className="flex flex-col gap-2 px-4 py-3 sm:flex-row sm:items-center">
-            <div className="relative flex-1">
+          <FilterBar
+            trailing={
+              hasActiveFilters ? (
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  onClick={clearFilters}
+                  className="text-muted-foreground"
+                >
+                  Clear all
+                </Button>
+              ) : undefined
+            }
+          >
+            <div className="relative min-w-0 flex-1 basis-64">
               <label htmlFor="people-search" className="sr-only">
                 {activeSection === "guilds" ? "Search guilds" : "Search people"}
               </label>
-              <Search className="text-muted-foreground absolute top-1/2 left-3 size-4 -translate-y-1/2" />
+              <Search
+                aria-hidden="true"
+                className="text-muted-foreground absolute top-1/2 left-3 size-4 -translate-y-1/2"
+              />
               <input
                 type="text"
                 id="people-search"
@@ -521,18 +568,8 @@ export default function PeoplePage() {
                     ? "Search guilds..."
                     : "Search people..."
                 }
-                className="bg-card border-border text-foreground placeholder:text-muted-foreground focus:border-primary w-full border-2 py-2 pr-4 pl-10 text-sm focus:outline-none"
+                className="bg-card border-border text-foreground placeholder:text-muted-foreground focus:border-primary focus-visible:ring-ring w-full border-2 py-2 pr-4 pl-10 text-sm focus-visible:ring-2 focus-visible:outline-none"
               />
-              {searchQuery && (
-                <button
-                  type="button"
-                  onClick={() => setSearchQuery("")}
-                  aria-label={`Clear ${activeSection === "guilds" ? "guild" : "people"} search`}
-                  className="text-muted-foreground hover:text-foreground absolute top-1/2 right-0 flex min-h-11 min-w-11 -translate-y-1/2 items-center justify-center"
-                >
-                  <X className="size-4" />
-                </button>
-              )}
             </div>
             {activeSection === "guilds" && (
               <Button
@@ -541,79 +578,86 @@ export default function PeoplePage() {
                 onClick={() => setShowFilters(!showFilters)}
                 aria-expanded={showFilters}
                 aria-controls="people-guild-filters"
-                className="w-full gap-1.5 sm:w-auto"
+                className="gap-1.5"
               >
                 <SlidersHorizontal className="size-4" />
                 Filters
               </Button>
             )}
-          </div>
+            {searchQuery ? (
+              <FilterChip
+                label={`Search: ${searchQuery}`}
+                onClear={() => setSearchQuery("")}
+              />
+            ) : null}
+            {activeSection === "guilds" && selectedSpecialty !== "all" ? (
+              <FilterChip
+                label={selectedSpecialty}
+                onClear={() => setSelectedSpecialty("all")}
+              />
+            ) : null}
+            {activeSection === "guilds" && selectedRating !== "all" ? (
+              <FilterChip
+                label={
+                  ratingFilterOptions.find((f) => f.id === selectedRating)
+                    ?.label ?? selectedRating
+                }
+                onClear={() => setSelectedRating("all")}
+              />
+            ) : null}
+          </FilterBar>
 
           {/* Expanded Filters (guilds only) */}
           {showFilters && activeSection === "guilds" && (
             <div
               id="people-guild-filters"
-              className="border-border space-y-3 border-t px-4 pt-3 pb-4"
+              className="border-border grid grid-cols-1 gap-3 border-2 p-4 sm:grid-cols-2"
             >
-              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                <div>
-                  <label
-                    htmlFor="people-specialty-filter"
-                    className="text-muted-foreground mb-1.5 block text-xs"
-                  >
-                    Specialty
-                  </label>
-                  <select
-                    id="people-specialty-filter"
-                    value={selectedSpecialty}
-                    onChange={(e) => setSelectedSpecialty(e.target.value)}
-                    className="bg-card border-border text-foreground focus:border-primary min-h-11 w-full cursor-pointer appearance-none border-2 px-3 py-2 text-sm focus:outline-none"
-                  >
-                    <option value="all">All Specialties</option>
-                    {Object.keys(specialtyVariants).map((s) => (
-                      <option key={s} value={s}>
-                        {s}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-                <div>
-                  <label
-                    htmlFor="people-rating-filter"
-                    className="text-muted-foreground mb-1.5 block text-xs"
-                  >
-                    Minimum Rating
-                  </label>
-                  <select
-                    id="people-rating-filter"
-                    value={selectedRating}
-                    onChange={(e) => setSelectedRating(e.target.value)}
-                    className="bg-card border-border text-foreground focus:border-primary min-h-11 w-full cursor-pointer appearance-none border-2 px-3 py-2 text-sm focus:outline-none"
-                  >
-                    <option value="all">Any Rating</option>
-                    <option value="4+">4+ Stars</option>
-                    <option value="3+">3+ Stars</option>
-                  </select>
-                </div>
+              <div>
+                <label
+                  htmlFor="people-specialty-filter"
+                  className="text-muted-foreground mb-1.5 block text-xs"
+                >
+                  Specialty
+                </label>
+                <select
+                  id="people-specialty-filter"
+                  value={selectedSpecialty}
+                  onChange={(e) => setSelectedSpecialty(e.target.value)}
+                  className="bg-card border-border text-foreground focus:border-primary focus-visible:ring-ring min-h-11 w-full cursor-pointer appearance-none border-2 px-3 py-2 text-sm focus-visible:ring-2 focus-visible:outline-none"
+                >
+                  <option value="all">All Specialties</option>
+                  {Object.keys(specialtyVariants).map((s) => (
+                    <option key={s} value={s}>
+                      {s}
+                    </option>
+                  ))}
+                </select>
               </div>
-              {hasActiveFilters && (
-                <div className="flex items-center justify-end pt-2">
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    onClick={clearFilters}
-                    className="text-muted-foreground"
-                  >
-                    Clear all
-                  </Button>
-                </div>
-              )}
+              <div>
+                <label
+                  htmlFor="people-rating-filter"
+                  className="text-muted-foreground mb-1.5 block text-xs"
+                >
+                  Minimum Rating
+                </label>
+                <select
+                  id="people-rating-filter"
+                  value={selectedRating}
+                  onChange={(e) => setSelectedRating(e.target.value)}
+                  className="bg-card border-border text-foreground focus:border-primary focus-visible:ring-ring min-h-11 w-full cursor-pointer appearance-none border-2 px-3 py-2 text-sm focus-visible:ring-2 focus-visible:outline-none"
+                >
+                  <option value="all">Any Rating</option>
+                  <option value="4+">4+ Stars</option>
+                  <option value="3+">3+ Stars</option>
+                </select>
+              </div>
             </div>
           )}
 
           {/* Sub-Tabs */}
           <div
-            className="border-border flex overflow-x-auto border-b-2"
+            className="border-border -mx-4 flex overflow-x-auto border-b-2"
             role="tablist"
             aria-label={`${activeSection === "guilds" ? "Guild" : "People"} filters`}
             onKeyDown={handleTabListKeyDown}
@@ -646,285 +690,247 @@ export default function PeoplePage() {
             })}
           </div>
         </div>
-      </div>
+      </PageFrame>
 
       {/* Content */}
       <div
         role="tabpanel"
+        className="px-4"
         id={`people-${activeSection}-panel-${currentSubTab}`}
         aria-labelledby={`people-${activeSection}-filter-tab-${currentSubTab}`}
       >
         {activeSection === "guilds" ? (
-          // Guilds Feed
-          guildsLoading ? (
-            <div className="flex items-center justify-center py-20">
-              <div className="border-primary size-8 animate-spin rounded-full border-2 border-t-transparent" />
-            </div>
-          ) : guildsError ? (
-            <div
-              role="alert"
-              className="border-destructive bg-destructive/10 border-b-2 px-4 py-10 text-center"
-            >
-              <p className="text-destructive font-medium">
-                Guilds didn&apos;t load.
-              </p>
-            </div>
-          ) : sortedGuilds.length === 0 ? (
-            <div className="flex flex-col items-center justify-center px-4 py-20">
-              <Users className="text-muted-foreground mb-4 size-12" />
-              <p className="text-foreground text-lg font-medium">
-                {guilds.length > 0 ? "No matches." : "No guilds yet."}
-              </p>
-              {guilds.length > 0 ? (
-                <Button
-                  variant="outline"
-                  className="mt-4"
-                  onClick={clearFilters}
-                >
-                  Clear filters
-                </Button>
-              ) : (
-                <Button variant="neon" className="mt-4" asChild>
-                  <Link href="/guilds/create">
-                    <Plus className="mr-2 size-4" />
-                    Create guild
-                  </Link>
-                </Button>
-              )}
-            </div>
-          ) : (
-            sortedGuilds.map((guild) => (
-              <article
-                key={guild.id}
-                className="border-border bg-card hover:bg-card/80 border-b-2 transition-colors"
-              >
-                <div className="p-4">
-                  <div className="flex items-start gap-3">
-                    <Link
-                      href={`/guilds/${guild.slug}`}
-                      aria-label={`Open ${guild.name} guild profile`}
-                      className="shrink-0"
-                    >
-                      <Avatar className="border-border hover:border-primary size-12 border-2 transition-colors">
-                        {guild.logo ? (
-                          <AvatarImage src={guild.logo} alt={guild.name} />
-                        ) : null}
-                        <AvatarFallback className="bg-neon-pink/20 text-neon-pink">
-                          <Briefcase className="size-6" />
-                        </AvatarFallback>
-                      </Avatar>
-                    </Link>
-
-                    <div className="min-w-0 flex-1">
-                      <div className="flex flex-wrap items-center gap-2">
+          <QueryRegion
+            query={guildsQuery}
+            label="guilds"
+            isEmpty={() => sortedGuilds.length === 0}
+            empty={guildsEmpty}
+          >
+            {() => (
+              <div className="-mx-4">
+                {sortedGuilds.map((guild) => (
+                  <article
+                    key={guild.id}
+                    className="border-border bg-card hover:bg-card/80 border-b-2 transition-colors"
+                  >
+                    <div className="p-4">
+                      <div className="flex items-start gap-3">
                         <Link
                           href={`/guilds/${guild.slug}`}
-                          className="text-foreground hover:text-primary font-medium transition-colors"
+                          aria-label={`Open ${guild.name} guild profile`}
+                          className="shrink-0"
                         >
-                          {guild.name}
+                          <Avatar className="border-border hover:border-primary size-12 border-2 transition-colors">
+                            {guild.logo ? (
+                              <AvatarImage src={guild.logo} alt={guild.name} />
+                            ) : null}
+                            <AvatarFallback className="bg-neon-pink/20 text-neon-pink">
+                              <Briefcase className="size-6" />
+                            </AvatarFallback>
+                          </Avatar>
                         </Link>
-                        {guild.isVerified && (
-                          <CheckCircle className="text-neon-green size-4" />
-                        )}
-                        <Badge variant="neon-pink" size="sm">
-                          Guild
-                        </Badge>
-                        <span className="text-muted-foreground text-sm">
-                          &middot;
-                        </span>
-                        <span className="text-muted-foreground text-sm">
-                          {formatRelativeTime(new Date(guild.createdAt))}
-                        </span>
-                      </div>
-                      <div className="mt-1 flex items-center gap-3">
-                        {renderRating(guild.rating)}
-                        <span className="text-muted-foreground text-sm">
-                          {guild.projectsCount ?? 0} projects completed
-                        </span>
-                      </div>
-                    </div>
-                  </div>
 
-                  <Link
-                    href={`/guilds/${guild.slug}`}
-                    className="mt-3 block pl-15"
-                  >
-                    <p className="text-foreground line-clamp-3">
-                      {guild.description}
-                    </p>
-
-                    {guild.specialties && (
-                      <div className="mt-3 flex flex-wrap gap-2">
-                        {guild.specialties
-                          .split(",")
-                          .slice(0, 4)
-                          .map((specialty, i) => {
-                            const trimmed = specialty.trim();
-                            return (
-                              <Badge
-                                key={i}
-                                variant={
-                                  specialtyVariants[trimmed] ?? "secondary"
-                                }
-                                size="sm"
-                              >
-                                {trimmed}
-                              </Badge>
-                            );
-                          })}
+                        <div className="min-w-0 flex-1">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <Link
+                              href={`/guilds/${guild.slug}`}
+                              className="text-foreground hover:text-primary font-medium transition-colors"
+                            >
+                              {guild.name}
+                            </Link>
+                            {guild.isVerified && (
+                              <CheckCircle className="text-neon-green size-4" />
+                            )}
+                            <Badge variant="neon-pink" size="sm">
+                              Guild
+                            </Badge>
+                            <span className="text-muted-foreground text-sm">
+                              &middot;
+                            </span>
+                            <span className="text-muted-foreground text-sm">
+                              {formatRelativeTime(new Date(guild.createdAt))}
+                            </span>
+                          </div>
+                          <div className="mt-1 flex items-center gap-3">
+                            {renderRating(guild.rating)}
+                            <span className="text-muted-foreground text-sm">
+                              {guild.projectsCount ?? 0} projects completed
+                            </span>
+                          </div>
+                        </div>
                       </div>
-                    )}
 
-                    <div className="text-muted-foreground mt-3 flex items-center gap-4 text-sm">
-                      <div className="flex items-center gap-1">
-                        <Briefcase className="size-4" />
-                        <span>{guild.projectsCount ?? 0} projects</span>
-                      </div>
-                      <div className="flex items-center gap-1">
-                        <MessageCircle className="size-4" />
-                        <span>{guild.reviewsCount ?? 0} reviews</span>
-                      </div>
-                    </div>
-                  </Link>
-
-                  <div className="mt-4 flex justify-end pl-15">
-                    <Button variant="outline" size="sm" asChild>
-                      <Link href={`/guilds/${guild.slug}`}>
-                        Open guild
-                        <ArrowUpRight className="ml-2 size-4" />
-                      </Link>
-                    </Button>
-                  </div>
-                </div>
-              </article>
-            ))
-          )
-        ) : // People Feed
-        usersLoading ? (
-          <div className="flex items-center justify-center py-20">
-            <div className="border-primary size-8 animate-spin rounded-full border-2 border-t-transparent" />
-          </div>
-        ) : usersError ? (
-          <div
-            role="alert"
-            className="border-destructive bg-destructive/10 border-b-2 px-4 py-10 text-center"
-          >
-            <p className="text-destructive font-medium">
-              People didn&apos;t load.
-            </p>
-          </div>
-        ) : sortedUsers.length === 0 ? (
-          <div className="flex flex-col items-center justify-center px-4 py-20">
-            <UserIcon className="text-muted-foreground mb-4 size-12" />
-            <p className="text-foreground text-lg font-medium">
-              {users.length > 0 ? "No matches." : "No people yet."}
-            </p>
-            {users.length > 0 && (
-              <Button variant="outline" className="mt-4" onClick={clearFilters}>
-                Clear filters
-              </Button>
-            )}
-          </div>
-        ) : (
-          sortedUsers.map((user) => (
-            <article
-              key={user.id}
-              className="border-border bg-card hover:bg-card/80 border-b-2 transition-colors"
-            >
-              <div className="p-4">
-                <div className="flex items-start gap-3">
-                  <Link
-                    href={`/dashboard/profile/${user.id}`}
-                    aria-label={`Open ${user.name ?? "Anonymous member"} profile`}
-                    className="shrink-0"
-                  >
-                    <Avatar className="border-border hover:border-primary size-12 border-2 transition-colors">
-                      {user.image ? (
-                        <AvatarImage
-                          src={user.image}
-                          alt={user.name ?? "User"}
-                        />
-                      ) : null}
-                      <AvatarFallback className="bg-primary/20 text-primary">
-                        {user.name?.charAt(0) ?? "U"}
-                      </AvatarFallback>
-                    </Avatar>
-                  </Link>
-
-                  <div className="min-w-0 flex-1">
-                    <div className="flex flex-wrap items-center gap-2">
                       <Link
-                        href={`/dashboard/profile/${user.id}`}
-                        className="text-foreground hover:text-primary font-medium transition-colors"
+                        href={`/guilds/${guild.slug}`}
+                        className="mt-3 block pl-15"
                       >
-                        {user.name ?? "Anonymous"}
+                        <p className="text-foreground line-clamp-3">
+                          {guild.description}
+                        </p>
+
+                        {guild.specialties && (
+                          <div className="mt-3 flex flex-wrap gap-2">
+                            {guild.specialties
+                              .split(",")
+                              .slice(0, 4)
+                              .map((specialty, i) => {
+                                const trimmed = specialty.trim();
+                                return (
+                                  <Badge
+                                    key={i}
+                                    variant={
+                                      specialtyVariants[trimmed] ?? "secondary"
+                                    }
+                                    size="sm"
+                                  >
+                                    {trimmed}
+                                  </Badge>
+                                );
+                              })}
+                          </div>
+                        )}
+
+                        <div className="text-muted-foreground mt-3 flex items-center gap-4 text-sm">
+                          <div className="flex items-center gap-1">
+                            <Briefcase className="size-4" />
+                            <span>{guild.projectsCount ?? 0} projects</span>
+                          </div>
+                          <div className="flex items-center gap-1">
+                            <MessageCircle className="size-4" />
+                            <span>{guild.reviewsCount ?? 0} reviews</span>
+                          </div>
+                        </div>
                       </Link>
-                      {user.verificationLevel !== "ANONYMOUS" && (
-                        <Shield className="text-neon-green size-4" />
-                      )}
-                      <Badge
-                        variant={userTypeVariants[user.userType] ?? "secondary"}
-                        size="sm"
-                      >
-                        {user.userType.replace("_", " ")}
-                      </Badge>
-                      <span className="text-muted-foreground text-sm">
-                        &middot;
-                      </span>
-                      <span className="text-muted-foreground text-sm">
-                        {formatRelativeTime(new Date(user.createdAt))}
-                      </span>
+
+                      <div className="mt-4 flex justify-end pl-15">
+                        <Button variant="outline" size="sm" asChild>
+                          <Link href={`/guilds/${guild.slug}`}>
+                            Open guild
+                            <ArrowUpRight className="ml-2 size-4" />
+                          </Link>
+                        </Button>
+                      </div>
                     </div>
-                    <div className="mt-1 flex items-center gap-3">
-                      <span className="text-muted-foreground text-sm">
-                        Level {user.level}
-                      </span>
-                      <Badge variant="secondary" size="sm">
-                        {user.tier}
-                      </Badge>
-                      {user.location && (
-                        <span className="text-muted-foreground text-sm">
-                          {user.location}
-                        </span>
-                      )}
-                    </div>
-                  </div>
-
-                  <FollowButton userId={user.id} />
-                </div>
-
-                {user.bio && (
-                  <div className="mt-3 pl-15">
-                    <p className="text-foreground line-clamp-2">{user.bio}</p>
-                  </div>
-                )}
-
-                <div className="text-muted-foreground mt-3 flex items-center gap-4 pl-15 text-sm">
-                  <div className="flex items-center gap-1">
-                    <Sparkles className="size-4" />
-                    <span>{user.totalXP} XP</span>
-                  </div>
-                  {user.verificationLevel !== "ANONYMOUS" && (
-                    <div className="flex items-center gap-1">
-                      <Shield className="text-neon-green size-4" />
-                      <span className="text-neon-green">
-                        {user.verificationLevel}
-                      </span>
-                    </div>
-                  )}
-                </div>
-
-                <div className="mt-4 flex justify-end pl-15">
-                  <Button variant="outline" size="sm" asChild>
-                    <Link href={`/dashboard/profile/${user.id}`}>
-                      View profile
-                      <ArrowUpRight className="ml-2 size-4" />
-                    </Link>
-                  </Button>
-                </div>
+                  </article>
+                ))}
               </div>
-            </article>
-          ))
+            )}
+          </QueryRegion>
+        ) : (
+          <QueryRegion
+            query={usersQuery}
+            label="people"
+            isEmpty={() => sortedUsers.length === 0}
+            empty={peopleEmpty}
+          >
+            {() => (
+              <div className="-mx-4">
+                {sortedUsers.map((user) => (
+                  <article
+                    key={user.id}
+                    className="border-border bg-card hover:bg-card/80 border-b-2 transition-colors"
+                  >
+                    <div className="p-4">
+                      <div className="flex items-start gap-3">
+                        <Link
+                          href={`/dashboard/profile/${user.id}`}
+                          aria-label={`Open ${user.name ?? "Anonymous member"} profile`}
+                          className="shrink-0"
+                        >
+                          <Avatar className="border-border hover:border-primary size-12 border-2 transition-colors">
+                            {user.image ? (
+                              <AvatarImage
+                                src={user.image}
+                                alt={user.name ?? "User"}
+                              />
+                            ) : null}
+                            <AvatarFallback className="bg-primary/20 text-primary">
+                              {user.name?.charAt(0) ?? "U"}
+                            </AvatarFallback>
+                          </Avatar>
+                        </Link>
+
+                        <div className="min-w-0 flex-1">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <Link
+                              href={`/dashboard/profile/${user.id}`}
+                              className="text-foreground hover:text-primary font-medium transition-colors"
+                            >
+                              {user.name ?? "Anonymous"}
+                            </Link>
+                            {user.verificationLevel !== "ANONYMOUS" && (
+                              <Shield className="text-neon-green size-4" />
+                            )}
+                            <Badge
+                              variant={
+                                userTypeVariants[user.userType] ?? "secondary"
+                              }
+                              size="sm"
+                            >
+                              {user.userType.replace("_", " ")}
+                            </Badge>
+                            <span className="text-muted-foreground text-sm">
+                              &middot;
+                            </span>
+                            <span className="text-muted-foreground text-sm">
+                              {formatRelativeTime(new Date(user.createdAt))}
+                            </span>
+                          </div>
+                          <div className="mt-1 flex items-center gap-3">
+                            <span className="text-muted-foreground text-sm">
+                              Level {user.level}
+                            </span>
+                            <Badge variant="secondary" size="sm">
+                              {user.tier}
+                            </Badge>
+                            {user.location && (
+                              <span className="text-muted-foreground text-sm">
+                                {user.location}
+                              </span>
+                            )}
+                          </div>
+                        </div>
+
+                        <FollowButton userId={user.id} />
+                      </div>
+
+                      {user.bio && (
+                        <div className="mt-3 pl-15">
+                          <p className="text-foreground line-clamp-2">
+                            {user.bio}
+                          </p>
+                        </div>
+                      )}
+
+                      <div className="text-muted-foreground mt-3 flex items-center gap-4 pl-15 text-sm">
+                        <div className="flex items-center gap-1">
+                          <Sparkles className="size-4" />
+                          <span>{user.totalXP} XP</span>
+                        </div>
+                        {user.verificationLevel !== "ANONYMOUS" && (
+                          <div className="flex items-center gap-1">
+                            <Shield className="text-neon-green size-4" />
+                            <span className="text-neon-green">
+                              {user.verificationLevel}
+                            </span>
+                          </div>
+                        )}
+                      </div>
+
+                      <div className="mt-4 flex justify-end pl-15">
+                        <Button variant="outline" size="sm" asChild>
+                          <Link href={`/dashboard/profile/${user.id}`}>
+                            View profile
+                            <ArrowUpRight className="ml-2 size-4" />
+                          </Link>
+                        </Button>
+                      </div>
+                    </div>
+                  </article>
+                ))}
+              </div>
+            )}
+          </QueryRegion>
         )}
       </div>
     </FeedLayout>
