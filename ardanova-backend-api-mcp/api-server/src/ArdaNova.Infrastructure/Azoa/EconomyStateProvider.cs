@@ -102,11 +102,13 @@ public sealed class EconomyStateProvider
             if (!network.Readable)
                 return network;
 
-            var proven = await ReadChainProvenLiveAsync(budget.Token);
+            // The node's own blockchainMode is the authority when present; custody inference only covers an older node without it.
+            var proven = NodeChainObservation.ProofFromBlockchainMode(network.BlockchainMode)
+                ?? await ReadChainProvenLiveAsync(budget.Token);
             return network with
             {
                 ChainProvenLive = proven,
-                Detail = proven ? null : "the node does not state whether its chain is simulated or live",
+                Detail = proven ? null : DescribeUnproven(network.BlockchainMode),
             };
         }
         catch (Exception)
@@ -116,7 +118,14 @@ public sealed class EconomyStateProvider
         }
     }
 
-    // The node's public GET /api/network: default network and per-network enablement, no chain-mode field.
+    private static string DescribeUnproven(string? blockchainMode) => blockchainMode switch
+    {
+        null => "the node does not state whether its chain is simulated or live",
+        NodeChainObservation.SimulatedBlockchainMode => "the node reports its chain as simulated",
+        _ => "the node reports an unrecognised blockchainMode",
+    };
+
+    // The node's public GET /api/network: default network, per-network enablement and (newer nodes) blockchainMode.
     private async Task<NodeChainObservation> ReadNetworkAsync(CancellationToken ct)
     {
         if (!Uri.TryCreate(_settings.BaseUrl, UriKind.Absolute, out _))
@@ -138,13 +147,23 @@ public sealed class EconomyStateProvider
         }
 
         var defaultNetwork = defaultNetworkElement.GetString()!.Trim().ToLowerInvariant();
+        // Absent or null = an older node. Present but not a string is unrecognised, not absent.
+        string? blockchainMode = null;
+        if (TryGetProperty(result, "blockchainMode", out var modeElement) && modeElement.ValueKind != JsonValueKind.Null)
+        {
+            blockchainMode = modeElement.ValueKind == JsonValueKind.String
+                ? modeElement.GetString()!.Trim().ToLowerInvariant()
+                : "(not a string)";
+        }
+
         return new NodeChainObservation(
             Readable: true,
             DefaultNetwork: defaultNetwork,
             DefaultNetworkEnabled: ChainEnabled(networks, defaultNetwork) == true,
             MainnetEnabled: ChainEnabled(networks, "mainnet"),
             ChainProvenLive: false,
-            Detail: null);
+            Detail: null,
+            BlockchainMode: blockchainMode);
     }
 
     // The tenant capabilities say Platform custody is available only on a non-simulated node (AZOA CustodyModeResolver).

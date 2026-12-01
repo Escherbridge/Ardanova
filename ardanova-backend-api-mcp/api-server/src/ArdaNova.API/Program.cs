@@ -145,9 +145,10 @@ var economyMode = EconomyModeHealthCheck.Resolve(
 EconomyModeResolution.ThrowIfNotLiveInProduction(economyMode, app.Environment.IsProduction());
 EconomyModeHealthCheck.LogStartupBanner(app.Logger, economyMode, app.Environment.IsProduction());
 // Guard rail: a Live label the node cannot back is logged Critical and reported simulated, never a crash.
-EconomyModeHealthCheck.LogStartupObservation(
-    app.Logger,
-    await app.Services.GetRequiredService<EconomyStateProvider>().GetAsync(economyMode));
+var startupEconomyState = await app.Services.GetRequiredService<EconomyStateProvider>().GetAsync(economyMode);
+EconomyModeHealthCheck.LogStartupObservation(app.Logger, startupEconomyState);
+// A test network is not live: Production refuses to serve on one (an unreadable or simulated node is logged above, not a crash).
+EconomyStateResolution.ThrowIfTestNetworkInProduction(startupEconomyState, app.Environment.IsProduction());
 
 // Configure the HTTP request pipeline
 // Correlation and request logging wrap the exception handler so even a 500 gets its log line and id.

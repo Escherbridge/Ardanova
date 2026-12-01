@@ -83,6 +83,7 @@ public static class EconomyModeHealthCheck
             nodeDefaultNetworkEnabled = state.Observed.DefaultNetworkEnabled,
             nodeMainnetEnabled = state.Observed.MainnetEnabled,
             nodeChainProvenLive = state.Observed.ChainProvenLive,
+            nodeBlockchainMode = state.Observed.BlockchainMode,
             azoaMode = report.AzoaMode,
             algorandProvider = report.AlgorandProvider,
             // Deprecated names kept for one release; both now say what was OBSERVED (true only for a live mainnet chain).

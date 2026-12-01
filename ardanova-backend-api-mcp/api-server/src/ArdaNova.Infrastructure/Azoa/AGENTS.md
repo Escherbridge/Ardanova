@@ -348,8 +348,19 @@ network, `algorand.isEnabled`. It does NOT say whether `Blockchain:Mode` is Simu
 non-simulated chain is the tenant custody capabilities (`/api/tenant/custodial-accounts/capabilities`): AZOA's
 `CustodyModeResolver` makes `Platform`/`Node` custody available only when `Blockchain:Mode` is not Simulated. So:
 `ChainProvenLive` = custodial accounts enabled AND capabilities say `custodyMode` Platform/Node AND `custodyAvailable`.
-Anything else is "cannot prove live", which is simulated. A node-side `blockchainMode` field on `/api/network` would remove
-this indirect proof; add it there first, then read it here.
+Anything else is "cannot prove live", which is simulated.
+
+Tolerant reader of `blockchainMode` (newer nodes add it to `/api/network`; values `simulated` | `live`, the mode the node's chain
+path actually executes with): when the field is present it is the authority and custody is not consulted -- `live` (after
+trim/lower-casing) proves live, `simulated` and ANY other word or JSON type deny (deny by default). When the field is ABSENT
+(older node) the custody inference above applies unchanged, so this reader is safe to deploy before the node change.
+`/ready` `checks.economy.nodeBlockchainMode` echoes the observed word (null when absent).
+
+Production guard on the observed state: `ThrowIfNotLiveInProduction` reads configuration only, so a testnet node under
+`Azoa:Mode=Live` passed it. It protects Production from serving value paths that are not real. `EconomyStateResolution.ThrowIfTestNetworkInProduction`
+(called at boot after the first observation) refuses to start when the OBSERVED state is `testnet`: tokens on a test network have
+no real value, so it is not "live". Deliberately narrow: an unreadable or simulated node is logged Critical (existing guard rail),
+not a crash, because booting must not depend on the node being reachable at that instant.
 
 Rule (`EconomyStateResolution.Resolve`): simulated unless the node proves a live chain; `testnet` needs live chain + default
 network devnet/testnet + algorand enabled there + mainnet explicitly off + `Azoa:Mode=Live` + a chain-backed provider; `live`
