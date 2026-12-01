@@ -50,7 +50,7 @@ describe("home economy banner", () => {
       Response.json({ economy: "testnet", network: "algorand-testnet" }),
     );
     const html = await renderHome();
-    expect(html).toContain("Test network: tokens here have no real value.");
+    expect(html).toContain("Test network: funds here have no real value.");
     expect(html).not.toContain("Practice mode");
   });
 
