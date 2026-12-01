@@ -433,16 +433,16 @@ subject lock is what keeps the projector, the publish lane, the backfill and a s
 
 ### States and what moves them
 
-| kind | own state (`activityState`) | events folded onto the card (`FeedActivity.kind`) |
-| --- | --- | --- |
-| PROJECT | `PUBLISHED` (fixed) | `MILESTONE` (`MILESTONE_COMPLETED`), `FUNDING` (`FUNDING_25/50/75/100`, highest mark only), `MEMBER_JOINED` (every member but the founder) |
-| GUILD | `FOUNDED` (fixed) | `MEMBER_JOINED` (not the owner), `PROJECT_ADDED` (a published project with `assignedGuildId`) |
-| TASK | `OPEN`, `CLAIMED` (assignee or IN_PROGRESS), `IN_REVIEW`, `COMPLETED`, `REOPENED` (COMPLETED to OPEN, once; it then counts as open) | `HELP_REQUESTED` (no state change) |
-| OPPORTUNITY | `OPEN` (OPEN/IN_REVIEW), `FILLED`, `CLOSED` (CLOSED/CANCELLED); DRAFT has no card | - |
-| EVENT | `SCHEDULED`, `LIVE`, `ENDED`; DRAFT, CANCELLED, INVITE_ONLY retract | - |
-| PROPOSAL | `OPENED` (ACTIVE), `PASSED`, `REJECTED`, `EXECUTED`, `EXPIRED`; DRAFT/CANCELLED have no card | - |
-| PRODUCT | `LISTED`, `UNLISTED` | `UPDATED` (an edit after the first minute; no state change) |
-| MEMBER | `JOINED` | - |
+| kind        | own state (`activityState`)                                                                                                         | events folded onto the card (`FeedActivity.kind`)                                                                                          |
+| ----------- | ----------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
+| PROJECT     | `PUBLISHED` (fixed)                                                                                                                 | `MILESTONE` (`MILESTONE_COMPLETED`), `FUNDING` (`FUNDING_25/50/75/100`, highest mark only), `MEMBER_JOINED` (every member but the founder) |
+| GUILD       | `FOUNDED` (fixed)                                                                                                                   | `MEMBER_JOINED` (not the owner), `PROJECT_ADDED` (a published project with `assignedGuildId`)                                              |
+| TASK        | `OPEN`, `CLAIMED` (assignee or IN_PROGRESS), `IN_REVIEW`, `COMPLETED`, `REOPENED` (COMPLETED to OPEN, once; it then counts as open) | `HELP_REQUESTED` (no state change)                                                                                                         |
+| OPPORTUNITY | `OPEN` (OPEN/IN_REVIEW), `FILLED`, `CLOSED` (CLOSED/CANCELLED); DRAFT has no card                                                   | -                                                                                                                                          |
+| EVENT       | `SCHEDULED`, `LIVE`, `ENDED`; DRAFT, CANCELLED, INVITE_ONLY retract                                                                 | -                                                                                                                                          |
+| PROPOSAL    | `OPENED` (ACTIVE), `PASSED`, `REJECTED`, `EXECUTED`, `EXPIRED`; DRAFT/CANCELLED have no card                                        | -                                                                                                                                          |
+| PRODUCT     | `LISTED`, `UNLISTED`                                                                                                                | `UPDATED` (an edit after the first minute; no state change)                                                                                |
+| MEMBER      | `JOINED`                                                                                                                            | -                                                                                                                                          |
 
 `TASK` cards keep `PostType.TASK_COMPLETED` (no enum value may be added): read `subjectKind` and `activityState`, never the
 type, to know what a task card says. A project's and a guild's own state never moves, so the cycle does not compare it
