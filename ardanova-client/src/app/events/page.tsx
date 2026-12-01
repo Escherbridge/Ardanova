@@ -10,6 +10,12 @@ import { Badge } from "~/components/ui/badge";
 import { Card, CardContent } from "~/components/ui/card";
 import { Avatar, AvatarFallback, AvatarImage } from "~/components/ui/avatar";
 import { Button } from "~/components/ui/button";
+import { FilterBar, FilterChip } from "~/components/ui/filter-bar";
+import { PageFrame } from "~/components/ui/page-frame";
+import { PageHeader } from "~/components/ui/page-header";
+import { QueryErrorState } from "~/components/ui/query-error-state";
+import { QueryRegion } from "~/components/ui/query-region";
+import { StateBadge, type StateTone } from "~/components/ui/state-badge";
 import {
   Select,
   SelectContent,
@@ -19,7 +25,6 @@ import {
 } from "~/components/ui/select";
 import Link from "next/link";
 import {
-  Calendar,
   Plus,
   Search,
   Filter,
@@ -77,6 +82,21 @@ const locationFilters = [
   { id: "remote", label: "Remote Only" },
 ];
 
+type EventState = "scheduled" | "live" | "ended";
+
+const EVENT_STATE_LABEL: Record<EventState, string> = {
+  scheduled: "Scheduled",
+  live: "Live",
+  ended: "Ended",
+};
+
+// In-progress and upcoming events read as "system"; ended events are neutral.
+const EVENT_STATE_TONE: Record<EventState, StateTone> = {
+  scheduled: "system",
+  live: "system",
+  ended: "neutral",
+};
+
 type EventCard = {
   id: string;
   title: string;
@@ -93,7 +113,14 @@ type EventCard = {
   maxAttendees: number | null;
   isRegistered: boolean;
   tags: string[];
+  state: EventState;
 };
+
+function eventStateAt(start: Date, end: Date, now: number): EventState {
+  if (now < start.getTime()) return "scheduled";
+  if (now <= end.getTime()) return "live";
+  return "ended";
+}
 
 function mapApiEventToCard(e: ApiEvent, registeredIds: Set<string>): EventCard {
   const start = new Date(e.startDate);
@@ -137,6 +164,7 @@ function mapApiEventToCard(e: ApiEvent, registeredIds: Set<string>): EventCard {
     maxAttendees: e.maxAttendees ?? null,
     isRegistered: registeredIds.has(e.id),
     tags: [],
+    state: eventStateAt(start, end, Date.now()),
   };
 }
 
@@ -174,6 +202,10 @@ function getFormatIcon(format: string) {
   }
 }
 
+function labelFor(filters: { id: string; label: string }[], id: string) {
+  return filters.find((filter) => filter.id === id)?.label ?? id;
+}
+
 export default function EventsPage() {
   const { data: session } = useSession();
   const utils = api.useUtils();
@@ -204,20 +236,20 @@ export default function EventsPage() {
     setSearchQuery("");
   };
 
-  const {
-    data: eventsResult,
-    isLoading: eventsLoading,
-    error: eventsError,
-  } = api.event.getAll.useQuery({
+  const eventsQuery = api.event.getAll.useQuery({
     limit: 50,
     page: 1,
     search: searchQuery || undefined,
   });
+  const eventsResult = eventsQuery.data;
 
-  const { data: registeredList, error: registeredEventsError } =
-    api.event.getRegisteredEvents.useQuery(undefined, {
-      enabled: !!session?.user,
-    });
+  const {
+    data: registeredList,
+    error: registeredEventsError,
+    refetch: refetchRegisteredEvents,
+  } = api.event.getRegisteredEvents.useQuery(undefined, {
+    enabled: !!session?.user,
+  });
 
   const registerMutation = api.event.register.useMutation({
     onSuccess: () => {
@@ -321,6 +353,28 @@ export default function EventsPage() {
 
     return true;
   });
+
+  // Filter-caused emptiness gets "Clear filters"; a platform with no events gets the create action.
+  const emptyCopy = hasActiveFilters
+    ? {
+        title: "No matches",
+        action: (
+          <Button variant="outline" onClick={clearFilters}>
+            Clear filters
+          </Button>
+        ),
+      }
+    : {
+        title: "No events yet",
+        action: (
+          <Button asChild>
+            <Link href="/events/create">
+              <Plus className="mr-2 h-4 w-4" />
+              Create event
+            </Link>
+          </Button>
+        ),
+      };
 
   return (
     <FeedLayout
@@ -432,239 +486,22 @@ export default function EventsPage() {
         </>
       }
     >
-      {/* Sticky Header */}
-      <div className="border-border bg-background relative z-10 border-b">
-        <div className="p-4">
-          <div className="mb-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-            <h1 className="text-2xl font-bold">Events</h1>
-            <Button className="bg-neon hover:bg-neon/90 text-black" asChild>
+      <PageFrame variant="canvas" className="space-y-4 px-4 pt-4">
+        <PageHeader
+          title="Events"
+          actions={
+            <Button size="sm" asChild>
               <Link href="/events/create">
                 <Plus className="mr-2 h-4 w-4" />
                 Create event
               </Link>
             </Button>
-          </div>
+          }
+        />
 
-          {/* Search Bar */}
-          <div className="mb-4 flex flex-col gap-2 sm:flex-row">
-            <div className="relative flex-1">
-              <label htmlFor="events-search" className="sr-only">
-                Search events
-              </label>
-              <Search className="text-muted-foreground absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2" />
-              <input
-                type="text"
-                id="events-search"
-                placeholder="Search events..."
-                value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
-                className="bg-muted/50 border-border/50 focus:ring-neon/50 focus:border-neon/50 w-full rounded-lg border py-2 pr-10 pl-10 focus:ring-2 focus:outline-none"
-              />
-              {searchQuery && (
-                <button
-                  type="button"
-                  onClick={() => setSearchQuery("")}
-                  aria-label="Clear event search"
-                  className="text-muted-foreground hover:text-foreground absolute top-1/2 right-0 flex min-h-11 min-w-11 -translate-y-1/2 items-center justify-center"
-                >
-                  <X className="h-4 w-4" />
-                </button>
-              )}
-            </div>
-            <Button
-              variant="outline"
-              size="icon"
-              onClick={() => setShowFilters(!showFilters)}
-              aria-label="Event filters"
-              aria-expanded={showFilters}
-              aria-controls="event-filters"
-              className={
-                showFilters ? "bg-neon/20 border-neon" : "self-end sm:self-auto"
-              }
-            >
-              <Filter className="h-4 w-4" />
-              {activeFilterCount > 0 && (
-                <span className="bg-neon absolute -top-1 -right-1 flex h-4 w-4 items-center justify-center rounded-none text-xs text-black">
-                  {activeFilterCount}
-                </span>
-              )}
-            </Button>
-          </div>
-
-          {/* Expandable Filters */}
-          {showFilters && (
-            <div
-              id="event-filters"
-              className="bg-muted/30 border-border/50 mb-4 rounded-lg border p-4"
-            >
-              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                <div>
-                  <label
-                    htmlFor="event-type-filter"
-                    className="text-muted-foreground mb-1 block text-xs"
-                  >
-                    Event Type
-                  </label>
-                  <Select
-                    value={eventTypeFilter}
-                    onValueChange={setEventTypeFilter}
-                  >
-                    <SelectTrigger id="event-type-filter" className="w-full">
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                      {eventTypeFilters.map((filter) => (
-                        <SelectItem key={filter.id} value={filter.id}>
-                          {filter.label}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                </div>
-                <div>
-                  <label
-                    htmlFor="event-format-filter"
-                    className="text-muted-foreground mb-1 block text-xs"
-                  >
-                    Format
-                  </label>
-                  <Select value={formatFilter} onValueChange={setFormatFilter}>
-                    <SelectTrigger id="event-format-filter" className="w-full">
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                      {formatFilters.map((filter) => (
-                        <SelectItem key={filter.id} value={filter.id}>
-                          {filter.label}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                </div>
-                <div>
-                  <label
-                    htmlFor="event-date-filter"
-                    className="text-muted-foreground mb-1 block text-xs"
-                  >
-                    Date
-                  </label>
-                  <Select value={dateFilter} onValueChange={setDateFilter}>
-                    <SelectTrigger id="event-date-filter" className="w-full">
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                      {dateFilters.map((filter) => (
-                        <SelectItem key={filter.id} value={filter.id}>
-                          {filter.label}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                </div>
-                <div>
-                  <label
-                    htmlFor="event-location-filter"
-                    className="text-muted-foreground mb-1 block text-xs"
-                  >
-                    Location
-                  </label>
-                  <Select
-                    value={locationFilter}
-                    onValueChange={setLocationFilter}
-                  >
-                    <SelectTrigger
-                      id="event-location-filter"
-                      className="w-full"
-                    >
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                      {locationFilters.map((filter) => (
-                        <SelectItem key={filter.id} value={filter.id}>
-                          {filter.label}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                </div>
-              </div>
-            </div>
-          )}
-
-          {/* Active Filters Display */}
-          {hasActiveFilters && (
-            <div className="mb-4 flex flex-wrap gap-2">
-              {searchQuery && (
-                <Badge variant="secondary" className="gap-1 pr-0">
-                  Search: {searchQuery}
-                  <button
-                    type="button"
-                    aria-label="Remove search filter"
-                    className="hover:bg-destructive/20 flex min-h-11 min-w-11 items-center justify-center"
-                    onClick={() => setSearchQuery("")}
-                  >
-                    <X className="h-3 w-3" aria-hidden="true" />
-                  </button>
-                </Badge>
-              )}
-              {eventTypeFilter !== "all" && (
-                <Badge variant="secondary" className="gap-1 pr-0">
-                  Type:{" "}
-                  {
-                    eventTypeFilters.find((f) => f.id === eventTypeFilter)
-                      ?.label
-                  }
-                  <button
-                    type="button"
-                    aria-label="Remove event type filter"
-                    className="hover:bg-destructive/20 flex min-h-11 min-w-11 items-center justify-center"
-                    onClick={() => setEventTypeFilter("all")}
-                  >
-                    <X className="h-3 w-3" aria-hidden="true" />
-                  </button>
-                </Badge>
-              )}
-              {formatFilter !== "all" && (
-                <Badge variant="secondary" className="gap-1 pr-0">
-                  Format:{" "}
-                  {formatFilters.find((f) => f.id === formatFilter)?.label}
-                  <button
-                    type="button"
-                    aria-label="Remove event format filter"
-                    className="hover:bg-destructive/20 flex min-h-11 min-w-11 items-center justify-center"
-                    onClick={() => setFormatFilter("all")}
-                  >
-                    <X className="h-3 w-3" aria-hidden="true" />
-                  </button>
-                </Badge>
-              )}
-              {dateFilter !== "all" && (
-                <Badge variant="secondary" className="gap-1 pr-0">
-                  Date: {dateFilters.find((f) => f.id === dateFilter)?.label}
-                  <button
-                    type="button"
-                    aria-label="Remove event date filter"
-                    className="hover:bg-destructive/20 flex min-h-11 min-w-11 items-center justify-center"
-                    onClick={() => setDateFilter("all")}
-                  >
-                    <X className="h-3 w-3" aria-hidden="true" />
-                  </button>
-                </Badge>
-              )}
-              {locationFilter !== "all" && (
-                <Badge variant="secondary" className="gap-1 pr-0">
-                  Location:{" "}
-                  {locationFilters.find((f) => f.id === locationFilter)?.label}
-                  <button
-                    type="button"
-                    aria-label="Remove event location filter"
-                    className="hover:bg-destructive/20 flex min-h-11 min-w-11 items-center justify-center"
-                    onClick={() => setLocationFilter("all")}
-                  >
-                    <X className="h-3 w-3" aria-hidden="true" />
-                  </button>
-                </Badge>
-              )}
+        <FilterBar
+          trailing={
+            hasActiveFilters ? (
               <Button
                 variant="ghost"
                 size="sm"
@@ -673,220 +510,380 @@ export default function EventsPage() {
               >
                 Clear all
               </Button>
-            </div>
-          )}
-
-          {/* Tabs */}
-          <div
-            className="flex gap-1 overflow-x-auto"
-            role="tablist"
-            aria-label="Event scope"
-            onKeyDown={handleTabListKeyDown}
-          >
-            {eventTabs.map((tab) => (
+            ) : undefined
+          }
+        >
+          <div className="relative min-w-0 flex-1 basis-64">
+            <label htmlFor="events-search" className="sr-only">
+              Search events
+            </label>
+            <Search
+              aria-hidden="true"
+              className="text-muted-foreground absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2"
+            />
+            <input
+              type="text"
+              id="events-search"
+              placeholder="Search events..."
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              className="bg-muted/50 border-border/50 focus:ring-neon/50 focus:border-neon/50 w-full rounded-lg border py-2 pr-10 pl-10 focus:ring-2 focus:outline-none"
+            />
+            {searchQuery && (
               <button
-                key={tab.id}
                 type="button"
-                onClick={() => setActiveTab(tab.id)}
-                role="tab"
-                id={`events-tab-${tab.id}`}
-                aria-selected={activeTab === tab.id}
-                aria-controls={`events-panel-${tab.id}`}
-                tabIndex={activeTab === tab.id ? 0 : -1}
-                className={`flex min-h-11 items-center gap-2 rounded-lg px-4 py-2 text-sm font-medium whitespace-nowrap transition-colors ${
-                  activeTab === tab.id
-                    ? "bg-neon/20 text-neon"
-                    : "text-muted-foreground hover:text-foreground hover:bg-muted/50"
-                }`}
+                onClick={() => setSearchQuery("")}
+                aria-label="Clear event search"
+                className="text-muted-foreground hover:text-foreground absolute top-1/2 right-0 flex min-h-11 min-w-11 -translate-y-1/2 items-center justify-center"
               >
-                {tab.label}
+                <X className="h-4 w-4" />
               </button>
-            ))}
+            )}
           </div>
+          <Button
+            variant="outline"
+            size="icon"
+            onClick={() => setShowFilters(!showFilters)}
+            aria-label="Event filters"
+            aria-expanded={showFilters}
+            aria-controls="event-filters"
+            className={showFilters ? "bg-neon/20 border-neon" : undefined}
+          >
+            <Filter className="h-4 w-4" />
+            {activeFilterCount > 0 && (
+              <span className="bg-neon absolute -top-1 -right-1 flex h-4 w-4 items-center justify-center rounded-none text-xs text-black">
+                {activeFilterCount}
+              </span>
+            )}
+          </Button>
+          {searchQuery ? (
+            <FilterChip
+              label={`Search: ${searchQuery}`}
+              onClear={() => setSearchQuery("")}
+            />
+          ) : null}
+          {eventTypeFilter !== "all" ? (
+            <FilterChip
+              label={`Type: ${labelFor(eventTypeFilters, eventTypeFilter)}`}
+              onClear={() => setEventTypeFilter("all")}
+            />
+          ) : null}
+          {formatFilter !== "all" ? (
+            <FilterChip
+              label={`Format: ${labelFor(formatFilters, formatFilter)}`}
+              onClear={() => setFormatFilter("all")}
+            />
+          ) : null}
+          {dateFilter !== "all" ? (
+            <FilterChip
+              label={`Date: ${labelFor(dateFilters, dateFilter)}`}
+              onClear={() => setDateFilter("all")}
+            />
+          ) : null}
+          {locationFilter !== "all" ? (
+            <FilterChip
+              label={`Location: ${labelFor(locationFilters, locationFilter)}`}
+              onClear={() => setLocationFilter("all")}
+            />
+          ) : null}
+        </FilterBar>
+
+        {/* Expandable Filters */}
+        {showFilters && (
+          <div
+            id="event-filters"
+            className="bg-muted/30 border-border/50 rounded-lg border p-4"
+          >
+            <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+              <div>
+                <label
+                  htmlFor="event-type-filter"
+                  className="text-muted-foreground mb-1 block text-xs"
+                >
+                  Event Type
+                </label>
+                <Select
+                  value={eventTypeFilter}
+                  onValueChange={setEventTypeFilter}
+                >
+                  <SelectTrigger id="event-type-filter" className="w-full">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {eventTypeFilters.map((filter) => (
+                      <SelectItem key={filter.id} value={filter.id}>
+                        {filter.label}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+              <div>
+                <label
+                  htmlFor="event-format-filter"
+                  className="text-muted-foreground mb-1 block text-xs"
+                >
+                  Format
+                </label>
+                <Select value={formatFilter} onValueChange={setFormatFilter}>
+                  <SelectTrigger id="event-format-filter" className="w-full">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {formatFilters.map((filter) => (
+                      <SelectItem key={filter.id} value={filter.id}>
+                        {filter.label}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+              <div>
+                <label
+                  htmlFor="event-date-filter"
+                  className="text-muted-foreground mb-1 block text-xs"
+                >
+                  Date
+                </label>
+                <Select value={dateFilter} onValueChange={setDateFilter}>
+                  <SelectTrigger id="event-date-filter" className="w-full">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {dateFilters.map((filter) => (
+                      <SelectItem key={filter.id} value={filter.id}>
+                        {filter.label}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+              <div>
+                <label
+                  htmlFor="event-location-filter"
+                  className="text-muted-foreground mb-1 block text-xs"
+                >
+                  Location
+                </label>
+                <Select
+                  value={locationFilter}
+                  onValueChange={setLocationFilter}
+                >
+                  <SelectTrigger id="event-location-filter" className="w-full">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {locationFilters.map((filter) => (
+                      <SelectItem key={filter.id} value={filter.id}>
+                        {filter.label}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* Tabs */}
+        <div
+          className="flex gap-1 overflow-x-auto"
+          role="tablist"
+          aria-label="Event scope"
+          onKeyDown={handleTabListKeyDown}
+        >
+          {eventTabs.map((tab) => (
+            <button
+              key={tab.id}
+              type="button"
+              onClick={() => setActiveTab(tab.id)}
+              role="tab"
+              id={`events-tab-${tab.id}`}
+              aria-selected={activeTab === tab.id}
+              aria-controls={`events-panel-${tab.id}`}
+              tabIndex={activeTab === tab.id ? 0 : -1}
+              className={`flex min-h-11 items-center gap-2 rounded-lg px-4 py-2 text-sm font-medium whitespace-nowrap transition-colors ${
+                activeTab === tab.id
+                  ? "bg-neon/20 text-neon"
+                  : "text-muted-foreground hover:text-foreground hover:bg-muted/50"
+              }`}
+            >
+              {tab.label}
+            </button>
+          ))}
         </div>
-      </div>
+      </PageFrame>
 
       {/* Events Feed */}
       <div
-        className="divide-border/50 divide-y"
+        className="px-4"
         role="tabpanel"
         id={`events-panel-${activeTab}`}
         aria-labelledby={`events-tab-${activeTab}`}
       >
-        {eventsLoading ? (
-          <div className="text-muted-foreground p-8 text-center">
-            Loading events…
-          </div>
-        ) : eventsError ? (
-          <div
-            role="alert"
-            className="border-destructive bg-destructive/10 p-8 text-center"
-          >
-            <p className="text-destructive font-medium">
-              Events didn&apos;t load.
-            </p>
-          </div>
-        ) : activeTab === "my-events" && registeredEventsError ? (
-          <div
-            role="alert"
-            className="border-destructive bg-destructive/10 p-8 text-center"
-          >
-            <p className="text-destructive font-medium">
-              Your registrations didn&apos;t load.
-            </p>
-          </div>
-        ) : filteredEvents.length === 0 ? (
-          <div className="text-muted-foreground p-8 text-center">
-            <Calendar className="mx-auto mb-4 h-12 w-12 opacity-50" />
-            <p>{hasActiveFilters ? "No matches." : "No events yet."}</p>
-            {hasActiveFilters && (
-              <Button
-                variant="link"
-                onClick={clearFilters}
-                className="text-neon mt-2"
-              >
-                Clear filters
-              </Button>
-            )}
-          </div>
+        {activeTab === "my-events" && registeredEventsError ? (
+          <QueryErrorState
+            title="Your registrations didn't load"
+            error={registeredEventsError}
+            onRetry={() => void refetchRegisteredEvents()}
+          />
         ) : (
-          filteredEvents.map((event) => (
-            <article key={event.id} className="p-4">
-              <div className="flex gap-4">
-                {/* Date Block */}
-                <div className="w-16 flex-shrink-0 text-center">
-                  <div className="bg-neon/20 border-neon/30 rounded-lg border p-2">
-                    <div className="text-neon text-xs font-medium uppercase">
-                      {new Date(event.date).toLocaleDateString("en-US", {
-                        month: "short",
-                      })}
-                    </div>
-                    <div className="text-foreground text-2xl font-bold">
-                      {new Date(event.date).getDate()}
-                    </div>
-                  </div>
-                </div>
+          <QueryRegion
+            query={eventsQuery}
+            label="events"
+            isEmpty={() => filteredEvents.length === 0}
+            empty={emptyCopy}
+          >
+            {() => (
+              <div className="divide-border/50 -mx-4 divide-y">
+                {filteredEvents.map((event) => (
+                  <article key={event.id} className="p-4">
+                    <div className="flex gap-4">
+                      {/* Date Block */}
+                      <div className="w-16 flex-shrink-0 text-center">
+                        <div className="bg-neon/20 border-neon/30 rounded-lg border p-2">
+                          <div className="text-neon text-xs font-medium uppercase">
+                            {new Date(event.date).toLocaleDateString("en-US", {
+                              month: "short",
+                            })}
+                          </div>
+                          <div className="text-foreground text-2xl font-bold">
+                            {new Date(event.date).getDate()}
+                          </div>
+                        </div>
+                      </div>
 
-                {/* Event Details */}
-                <div className="min-w-0 flex-1">
-                  <div className="mb-2 flex items-start justify-between gap-2">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <Badge
-                        variant="outline"
-                        className={getEventTypeColor(event.type)}
-                      >
-                        {event.type}
-                      </Badge>
-                      <Badge
-                        variant="outline"
-                        className="text-muted-foreground gap-1"
-                      >
-                        {getFormatIcon(event.format)}
-                        {event.format}
-                      </Badge>
-                    </div>
-                    {event.isRegistered && (
-                      <Badge className="bg-neon-green/20 text-neon-green border-neon-green/30">
-                        Registered
-                      </Badge>
-                    )}
-                  </div>
+                      {/* Event Details */}
+                      <div className="min-w-0 flex-1">
+                        <div className="mb-2 flex items-start justify-between gap-2">
+                          <div className="flex flex-wrap items-center gap-2">
+                            <Badge
+                              variant="outline"
+                              className={getEventTypeColor(event.type)}
+                            >
+                              {event.type}
+                            </Badge>
+                            <Badge
+                              variant="outline"
+                              className="text-muted-foreground gap-1"
+                            >
+                              {getFormatIcon(event.format)}
+                              {event.format}
+                            </Badge>
+                          </div>
+                          <div className="flex flex-wrap items-center gap-2">
+                            <StateBadge tone={EVENT_STATE_TONE[event.state]}>
+                              {EVENT_STATE_LABEL[event.state]}
+                            </StateBadge>
+                            {event.isRegistered && (
+                              <Badge className="bg-neon-green/20 text-neon-green border-neon-green/30">
+                                Registered
+                              </Badge>
+                            )}
+                          </div>
+                        </div>
 
-                  <h3 className="mb-1 truncate text-lg font-semibold">
-                    {event.title}
-                  </h3>
-                  <p className="text-muted-foreground mb-3 line-clamp-2 text-sm">
-                    {event.description}
-                  </p>
+                        <h3 className="mb-1 truncate text-lg font-semibold">
+                          {event.title}
+                        </h3>
+                        <p className="text-muted-foreground mb-3 line-clamp-2 text-sm">
+                          {event.description}
+                        </p>
 
-                  <div className="text-muted-foreground mb-3 flex flex-wrap gap-x-4 gap-y-2 text-sm">
-                    <div className="flex items-center gap-1">
-                      <Clock className="h-4 w-4" />
-                      {event.startTime} - {event.endTime} {event.timezone}
-                    </div>
-                    <div className="flex items-center gap-1">
-                      <MapPin className="h-4 w-4" />
-                      {event.location}
-                    </div>
-                    <div className="flex items-center gap-1">
-                      <Users className="h-4 w-4" />
-                      {event.attendees === null
-                        ? "Attendance unavailable"
-                        : `${event.attendees}${event.maxAttendees ? ` / ${event.maxAttendees}` : ""} attending`}
-                    </div>
-                  </div>
+                        <div className="text-muted-foreground mb-3 flex flex-wrap gap-x-4 gap-y-2 text-sm">
+                          <div className="flex items-center gap-1">
+                            <Clock className="h-4 w-4" />
+                            {event.startTime} - {event.endTime} {event.timezone}
+                          </div>
+                          <div className="flex items-center gap-1">
+                            <MapPin className="h-4 w-4" />
+                            {event.location}
+                          </div>
+                          <div className="flex items-center gap-1">
+                            <Users className="h-4 w-4" />
+                            {event.attendees === null
+                              ? "Attendance unavailable"
+                              : `${event.attendees}${event.maxAttendees ? ` / ${event.maxAttendees}` : ""} attending`}
+                          </div>
+                        </div>
 
-                  <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-                    <div className="flex items-center gap-2">
-                      <Avatar className="h-6 w-6">
-                        <AvatarImage src={event.organizer.avatar} alt="" />
-                        <AvatarFallback className="text-xs">
-                          {event.organizer.name.charAt(0)}
-                        </AvatarFallback>
-                      </Avatar>
-                      <span className="text-muted-foreground text-sm">
-                        Hosted by{" "}
-                        <span className="text-foreground">
-                          {event.organizer.name}
-                        </span>
-                      </span>
+                        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                          <div className="flex items-center gap-2">
+                            <Avatar className="h-6 w-6">
+                              <AvatarImage
+                                src={event.organizer.avatar}
+                                alt=""
+                              />
+                              <AvatarFallback className="text-xs">
+                                {event.organizer.name.charAt(0)}
+                              </AvatarFallback>
+                            </Avatar>
+                            <span className="text-muted-foreground text-sm">
+                              Hosted by{" "}
+                              <span className="text-foreground">
+                                {event.organizer.name}
+                              </span>
+                            </span>
+                          </div>
+                          {!session?.user ? (
+                            <Button size="sm" variant="outline" asChild>
+                              <Link href="/auth/signin?callbackUrl=%2Fevents">
+                                Sign in to register
+                              </Link>
+                            </Button>
+                          ) : registeredEventsError ? (
+                            <span
+                              role="status"
+                              className="text-muted-foreground text-sm"
+                            >
+                              Registration status unavailable
+                            </span>
+                          ) : !event.isRegistered ? (
+                            <Button
+                              size="sm"
+                              className="bg-neon hover:bg-neon/90 text-black"
+                              disabled={registerMutation.isPending}
+                              onClick={(evClick) => {
+                                evClick.stopPropagation();
+                                registerMutation.mutate({ eventId: event.id });
+                              }}
+                            >
+                              Register
+                            </Button>
+                          ) : (
+                            <Button
+                              size="sm"
+                              variant="outline"
+                              disabled={unregisterMutation.isPending}
+                              onClick={(evClick) => {
+                                evClick.stopPropagation();
+                                unregisterMutation.mutate({
+                                  eventId: event.id,
+                                });
+                              }}
+                            >
+                              Unregister
+                            </Button>
+                          )}
+                        </div>
+                      </div>
                     </div>
-                    {!session?.user ? (
-                      <Button size="sm" variant="outline" asChild>
-                        <Link href="/auth/signin?callbackUrl=%2Fevents">
-                          Sign in to register
-                        </Link>
-                      </Button>
-                    ) : registeredEventsError ? (
-                      <span
-                        role="status"
-                        className="text-muted-foreground text-sm"
-                      >
-                        Registration status unavailable
-                      </span>
-                    ) : !event.isRegistered ? (
-                      <Button
-                        size="sm"
-                        className="bg-neon hover:bg-neon/90 text-black"
-                        disabled={registerMutation.isPending}
-                        onClick={(evClick) => {
-                          evClick.stopPropagation();
-                          registerMutation.mutate({ eventId: event.id });
-                        }}
-                      >
-                        Register
-                      </Button>
-                    ) : (
-                      <Button
-                        size="sm"
-                        variant="outline"
-                        disabled={unregisterMutation.isPending}
-                        onClick={(evClick) => {
-                          evClick.stopPropagation();
-                          unregisterMutation.mutate({ eventId: event.id });
-                        }}
-                      >
-                        Unregister
-                      </Button>
-                    )}
-                  </div>
+                  </article>
+                ))}
+                <div
+                  className="text-muted-foreground border-border border-t p-4 text-center text-sm"
+                  role="status"
+                >
+                  End of current results · {filteredEvents.length} shown from{" "}
+                  {eventCards.length} loaded
+                  {typeof eventsResult?.totalCount === "number"
+                    ? ` · ${eventsResult.totalCount} total reported`
+                    : ""}
+                  .
                 </div>
               </div>
-            </article>
-          ))
-        )}
-        {!eventsLoading && !eventsError && filteredEvents.length > 0 && (
-          <div
-            className="text-muted-foreground border-border border-t p-4 text-center text-sm"
-            role="status"
-          >
-            End of current results · {filteredEvents.length} shown from{" "}
-            {eventCards.length} loaded
-            {typeof eventsResult?.totalCount === "number"
-              ? ` · ${eventsResult.totalCount} total reported`
-              : ""}
-            .
-          </div>
+            )}
+          </QueryRegion>
         )}
       </div>
     </FeedLayout>

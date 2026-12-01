@@ -1,0 +1,166 @@
+// @vitest-environment jsdom
+import {
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  within,
+} from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+import EventsPage from "./page";
+
+const state = vi.hoisted(() => ({
+  events: {} as Record<string, unknown>,
+}));
+
+vi.mock("next/navigation", () => ({ usePathname: () => "/events" }));
+vi.mock("next-auth/react", () => ({
+  useSession: () => ({
+    data: { user: { id: "member-1" } },
+    status: "authenticated",
+  }),
+}));
+// Network edge: the tRPC hooks. The page's own search, filter and list logic runs for real.
+vi.mock("~/trpc/react", () => {
+  const idle = {
+    data: [],
+    error: null,
+    isLoading: false,
+    isPending: false,
+    isError: false,
+    refetch: () => Promise.resolve({}),
+  };
+  const mutation = { mutate: () => undefined, isPending: false };
+  return {
+    api: {
+      useUtils: () => ({
+        event: {
+          getAll: { invalidate: () => Promise.resolve() },
+          getRegisteredEvents: { invalidate: () => Promise.resolve() },
+        },
+      }),
+      event: {
+        getAll: { useQuery: () => state.events },
+        getRegisteredEvents: { useQuery: () => idle },
+        register: { useMutation: () => mutation },
+        unregister: { useMutation: () => mutation },
+      },
+    },
+  };
+});
+
+const meetupEvent = {
+  id: "event-meetup",
+  title: "Forge night",
+  description: "Bring a broken tool",
+  type: "meetup",
+  startDate: "2099-01-10T18:00:00Z",
+  endDate: "2099-01-10T20:00:00Z",
+  timezone: "UTC",
+  location: "Workshop Hall",
+  isOnline: false,
+  maxAttendees: null,
+};
+
+function loaded(items: unknown[]) {
+  return {
+    data: { items, totalCount: items.length },
+    error: null,
+    isLoading: false,
+    isPending: false,
+    isError: false,
+    isFetching: false,
+    refetch: vi.fn(),
+  };
+}
+
+beforeEach(() => {
+  state.events = loaded([]);
+});
+afterEach(cleanup);
+
+describe("EventsPage states", () => {
+  it("shows a skeleton labelled for events while they load", () => {
+    state.events = {
+      data: undefined,
+      error: null,
+      isLoading: true,
+      isPending: true,
+      isError: false,
+      isFetching: true,
+      refetch: vi.fn(),
+    };
+    render(<EventsPage />);
+    expect(screen.getByRole("status")).toHaveProperty(
+      "textContent",
+      "Loading events",
+    );
+  });
+
+  it("shows the failure with Try again that refetches, and never the raw error text", () => {
+    const refetch = vi.fn();
+    state.events = {
+      data: undefined,
+      error: Object.assign(new Error("events table lock wait 30s"), {
+        data: { code: "INTERNAL_SERVER_ERROR" },
+      }),
+      isLoading: false,
+      isPending: false,
+      isError: true,
+      isFetching: false,
+      refetch,
+    };
+    render(<EventsPage />);
+    expect(screen.getByRole("alert")).toHaveProperty(
+      "textContent",
+      expect.stringContaining("Events didn't load"),
+    );
+    expect(document.body.textContent).not.toContain("table lock");
+    fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+    expect(refetch).toHaveBeenCalledTimes(1);
+  });
+
+  it("shows the empty state with one action when no events exist", () => {
+    render(<EventsPage />);
+    const heading = screen.getByRole("heading", { name: "No events yet" });
+    const emptyState = heading.closest<HTMLElement>("[data-variant]")!;
+    expect(
+      within(emptyState)
+        .getByRole("link", { name: /Create event/ })
+        .getAttribute("href"),
+    ).toBe("/events/create");
+    expect(
+      within(emptyState).queryAllByRole("link").length +
+        within(emptyState).queryAllByRole("button").length,
+    ).toBe(1);
+  });
+
+  it("offers Clear filters instead when a search hides every event", () => {
+    state.events = loaded([meetupEvent]);
+    render(<EventsPage />);
+    fireEvent.change(screen.getByRole("textbox", { name: "Search events" }), {
+      target: { value: "zzz-no-match" },
+    });
+    expect(
+      screen.getByRole("heading", { name: "No matches" }).textContent,
+    ).toBe("No matches");
+    fireEvent.click(screen.getByRole("button", { name: "Clear filters" }));
+    expect(screen.getByRole("article")).toHaveProperty(
+      "textContent",
+      expect.stringContaining("Forge night"),
+    );
+  });
+
+  it("lists events with a scheduled state label and one h1", () => {
+    state.events = loaded([meetupEvent]);
+    render(<EventsPage />);
+    const scheduledBadge = within(screen.getByRole("article")).getByText(
+      "Scheduled",
+    );
+    expect(scheduledBadge.getAttribute("data-tone")).toBe("system");
+    const headings = screen.getAllByRole("heading", { level: 1 });
+    expect(headings).toHaveLength(1);
+    expect(headings[0]).toHaveProperty("textContent", "Events");
+  });
+});

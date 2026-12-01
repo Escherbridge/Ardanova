@@ -5,7 +5,6 @@ import Link from "next/link";
 import {
   Search,
   Filter,
-  Vote,
   ArrowUpRight,
   Sparkles,
   Timer,
@@ -14,14 +13,18 @@ import {
   Users,
   Scale,
   SlidersHorizontal,
-  X,
 } from "lucide-react";
 
 import { Button } from "~/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "~/components/ui/card";
 import { Badge } from "~/components/ui/badge";
 import { Avatar, AvatarFallback, AvatarImage } from "~/components/ui/avatar";
+import { FilterBar, FilterChip } from "~/components/ui/filter-bar";
+import { PageFrame } from "~/components/ui/page-frame";
+import { PageHeader } from "~/components/ui/page-header";
 import { Progress } from "~/components/ui/progress";
+import { QueryRegion } from "~/components/ui/query-region";
+import { StateBadge, type StateTone } from "~/components/ui/state-badge";
 import { cn } from "~/lib/utils";
 import { handleTabListKeyDown } from "~/lib/accessibility";
 import { api } from "~/trpc/react";
@@ -146,25 +149,20 @@ const typeVariants: Record<
   Token: "neon-pink",
 };
 
-// Status variants
-const statusVariants: Record<
-  string,
-  | "neon"
-  | "neon-pink"
-  | "neon-green"
-  | "neon-purple"
-  | "warning"
-  | "secondary"
-  | "destructive"
-> = {
-  Active: "neon",
-  Passed: "neon-green",
-  Rejected: "destructive",
-  Executed: "neon-purple",
-  Expired: "secondary",
-  Cancelled: "secondary",
-  Draft: "secondary",
-};
+const CLOSING_SOON_MS = 24 * 60 * 60 * 1000;
+
+/** Tone for a proposal's state label: open reads system, closing soon warns, passed succeeds, rejected fails. */
+function proposalStateTone(
+  status: string,
+  votingEnds: Date,
+  now: number,
+): StateTone {
+  if (status === "Active")
+    return votingEnds.getTime() - now <= CLOSING_SOON_MS ? "warning" : "system";
+  if (status === "Passed" || status === "Executed") return "success";
+  if (status === "Rejected") return "danger";
+  return "neutral";
+}
 
 /**
  * What a sponsor reads for a proposal's actual type, keyed on the value the API serialises
@@ -249,6 +247,10 @@ function formatRelativeTime(date: Date): string {
   return date.toLocaleDateString();
 }
 
+function labelFor(filters: { id: string; label: string }[], id: string) {
+  return filters.find((filter) => filter.id === id)?.label ?? id;
+}
+
 export default function GovernancePage() {
   const [activeTab, setActiveTab] = useState("all");
   const [searchQuery, setSearchQuery] = useState("");
@@ -275,11 +277,7 @@ export default function GovernancePage() {
   }, [debouncedSearch, selectedType, selectedStatus]);
 
   // Fetch proposals from API with debounced search
-  const {
-    data: proposalsResult,
-    isLoading,
-    error: proposalsError,
-  } = api.governance.getAll.useQuery({
+  const proposalsQuery = api.governance.getAll.useQuery({
     search: debouncedSearch || undefined,
     type:
       selectedType !== "all"
@@ -306,6 +304,9 @@ export default function GovernancePage() {
     limit: PROPOSALS_PER_PAGE,
     page,
   });
+  const proposalsResult = proposalsQuery.data;
+  const proposalsError = proposalsQuery.error;
+  const isLoading = proposalsQuery.isLoading;
   const totalPages = proposalsResult?.totalPages ?? 0;
 
   // Transform API proposals to display format
@@ -358,6 +359,9 @@ export default function GovernancePage() {
     selectedQuorum !== "all" ||
     selectedTime !== "all";
 
+  // Tab scope counts as a filter here too: "Clear filters" resets it.
+  const isFiltered = Boolean(hasActiveFilters) || activeTab !== "all";
+
   const clearFilters = () => {
     setActiveTab("all");
     setSearchQuery("");
@@ -388,6 +392,25 @@ export default function GovernancePage() {
     .filter((p) => p.status === "Active")
     .slice(0, 3);
 
+  // Filter-caused emptiness gets "Clear filters"; otherwise the proposal list is empty for now.
+  const emptyCopy = isFiltered
+    ? {
+        title: "No matches",
+        action: (
+          <Button variant="outline" onClick={clearFilters}>
+            Clear filters
+          </Button>
+        ),
+      }
+    : {
+        title: "No proposals yet",
+        action: (
+          <Button asChild>
+            <Link href="/projects">Browse projects</Link>
+          </Button>
+        ),
+      };
+
   return (
     <FeedLayout
       sidebar={
@@ -402,33 +425,25 @@ export default function GovernancePage() {
             </CardHeader>
             <CardContent className="space-y-3">
               <div className="flex justify-between">
-                <span className="text-muted-foreground text-sm">
-                  Proposals
-                </span>
+                <span className="text-muted-foreground text-sm">Proposals</span>
                 <span className="text-foreground font-medium">
                   {proposalsError ? "—" : stats.total}
                 </span>
               </div>
               <div className="flex justify-between">
-                <span className="text-muted-foreground text-sm">
-                  Active
-                </span>
+                <span className="text-muted-foreground text-sm">Active</span>
                 <span className="text-neon font-medium">
                   {proposalsError ? "—" : stats.active}
                 </span>
               </div>
               <div className="flex justify-between">
-                <span className="text-muted-foreground text-sm">
-                  Passed
-                </span>
+                <span className="text-muted-foreground text-sm">Passed</span>
                 <span className="text-neon-green font-medium">
                   {proposalsError ? "—" : stats.passed}
                 </span>
               </div>
               <div className="flex justify-between">
-                <span className="text-muted-foreground text-sm">
-                  Votes
-                </span>
+                <span className="text-muted-foreground text-sm">Votes</span>
                 <span className="text-foreground font-medium">
                   {proposalsError ? "—" : stats.totalVotes}
                 </span>
@@ -508,43 +523,39 @@ export default function GovernancePage() {
         </>
       }
     >
-      {/* Header */}
-      <div className="border-border bg-background relative z-10 border-b-2">
-        <div className="flex flex-col gap-2 p-4 sm:flex-row sm:items-center sm:justify-between">
-          <h1 className="text-foreground flex items-center gap-2 text-xl font-bold">
-            <Vote className="text-neon-purple size-5" />
-            Governance
-          </h1>
-          <div className="text-muted-foreground text-sm">
-            Proposals start in projects.
-          </div>
-        </div>
+      <PageFrame variant="canvas" className="space-y-4 px-4 pt-4">
+        <PageHeader title="Governance" />
 
-        {/* Search */}
-        <div className="flex flex-col gap-2 px-4 pb-3 sm:flex-row sm:items-center">
-          <div className="relative flex-1">
+        <FilterBar
+          trailing={
+            isFiltered ? (
+              <Button
+                variant="ghost"
+                size="sm"
+                onClick={clearFilters}
+                className="text-muted-foreground"
+              >
+                Clear all
+              </Button>
+            ) : undefined
+          }
+        >
+          <div className="relative min-w-0 flex-1 basis-64">
             <label htmlFor="governance-search" className="sr-only">
               Search proposals
             </label>
-            <Search className="text-muted-foreground absolute top-1/2 left-3 size-4 -translate-y-1/2" />
+            <Search
+              aria-hidden="true"
+              className="text-muted-foreground absolute top-1/2 left-3 size-4 -translate-y-1/2"
+            />
             <input
               type="text"
               id="governance-search"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               placeholder="Search proposals..."
-              className="bg-card border-border text-foreground placeholder:text-muted-foreground focus:border-primary w-full border-2 py-2 pr-4 pl-10 text-sm focus:outline-none"
+              className="bg-card border-border text-foreground placeholder:text-muted-foreground focus:border-primary focus-visible:ring-ring w-full border-2 py-2 pr-4 pl-10 text-sm focus-visible:ring-2 focus-visible:outline-none"
             />
-            {searchQuery && (
-              <button
-                type="button"
-                onClick={() => setSearchQuery("")}
-                aria-label="Clear proposal search"
-                className="text-muted-foreground hover:text-foreground absolute top-1/2 right-0 flex min-h-11 min-w-11 -translate-y-1/2 items-center justify-center"
-              >
-                <X className="size-4" />
-              </button>
-            )}
           </div>
           <Button
             variant={showFilters ? "neon" : "outline"}
@@ -552,7 +563,7 @@ export default function GovernancePage() {
             onClick={() => setShowFilters(!showFilters)}
             aria-expanded={showFilters}
             aria-controls="governance-filters"
-            className="w-full gap-1.5 sm:w-auto"
+            className="gap-1.5"
           >
             <SlidersHorizontal className="size-4" />
             Filters
@@ -562,199 +573,137 @@ export default function GovernancePage() {
               </Badge>
             )}
           </Button>
-        </div>
+          {searchQuery ? (
+            <FilterChip
+              label={`Search: ${searchQuery}`}
+              onClear={() => setSearchQuery("")}
+            />
+          ) : null}
+          {selectedType !== "all" ? (
+            <FilterChip
+              label={proposalTypeFilterLabel(selectedType)}
+              onClear={() => setSelectedType("all")}
+            />
+          ) : null}
+          {selectedStatus !== "all" ? (
+            <FilterChip
+              label={labelFor(proposalStatusFilters, selectedStatus)}
+              onClear={() => setSelectedStatus("all")}
+            />
+          ) : null}
+          {selectedQuorum !== "all" ? (
+            <FilterChip
+              label={labelFor(quorumFilters, selectedQuorum)}
+              onClear={() => setSelectedQuorum("all")}
+            />
+          ) : null}
+          {selectedTime !== "all" ? (
+            <FilterChip
+              label={labelFor(timeFilters, selectedTime)}
+              onClear={() => setSelectedTime("all")}
+            />
+          ) : null}
+        </FilterBar>
 
         {/* Expanded Filters */}
         {showFilters && (
           <div
             id="governance-filters"
-            className="border-border space-y-3 border-t px-4 pt-3 pb-4"
+            className="border-border grid grid-cols-1 gap-3 border-2 p-4 sm:grid-cols-2"
           >
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-              {/* Type Filter */}
-              <div>
-                <label
-                  htmlFor="governance-type-filter"
-                  className="text-muted-foreground mb-1.5 block text-xs"
-                >
-                  Proposal Type
-                </label>
-                <select
-                  id="governance-type-filter"
-                  value={selectedType}
-                  onChange={(e) => setSelectedType(e.target.value)}
-                  className="bg-card border-border text-foreground focus:border-primary min-h-11 w-full cursor-pointer appearance-none border-2 px-3 py-2 text-sm focus:outline-none"
-                >
-                  {proposalTypeFilters.map((filter) => (
-                    <option key={filter.id} value={filter.id}>
-                      {filter.label}
-                    </option>
-                  ))}
-                </select>
-              </div>
-
-              {/* Status Filter */}
-              <div>
-                <label
-                  htmlFor="governance-status-filter"
-                  className="text-muted-foreground mb-1.5 block text-xs"
-                >
-                  Status
-                </label>
-                <select
-                  id="governance-status-filter"
-                  value={selectedStatus}
-                  onChange={(e) => setSelectedStatus(e.target.value)}
-                  className="bg-card border-border text-foreground focus:border-primary min-h-11 w-full cursor-pointer appearance-none border-2 px-3 py-2 text-sm focus:outline-none"
-                >
-                  {proposalStatusFilters.map((filter) => (
-                    <option key={filter.id} value={filter.id}>
-                      {filter.label}
-                    </option>
-                  ))}
-                </select>
-              </div>
-
-              {/* Quorum Filter */}
-              <div>
-                <label
-                  htmlFor="governance-quorum-filter"
-                  className="text-muted-foreground mb-1.5 block text-xs"
-                >
-                  Quorum Status
-                </label>
-                <select
-                  id="governance-quorum-filter"
-                  value={selectedQuorum}
-                  onChange={(e) => setSelectedQuorum(e.target.value)}
-                  className="bg-card border-border text-foreground focus:border-primary min-h-11 w-full cursor-pointer appearance-none border-2 px-3 py-2 text-sm focus:outline-none"
-                >
-                  {quorumFilters.map((filter) => (
-                    <option key={filter.id} value={filter.id}>
-                      {filter.label}
-                    </option>
-                  ))}
-                </select>
-              </div>
-
-              {/* Time Filter */}
-              <div>
-                <label
-                  htmlFor="governance-time-filter"
-                  className="text-muted-foreground mb-1.5 block text-xs"
-                >
-                  Time Period
-                </label>
-                <select
-                  id="governance-time-filter"
-                  value={selectedTime}
-                  onChange={(e) => setSelectedTime(e.target.value)}
-                  className="bg-card border-border text-foreground focus:border-primary min-h-11 w-full cursor-pointer appearance-none border-2 px-3 py-2 text-sm focus:outline-none"
-                >
-                  {timeFilters.map((filter) => (
-                    <option key={filter.id} value={filter.id}>
-                      {filter.label}
-                    </option>
-                  ))}
-                </select>
-              </div>
+            {/* Type Filter */}
+            <div>
+              <label
+                htmlFor="governance-type-filter"
+                className="text-muted-foreground mb-1.5 block text-xs"
+              >
+                Proposal Type
+              </label>
+              <select
+                id="governance-type-filter"
+                value={selectedType}
+                onChange={(e) => setSelectedType(e.target.value)}
+                className="bg-card border-border text-foreground focus:border-primary focus-visible:ring-ring min-h-11 w-full cursor-pointer appearance-none border-2 px-3 py-2 text-sm focus-visible:ring-2 focus-visible:outline-none"
+              >
+                {proposalTypeFilters.map((filter) => (
+                  <option key={filter.id} value={filter.id}>
+                    {filter.label}
+                  </option>
+                ))}
+              </select>
             </div>
 
-            {hasActiveFilters && (
-              <div className="flex flex-col gap-3 pt-2 sm:flex-row sm:items-center sm:justify-between">
-                <div className="flex flex-wrap gap-2">
-                  {searchQuery && (
-                    <Badge variant="secondary" size="sm" className="gap-1">
-                      Search: {searchQuery}
-                      <button
-                        type="button"
-                        aria-label="Remove search filter"
-                        className="flex min-h-11 min-w-11 items-center justify-center"
-                        onClick={() => setSearchQuery("")}
-                      >
-                        <X className="size-3" />
-                      </button>
-                    </Badge>
-                  )}
-                  {selectedType !== "all" && (
-                    <Badge variant="secondary" size="sm" className="gap-1">
-                      {
-                        proposalTypeFilters.find((f) => f.id === selectedType)
-                          ?.label
-                      }
-                      <button
-                        type="button"
-                        aria-label="Remove proposal type filter"
-                        className="flex min-h-11 min-w-11 items-center justify-center"
-                        onClick={() => setSelectedType("all")}
-                      >
-                        <X className="size-3" />
-                      </button>
-                    </Badge>
-                  )}
-                  {selectedStatus !== "all" && (
-                    <Badge variant="secondary" size="sm" className="gap-1">
-                      {
-                        proposalStatusFilters.find(
-                          (f) => f.id === selectedStatus,
-                        )?.label
-                      }
-                      <button
-                        type="button"
-                        aria-label="Remove status filter"
-                        className="flex min-h-11 min-w-11 items-center justify-center"
-                        onClick={() => setSelectedStatus("all")}
-                      >
-                        <X className="size-3" />
-                      </button>
-                    </Badge>
-                  )}
-                  {selectedQuorum !== "all" && (
-                    <Badge variant="secondary" size="sm" className="gap-1">
-                      {
-                        quorumFilters.find((f) => f.id === selectedQuorum)
-                          ?.label
-                      }
-                      <button
-                        type="button"
-                        aria-label="Remove quorum filter"
-                        className="flex min-h-11 min-w-11 items-center justify-center"
-                        onClick={() => setSelectedQuorum("all")}
-                      >
-                        <X className="size-3" />
-                      </button>
-                    </Badge>
-                  )}
-                  {selectedTime !== "all" && (
-                    <Badge variant="secondary" size="sm" className="gap-1">
-                      {timeFilters.find((f) => f.id === selectedTime)?.label}
-                      <button
-                        type="button"
-                        aria-label="Remove time filter"
-                        className="flex min-h-11 min-w-11 items-center justify-center"
-                        onClick={() => setSelectedTime("all")}
-                      >
-                        <X className="size-3" />
-                      </button>
-                    </Badge>
-                  )}
-                </div>
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  onClick={clearFilters}
-                  className="text-muted-foreground"
-                >
-                  Clear all
-                </Button>
-              </div>
-            )}
+            {/* Status Filter */}
+            <div>
+              <label
+                htmlFor="governance-status-filter"
+                className="text-muted-foreground mb-1.5 block text-xs"
+              >
+                Status
+              </label>
+              <select
+                id="governance-status-filter"
+                value={selectedStatus}
+                onChange={(e) => setSelectedStatus(e.target.value)}
+                className="bg-card border-border text-foreground focus:border-primary focus-visible:ring-ring min-h-11 w-full cursor-pointer appearance-none border-2 px-3 py-2 text-sm focus-visible:ring-2 focus-visible:outline-none"
+              >
+                {proposalStatusFilters.map((filter) => (
+                  <option key={filter.id} value={filter.id}>
+                    {filter.label}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            {/* Quorum Filter */}
+            <div>
+              <label
+                htmlFor="governance-quorum-filter"
+                className="text-muted-foreground mb-1.5 block text-xs"
+              >
+                Quorum Status
+              </label>
+              <select
+                id="governance-quorum-filter"
+                value={selectedQuorum}
+                onChange={(e) => setSelectedQuorum(e.target.value)}
+                className="bg-card border-border text-foreground focus:border-primary focus-visible:ring-ring min-h-11 w-full cursor-pointer appearance-none border-2 px-3 py-2 text-sm focus-visible:ring-2 focus-visible:outline-none"
+              >
+                {quorumFilters.map((filter) => (
+                  <option key={filter.id} value={filter.id}>
+                    {filter.label}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            {/* Time Filter */}
+            <div>
+              <label
+                htmlFor="governance-time-filter"
+                className="text-muted-foreground mb-1.5 block text-xs"
+              >
+                Time Period
+              </label>
+              <select
+                id="governance-time-filter"
+                value={selectedTime}
+                onChange={(e) => setSelectedTime(e.target.value)}
+                className="bg-card border-border text-foreground focus:border-primary focus-visible:ring-ring min-h-11 w-full cursor-pointer appearance-none border-2 px-3 py-2 text-sm focus-visible:ring-2 focus-visible:outline-none"
+              >
+                {timeFilters.map((filter) => (
+                  <option key={filter.id} value={filter.id}>
+                    {filter.label}
+                  </option>
+                ))}
+              </select>
+            </div>
           </div>
         )}
 
         {/* Tabs */}
         <div
-          className="border-border flex overflow-x-auto border-b-2"
+          className="border-border -mx-4 flex overflow-x-auto border-b-2"
           role="tablist"
           aria-label="Proposal scope"
           onKeyDown={handleTabListKeyDown}
@@ -786,230 +735,220 @@ export default function GovernancePage() {
             );
           })}
         </div>
-      </div>
+      </PageFrame>
 
       {/* Proposals Feed */}
       <div
+        className="px-4"
         role="tabpanel"
         id={`governance-panel-${activeTab}`}
         aria-labelledby={`governance-tab-${activeTab}`}
       >
-        {isLoading ? (
-          <div className="flex items-center justify-center py-20">
-            <div className="border-primary size-8 animate-spin rounded-full border-2 border-t-transparent" />
-          </div>
-        ) : proposalsError ? (
-          <div
-            role="alert"
-            className="border-destructive bg-destructive/10 border-b-2 px-4 py-10 text-center"
-          >
-            <p className="text-destructive font-medium">
-              Proposals didn&apos;t load.
-            </p>
-          </div>
-        ) : filteredProposals.length === 0 ? (
-          <div className="flex flex-col items-center justify-center px-4 py-20">
-            <Vote className="text-muted-foreground mb-4 size-12" />
-            <p className="text-foreground text-lg font-medium">
-              {hasActiveFilters || activeTab !== "all"
-                ? "No matches."
-                : "No proposals yet."}
-            </p>
-            {hasActiveFilters || activeTab !== "all" ? (
-              <Button variant="outline" className="mt-4" onClick={clearFilters}>
-                Clear filters
-              </Button>
-            ) : (
-              <Button variant="neon" className="mt-4" asChild>
-                <Link href="/projects">Browse projects</Link>
-              </Button>
-            )}
-          </div>
-        ) : (
-          filteredProposals.map((proposal) => (
-            <article
-              key={proposal.id}
-              className="border-border bg-card hover:bg-card/80 border-b-2 transition-colors"
-            >
-              <div className="p-4">
-                {/* Header */}
-                <div className="flex items-start gap-3">
-                  <Link
-                    href={`/dashboard/profile/${proposal.creator.id}`}
-                    className="shrink-0"
-                    aria-label={`View ${proposal.creator.name}'s profile`}
-                  >
-                    <Avatar className="border-border hover:border-primary size-10 border-2 transition-colors">
-                      <AvatarImage src={proposal.creator.avatar} />
-                      <AvatarFallback>
-                        {proposal.creator.name.charAt(0)}
-                      </AvatarFallback>
-                    </Avatar>
-                  </Link>
-
-                  <div className="min-w-0 flex-1">
-                    <div className="flex flex-wrap items-center gap-2">
+        <QueryRegion
+          query={proposalsQuery}
+          label="proposals"
+          isEmpty={() => filteredProposals.length === 0}
+          empty={emptyCopy}
+        >
+          {() => (
+            <div className="-mx-4">
+              {filteredProposals.map((proposal) => (
+                <article
+                  key={proposal.id}
+                  className="border-border bg-card hover:bg-card/80 border-b-2 transition-colors"
+                >
+                  <div className="p-4">
+                    {/* Header */}
+                    <div className="flex items-start gap-3">
                       <Link
                         href={`/dashboard/profile/${proposal.creator.id}`}
-                        className="text-foreground hover:text-primary font-medium transition-colors"
+                        className="shrink-0"
+                        aria-label={`View ${proposal.creator.name}'s profile`}
                       >
-                        {proposal.creator.name}
+                        <Avatar className="border-border hover:border-primary size-10 border-2 transition-colors">
+                          <AvatarImage src={proposal.creator.avatar} />
+                          <AvatarFallback>
+                            {proposal.creator.name.charAt(0)}
+                          </AvatarFallback>
+                        </Avatar>
                       </Link>
-                      <span className="text-muted-foreground text-sm">·</span>
-                      {proposal.project.slug ? (
-                        <Link
-                          href={`/projects/${proposal.project.slug}`}
-                          className="text-muted-foreground hover:text-primary text-sm transition-colors"
-                        >
-                          {proposal.project.name}
-                        </Link>
-                      ) : (
-                        <span className="text-muted-foreground text-sm">
-                          {proposal.project.name}
-                        </span>
-                      )}
-                      <span className="text-muted-foreground text-sm">·</span>
-                      <span className="text-muted-foreground text-sm">
-                        {formatRelativeTime(proposal.createdAt)}
-                      </span>
-                    </div>
-                    <p className="text-muted-foreground mt-0.5 text-sm">
-                      created a proposal
-                    </p>
-                  </div>
 
-                  <div className="flex items-center gap-2">
-                    <Badge
-                      variant={typeVariants[proposal.type] ?? "secondary"}
-                      size="sm"
-                    >
-                      {proposalTypeLabel(proposal.type)}
-                    </Badge>
-                    <Badge
-                      variant={statusVariants[proposal.status] ?? "secondary"}
-                      size="sm"
-                    >
-                      {proposal.status}
-                    </Badge>
-                  </div>
-                </div>
-
-                {/* Proposal Content */}
-                <Link
-                  href={`/governance/${proposal.id}`}
-                  className="mt-3 block pl-13"
-                >
-                  <h3 className="text-foreground hover:text-primary text-lg font-semibold transition-colors">
-                    {proposal.title}
-                  </h3>
-                  <p className="text-foreground mt-2 line-clamp-2">
-                    {proposal.description}
-                  </p>
-
-                  {/* Voting Results */}
-                  <div className="mt-4 space-y-2">
-                    {proposal.options.map((option, i) => (
-                      <div key={i} className="space-y-1">
-                        <div className="flex items-center justify-between text-sm">
-                          <div className="flex items-center gap-2">
-                            {option.label === "For" && (
-                              <ThumbsUp className="text-neon-green size-3" />
-                            )}
-                            {option.label === "Against" && (
-                              <ThumbsDown className="text-destructive size-3" />
-                            )}
-                            <span className="text-foreground">
-                              {option.label}
+                      <div className="min-w-0 flex-1">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <Link
+                            href={`/dashboard/profile/${proposal.creator.id}`}
+                            className="text-foreground hover:text-primary font-medium transition-colors"
+                          >
+                            {proposal.creator.name}
+                          </Link>
+                          <span className="text-muted-foreground text-sm">
+                            ·
+                          </span>
+                          {proposal.project.slug ? (
+                            <Link
+                              href={`/projects/${proposal.project.slug}`}
+                              className="text-muted-foreground hover:text-primary text-sm transition-colors"
+                            >
+                              {proposal.project.name}
+                            </Link>
+                          ) : (
+                            <span className="text-muted-foreground text-sm">
+                              {proposal.project.name}
                             </span>
-                          </div>
-                          <span className="text-muted-foreground">
-                            {option.percentage}%
+                          )}
+                          <span className="text-muted-foreground text-sm">
+                            ·
+                          </span>
+                          <span className="text-muted-foreground text-sm">
+                            {formatRelativeTime(proposal.createdAt)}
                           </span>
                         </div>
-                        <Progress
-                          value={option.percentage}
-                          variant={
-                            option.label === "For"
-                              ? "success"
-                              : option.label === "Against"
-                                ? "warning"
-                                : "default"
-                          }
-                          className="h-2"
-                        />
+                        <p className="text-muted-foreground mt-0.5 text-sm">
+                          created a proposal
+                        </p>
                       </div>
-                    ))}
-                  </div>
 
-                  {/* Meta Info */}
-                  <div className="text-muted-foreground mt-4 flex flex-wrap items-center gap-4 text-sm">
-                    <div className="flex items-center gap-1">
-                      <Users className="size-4" />
-                      <span>
-                        {proposal.totalVotes} votes · {proposal.eligibleMembers}{" "}
-                        members can vote
-                      </span>
-                    </div>
-                    <div className="flex items-center gap-1">
-                      <Scale className="size-4" />
-                      <span>
-                        {proposal.eligibleMembers > 0
-                          ? `Quorum: ${proposal.totalVotes} of ${proposal.votesNeededForQuorum} members${proposal.quorumReached ? " (reached)" : ""}`
-                          : "Quorum: no confirmed members yet"}
-                      </span>
-                    </div>
-                    {proposal.status === "Active" && (
-                      <div className="text-warning flex items-center gap-1">
-                        <Timer className="size-4" />
-                        <span>{formatTimeRemaining(proposal.votingEnds)}</span>
+                      <div className="flex items-center gap-2">
+                        <Badge
+                          variant={typeVariants[proposal.type] ?? "secondary"}
+                          size="sm"
+                        >
+                          {proposalTypeLabel(proposal.type)}
+                        </Badge>
+                        <StateBadge
+                          tone={proposalStateTone(
+                            proposal.status,
+                            proposal.votingEnds,
+                            Date.now(),
+                          )}
+                        >
+                          {proposal.status}
+                        </StateBadge>
                       </div>
-                    )}
-                  </div>
-                </Link>
+                    </div>
 
-                <div className="mt-4 flex justify-end pl-13">
-                  <Button variant="outline" size="sm" asChild>
-                    <Link href={`/governance/${proposal.id}`}>
-                      Open proposal
-                      <ArrowUpRight className="ml-2 size-4" />
+                    {/* Proposal Content */}
+                    <Link
+                      href={`/governance/${proposal.id}`}
+                      className="mt-3 block pl-13"
+                    >
+                      <h3 className="text-foreground hover:text-primary text-lg font-semibold transition-colors">
+                        {proposal.title}
+                      </h3>
+                      <p className="text-foreground mt-2 line-clamp-2">
+                        {proposal.description}
+                      </p>
+
+                      {/* Voting Results */}
+                      <div className="mt-4 space-y-2">
+                        {proposal.options.map((option, i) => (
+                          <div key={i} className="space-y-1">
+                            <div className="flex items-center justify-between text-sm">
+                              <div className="flex items-center gap-2">
+                                {option.label === "For" && (
+                                  <ThumbsUp className="text-neon-green size-3" />
+                                )}
+                                {option.label === "Against" && (
+                                  <ThumbsDown className="text-destructive size-3" />
+                                )}
+                                <span className="text-foreground">
+                                  {option.label}
+                                </span>
+                              </div>
+                              <span className="text-muted-foreground">
+                                {option.percentage}%
+                              </span>
+                            </div>
+                            <Progress
+                              value={option.percentage}
+                              variant={
+                                option.label === "For"
+                                  ? "success"
+                                  : option.label === "Against"
+                                    ? "warning"
+                                    : "default"
+                              }
+                              className="h-2"
+                            />
+                          </div>
+                        ))}
+                      </div>
+
+                      {/* Meta Info */}
+                      <div className="text-muted-foreground mt-4 flex flex-wrap items-center gap-4 text-sm">
+                        <div className="flex items-center gap-1">
+                          <Users className="size-4" />
+                          <span>
+                            {proposal.totalVotes} votes ·{" "}
+                            {proposal.eligibleMembers} members can vote
+                          </span>
+                        </div>
+                        <div className="flex items-center gap-1">
+                          <Scale className="size-4" />
+                          <span>
+                            {proposal.eligibleMembers > 0
+                              ? `Quorum: ${proposal.totalVotes} of ${proposal.votesNeededForQuorum} members${proposal.quorumReached ? " (reached)" : ""}`
+                              : "Quorum: no confirmed members yet"}
+                          </span>
+                        </div>
+                        {proposal.status === "Active" && (
+                          <div className="text-warning flex items-center gap-1">
+                            <Timer className="size-4" />
+                            <span>
+                              {formatTimeRemaining(proposal.votingEnds)}
+                            </span>
+                          </div>
+                        )}
+                      </div>
                     </Link>
+
+                    <div className="mt-4 flex justify-end pl-13">
+                      <Button variant="outline" size="sm" asChild>
+                        <Link href={`/governance/${proposal.id}`}>
+                          Open proposal
+                          <ArrowUpRight className="ml-2 size-4" />
+                        </Link>
+                      </Button>
+                    </div>
+                  </div>
+                </article>
+              ))}
+              {totalPages > 1 && (
+                <nav
+                  aria-label="Proposal pages"
+                  className="flex items-center justify-between gap-2 px-4 py-4"
+                >
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    disabled={page <= 1 || isLoading}
+                    onClick={() =>
+                      setPage((current) => Math.max(1, current - 1))
+                    }
+                  >
+                    Previous
                   </Button>
-                </div>
-              </div>
-            </article>
-          ))
-        )}
-        {totalPages > 1 && (
-          <nav
-            aria-label="Proposal pages"
-            className="flex items-center justify-between gap-2 px-4 py-4"
-          >
-            <Button
-              variant="outline"
-              size="sm"
-              disabled={page <= 1 || isLoading}
-              onClick={() => setPage((current) => Math.max(1, current - 1))}
-            >
-              Previous
-            </Button>
-            <span className="text-muted-foreground text-sm">
-              Page {page} of {totalPages}
-              {proposalsResult?.totalCount
-                ? ` · ${proposalsResult.totalCount} proposals`
-                : ""}
-            </span>
-            <Button
-              variant="outline"
-              size="sm"
-              disabled={page >= totalPages || isLoading}
-              onClick={() =>
-                setPage((current) => Math.min(totalPages, current + 1))
-              }
-            >
-              Next
-            </Button>
-          </nav>
-        )}
+                  <span className="text-muted-foreground text-sm">
+                    Page {page} of {totalPages}
+                    {proposalsResult?.totalCount
+                      ? ` · ${proposalsResult.totalCount} proposals`
+                      : ""}
+                  </span>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    disabled={page >= totalPages || isLoading}
+                    onClick={() =>
+                      setPage((current) => Math.min(totalPages, current + 1))
+                    }
+                  >
+                    Next
+                  </Button>
+                </nav>
+              )}
+            </div>
+          )}
+        </QueryRegion>
       </div>
     </FeedLayout>
   );

@@ -1,0 +1,135 @@
+// @vitest-environment jsdom
+import {
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  within,
+} from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+import GovernancePage from "./page";
+
+const state = vi.hoisted(() => ({
+  proposals: {} as Record<string, unknown>,
+}));
+
+vi.mock("next/navigation", () => ({ usePathname: () => "/governance" }));
+// Network edge: the tRPC hook. The page's own filter, tab and status logic runs for real.
+vi.mock("~/trpc/react", () => ({
+  api: {
+    governance: {
+      getAll: { useQuery: () => state.proposals },
+    },
+  },
+}));
+
+const treasuryProposal = {
+  id: "proposal-1",
+  title: "Fund the east wall",
+  type: "Treasury",
+  status: "Active",
+  description: "Pay for the frame materials",
+  projectId: "project-1",
+  project: { id: "project-1", title: "Harbour", slug: "harbour" },
+  creatorId: "member-1",
+  creator: { id: "member-1", name: "Bea", image: null },
+  options: JSON.stringify(["For", "Against"]),
+  votesByChoice: { "0": 3, "1": 1 },
+  votesCount: 4,
+  eligibleMembers: 20,
+  votesNeededForQuorum: 10,
+  quorum: 50,
+  quorumReached: false,
+  threshold: 50,
+  votingEnd: "2099-01-10T18:00:00Z",
+  createdAt: "2026-11-20T10:00:00Z",
+};
+
+function loaded(items: unknown[]) {
+  return {
+    data: { items, totalCount: items.length, totalPages: 1 },
+    error: null,
+    isLoading: false,
+    isPending: false,
+    isError: false,
+    isFetching: false,
+    refetch: vi.fn(),
+  };
+}
+
+beforeEach(() => {
+  state.proposals = loaded([]);
+});
+afterEach(cleanup);
+
+describe("GovernancePage states", () => {
+  it("shows a skeleton labelled for proposals while they load", () => {
+    state.proposals = {
+      data: undefined,
+      error: null,
+      isLoading: true,
+      isPending: true,
+      isError: false,
+      isFetching: true,
+      refetch: vi.fn(),
+    };
+    render(<GovernancePage />);
+    expect(screen.getByRole("status")).toHaveProperty(
+      "textContent",
+      "Loading proposals",
+    );
+  });
+
+  it("shows the failure with Try again that refetches, and never the raw error text", () => {
+    const refetch = vi.fn();
+    state.proposals = {
+      data: undefined,
+      error: Object.assign(new Error("ballot ledger desync row 91"), {
+        data: { code: "INTERNAL_SERVER_ERROR" },
+      }),
+      isLoading: false,
+      isPending: false,
+      isError: true,
+      isFetching: false,
+      refetch,
+    };
+    render(<GovernancePage />);
+    expect(screen.getByRole("alert")).toHaveProperty(
+      "textContent",
+      expect.stringContaining("Proposals didn't load"),
+    );
+    expect(document.body.textContent).not.toContain("ballot ledger");
+    fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+    expect(refetch).toHaveBeenCalledTimes(1);
+  });
+
+  it("shows the empty state with one action when no proposals exist", () => {
+    render(<GovernancePage />);
+    const heading = screen.getByRole("heading", { name: "No proposals yet" });
+    const emptyState = heading.closest<HTMLElement>("[data-variant]")!;
+    expect(
+      within(emptyState)
+        .getByRole("link", { name: "Browse projects" })
+        .getAttribute("href"),
+    ).toBe("/projects");
+    expect(
+      within(emptyState).queryAllByRole("link").length +
+        within(emptyState).queryAllByRole("button").length,
+    ).toBe(1);
+  });
+
+  it("lists a proposal with its open state label and one h1", () => {
+    state.proposals = loaded([treasuryProposal]);
+    render(<GovernancePage />);
+    expect(screen.getByRole("article")).toHaveProperty(
+      "textContent",
+      expect.stringContaining("Fund the east wall"),
+    );
+    const openBadge = within(screen.getByRole("article")).getByText("Active");
+    expect(openBadge.getAttribute("data-tone")).toBe("system");
+    const headings = screen.getAllByRole("heading", { level: 1 });
+    expect(headings).toHaveLength(1);
+    expect(headings[0]).toHaveProperty("textContent", "Governance");
+  });
+});
