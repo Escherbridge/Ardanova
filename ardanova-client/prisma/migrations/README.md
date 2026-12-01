@@ -57,13 +57,33 @@ transaction), then mark it rolled back and redeploy, for example:
 Applying a migration by hand? Use `psql -1 -f <file>` so it runs as one transaction like Prisma
 runs it: without `-1`, `SET LOCAL lock_timeout` only warns and has no effect.
 
+## Raw-SQL-only objects
+
+Prisma cannot express these in `schema.prisma`, and `prisma migrate diff` ignores them, so the drift check stays clean with them present.
+They exist only in a migration file; this list is their record. Never drop one by running `db push` or `migrate dev` against a shared database.
+
+- `CashOutIntent_userId_open_key` (migration `20261203000000_cash_out_one_open_per_member`): one open cash-out per member.
+  `CREATE UNIQUE INDEX ... ON "CashOutIntent" ("userId") WHERE state NOT IN ('PAID','FAILED','VOIDED','REVERSED')`. "Open" is every
+  non-terminal state, so a state added later counts as open by default. The migration first raises a readable exception if a member
+  already has two open intents. The backend admits and reopens under a per-member advisory lock and holds a would-be second open intent
+  as `FAILED` + `NEEDS_REVIEW` (see `Implementations/AGENTS.md` section Cash-out intent); an admission that still hits the index answers
+  "already in progress". The build is not `CONCURRENTLY` (it cannot run inside Prisma's transaction): it takes a SHARE lock that blocks
+  writes to `CashOutIntent` while it builds. That is instant while the table is empty (it is in production); at larger sizes it would
+  block cash-out writes for the build, so build it by hand with `CREATE UNIQUE INDEX CONCURRENTLY` first and let the migration's
+  `IF NOT EXISTS` skip it.
+
 ## Owed
 
-- `CashOutIntent`: partial unique index for one open cash-out per member can now ship. The backend reopen path is conflict-safe
-  (a reopen beside another open intent stays `FAILED` with `failureCode=NEEDS_REVIEW`, see `Implementations/AGENTS.md` section Cash-out intent), and
-  a flow test drives it through this exact index. Raw SQL in its own migration (Prisma cannot model a partial index and `prisma migrate diff`
-  ignores it): `CREATE UNIQUE INDEX ... ON "CashOutIntent" ("userId") WHERE state NOT IN ('PAID','FAILED','VOIDED','REVERSED')`. Check the live
-  table for two open rows per member first (there are none today: no cash-out rows exist).
+Nothing is owed at present.
+
+## Manual rollback of a SUCCESSFUL apply: 20261203000000_cash_out_one_open_per_member
+
+Run in one transaction (`psql -1`). Loses nothing: the index holds no data of its own.
+
+    DROP INDEX IF EXISTS "CashOutIntent_userId_open_key";
+    DELETE FROM _prisma_migrations WHERE migration_name = '20261203000000_cash_out_one_open_per_member';
+
+Do this before rolling the backend back to a build older than `b9f5489` (that code can reopen a second open intent and would hit the index).
 
 ## Manual rollback of a SUCCESSFUL apply: 20261202000000_money_records_rearm_terms_stamp
 

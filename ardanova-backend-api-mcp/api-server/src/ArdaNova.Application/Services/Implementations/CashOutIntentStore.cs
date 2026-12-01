@@ -5,7 +5,9 @@ using ArdaNova.Application.Common.Results;
 using ArdaNova.Application.Services.Interfaces;
 using ArdaNova.Domain.Models.Entities;
 using ArdaNova.Domain.Models.Enums;
+using System.Data.Common;
 using System.Linq.Expressions;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Logging;
 
 /// <summary>Serialises one member's cash-out admission inside the open transaction; see Implementations/AGENTS.md §Cash-out intent.</summary>
@@ -94,6 +96,14 @@ public sealed class CashOutIntentStore(
 {
     public const string Currency = "USD";
 
+    /// <summary>Raw-SQL partial unique index (prisma/migrations/README.md): one non-terminal intent per member.</summary>
+    public const string OpenIntentIndexName = "CashOutIntent_userId_open_key";
+
+    /// <summary>True when the failure is a unique violation (23505) on the open-intent index; belt and braces behind the member lock.</summary>
+    public static bool IsOpenIntentConflict(DbUpdateException failure)
+        => failure.InnerException is DbException { SqlState: "23505" } inner
+            && inner.Message.Contains(OpenIntentIndexName, StringComparison.Ordinal);
+
     public CashOutIntentPolicy Policy { get; } = policy ?? CashOutIntentPolicy.Default;
 
     public static bool IsOpen(CashOutIntent intent)
@@ -156,6 +166,17 @@ public sealed class CashOutIntentStore(
             await unitOfWork.SaveChangesAsync(ct);
             await unitOfWork.CommitTransactionAsync(ct);
             return new(CashOutAdmissionKind.Created, intent);
+        }
+        catch (DbUpdateException failure) when (IsOpenIntentConflict(failure))
+        {
+            // The lock should make this unreachable; if a competing open row still won, answer "already in progress", not a 500.
+            await unitOfWork.RollbackTransactionAsync(CancellationToken.None);
+            unitOfWork.ClearTrackedChanges();
+            var open = await intents.FindOneAsync(UnresolvedFor(userId), ct);
+            if (open is null)
+                throw;
+            logger.LogWarning("Cash-out admission for user {UserId} hit the open-intent index; answered as already in progress.", userId);
+            return new(CashOutAdmissionKind.AnotherOpen, open);
         }
         catch
         {
