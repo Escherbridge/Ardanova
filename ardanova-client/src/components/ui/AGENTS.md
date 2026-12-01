@@ -59,7 +59,7 @@ Rendering `{mutation.error.message}` is how `/tasks/create` showed users
   failure. The gate's notifier ratchet (`RAW_ERROR_NOTIFIER_CEILING`) counts
   `toast(...)`/`alert(...)` calls whose arguments contain any `x.message`.
 - Operator wording is never prose for users. A backend `Conflict("AZOA
-  tenant-bound custodial account onboarding is not configured.")` passed the
+tenant-bound custodial account onboarding is not configured.")` passed the
   length/JSON filter and reached `/dashboard/profile` verbatim. `OPERATOR_MESSAGE`
   (config, tenant, custodial, vendor and key vocabulary) now short-circuits
   `describeMutationError` to "this is not switched on for this deployment yet",
@@ -123,3 +123,34 @@ route answers a transient failure with 503 `unconfirmed`, which reads as `unknow
 headline block. `app/not-found.tsx`, `app/error.tsx` and `app/global-error.tsx`
 use it. `global-error` replaces the root layout, so it imports `globals.css`
 itself and uses a plain `<a>` (the client router may be what failed).
+
+## page-kit
+
+Six pieces that give every authenticated list/detail page the same skeleton.
+Compose them in this order: `PageFrame` > `PageHeader` > `FilterBar` >
+`QueryRegion`. Tests: `page-kit.test.tsx`.
+
+- `PageFrame` (`page-frame.tsx`): width only (`reading` 52rem, `standard`
+  80rem, `wide` 96rem, `canvas` unbounded). It is not `<main>`; the shell owns
+  the landmark and gutters.
+- `PageHeader` (`page-header.tsx`): the page's single `h1` plus one closing
+  rule. Put the page's one primary `Button` in `actions`. `.page-title` and
+  `.label` come from `globals.css` once the type-scale lane lands; the
+  Tailwind classes beside them give the same look until then, so drop the
+  duplicates afterwards.
+- `QueryRegion` (`query-region.tsx`): wrap any list query. It owns loading
+  (`role="status"`, sr-only "Loading {label}"), failure (`QueryErrorState` with
+  retry, titled "{Label} didn't load"), empty, and content with a quiet
+  "Updating" live line while refetching. A failed refetch keeps stale data
+  visible; only a failure with no data shows the error. Its `query` prop is
+  the structural slice of a tRPC `useQuery` result, so pass the hook result
+  directly. Filter-caused emptiness: give `empty.action` a "Clear filters"
+  button.
+- `EmptyState` (`empty-state.tsx`): name what is absent, at most one action.
+  Two actions mean the layout is wrong; use `compact` inside cards or panels.
+- `FilterBar` / `FilterChip` (`filter-bar.tsx`): controls row plus removable
+  chips; the chip's button is named "Clear {label} filter".
+- `StateBadge` (`state-badge.tsx`): one state per object, text always present
+  (colour never carries meaning alone). Tones: `signal` needs you, `system` in
+  progress, `success`, `warning`, `danger`, `neutral`. Exports `StateTone`;
+  merge with `Badge`'s `tone` prop once that lands.
