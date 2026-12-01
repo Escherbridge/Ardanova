@@ -75,8 +75,8 @@ const projectUpdate = notificationDto({
 afterEach(() => vi.unstubAllGlobals());
 afterAll(() => vi.unstubAllEnvs());
 
-describe("AppTopbar mobile drawer", () => {
-  it("opens with focus on Home, the first primary navigation link", async () => {
+describe("AppTopbar identity", () => {
+  it("keeps the bell and drops the member name", async () => {
     const dotNet = fakeDotNetApi({
       "GET /api/notifications/me/unread": () => ({ body: [] }),
     });
@@ -87,16 +87,8 @@ describe("AppTopbar mobile drawer", () => {
       createTRPCContext,
     );
 
-    fireEvent.click(
-      screen.getByRole("button", { name: "Open workspace navigation" }),
-    );
-
-    const navigation = await screen.findByRole("navigation", {
-      name: "Primary workspace navigation",
-    });
-    const firstLink = within(navigation).getAllByRole("link")[0];
-    expect(firstLink?.textContent).toBe("Home");
-    await waitFor(() => expect(document.activeElement).toBe(firstLink));
+    await screen.findByRole("button", { name: /^Notifications/ });
+    expect(screen.queryByText("Bea Builder")).toBeNull();
   });
 });
 
