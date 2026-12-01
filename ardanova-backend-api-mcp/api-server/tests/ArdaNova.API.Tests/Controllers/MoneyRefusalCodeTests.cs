@@ -817,6 +817,7 @@ public sealed class MoneyRefusalCodeTests
                 AvatarId = AvatarId.ToString(), Ready = true, Ownership = "claimed", Consent = "granted",
                 ConsentScopes = ["transfer:sign"], ConsentExpiresAt = DateTimeOffset.UtcNow.AddHours(1),
             })).Object,
+            valueKeyGuard: Mock.Of<IPayoutValueKeyGuard>(),
             cashOutNode: cashOutNode,
             userRepository: users.Object,
             cashOutIntents: new CashOutIntentStore(IntentRepository(), new Mock<IUnitOfWork>().Object,

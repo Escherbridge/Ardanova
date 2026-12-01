@@ -295,6 +295,7 @@ public sealed class MoneySwitchFlowTests
                 AvatarId = AvatarId.ToString(), Ready = true, Ownership = "claimed", Consent = "granted",
                 ConsentScopes = ["transfer:sign"], ConsentExpiresAt = DateTimeOffset.UtcNow.AddHours(1),
             })),
+            valueKeyGuard: Mock.Of<IPayoutValueKeyGuard>(),
             cashOutNode: cashOutNode,
             userRepository: users.Object,
             cashOutIntents: new CashOutIntentStore(IntentRepository(), new Mock<IUnitOfWork>().Object,
@@ -377,7 +378,7 @@ public sealed class MoneySwitchFlowTests
             Service = new PayoutService(
                 rows.Object, Mock.Of<IRepository<ProjectTokenConfig>>(), Mock.Of<IUnitOfWork>(), mapper.Object,
                 Mock.Of<ITokenBalanceService>(), Mock.Of<IExchangeService>(), Mock.Of<IAzoaValueEligibilityService>(),
-                node.Object, saleStore: store.Object);
+                Mock.Of<IPayoutValueKeyGuard>(), node.Object, saleStore: store.Object);
         }
     }
 }

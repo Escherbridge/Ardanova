@@ -70,6 +70,33 @@ public sealed class SettlementValueKeyGuard : ISettlementValueKeyGuard
             }
         }
 
+        // Open sale-back payouts count on the same surface; one counter, one rule.
+        var openPayouts = await _context.PayoutRequests
+            .AsNoTracking()
+            .Where(item => item.status == PayoutStatus.PENDING || item.status == PayoutStatus.PROCESSING)
+            .Select(item => new
+            {
+                Stamp = item.valueKeyFingerprint,
+                Attempted = item.sendStartedAt != null
+                    || item.processedAt != null
+                    || item.conversionTxHash != null
+                    || item.payoutTxHash != null
+                    || item.status != PayoutStatus.PENDING,
+            })
+            .ToListAsync(ct);
+        foreach (var row in openPayouts)
+        {
+            switch (ValueKeyRule.Evaluate(row.Stamp, Array.Empty<string?>(), _identity.Fingerprint))
+            {
+                case ValueKeyVerdict.Mismatch:
+                    mismatched++;
+                    break;
+                case ValueKeyVerdict.Unproven when row.Attempted:
+                    unproven++;
+                    break;
+            }
+        }
+
         return new ValueKeyBlockedRows(mismatched, unproven);
     }
 }

@@ -81,6 +81,7 @@ public class PayoutServiceTests
             _tokenBalanceService.Object,
             _exchangeService.Object,
             _valueEligibility.Object,
+            Mock.Of<IPayoutValueKeyGuard>(),
             _exchangeNode.Object,
             _rateSource.Object,
             admission: new ExchangeAdmissionPolicy { NodeEnforcesAdmitBefore = true }

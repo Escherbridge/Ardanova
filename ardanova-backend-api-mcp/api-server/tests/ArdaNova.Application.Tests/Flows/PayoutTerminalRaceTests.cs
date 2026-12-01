@@ -134,7 +134,7 @@ public sealed class PayoutTerminalRaceTests : IAsyncLifetime
         await using var b = NewContext();
         PayoutService Service(ArdaNovaDbContext db) => new(new Repository<PayoutRequest>(db),
             new Repository<ProjectTokenConfig>(db), new UnitOfWork(db), mapper.Object, balance.Object,
-            Mock.Of<IExchangeService>(), Mock.Of<IAzoaValueEligibilityService>(), node.Object,
+            Mock.Of<IExchangeService>(), Mock.Of<IAzoaValueEligibilityService>(), Mock.Of<IPayoutValueKeyGuard>(), node.Object,
             saleStore: new PayoutSaleStore(db), admission: new() { NodeEnforcesAdmitBefore = true });
         var first = Service(a).ProcessPayoutAsync("p");
         var secondService = Service(b);
