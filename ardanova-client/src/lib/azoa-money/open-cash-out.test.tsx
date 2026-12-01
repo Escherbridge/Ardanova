@@ -33,7 +33,8 @@ vi.mock("~/trpc/react", () => ({
 const row = (over: Record<string, unknown>) => ({
   id: "i1",
   status: "Pending",
-  statusMessage: "We are confirming this cash-out. Nothing more is needed from you.",
+  statusMessage:
+    "We are confirming this cash-out. Nothing more is needed from you.",
   amountMinorUnits: 500,
   currencyCode: "USD",
   requestedAt: "2027-01-10T12:00:00Z",
