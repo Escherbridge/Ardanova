@@ -1,6 +1,7 @@
 namespace ArdaNova.Application.Tests.Flows;
 
 using ArdaNova.Application.DTOs;
+using ArdaNova.Application.Common.Results;
 using ArdaNova.Application.Feed;
 using ArdaNova.Application.Services.Implementations;
 using ArdaNova.Application.Tests.Support;
@@ -315,6 +316,155 @@ public sealed partial class FeedProjectorFlowTests
         cards.Where(card => card.sourceType == null).Should().HaveCount(3, "the three kinds with no source type are exactly why a sourceType check is not enough");
         FeedProjectionRules.IsProjectorWritten(await context.Posts.AsNoTracking().SingleAsync(post => post.id == noteId)).Should().BeFalse();
         (await context.Posts.Where(FeedProjectionRules.IsProjectorCard).CountAsync()).Should().Be(4);
+    }
+
+    [PostgresFact]
+    public async Task ASystemCard_CannotBeEditedOrDeletedByThePersonNamedOnIt_AndIsNotTheirPost()
+    {
+        await AddUserAsync("user-nia", "Nia Newcomer", verified: true);
+        await AddProposalAsync("proposal-public", PublishedProjectId, ProposalStatus.ACTIVE);
+        await AddProductAsync("product-public", PublishedProjectId);
+        var noteId = await WriteFieldNoteAsync("A note its author may edit.");
+        (await RunCycleAsync()).Projected.Should().Be(3);
+
+        var named = new[]
+        {
+            (Card: await SubjectCardAsync(FeedSubjectKind.MEMBER, "user-nia"), Person: "user-nia"),
+            (Card: await SubjectCardAsync(FeedSubjectKind.PROPOSAL, "proposal-public"), Person: Founder),
+            (Card: await SubjectCardAsync(FeedSubjectKind.PRODUCT, "product-public"), Person: Founder),
+        };
+        foreach (var (card, person) in named)
+        {
+            card.authorId.Should().Be(person, "the person is named on the card, which is exactly the risk");
+            await using var context = NewContext();
+            (await Posts(context).UpdateAsync(card.id, person, new UpdatePostDto
+            {
+                Title = "Rewritten", Content = "Rewritten by its named author", Visibility = PostVisibility.PRIVATE, IsPinned = true,
+            })).Type.Should().Be(ResultType.Forbidden, $"{card.subjectKind}: PUT");
+            (await Posts(context).DeleteAsync(card.id, person)).Type.Should().Be(ResultType.Forbidden, $"{card.subjectKind}: DELETE");
+
+            var after = await SubjectCardAsync(card.subjectKind!.Value, card.subjectId!);
+            (after.title, after.content, after.visibility, after.isPinned).Should().Be((card.title, card.content, card.visibility, card.isPinned));
+        }
+
+        await using (var context = NewContext())
+        {
+            Succeeded(await Posts(context).UpdateAsync(noteId, Founder, new UpdatePostDto { Content = "Edited by its author." }));
+            var byAuthor = Succeeded(await Posts(context).GetByUserIdAsync(Founder));
+            byAuthor.Select(post => post.Id).Should().Equal(noteId).And.NotContain(named.Select(item => item.Card.id));
+            Succeeded(await Posts(context).GetByAuthorForViewerAsync(Founder, Stranger)).Select(post => post.Id)
+                .Should().Equal(new[] { noteId }, "a project's field notes never list system cards");
+            Succeeded(await Posts(context).GetByUserIdAsync("user-nia")).Should().BeEmpty();
+        }
+    }
+
+    [PostgresFact]
+    public async Task ARetractedPostIsNotInThePublicPostsByUser()
+    {
+        var noteId = await WriteFieldNoteAsync("Hidden after a retraction.");
+        await using (var context = NewContext())
+            await context.Posts.Where(post => post.id == noteId)
+                .ExecuteUpdateAsync(setters => setters.SetProperty(post => post.retractedAt, Now()));
+
+        await using var read = NewContext();
+        Succeeded(await Posts(read).GetByUserIdAsync(Founder)).Should().BeEmpty();
+    }
+
+    [PostgresFact]
+    public async Task AHelpRequestTheCardCarries_StaysItsAuthors_AndWithdrawingItClearsTheCardsHelpState()
+    {
+        var taskId = await CreateTaskAsync("Frame the east wall");
+        await SetTaskTimesAsync(taskId, createdAt: Now(), updatedAt: Now());
+        var askId = await SeedAskAsync(taskId, PostVisibility.PUBLIC);
+
+        (await RunCycleAsync(sweep: true)).HelpAbsorbed.Should().Be(1);
+        var card = await SubjectCardAsync(FeedSubjectKind.TASK, taskId);
+        card.snapshot.Should().Contain("\"helpWanted\": true");
+
+        await using (var context = NewContext())
+        {
+            var dto = Succeeded(await Tasks(context).GetByIdAsync(taskId));
+            dto.HelpWanted.Should().NotBeNull("the task DTO still carries the ask after the card absorbed it").And.Subject
+                .Should().BeOfType<TaskHelpWantedDto>().Which.PostId.Should().Be(askId);
+
+            Succeeded(await Posts(context).GetForViewerAsync(askId, Teammate)).Id.Should().Be(askId);
+            (await ReadAsAsync(askId, Stranger)).Type.Should().Be(ResultType.NotFound, "it is still out of everyone else's feed reads");
+            Succeeded(await Posts(context).UpdateAsync(askId, Teammate, new UpdatePostDto { Content = "Updated: Sunday instead." }));
+            (await context.Posts.ReadableBy(Stranger).Where(post => post.taskId == taskId || post.subjectId == taskId).ToListAsync())
+                .Should().ContainSingle("the feed serves one card for the task").Which.id.Should().Be(card.id);
+        }
+
+        await using (var context = NewContext())
+            Succeeded(await Posts(context).DeleteAsync(askId, Teammate));
+
+        (await RunCycleAsync(sweep: true)).HelpWithdrawn.Should().Be(1);
+        card = await SubjectCardAsync(FeedSubjectKind.TASK, taskId);
+        card.snapshot.Should().Contain("\"helpWanted\": false");
+        (await ActivitiesOfAsync(card.id)).Select(row => row.sourceKey).Should().Contain(
+            $"TASK:{taskId}:HELP_REQUESTED:{askId}", $"TASK:{taskId}:HELP_WITHDRAWN:{askId}");
+        card.activityState.Should().Be("OPEN", "withdrawing an ask does not move the task");
+        (await RunCycleAsync(sweep: true)).HelpWithdrawn.Should().Be(0);
+    }
+
+    [PostgresFact]
+    public async Task ALateFoundOlderFundingMark_NeverOverwritesAHigherOne_OrMovesTheCardBackwards()
+    {
+        await TouchProjectAsync(PublishedProjectId);
+        await RunCycleAsync();
+        var project = new FeedSubjectRef(FeedSubjectKind.PROJECT, PublishedProjectId);
+        var half = Now();
+        var quarter = half.AddHours(-30);
+        await using var context = NewContext();
+        var store = new FeedEnvelopeStore(context);
+        FeedActivityWrite Mark(int percent, DateTime at) => new(
+            project, FeedActivityKinds.Funding, FeedStates.Funding(percent), true, false, Founder, at,
+            FeedActivityKeys.Child(project, FeedStates.Funding(percent), null));
+
+        (await store.ApplyActivityAsync(Mark(50, half), Now(), TimeSpan.FromHours(6))).Should().Be(FeedActivityOutcome.Applied);
+        var before = await SubjectCardAsync(FeedSubjectKind.PROJECT, PublishedProjectId);
+        (await store.ApplyActivityAsync(Mark(25, quarter), Now(), TimeSpan.FromHours(6))).Should().Be(FeedActivityOutcome.Applied);
+
+        var after = await SubjectCardAsync(FeedSubjectKind.PROJECT, PublishedProjectId);
+        after.activityState.Should().Be("FUNDING_50");
+        after.snapshot.Should().Contain("FUNDING_50");
+        after.activityCount.Should().Be(before.activityCount + 1, "the older mark is still history");
+        after.lastActivityAt.Should().Be(before.lastActivityAt);
+    }
+
+    [PostgresFact]
+    public async Task ASubjectSweep_ReChecksMemberCardsOutsideTheWindow_AndTheReaderSaysMissingFromUnreadable()
+    {
+        await AddUserAsync("user-nia", "Nia Newcomer", verified: true);
+        await AddProposalAsync("proposal-gone", PublishedProjectId, ProposalStatus.ACTIVE);
+        await AddProposalAsync("proposal-team", DraftProjectId, ProposalStatus.ACTIVE);
+        (await RunCycleAsync()).Projected.Should().Be(3);
+
+        // Thirty minutes later, with neither row touched, only the shorter subject sweep looks again.
+        _clock.Advance(TimeSpan.FromMinutes(30));
+        await using (var context = NewContext())
+        {
+            await context.Users.Where(row => row.id == "user-nia")
+                .ExecuteUpdateAsync(setters => setters.SetProperty(row => row.emailVerified, (DateTime?)null));
+            await context.Proposals.Where(row => row.id == "proposal-gone").ExecuteDeleteAsync();
+        }
+
+        var plain = await RunCycleAsync();
+        plain.Retracted.Should().Be(0);
+        plain.Removed.Should().Be(0, "the 10-minute window no longer sees either row");
+
+        FeedProjectorRun swept;
+        await using (var context = NewContext())
+            swept = await Cycle(context).RunAsync(sweep: false, new FeedProjectorWatermark(), CancellationToken.None, subjectSweep: true);
+        swept.Retracted.Should().Be(1, "the member who lost eligibility");
+        swept.Removed.Should().Be(1, "the proposal that was deleted");
+
+        await using var read = NewContext();
+        var reader = new FeedSourceReader(read);
+        (await reader.ReadSubjectsByIdsAsync(FeedSubjectKind.PROPOSAL, ["proposal-gone"])).Should().BeEmpty("a missing subject is an absent row");
+        (await reader.ReadSubjectsByIdsAsync(FeedSubjectKind.MEMBER, ["user-nia"])).Single().Should().BeOfType<MemberSource>()
+            .Which.EmailVerified.Should().BeNull("an ineligible subject is a row the rules can judge");
+        (await reader.ReadSubjectsByIdsAsync(FeedSubjectKind.PROPOSAL, ["proposal-team"])).Single().Should().BeOfType<ProposalSource>()
+            .Which.ProjectStatus.Should().Be(ProjectStatus.DRAFT, "the parent project's state rides with the proposal");
     }
 
     [PostgresFact]

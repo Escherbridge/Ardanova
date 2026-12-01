@@ -187,10 +187,11 @@ public sealed class FeedSubjectBackfill
     private static Classified Classify(LegacyCard row)
     {
         var classified = ClassifyByKind(row);
-        // Folding must never widen who can read a card's text: every canonical card here is PUBLIC, so a card with a
-        // narrower audience stays its own card, and a help request already withdrawn is not resurrected onto a card.
-        return classified.Role == Role.Child && (row.Visibility != PostVisibility.PUBLIC
-            || (row.SourceType is null && row.RetractedAt is not null))
+        // Folding must never widen who can read a card's text, and never states what no longer holds. Children fold only
+        // into project, guild and task cards, which are PUBLIC (an EVENT card can be members-only but has no children), so
+        // a narrower card stays its own card; a retracted card (a milestone un-completed, a member removed, a withdrawn ask)
+        // is history that no longer holds and is never replayed onto its object.
+        return classified.Role == Role.Child && (row.Visibility != PostVisibility.PUBLIC || row.RetractedAt is not null)
             ? new Classified(Role.Note, default, null, null, Withheld: true)
             : classified;
     }

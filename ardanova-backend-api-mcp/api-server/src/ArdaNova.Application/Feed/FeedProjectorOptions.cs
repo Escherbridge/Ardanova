@@ -38,6 +38,9 @@ public sealed class FeedProjectorOptions
     /// <summary>The configuration key of <see cref="BumpCooldown"/>, outside the projector's own section: the ranker reads it too.</summary>
     public const string BumpCooldownKey = "Feed:BumpCooldown";
 
+    /// <summary>How often subject-only cards (member, proposal, product) are re-checked against their source: shorter than the full sweep.</summary>
+    public TimeSpan SubjectSweepInterval { get; init; } = TimeSpan.FromMinutes(5);
+
     /// <summary>Reads the operator's settings; a malformed or out-of-range value throws.</summary>
     public static FeedProjectorOptions FromConfiguration(IConfiguration configuration)
     {
@@ -64,6 +67,8 @@ public sealed class FeedProjectorOptions
             ScoreInterval = TimeSpan.FromMinutes(ReadInteger(
                 configuration, "ScoreIntervalMinutes", (int)defaults.ScoreInterval.TotalMinutes, 1, 1440)),
             BumpCooldown = ReadCooldown(configuration, defaults.BumpCooldown),
+            SubjectSweepInterval = TimeSpan.FromMinutes(ReadInteger(
+                configuration, "SubjectSweepIntervalMinutes", (int)defaults.SubjectSweepInterval.TotalMinutes, 1, 1440)),
         };
     }
 

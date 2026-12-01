@@ -40,8 +40,9 @@ public sealed class FeedProjectorCycle
     /// One timed cycle: each kind read from its <paramref name="watermark"/> (stretched back over any stall), plus
     /// a full envelope reconciliation when a sweep is due. The watermark advances only for kinds read and applied.
     /// </summary>
-    public Task<FeedProjectorRun> RunAsync(bool sweep, FeedProjectorWatermark watermark, CancellationToken ct = default)
-        => ExecuteAsync(new Pass(Sweep: sweep, DryRun: false, Watermark: watermark), ct);
+    public Task<FeedProjectorRun> RunAsync(
+        bool sweep, FeedProjectorWatermark watermark, CancellationToken ct = default, bool subjectSweep = false)
+        => ExecuteAsync(new Pass(Sweep: sweep, DryRun: false, Watermark: watermark, SubjectSweep: subjectSweep), ct);
 
     /// <summary>The same pass with no window: every source row ever written, and every envelope re-checked.</summary>
     public Task<FeedProjectorRun> BackfillAsync(bool dryRun, CancellationToken ct = default)
@@ -56,7 +57,7 @@ public sealed class FeedProjectorCycle
                 FeedProjectorOutcome.Completed, true, pass.Sweep, preview.SourcesExamined, preview.Inserts.Count,
                 preview.AlreadyProjected, 0, preview.Removals.Count, preview.Resyncs.Count, preview.Inserts,
                 preview.SourceReadsFailed, preview.CardsFailed, preview.Retractions.Count, preview.Restores.Count,
-                preview.Retags.Count, preview.Adoptions.Count, preview.Activities.Count, 0, preview.HelpFolds.Count);
+                preview.Retags.Count, preview.Adoptions.Count, preview.Activities.Count, 0, preview.HelpFolds.Count, 0);
         }
 
         await using var runnerLock = await _envelopes.TryAcquireRunnerLockAsync(ct);
@@ -127,7 +128,9 @@ public sealed class FeedProjectorCycle
         plan.SourcesExamined = sources.Count + subjectSources.Count;
         await PlanSourcesAsync(sources, subjectSources, plan, ct);
         if (pass.Sweep)
-            await PlanSweepAsync(plan, ct);
+            await PlanSweepAsync(plan, ct, subjectOnly: false);
+        else if (pass.SubjectSweep)
+            await PlanSweepAsync(plan, ct, subjectOnly: true);
         return plan;
     }
 
@@ -145,6 +148,7 @@ public sealed class FeedProjectorCycle
             {
                 wanted.Add((source, FeedProjectionRules.Evaluate(source)));
                 plan.AddHistory(FeedProjectionRules.ActivitiesOf(source), FeedProjectionRules.HelpPostOf(source));
+                plan.NoteWithoutHelp(FeedProjectionRules.TaskWithoutHelp(source));
             }
             catch (Exception failure)
             {
@@ -233,10 +237,17 @@ public sealed class FeedProjectorCycle
     /// never reconsiders a card whose source outlives the filter and only later loses its target or eligibility.
     /// See Feed/AGENTS.md §Sweep for the lock/batching trade-off.
     /// </summary>
-    private async Task PlanSweepAsync(Plan plan, CancellationToken ct)
+    private async Task PlanSweepAsync(Plan plan, CancellationToken ct, bool subjectOnly)
     {
-        var orphans = await _posts.Query()
-            .Where(FeedProjectionRules.IsProjectorCard)
+        // A subject-only sweep re-checks just the cards with no source type (member, proposal, product), on a shorter cadence.
+        var cards = _posts.Query().Where(FeedProjectionRules.IsProjectorCard);
+        if (subjectOnly)
+        {
+            var kinds = FeedProjectionRules.SubjectOnlyKinds.ToArray();
+            cards = cards.Where(post => post.sourceType == null && post.subjectKind != null && kinds.Contains(post.subjectKind.Value));
+        }
+
+        var orphans = await cards
             .Where(FeedProjectionRules.HasLostItsTarget)
             .Select(post => post.id)
             .ToListAsync(ct);
@@ -246,8 +257,7 @@ public sealed class FeedProjectorCycle
         // One id per envelope is cheap to hold for the whole table; batching it in memory (not via a SQL
         // "WHERE id > cursor", which would need a translatable string ordering) keeps every wide read and
         // every per-kind source lookup below bounded to SweepBatchSize rows.
-        var allIds = await _posts.Query()
-            .Where(FeedProjectionRules.IsProjectorCard)
+        var allIds = await cards
             .OrderBy(post => post.id)
             .Select(post => post.id)
             .ToListAsync(ct);
@@ -299,6 +309,7 @@ public sealed class FeedProjectorCycle
                     {
                         plan.Judge(card, FeedProjectionRules.Evaluate(source));
                         plan.AddHistory(FeedProjectionRules.ActivitiesOf(source), FeedProjectionRules.HelpPostOf(source));
+                        plan.NoteWithoutHelp(FeedProjectionRules.TaskWithoutHelp(source));
                     }
                     else
                     {
@@ -559,10 +570,24 @@ public sealed class FeedProjectorCycle
             }
         }
 
+        // A help request that is gone (withdrawn, deleted, made private) clears the help state on its task's card.
+        var helpWithdrawn = 0;
+        foreach (var batch in plan.TasksWithoutHelp.Chunk(Math.Max(1, _options.SweepBatchSize)))
+        {
+            try
+            {
+                helpWithdrawn += await _envelopes.WithdrawHelpRequestsAsync(batch, now, _options.BumpCooldown, ct);
+            }
+            catch (Exception failure) when (!ct.IsCancellationRequested)
+            {
+                CardFailed(plan, failure, "withdrawing help on", null, $"{batch.Length} tasks");
+            }
+        }
+
         return new FeedProjectorRun(
             FeedProjectorOutcome.Completed, false, pass.Sweep, plan.SourcesExamined, projected, alreadyProjected,
             targetsGone, removed, resynced, [], plan.SourceReadsFailed, plan.CardsFailed, retracted, restored, retagged,
-            adopted, activitiesWritten, deferred, helpAbsorbed);
+            adopted, activitiesWritten, deferred, helpAbsorbed, helpWithdrawn);
     }
 
     /// <summary>
@@ -646,7 +671,7 @@ public sealed class FeedProjectorCycle
     private DateTime Now() => _clock.GetUtcNow().UtcDateTime;
 
     /// <summary>A null watermark is the backfill: no window at all.</summary>
-    private sealed record Pass(bool Sweep, bool DryRun, FeedProjectorWatermark? Watermark);
+    private sealed record Pass(bool Sweep, bool DryRun, FeedProjectorWatermark? Watermark, bool SubjectSweep = false);
 
     /// <summary>Stored cards found by source key and by subject; the key wins, the subject finds cards written without one.</summary>
     private sealed class StoredCards
@@ -682,6 +707,13 @@ public sealed class FeedProjectorCycle
         public Dictionary<string, FeedCardFacts> Adoptions { get; } = new(StringComparer.Ordinal);
         public Dictionary<string, string> Snapshots { get; } = new(StringComparer.Ordinal);
         public List<FeedActivityWrite> Activities { get; } = [];
+        public HashSet<string> TasksWithoutHelp { get; } = new(StringComparer.Ordinal);
+
+        public void NoteWithoutHelp(string? taskId)
+        {
+            if (taskId is not null)
+                TasksWithoutHelp.Add(taskId);
+        }
 
         /// <summary>Help-request post id, and the sourceKey of the activity that carries it onto the task's card.</summary>
         public List<(string HelpPostId, string ActivityKey)> HelpFolds { get; } = [];

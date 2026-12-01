@@ -98,6 +98,16 @@ public interface IFeedEnvelopeStore
     /// </summary>
     Task<int> AbsorbHelpRequestAsync(string helpPostId, DateTime now, CancellationToken ct = default);
 
+    /// <summary>
+    /// For tasks whose help request is gone, writes HELP_WITHDRAWN activity for each HELP_REQUESTED the card still
+    /// carries, so the help state clears. Returns the activities written.
+    /// </summary>
+    Task<int> WithdrawHelpRequestsAsync(
+        IReadOnlyCollection<string> taskIds,
+        DateTime now,
+        TimeSpan bumpCooldown,
+        CancellationToken ct = default);
+
     /// <summary>Applies one bounded batch of subject backfill writes in a single transaction; see <see cref="FeedSubjectBackfill"/>.</summary>
     Task<FeedBackfillWrites> ApplyBackfillAsync(
         IReadOnlyList<FeedBackfillItem> items,
@@ -135,7 +145,8 @@ public enum FeedProjectorOutcome
 /// <param name="Adopted">Cards written before subjects existed that were given their subject and state.</param>
 /// <param name="ActivitiesWritten">FeedActivity rows folded into cards (state changes, milestones, joined members, help requests).</param>
 /// <param name="ActivitiesDeferred">Folds with no card to land on yet; the source is read again while it is inside the window.</param>
-/// <param name="HelpAbsorbed">HELP_WANTED posts withdrawn because their task's card now carries the request.</param>
+/// <param name="HelpAbsorbed">HELP_WANTED posts hidden from the feed (still their author's) because their task's card now carries the request.</param>
+/// <param name="HelpWithdrawn">HELP_WITHDRAWN activities written because a task's help request no longer exists.</param>
 public sealed record FeedProjectorRun(
     FeedProjectorOutcome Outcome,
     bool DryRun,
@@ -155,7 +166,8 @@ public sealed record FeedProjectorRun(
     int Adopted = 0,
     int ActivitiesWritten = 0,
     int ActivitiesDeferred = 0,
-    int HelpAbsorbed = 0)
+    int HelpAbsorbed = 0,
+    int HelpWithdrawn = 0)
 {
     public static FeedProjectorRun RunnerBusy { get; } = new(
         FeedProjectorOutcome.RunnerBusy, false, false, 0, 0, 0, 0, 0, 0, []);
@@ -163,7 +175,7 @@ public sealed record FeedProjectorRun(
     /// <summary>True when the pass changed any row.</summary>
     public bool ChangedAnything
         => !DryRun && (Projected > 0 || Removed > 0 || Resynced > 0 || Retracted > 0 || Restored > 0 || Retagged > 0
-            || Adopted > 0 || ActivitiesWritten > 0 || HelpAbsorbed > 0);
+            || Adopted > 0 || ActivitiesWritten > 0 || HelpAbsorbed > 0 || HelpWithdrawn > 0);
 
     /// <summary>True when part of the pass was skipped because something threw.</summary>
     public bool HadFailures => SourceReadsFailed > 0 || CardsFailed > 0;

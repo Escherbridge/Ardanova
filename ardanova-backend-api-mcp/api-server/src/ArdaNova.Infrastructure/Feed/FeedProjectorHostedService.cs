@@ -35,17 +35,22 @@ public sealed class FeedProjectorHostedService : BackgroundService
         // Null so the first cycle after a start sweeps: deletions made while the API was down are caught at once.
         DateTimeOffset? lastSweptAt = null;
         DateTimeOffset? lastScoredAt = null;
+        DateTimeOffset? lastSubjectSweptAt = null;
         do
         {
             try
             {
                 var sweepDue = lastSweptAt is not { } swept || _clock.GetUtcNow() - swept >= _options.SweepInterval;
+                var subjectSweepDue = !sweepDue
+                    && (lastSubjectSweptAt is not { } subjectSwept || _clock.GetUtcNow() - subjectSwept >= _options.SubjectSweepInterval);
                 await using (var scope = _scopeFactory.CreateAsyncScope())
                 {
                     var cycle = scope.ServiceProvider.GetRequiredService<FeedProjectorCycle>();
-                    var run = await cycle.RunAsync(sweepDue, _watermark, stoppingToken);
+                    var run = await cycle.RunAsync(sweepDue, _watermark, stoppingToken, subjectSweepDue);
                     if (run.Swept)
                         lastSweptAt = _clock.GetUtcNow();
+                    if (run.Swept || subjectSweepDue)
+                        lastSubjectSweptAt = _clock.GetUtcNow();
                     if (run.ChangedAnything || run.TargetsGone > 0 || run.HadFailures)
                     {
                         _logger.Log(

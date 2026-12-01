@@ -28,7 +28,8 @@ public sealed record ProposalSource(
     int Threshold,
     DateTime CreatedAt,
     DateTime UpdatedAt,
-    DateTime? VotingStart = null)
+    DateTime? VotingStart = null,
+    ProjectStatus ProjectStatus = ProjectStatus.PUBLISHED)
     : FeedSubjectSource(Id)
 {
     public override FeedSubjectKind Kind => FeedSubjectKind.PROPOSAL;
@@ -44,7 +45,8 @@ public sealed record ProductSource(
     string? Category,
     bool IsActive,
     DateTime CreatedAt,
-    DateTime UpdatedAt)
+    DateTime UpdatedAt,
+    ProjectStatus ProjectStatus = ProjectStatus.PUBLISHED)
     : FeedSubjectSource(Id)
 {
     public override FeedSubjectKind Kind => FeedSubjectKind.PRODUCT;

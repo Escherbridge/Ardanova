@@ -112,11 +112,13 @@ public sealed partial class FeedEnvelopeStore
                 return FeedActivityOutcome.AlreadyApplied;
 
             var occurredAt = activity.OccurredAt > now ? now : activity.OccurredAt;
+            var movesState = activity.SetsState && activity.State is not null
+                && await MayMoveStateAsync(card, activity, occurredAt, ct);
             row = ToRow(card.id, activity with { OccurredAt = occurredAt }, now);
             _context.FeedActivities.Add(row);
 
             card.activityCount++;
-            if (activity.SetsState && activity.State is not null)
+            if (movesState)
             {
                 card.activityState = activity.State;
                 if (card.snapshot is not null)
@@ -124,8 +126,9 @@ public sealed partial class FeedEnvelopeStore
             }
 
             // The cooldown keeps one busy object from pinning itself to the top: state and count always move,
-            // lastActivityAt only once per cooldown, and never backwards.
-            card.lastActivityAt = FeedBump.Next(card.lastActivityAt ?? card.createdAt, occurredAt, bumpCooldown);
+            // lastActivityAt only once per cooldown, and never backwards. A withdrawn ask is not news.
+            if (activity.Kind != FeedActivityKinds.HelpWithdrawn)
+                card.lastActivityAt = FeedBump.Next(card.lastActivityAt ?? card.createdAt, occurredAt, bumpCooldown);
             if (activity.CreditAuthorId is not null)
                 card.authorId = activity.CreditAuthorId;
             card.updatedAt = now;
@@ -139,6 +142,58 @@ public sealed partial class FeedEnvelopeStore
             if (row is not null)
                 _context.Entry(row).State = EntityState.Detached;
         }
+    }
+
+    /// <summary>
+    /// The card's state follows the latest event by time, never the latest processed: a late-found old FUNDING_25 must
+    /// not overwrite FUNDING_50. The object's own state change (GuardsState) is authoritative and always applies.
+    /// </summary>
+    private async Task<bool> MayMoveStateAsync(Post card, FeedActivityWrite activity, DateTime occurredAt, CancellationToken ct)
+    {
+        if (activity.GuardsState)
+            return true;
+        if (FeedStates.FundingPercent(activity.State) is { } mark && FeedStates.FundingPercent(card.activityState) is { } shown && shown > mark)
+            return false;
+
+        var latest = await _context.FeedActivities
+            .Where(row => row.postId == card.id && row.state != null
+                && row.kind != FeedActivityKinds.Updated && row.kind != FeedActivityKinds.HelpRequested)
+            .MaxAsync(row => (DateTime?)row.occurredAt, ct);
+        return latest is null || occurredAt >= latest;
+    }
+
+    /// <inheritdoc/>
+    public async Task<int> WithdrawHelpRequestsAsync(
+        IReadOnlyCollection<string> taskIds, DateTime now, TimeSpan bumpCooldown, CancellationToken ct = default)
+    {
+        var ids = taskIds.ToArray();
+        if (ids.Length == 0)
+            return 0;
+
+        var rows = await (
+                from activity in _context.FeedActivities.AsNoTracking()
+                join card in _context.Posts.AsNoTracking() on activity.postId equals card.id
+                where card.subjectKind == FeedSubjectKind.TASK && ids.Contains(card.subjectId!)
+                    && (activity.kind == FeedActivityKinds.HelpRequested || activity.kind == FeedActivityKinds.HelpWithdrawn)
+                select new { TaskId = card.subjectId, activity.kind, activity.sourceKey, activity.actorId })
+            .ToListAsync(ct);
+
+        var written = 0;
+        foreach (var request in rows.Where(row => row.kind == FeedActivityKinds.HelpRequested))
+        {
+            var helpPostId = request.sourceKey[(request.sourceKey.LastIndexOf(':') + 1)..];
+            var subject = new FeedSubjectRef(FeedSubjectKind.TASK, request.TaskId!);
+            var key = FeedActivityKeys.Child(subject, FeedActivityKinds.HelpWithdrawn, helpPostId);
+            if (rows.Any(row => row.sourceKey == key))
+                continue;
+
+            var withdrawal = new FeedActivityWrite(
+                subject, FeedActivityKinds.HelpWithdrawn, null, SetsState: false, GuardsState: false, request.actorId, now, key);
+            if (await ApplyActivityAsync(withdrawal, now, bumpCooldown, ct) == FeedActivityOutcome.Applied)
+                written++;
+        }
+
+        return written;
     }
 
     /// <summary>A card at OPEN already shows a REOPENED task's state, and the reverse: they are one state to a reader.</summary>
@@ -210,6 +265,8 @@ public sealed partial class FeedEnvelopeStore
                 && post.retractedAt == null && post.visibility == PostVisibility.PUBLIC)
             .ExecuteUpdateAsync(setters => setters
                 .SetProperty(post => post.retractedAt, now)
+                // The marker that keeps the ask its author's: TaskService and PostService honour it, the feed gate does not.
+                .SetProperty(post => post.activityState, FeedStates.Absorbed)
                 .SetProperty(post => post.subjectKind, post => post.subjectKind ?? FeedSubjectKind.NOTE)
                 .SetProperty(post => post.updatedAt, now), ct);
 

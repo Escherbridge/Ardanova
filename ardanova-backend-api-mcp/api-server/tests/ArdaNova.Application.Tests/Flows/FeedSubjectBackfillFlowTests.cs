@@ -179,6 +179,28 @@ public sealed class FeedSubjectBackfillFlowTests : IAsyncLifetime
     }
 
     [PostgresFact]
+    public async Task ARetractedLegacyChild_IsNeverReplayedOntoItsObject_ItIsKeptAndCounted()
+    {
+        await using (var context = NewContext())
+        {
+            var stale = Legacy("card-milestone-undone", PostType.MILESTONE, FeedSourceType.PROJECT_MILESTONE, "m-undone", Day1.AddDays(9), Founder);
+            stale.retractedAt = Day1.AddDays(10);
+            context.Posts.Add(stale);
+            await context.SaveChangesAsync();
+        }
+
+        var applied = await RunBackfillAsync(dryRun: false);
+
+        applied.Kept.Should().Be(1);
+        var posts = await PostsAsync();
+        var undone = posts.Single(post => post.id == "card-milestone-undone");
+        (undone.subjectKind, undone.retractedAt).Should().Be((FeedSubjectKind.NOTE, Day1.AddDays(10)), "it keeps its own state: retracted");
+        var project = posts.Single(post => post.subjectKind == FeedSubjectKind.PROJECT);
+        (await ActivitiesOfAsync(project.id)).Should().NotContain(row => row.sourceKey.Contains("m-undone"));
+        project.activityState.Should().Be("MEMBER_JOINED", "a milestone that no longer holds does not state the project's newest news");
+    }
+
+    [PostgresFact]
     public async Task TheBackfillAndTheProjector_FoldTheSameEventOnce()
     {
         // The project has a real member row; the legacy world also holds the card the old projector wrote for it.

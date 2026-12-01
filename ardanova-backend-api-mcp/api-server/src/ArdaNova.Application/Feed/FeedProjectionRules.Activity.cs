@@ -23,6 +23,11 @@ public static partial class FeedProjectionRules
     public static readonly IReadOnlyList<FeedSubjectKind> SubjectOnlyKinds =
         [FeedSubjectKind.MEMBER, FeedSubjectKind.PROPOSAL, FeedSubjectKind.PRODUCT];
 
+    /// <summary>A public help request its task's card carries as activity (retracted from the feed, still its author's).</summary>
+    public static bool IsAbsorbedAsk(Post post)
+        => post.type == PostType.HELP_WANTED && post.retractedAt != null && post.activityState == FeedStates.Absorbed
+            && post.visibility == PostVisibility.PUBLIC;
+
     private static readonly Func<Post, bool> IsProjectorCardCheck = IsProjectorCard.Compile();
 
     /// <summary>
@@ -149,6 +154,9 @@ public static partial class FeedProjectionRules
         }
     }
 
+    /// <summary>The task rows whose help request is gone (withdrawn, deleted or made private): their cards drop the help state.</summary>
+    public static string? TaskWithoutHelp(FeedSource source) => source is ProjectTaskSource { HelpPostId: null } task ? task.Id : null;
+
     /// <summary>The help-request post a task's card absorbs: that post stops being a second card once the activity is written.</summary>
     public static string? HelpPostOf(FeedSource source) => (source as ProjectTaskSource)?.HelpPostId;
 
@@ -191,7 +199,14 @@ public static partial class FeedProjectionRules
         return new FeedCardFacts(
             new(FeedSubjectKind.TASK, task.Id),
             state,
-            JsonSerializer.Serialize(new { title = task.Title, paid = task.Paid, estimatedHours = task.EstimatedHours }),
+            // helpWanted is the help state a card shows: an ask exists (public, live or absorbed) and the task is not done.
+            JsonSerializer.Serialize(new
+            {
+                title = task.Title,
+                paid = task.Paid,
+                estimatedHours = task.EstimatedHours,
+                helpWanted = task.HelpPostId is not null && state != FeedStates.Completed,
+            }),
             changedAt,
             state == FeedStates.Open ? TaskOpenedAt(task) : changedAt,
             string.IsNullOrWhiteSpace(task.AssigneeId) ? task.ProjectOwnerId : task.AssigneeId,

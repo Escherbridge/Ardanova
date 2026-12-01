@@ -81,6 +81,7 @@ public static class FeedActivityKinds
     public const string MemberJoined = "MEMBER_JOINED";
     public const string ProjectAdded = "PROJECT_ADDED";
     public const string HelpRequested = "HELP_REQUESTED";
+    public const string HelpWithdrawn = "HELP_WITHDRAWN";
     public const string Updated = "UPDATED";
 }
 
@@ -112,7 +113,15 @@ public static class FeedStates
     public const string Updated = "UPDATED";
     public const string Joined = "JOINED";
 
+    /// <summary>Marks a person's help request that its task's card now carries: hidden from the feed, still the author's.</summary>
+    public const string Absorbed = "ABSORBED";
+
     public static string Funding(int percent) => $"FUNDING_{percent}";
+
+    /// <summary>The mark in a FUNDING_n state, else null.</summary>
+    public static int? FundingPercent(string? state)
+        => state is not null && state.StartsWith("FUNDING_", StringComparison.Ordinal)
+            && int.TryParse(state.AsSpan(8), out var percent) ? percent : null;
 }
 
 /// <summary>Deterministic <c>FeedActivity.sourceKey</c>s: {SUBJECT}:{id}:{state}[:{discriminator}].</summary>

@@ -71,13 +71,13 @@ public sealed partial class FeedSourceReader : IFeedSourceReader
                 // The one public help request on the task (Post.taskId is unique) rides along as a fact of the task.
                 t => new ProjectTaskSource(t.id, t.projectId, t.Project!.createdById, t.title, t.completedAt,
                     t.assignedToId, t.status, t.createdAt, t.updatedAt, t.equityReward > 0, t.estimatedHours,
-                    t.Posts.Where(post => post.type == PostType.HELP_WANTED && post.retractedAt == null
+                    t.Posts.Where(post => post.type == PostType.HELP_WANTED && (post.retractedAt == null || post.activityState == FeedStates.Absorbed)
                             && post.visibility == PostVisibility.PUBLIC)
                         .Select(post => post.id).FirstOrDefault(),
-                    t.Posts.Where(post => post.type == PostType.HELP_WANTED && post.retractedAt == null
+                    t.Posts.Where(post => post.type == PostType.HELP_WANTED && (post.retractedAt == null || post.activityState == FeedStates.Absorbed)
                             && post.visibility == PostVisibility.PUBLIC)
                         .Select(post => post.authorId).FirstOrDefault(),
-                    t.Posts.Where(post => post.type == PostType.HELP_WANTED && post.retractedAt == null
+                    t.Posts.Where(post => post.type == PostType.HELP_WANTED && (post.retractedAt == null || post.activityState == FeedStates.Absorbed)
                             && post.visibility == PostVisibility.PUBLIC)
                         .Select(post => (DateTime?)post.createdAt).FirstOrDefault())
                 {

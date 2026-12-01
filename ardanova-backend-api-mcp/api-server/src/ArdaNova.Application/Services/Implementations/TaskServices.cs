@@ -3,6 +3,7 @@ namespace ArdaNova.Application.Services.Implementations;
 using ArdaNova.Application.Common.Interfaces;
 using ArdaNova.Application.Common.Results;
 using ArdaNova.Application.DTOs;
+using ArdaNova.Application.Feed;
 using ArdaNova.Application.Services.Interfaces;
 using ArdaNova.Application.Tasks;
 using ArdaNova.Domain.Models.Entities;
@@ -405,7 +406,7 @@ public class TaskService : ITaskService
         var asks = (await _postRepository.FindAsync(
                 post => post.type == PostType.HELP_WANTED && post.taskId != null && taskIds.Contains(post.taskId),
                 ct))
-            .Where(PostVisibilityPolicy.IsPubliclyVisible)
+            .Where(post => PostVisibilityPolicy.IsPubliclyVisible(post) || FeedProjectionRules.IsAbsorbedAsk(post))
             .GroupBy(post => post.taskId!, StringComparer.Ordinal)
             .ToDictionary(group => group.Key, group => group.First(), StringComparer.Ordinal);
         var askerIds = asks.Values.Select(post => post.authorId).Distinct().ToList();
