@@ -4,6 +4,7 @@ using ArdaNova.Application.Mappings;
 using ArdaNova.Application.Services.Implementations;
 using ArdaNova.Application.Services.Interfaces;
 using MapsterMapper;
+using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 
 public static class DependencyInjection
@@ -142,6 +143,8 @@ public static class DependencyInjection
         // caller that only needs the rate does not take a dependency on the whole exchange.
         services.AddScoped<IProjectUnitRateSource>(sp => (IProjectUnitRateSource)sp.GetRequiredService<IExchangeService>());
         services.AddScoped<ISwapService, SwapService>();
+        services.AddSingleton(provider => CashOutIntentPolicy.FromSetting(
+            provider.GetService<IConfiguration>()?[CashOutIntentPolicy.MaximumAttemptsSetting]));
         services.AddScoped<CashOutIntentStore>();
         services.AddScoped<IPayoutService, PayoutService>();
         // Cashing out is the same scoped instance under its own interface, so the payouts route

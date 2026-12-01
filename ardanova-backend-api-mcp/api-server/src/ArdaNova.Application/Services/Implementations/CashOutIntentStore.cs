@@ -5,6 +5,7 @@ using ArdaNova.Application.Common.Results;
 using ArdaNova.Application.Services.Interfaces;
 using ArdaNova.Domain.Models.Entities;
 using ArdaNova.Domain.Models.Enums;
+using System.Linq.Expressions;
 using Microsoft.Extensions.Logging;
 
 /// <summary>Serialises one member's cash-out admission inside the open transaction; see Implementations/AGENTS.md §Cash-out intent.</summary>
@@ -21,12 +22,20 @@ public static class CashOutIntentCodes
     public const string NodeReturned = "NODE_RETURNED";
 }
 
-/// <summary>Timing for resolving an unanswered cash-out: re-check spacing grows with age, and age bounds the tries.</summary>
-public sealed record CashOutIntentPolicy(TimeSpan ResolutionWindow, TimeSpan MinimumRecheck, TimeSpan MaximumRecheck)
+/// <summary>Timing for resolving an unanswered cash-out: re-check spacing grows with age; the send count and the age each bound the tries.</summary>
+public sealed record CashOutIntentPolicy(
+    TimeSpan ResolutionWindow, TimeSpan MinimumRecheck, TimeSpan MaximumRecheck, int MaximumAttempts = CashOutIntentPolicy.DefaultMaximumAttempts)
 {
+    public const int DefaultMaximumAttempts = 8;
+    public const string MaximumAttemptsSetting = "Azoa:CashOut:MaximumAttempts";
+
     public static readonly CashOutIntentPolicy Default = new(TimeSpan.FromHours(24), TimeSpan.FromSeconds(15), TimeSpan.FromMinutes(30));
 
-    /// <summary>Half the intent's age, clamped: geometric backoff without an attempt counter (the table has none).</summary>
+    /// <summary>The default policy with the configured send bound; an absent or unusable value keeps the default.</summary>
+    public static CashOutIntentPolicy FromSetting(string? maximumAttempts)
+        => int.TryParse(maximumAttempts, out var attempts) && attempts >= 1 ? Default with { MaximumAttempts = attempts } : Default;
+
+    /// <summary>Half the intent's age, clamped: geometric backoff between re-checks.</summary>
     public TimeSpan RecheckAfter(TimeSpan age)
         => age / 2 < MinimumRecheck ? MinimumRecheck : age / 2 > MaximumRecheck ? MaximumRecheck : age / 2;
 }
@@ -34,6 +43,9 @@ public sealed record CashOutIntentPolicy(TimeSpan ResolutionWindow, TimeSpan Min
 public enum CashOutAdmissionKind { Created, Existing, KeyNamesAnotherAmount, AnotherOpen }
 
 public sealed record CashOutAdmission(CashOutAdmissionKind Kind, CashOutIntent Intent);
+
+/// <summary>Whether a send may go out now; the attempt was counted durably before this was returned.</summary>
+public sealed record CashOutSendTicket(CashOutIntent Intent, bool MaySend);
 
 public enum CashOutAnswerKind { Admitted, Refused, Unconfirmed, Voided }
 
@@ -87,8 +99,20 @@ public sealed class CashOutIntentStore(
     public static bool IsOpen(CashOutIntent intent)
         => intent.state is CashOutIntentState.PENDING or CashOutIntentState.SUBMITTED;
 
+    /// <summary>A FAILED intent the node later proved live while the member already had another open: held for review, outside the open-intent index.</summary>
+    public static bool IsReopenConflict(CashOutIntent intent)
+        => intent.state == CashOutIntentState.FAILED && intent.failureCode == CashOutIntentCodes.NeedsReview;
+
     public static bool NeedsReview(CashOutIntent intent)
-        => IsOpen(intent) && intent.failureCode == CashOutIntentCodes.NeedsReview;
+        => (IsOpen(intent) || IsReopenConflict(intent)) && intent.failureCode == CashOutIntentCodes.NeedsReview;
+
+    /// <summary>Unresolved intents block a new cash-out and are the ones an operator can resolve.</summary>
+    public static bool IsUnresolved(CashOutIntent intent) => IsOpen(intent) || IsReopenConflict(intent);
+
+    private static Expression<Func<CashOutIntent, bool>> UnresolvedFor(string userId)
+        => row => row.userId == userId
+            && (row.state == CashOutIntentState.PENDING || row.state == CashOutIntentState.SUBMITTED
+                || (row.state == CashOutIntentState.FAILED && row.failureCode == CashOutIntentCodes.NeedsReview));
 
     /// <summary>Writes the intent (state PENDING) before any node call, or returns what already stands in its way.</summary>
     public async Task<CashOutAdmission> AdmitAsync(
@@ -108,9 +132,7 @@ public sealed class CashOutIntentStore(
             }
 
             // Deny by default: one unresolved cash-out per member, whatever key a new request carries.
-            var open = await intents.FindOneAsync(
-                row => row.userId == userId
-                    && (row.state == CashOutIntentState.PENDING || row.state == CashOutIntentState.SUBMITTED), ct);
+            var open = await intents.FindOneAsync(UnresolvedFor(userId), ct);
             if (open is not null)
             {
                 await unitOfWork.CommitTransactionAsync(ct);
@@ -156,8 +178,13 @@ public sealed class CashOutIntentStore(
             unitOfWork.ClearTrackedChanges();
             var row = await intents.FindOneAsync(item => item.id == intentId, ct);
             // The node is the authority: a positive answer reopens a refused intent; no refusal ever closes a settled one.
-            if (row is not null && (IsOpen(row) || (row.state == CashOutIntentState.FAILED && answer.Kind == CashOutAnswerKind.Admitted)))
+            var reopening = row is not null && row.state == CashOutIntentState.FAILED && answer.Kind == CashOutAnswerKind.Admitted;
+            if (row is not null && (IsOpen(row) || reopening))
             {
+                // A reopen beside another open intent is recorded but kept out of the open states (one open intent per member).
+                var reopenBlocked = reopening && await intents.FindOneAsync(
+                    item => item.userId == row.userId && item.id != row.id
+                        && (item.state == CashOutIntentState.PENDING || item.state == CashOutIntentState.SUBMITTED), ct) is not null;
                 // A refusal proves "nothing sent" only for the first send of an intent no earlier call could have touched: the node
                 // refuses amount limits, account readiness, quotes and every gate BEFORE it looks the key up (AZOA OffRampService.cs:306-347,
                 // claim at :382), so on a replay such an answer would hide an original that landed. Only REQUEST_VOIDED describes the stored
@@ -165,7 +192,7 @@ public sealed class CashOutIntentStore(
                 var describesStoredKey = answer.Code == UpstreamFailureCodes.RequestVoided;
                 var preLookupRefusal = answer.Kind == CashOutAnswerKind.Refused && !describesStoredKey
                     && !(firstSend && row.lastCheckedAt is null);
-                Apply(row, preLookupRefusal ? answer with { Kind = CashOutAnswerKind.Unconfirmed } : answer, clock.GetUtcNow().UtcDateTime);
+                Apply(row, preLookupRefusal ? answer with { Kind = CashOutAnswerKind.Unconfirmed } : answer, clock.GetUtcNow().UtcDateTime, reopenBlocked);
                 await unitOfWork.SaveChangesAsync(ct);
             }
 
@@ -191,10 +218,55 @@ public sealed class CashOutIntentStore(
             intent.id, revealed is null ? new(CashOutAnswerKind.Voided) : new(CashOutAnswerKind.Admitted, revealed), ct);
     }
 
+    /// <summary>Counts the attempt durably BEFORE a send; at the bound an unanswered intent goes to review instead of sending.</summary>
+    public async Task<CashOutSendTicket> BeginSendAsync(string intentId, CancellationToken ct)
+    {
+        unitOfWork.ClearTrackedChanges();
+        var owner = await intents.FindOneAsync(row => row.id == intentId, ct)
+            ?? throw new InvalidOperationException("A cash-out intent vanished after it was written.");
+        await unitOfWork.BeginTransactionAsync(ct);
+        try
+        {
+            await memberLock.AcquireAsync(owner.userId, ct);
+            unitOfWork.ClearTrackedChanges();
+            var row = await intents.FindOneAsync(item => item.id == intentId, ct);
+            var maySend = row is not null && IsOpen(row) && !NeedsReview(row);
+            if (maySend)
+            {
+                row!.updatedAt = clock.GetUtcNow().UtcDateTime;
+                if (row.state == CashOutIntentState.PENDING && row.failureCode is null && row.attemptCount >= Policy.MaximumAttempts)
+                {
+                    row.failureCode = CashOutIntentCodes.NeedsReview;
+                    maySend = false;
+                    logger.LogError(
+                        "Cash-out intent {IntentId} for user {UserId} is unresolved after {Attempts} sends; operator review needed.",
+                        row.id, row.userId, row.attemptCount);
+                }
+                else
+                {
+                    row.attemptCount++;
+                }
+
+                await unitOfWork.SaveChangesAsync(ct);
+            }
+
+            await unitOfWork.CommitTransactionAsync(ct);
+            return new(row!, maySend);
+        }
+        catch
+        {
+            await unitOfWork.RollbackTransactionAsync(CancellationToken.None);
+            unitOfWork.ClearTrackedChanges();
+            throw;
+        }
+    }
+
+    /// <summary>The member's unresolved cash-out: open, or held for review after a conflicting reopen.</summary>
     public Task<CashOutIntent?> ReadOpenAsync(string userId, CancellationToken ct)
-        => intents.FindOneAsync(
-            row => row.userId == userId
-                && (row.state == CashOutIntentState.PENDING || row.state == CashOutIntentState.SUBMITTED), ct);
+        => intents.FindOneAsync(UnresolvedFor(userId), ct);
+
+    public Task<CashOutIntent?> ReadByIdAsync(string intentId, CancellationToken ct)
+        => intents.FindOneAsync(row => row.id == intentId, ct);
 
     public Task<CashOutIntent?> ReadByKeyAsync(string userId, string requestKey, CancellationToken ct)
         => intents.FindOneAsync(row => row.userId == userId && row.requestKey == requestKey, ct);
@@ -203,11 +275,13 @@ public sealed class CashOutIntentStore(
         => (await intents.FindAsync(row => row.userId == userId, ct))
             .OrderByDescending(row => row.createdAt).Take(limit).ToList();
 
-    /// <summary>Open intents past the resolution window, for the operator's review read.</summary>
-    public async Task<IReadOnlyList<CashOutIntent>> ListNeedingReviewAsync(CancellationToken ct)
+    public const int ReviewReadLimit = 200;
+
+    /// <summary>Intents held for review (open ones past a bound, and reopens beside another open intent), oldest first, capped.</summary>
+    public async Task<IReadOnlyList<CashOutIntent>> ListNeedingReviewAsync(CancellationToken ct, int limit = ReviewReadLimit)
         => (await intents.FindAsync(row => row.failureCode == CashOutIntentCodes.NeedsReview
-                && (row.state == CashOutIntentState.PENDING || row.state == CashOutIntentState.SUBMITTED), ct))
-            .OrderBy(row => row.createdAt).ToList();
+                && (row.state == CashOutIntentState.PENDING || row.state == CashOutIntentState.SUBMITTED || row.state == CashOutIntentState.FAILED), ct))
+            .OrderBy(row => row.createdAt).Take(limit).ToList();
 
     public TimeSpan AgeOf(CashOutIntent intent) => clock.GetUtcNow().UtcDateTime - intent.createdAt;
 
@@ -222,8 +296,9 @@ public sealed class CashOutIntentStore(
     public async Task<CashOutIntent> MarkNeedsReviewAsync(string intentId, CancellationToken ct)
         => await RecordAsync(intentId, new(CashOutAnswerKind.Unconfirmed), ct);
 
-    private void Apply(CashOutIntent row, CashOutNodeAnswer answer, DateTime now)
+    private void Apply(CashOutIntent row, CashOutNodeAnswer answer, DateTime now, bool reopenBlocked = false)
     {
+        var wasReopenConflict = IsReopenConflict(row);
         row.lastCheckedAt = now;
         row.updatedAt = now;
         switch (answer.Kind)
@@ -253,6 +328,21 @@ public sealed class CashOutIntentStore(
                         Fail(row, CashOutIntentCodes.NodeReturned, now);
                         break;
                     default:
+                        if (reopenBlocked)
+                        {
+                            // Truth kept (node id and status); state stays terminal for the open-intent index and NEEDS_REVIEW surfaces it.
+                            row.state = CashOutIntentState.FAILED;
+                            row.failureCode = CashOutIntentCodes.NeedsReview;
+                            if (!wasReopenConflict)
+                            {
+                                logger.LogError(
+                                    "Cash-out intent {IntentId} for user {UserId} is live at the node ({NodeStatus}) but the member has another open intent; held for operator review.",
+                                    row.id, row.userId, node.Status);
+                            }
+
+                            break;
+                        }
+
                         row.state = CashOutIntentState.SUBMITTED;
                         row.resolvedAt = null;
                         break;
@@ -300,6 +390,7 @@ public sealed class CashOutIntentStore(
 
     public const string PendingMessage = "We are confirming this cash-out. Nothing more is needed from you.";
     public const string NeedsReviewMessage = "We could not confirm whether this cash-out was sent. Support has been notified and must resolve it; please do not start another.";
+    public const string ConflictReviewMessage = "Our payment partner accepted this cash-out after you had started another. Support is checking both; please do not start another.";
     public const string RefusedMessage = "This cash-out did not go through, so nothing was sent.";
     public const string ReturnedMessage = "This cash-out did not go through and your balance was restored.";
     public const string VoidedMessage = "This request was cancelled, so nothing was sent.";
@@ -310,6 +401,9 @@ public sealed class CashOutIntentStore(
     public const string ReversedMessage = "Your bank sent this payment back. Support is looking into it.";
     public const string InFlightMessage = "You already have a cash-out in progress. Wait for it to finish before starting another.";
 
+    /// <summary>What the member reads for an intent held for review: a reopen beside another open intent is not "unconfirmed".</summary>
+    public static string ReviewMessage(CashOutIntent intent) => IsReopenConflict(intent) ? ConflictReviewMessage : NeedsReviewMessage;
+
     /// <summary>The member's view of one intent: the node's own record when it has one, else ArdaNova's plain words for the state.</summary>
     public static CashOutRecord ViewOf(CashOutIntent intent, CashOutRecord? node)
     {
@@ -318,14 +412,13 @@ public sealed class CashOutIntentStore(
         if (node is not null)
         {
             var seen = node with { IntentId = intent.id, RequestKey = intent.requestKey, IntentState = state, NeedsReview = review };
-            return review ? seen with { Status = "NeedsReview", StatusMessage = NeedsReviewMessage } : seen;
+            return review ? seen with { Status = "NeedsReview", StatusMessage = ReviewMessage(intent) } : seen;
         }
 
         var (status, message) = intent.state switch
         {
-            CashOutIntentState.PENDING when review => ("NeedsReview", NeedsReviewMessage),
+            _ when review => ("NeedsReview", ReviewMessage(intent)),
             CashOutIntentState.PENDING => ("Pending", PendingMessage),
-            CashOutIntentState.SUBMITTED when review => ("NeedsReview", NeedsReviewMessage),
             CashOutIntentState.SUBMITTED => (intent.nodeStatus ?? "Requested", SubmittedMessage),
             CashOutIntentState.PAID => ("Paid", PaidMessage),
             CashOutIntentState.REVERSED => ("Reversed", ReversedMessage),
