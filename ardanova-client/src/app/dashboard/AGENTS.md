@@ -65,3 +65,10 @@ the same component.
 
 - "Your work" runs its query on small screens too, where it is hidden. One cheap read; revisit with a media-query
   gate if the rail grows more reads.
+
+## Feed | Market switch
+
+Above the main column sits `HomeModeSwitch` (`components/market/home-mode.tsx`): a two-tab tablist whose state is `?mode=feed|market`.
+The page only mounts the two panels and swaps the rail (`MarketMovers` instead of "Your work" and the record notes). Feed stays
+mounted and `hidden` in market mode, so nothing refetches and no state is lost. Everything else about the switch (URL, remembered
+choice, scroll per mode, prefetch) is in `components/market/AGENTS.md`.

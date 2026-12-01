@@ -100,6 +100,9 @@ public static class DependencyInjection
             sp.GetService<Microsoft.Extensions.Configuration.IConfiguration>()));
         services.AddScoped<ArdaNova.Application.Feed.IFeedPublishService, ArdaNova.Application.Feed.FeedPublishService>();
 
+        // The platform-wide token market read
+        services.AddScoped<ArdaNova.Application.Market.IMarketService, ArdaNova.Application.Market.MarketService>();
+
         // Task services
         services.AddScoped<ITaskService, TaskService>();
 

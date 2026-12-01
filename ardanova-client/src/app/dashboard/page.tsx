@@ -16,6 +16,12 @@ import {
   type ComposerAuthor,
   type PublishedPost,
 } from "~/components/feed";
+import {
+  HomeModeSwitch,
+  MarketMovers,
+  MarketView,
+  useHomeMode,
+} from "~/components/market";
 import { SetupPrompt } from "~/components/onboarding/setup-prompt";
 import { feedRoutes } from "~/lib/feed/routes";
 import type { FeedKitCard } from "~/lib/feed/types";
@@ -40,34 +46,67 @@ export default function HomePage() {
 
   const published = usePublishedCards(viewer);
   const onToggleFollow = useSubjectFollow();
+  const { mode, selectMode, prefetchMarket } = useHomeMode();
+  // The market mounts on first visit and stays, so switching back keeps its filters and loaded pages.
+  const [marketMounted, setMarketMounted] = useState(false);
+  if (mode === "market" && !marketMounted) setMarketMounted(true);
 
   return (
     <div className="grid gap-x-12 gap-y-10 py-6 sm:py-10 lg:grid-cols-[minmax(0,40rem)_16rem] lg:justify-center">
       <h1 className="sr-only">Home</h1>
 
       <div className="min-w-0 space-y-6">
-        <SetupPrompt />
-        {viewer ? (
-          <section aria-label="Post an update">
-            <FieldNoteComposer author={viewer} />
-          </section>
-        ) : null}
-        {/* Below lg the rail would follow an endless stream, so the notes sit above it. */}
-        <RecordNotes className="lg:hidden" />
-        <FeedStream
-          scope="home"
-          viewerId={viewer?.id ?? null}
-          onToggleFollow={onToggleFollow}
-          leadingCards={published}
+        <HomeModeSwitch
+          mode={mode}
+          onSelect={selectMode}
+          onIntent={prefetchMarket}
         />
+        <div
+          id="home-mode-panel-feed"
+          role="tabpanel"
+          aria-labelledby="home-mode-tab-feed"
+          hidden={mode !== "feed"}
+          className="space-y-6"
+        >
+          <SetupPrompt />
+          {viewer ? (
+            <section aria-label="Post an update">
+              <FieldNoteComposer author={viewer} />
+            </section>
+          ) : null}
+          {/* Below lg the rail would follow an endless stream, so the notes sit above it. */}
+          <RecordNotes className="lg:hidden" />
+          <FeedStream
+            scope="home"
+            viewerId={viewer?.id ?? null}
+            onToggleFollow={onToggleFollow}
+            leadingCards={published}
+          />
+        </div>
+        <div
+          id="home-mode-panel-market"
+          role="tabpanel"
+          aria-labelledby="home-mode-tab-market"
+          hidden={mode !== "market"}
+        >
+          {marketMounted ? <MarketView /> : null}
+        </div>
       </div>
 
       <aside
-        aria-label="Your work and records"
+        aria-label={
+          mode === "market" ? "Market movers" : "Your work and records"
+        }
         className="hidden space-y-8 lg:sticky lg:top-24 lg:block lg:self-start"
       >
-        <YourWork enabled={viewer !== null} />
-        <RecordNotes />
+        {mode === "market" ? (
+          <MarketMovers />
+        ) : (
+          <>
+            <YourWork enabled={viewer !== null} />
+            <RecordNotes />
+          </>
+        )}
       </aside>
     </div>
   );

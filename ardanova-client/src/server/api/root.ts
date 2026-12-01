@@ -2,6 +2,7 @@ import { moneyRouter } from "~/server/api/routers/money";
 import { adminRouter } from "~/server/api/routers/admin";
 import { postRouter } from "~/server/api/routers/post";
 import { feedRouter } from "~/server/api/routers/feed";
+import { marketRouter } from "~/server/api/routers/market";
 import { projectRouter } from "~/server/api/routers/project";
 import { guildRouter } from "~/server/api/routers/guild";
 import { taskRouter } from "~/server/api/routers/task";
@@ -55,6 +56,7 @@ export const appRouter = createTRPCRouter({
   money: moneyRouter,
   post: postRouter,
   feed: feedRouter,
+  market: marketRouter,
   project: projectRouter,
   guild: guildRouter,
   task: taskRouter,
