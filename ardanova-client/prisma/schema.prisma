@@ -902,6 +902,7 @@ model User {
   azoaAvatarId                   String?                         @unique
   azoaWalletId                   String?
   azoaWalletAddress              String?
+  introDismissedAt               DateTime?
   createdAt                      DateTime                        @default(now())
   updatedAt                      DateTime                        @updatedAt
   accounts                       Account[]                       @relation("Account_userId")
@@ -2154,6 +2155,7 @@ model FeedActivity {
   postId     String
   kind       String
   state      String?
+  text       String?  @db.Text
   actorId    String?
   occurredAt DateTime
   sourceKey  String   @unique

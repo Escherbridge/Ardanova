@@ -90,6 +90,14 @@ They exist only in a migration file; this list is their record. Never drop one b
   picks one canonical card has not run, so running code could violate it. Ships only after the backfill and the projector change, with a
   guard that raises a readable error when a duplicate remains.
 
+## Manual rollback of a SUCCESSFUL apply: 20261205000000_feed_intro_and_activity_text
+
+Run in one transaction (`psql -1`). Loses only what members wrote into these two columns (intro-prompt dismissal times and activity text). Roll the backend back first if it already maps them:
+
+    ALTER TABLE "FeedActivity" DROP COLUMN IF EXISTS "text";
+    ALTER TABLE "User" DROP COLUMN IF EXISTS "introDismissedAt";
+    DELETE FROM _prisma_migrations WHERE migration_name = '20261205000000_feed_intro_and_activity_text';
+
 ## Manual rollback of a SUCCESSFUL apply: 20261204000000_feed_subjects_activity_expand
 
 Run in one transaction (`psql -1`), before anything writes the new columns or `FeedActivity` (the backfill and the EF mapping do; dropping loses what they wrote):

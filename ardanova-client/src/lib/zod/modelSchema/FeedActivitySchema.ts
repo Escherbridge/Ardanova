@@ -9,6 +9,7 @@ export const FeedActivitySchema = z.object({
   postId: z.string(),
   kind: z.string(),
   state: z.string().nullable(),
+  text: z.string().nullable(),
   actorId: z.string().nullable(),
   occurredAt: z.coerce.date(),
   sourceKey: z.string(),

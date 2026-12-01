@@ -32,6 +32,7 @@ export const UserSchema = z.object({
   azoaAvatarId: z.string().nullable(),
   azoaWalletId: z.string().nullable(),
   azoaWalletAddress: z.string().nullable(),
+  introDismissedAt: z.coerce.date().nullable(),
   createdAt: z.coerce.date(),
   updatedAt: z.coerce.date(),
 })
