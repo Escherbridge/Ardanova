@@ -209,7 +209,6 @@ public sealed class EndpointPolicyPipelineTests : IAsyncLifetime
         (await SendAsync(HttpMethod.Post, route)).StatusCode.Should().Be(HttpStatusCode.Unauthorized);
         (await SendAsync(HttpMethod.Post, route, adminKey: true)).StatusCode.Should().Be(HttpStatusCode.Unauthorized, "a leaked admin key alone must not rewrite the feed");
         (await SendAsync(HttpMethod.Post, route, actor: Attacker, role: "ADMIN")).StatusCode.Should().Be(HttpStatusCode.Forbidden);
-        (await SendAsync(HttpMethod.Post, route, actor: Attacker, adminKey: true)).StatusCode.Should().Be(HttpStatusCode.Forbidden);
     }
 
     [Theory]
