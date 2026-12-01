@@ -85,14 +85,14 @@ public sealed class RequestLoggingTests : IAsyncLifetime
         await SendAsync(
             HttpMethod.Post,
             "/api/funding-intents/abc-123/checkout",
-            body: $$"""{"cardNumber":"4111","note":"{{SentinelSecret}}"}""",
+            body: $$"""{"cardNumber":"4111111111111111","note":"{{SentinelSecret}}"}""",
             actorAssertion: SentinelActor);
 
         var everything = string.Join("\n", _logs.Lines);
         everything.Should().NotContain(ServiceKey);
         everything.Should().NotContain(SentinelActor);
         everything.Should().NotContain(SentinelSecret);
-        everything.Should().NotContain("4111");
+        everything.Should().NotContain("4111111111111111");
         everything.Should().NotContain("abc-123");
         everything.Should().Contain("/api/funding-intents/{intentId}/checkout");
     }

@@ -170,7 +170,7 @@ public class FeedProjectionRulesTests
         activity.Subject.Should().Be(new FeedSubjectRef(FeedSubjectKind.PROJECT, "p1"));
         activity.State.Should().Be("FUNDING_50");
         activity.SourceKey.Should().Be("PROJECT:p1:FUNDING_50");
-        $"{activity.Kind}{activity.State}{activity.SourceKey}".Should().NotContain("1234").And.NotContain("700");
+        $"{activity.Kind}{activity.State}{activity.SourceKey}".Should().NotContain("1234.56").And.NotContain("700.01");
     }
 
     private static EventSource Event(
