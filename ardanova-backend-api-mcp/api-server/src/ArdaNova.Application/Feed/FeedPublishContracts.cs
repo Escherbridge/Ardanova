@@ -89,6 +89,9 @@ public interface IFeedPublishLock
 {
     /// <summary>Waits for the lock; it is released when the open transaction ends.</summary>
     Task AcquireAsync(string key, CancellationToken ct);
+
+    /// <summary>The projector's own per-subject lock (FeedEnvelopeStore.LockSubjectAsync): one key, so one card per object.</summary>
+    Task AcquireSubjectAsync(FeedSubjectRef subject, CancellationToken ct);
 }
 
 /// <summary>Publish limits, from <c>Feed:PublishPerHour</c> (20) and <c>Feed:BumpCooldown</c> (06:00:00).</summary>

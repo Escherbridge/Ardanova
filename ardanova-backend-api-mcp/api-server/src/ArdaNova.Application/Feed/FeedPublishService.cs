@@ -20,9 +20,7 @@ public sealed class FeedPublishService : IFeedPublishService
 {
     public const string SharedKind = "SHARED";
     public const string IntroducedKind = "INTRODUCED";
-    public const string AskedForHelpKind = "ASKED_FOR_HELP";
     public const string ModeratedKind = "MODERATED";
-    public const string HelpWantedState = "HELP_WANTED";
 
     /// <summary>The longest words an author may attach to an object's card (a note keeps PostService's own rules).</summary>
     public const int MaxActivityTextLength = 2000;
@@ -226,16 +224,22 @@ public sealed class FeedPublishService : IFeedPublishService
             return FeedPublishResult.Fail(FeedPublishStatus.Forbidden, "Only you can introduce yourself");
 
         var user = await _users.Query().Where(candidate => candidate.id == authorId)
-            .Select(candidate => new { candidate.id, candidate.name })
+            .Select(candidate => new MemberSource(
+                candidate.id, candidate.name, candidate.image, candidate.bio, candidate.emailVerified,
+                candidate.createdAt, candidate.updatedAt))
             .FirstOrDefaultAsync(ct);
         if (user is null)
             return FeedPublishResult.Fail(FeedPublishStatus.NotFound, "Not found");
+        // The projector's own rule: a verified email and a display name, or there is no member card to attach to.
+        var member = FeedProjectionRules.Evaluate(user);
+        if (member.Entry is null)
+            return FeedPublishResult.Fail(FeedPublishStatus.NotEligible, NotEligibleMessage);
 
         var limited = await RateLimitAsync(authorId, ct);
         if (limited is not null)
             return limited;
 
-        await _lock.AcquireAsync(SubjectLockKey(FeedSubjectKind.MEMBER, authorId), ct);
+        await _lock.AcquireSubjectAsync(new FeedSubjectRef(FeedSubjectKind.MEMBER, authorId), ct);
         var now = DateTime.UtcNow;
         var card = await FindCardAsync(FeedSubjectKind.MEMBER, authorId, ct);
         var outcome = FeedPublishOutcome.Updated;
@@ -243,8 +247,7 @@ public sealed class FeedPublishService : IFeedPublishService
         {
             // Only public profile fields (name, avatar, headline) are ever drawn from a member card; the audience is
             // the widest the post model can express because it has no "signed-in members" value (see AGENTS.md).
-            card = NewCard(authorId, FeedSubjectKind.MEMBER, authorId, user.name, PostVisibility.PUBLIC,
-                new FeedEnvelopeTargets(), now);
+            card = FeedProjectionRules.ToPost(member.Entry, now);
             await _posts.AddAsync(card, ct);
             outcome = FeedPublishOutcome.Created;
         }
@@ -253,7 +256,7 @@ public sealed class FeedPublishService : IFeedPublishService
             if (await IsModeratedAsync(card.id, ct))
                 return FeedPublishResult.Fail(FeedPublishStatus.NotEligible, ModeratedMessage);
             card.retractedAt = null;
-            card.visibility = PostVisibility.PUBLIC;
+            card.visibility = member.Retained ?? FeedProjectionRules.MemberCardAudience;
             outcome = FeedPublishOutcome.Restored;
         }
 
@@ -303,7 +306,7 @@ public sealed class FeedPublishService : IFeedPublishService
             return limited;
 
         // One card per object, held under a lock keyed on the subject (the unique index ships after the backfill).
-        await _lock.AcquireAsync(SubjectLockKey(kind, subjectId), ct);
+        await _lock.AcquireSubjectAsync(new FeedSubjectRef(kind, subjectId), ct);
         var now = DateTime.UtcNow;
         var card = await FindCardAsync(kind, subjectId, ct);
         var outcome = FeedPublishOutcome.Updated;
@@ -709,8 +712,6 @@ public sealed class FeedPublishService : IFeedPublishService
 
     // ---- Activity ---------------------------------------------------------------------------
 
-    private static string SubjectLockKey(FeedSubjectKind kind, string subjectId) => $"feed-subject:{kind}:{subjectId}";
-
     /// <summary>
     /// shared:{kind}:{id}:{author}:{hash of the words}:{cooldown window}. An identical repeat by the same author in the
     /// same window is the same key, so the unique index makes it a no-op even when two instances race.
@@ -764,14 +765,15 @@ public sealed class FeedPublishService : IFeedPublishService
     /// <summary>Marks the task card as asking for help once; true when this call is the one that marked it.</summary>
     private async Task<bool> MarkAskAsync(Post card, string taskId, string authorId, DateTime now, CancellationToken ct)
     {
-        var key = $"asked:{taskId}";
-        if (await _activities.Query().AnyAsync(activity => activity.sourceKey == key, ct))
+        // The projector's shape: a HELP_REQUESTED flag (no state change). Any existing one - folded from a legacy ask
+        // post or from an earlier ask - means the task is already marked, so the two writers cannot double up.
+        if (await _activities.Query().AnyAsync(activity => activity.postId == card.id
+                && activity.kind == FeedActivityKinds.HelpRequested, ct))
             return false;
 
-        await AddActivityAsync(card, AskedForHelpKind, HelpWantedState, authorId, key, now, ct);
+        var key = FeedActivityKeys.Child(new FeedSubjectRef(FeedSubjectKind.TASK, taskId), FeedActivityKinds.HelpRequested, "ask");
+        await AddActivityAsync(card, FeedActivityKinds.HelpRequested, null, authorId, key, now, ct);
         Advance(card, now);
-        if (string.IsNullOrEmpty(card.activityState) || string.Equals(card.activityState, "OPEN", StringComparison.OrdinalIgnoreCase))
-            card.activityState = HelpWantedState;
         return true;
     }
 
