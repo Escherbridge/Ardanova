@@ -223,7 +223,7 @@ A row that was stamped and claimed but never actually sent also stays blocked af
   sale the node paid. `PayoutRequest` has no stamp column. The only protection is step 2: no `PENDING`/`PROCESSING` payout rows
   before any rotation.
 - NOT_FOUND handling on hold, fiat checkout and cash-out reads, and fungible creation keys.
-- Owed: a stamp column on `PayoutRequest` plus the same gateway-level refusal (a schema slice).
+- Owed: the same gateway-level refusal. The `PayoutRequest` stamp columns exist since migration `20261202000000_money_records_rearm_terms_stamp`; nothing writes them yet, so this stays unguarded.
 
 Other keys: the hold-command door is not key-scoped (`Helpers/HoldCommandIdentity.cs:11`). Fiat checkout / payout request keys and
 fungible creation (`Helpers/FungibleCreationIdentity.cs`) are not verified; treat them with the same caution.

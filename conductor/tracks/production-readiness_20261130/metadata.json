@@ -295,7 +295,8 @@
         "flow_tests": [
           "prisma migrate deploy on an empty DB and on a copy of staging's schema both succeed; EF round-trips a CashOutIntent and a DisclosureAcknowledgement against real Postgres"
         ],
-        "depends_on": ["ext:ops-migrations"]
+        "depends_on": ["ext:ops-migrations"],
+        "schema_round_2": "Migration 20261202000000_money_records_rearm_terms_stamp (expand only, no backend file): table ReleaseMandateRearmEvent (tokenAllocationId, holdId null, actorUserId null FK User restrict, reason, mandateIdsJson, outcome, refusalCode, createdAt; index tokenAllocationId+holdId+createdAt, no unique); table ReleaseTermsAcknowledgement (userId FK, tokenAllocationId, holdId, holdVersion bigint, definitionHash, disclosureVersionId FK DisclosureVersion, acknowledgedAt; unique userId+holdId+definitionHash; unused until the owner decides whether consent is required); PayoutRequest.valueKeyFingerprint varchar(12) and sendStartedAt; CashOutIntent.attemptCount int default 0. Owed, NOT shipped: partial unique index for one open cash-out per member; ships with the backend change that makes the reopen path conflict-safe (reopen into a review state or handle 23505). No enum label added: NEEDS_REVIEW stays in failureCode until a real state is wanted."
       },
       {
         "id": "observability",

@@ -976,6 +976,8 @@ model User {
   cashOutIntents                 CashOutIntent[]                 @relation("CashOutIntent_userId")
   disclosureAcknowledgements     DisclosureAcknowledgement[]     @relation("DisclosureAcknowledgement_userId")
   releaseMandateAcknowledgements ReleaseMandateAcknowledgement[] @relation("ReleaseMandateAcknowledgement_acknowledgedByUserId")
+  releaseMandateRearmEvents      ReleaseMandateRearmEvent[]      @relation("ReleaseMandateRearmEvent_actorUserId")
+  releaseTermsAcknowledgements   ReleaseTermsAcknowledgement[]   @relation("ReleaseTermsAcknowledgement_userId")
   accountHandoffAttempts         AccountHandoffAttempt[]         @relation("AccountHandoffAttempt_userId")
 }
 
@@ -2631,6 +2633,8 @@ model PayoutRequest {
   reversalReasonCode          String?
   reversalReceiptReference    String?             @unique
   reversalShortfallMinorUnits BigInt?
+  valueKeyFingerprint         String?             @db.VarChar(12)
+  sendStartedAt               DateTime?
   user                        User                @relation("PayoutRequest_userId", fields: [userId], references: [id])
   sourceProjectTokenConfig    ProjectTokenConfig? @relation("PayoutRequest_sourceProjectTokenConfigId", fields: [sourceProjectTokenConfigId], references: [id])
 
@@ -3178,6 +3182,7 @@ model CashOutIntent {
   reversalReasonCode       String?
   reversalReceiptReference String?            @unique
   resolvedAt               DateTime?
+  attemptCount             Int                @default(0)
   createdAt                DateTime           @default(now())
   updatedAt                DateTime           @updatedAt
   user                     User               @relation("CashOutIntent_userId", fields: [userId], references: [id])
@@ -3187,15 +3192,16 @@ model CashOutIntent {
 }
 
 model DisclosureVersion {
-  id                         String                      @id @default(cuid())
-  scope                      String
-  version                    String
-  textHash                   String
-  body                       String                      @db.Text
-  publishedAt                DateTime                    @default(now())
-  supersededAt               DateTime?
-  createdAt                  DateTime                    @default(now())
-  disclosureAcknowledgements DisclosureAcknowledgement[] @relation("DisclosureAcknowledgement_disclosureVersionId")
+  id                           String                        @id @default(cuid())
+  scope                        String
+  version                      String
+  textHash                     String
+  body                         String                        @db.Text
+  publishedAt                  DateTime                      @default(now())
+  supersededAt                 DateTime?
+  createdAt                    DateTime                      @default(now())
+  disclosureAcknowledgements   DisclosureAcknowledgement[]   @relation("DisclosureAcknowledgement_disclosureVersionId")
+  releaseTermsAcknowledgements ReleaseTermsAcknowledgement[] @relation("ReleaseTermsAcknowledgement_disclosureVersionId")
 
   @@unique([scope, version])
   @@index([scope, supersededAt])
@@ -3277,6 +3283,38 @@ model ReleaseMandateAcknowledgement {
   acknowledgedByUser   User     @relation("ReleaseMandateAcknowledgement_acknowledgedByUserId", fields: [acknowledgedByUserId], references: [id])
 
   @@index([tokenAllocationId])
+}
+
+model ReleaseMandateRearmEvent {
+  id                String   @id @default(cuid())
+  tokenAllocationId String
+  holdId            String?
+  actorUserId       String?
+  reason            String?  @db.Text
+  mandateIdsJson    String   @default("[]") @db.Text
+  outcome           String
+  refusalCode       String?
+  createdAt         DateTime @default(now())
+  actorUser         User?    @relation("ReleaseMandateRearmEvent_actorUserId", fields: [actorUserId], references: [id], onDelete: Restrict)
+
+  @@index([tokenAllocationId, holdId, createdAt])
+}
+
+model ReleaseTermsAcknowledgement {
+  id                  String            @id @default(cuid())
+  userId              String
+  tokenAllocationId   String
+  holdId              String
+  holdVersion         BigInt
+  definitionHash      String
+  disclosureVersionId String
+  acknowledgedAt      DateTime          @default(now())
+  user                User              @relation("ReleaseTermsAcknowledgement_userId", fields: [userId], references: [id])
+  disclosureVersion   DisclosureVersion @relation("ReleaseTermsAcknowledgement_disclosureVersionId", fields: [disclosureVersionId], references: [id])
+
+  @@unique([userId, holdId, definitionHash])
+  @@index([tokenAllocationId])
+  @@index([disclosureVersionId])
 }
 
 model AccountHandoffAttempt {

@@ -22,6 +22,7 @@ export const CashOutIntentSchema = z.object({
   reversalReasonCode: z.string().nullable(),
   reversalReceiptReference: z.string().nullable(),
   resolvedAt: z.coerce.date().nullable(),
+  attemptCount: z.number().int(),
   createdAt: z.coerce.date(),
   updatedAt: z.coerce.date(),
 })

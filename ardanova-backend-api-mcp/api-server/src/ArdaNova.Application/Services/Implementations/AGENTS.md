@@ -145,8 +145,10 @@ the node call under the STORED key, then `RecordAsync` (same lock, applied only 
   `GET /api/admin/cash-out-intents/review` lists them. The operator action is the existing member void-or-reveal route
   (`POST /api/Payouts/withdraw/requests/{key}/void`): `revealed` adopts the cash-out, `voided` ends the intent. The member text says
   support must resolve it.
-- **Owed (schema).** A partial unique index on `CashOutIntent(userId)` where `state` is PENDING or SUBMITTED; today "one open intent"
-  rests on the advisory lock alone.
+- **Owed (schema).** A partial unique index on `CashOutIntent(userId)` for open states (anything but PAID/FAILED/VOIDED/REVERSED); today "one open intent"
+  rests on the advisory lock alone. It ships with the backend change that makes the reopen path conflict-safe (reopen into a review state or
+  handle 23505): `RecordAsync` reopens a FAILED intent on a positive node answer (via `VoidWithdrawalAsync`), so an earlier index would 500 it.
+  `CashOutIntent.attemptCount` exists since migration `20261202000000_money_records_rearm_terms_stamp` (default 0, unused).
 - **Node idempotency (AZOA `OffRampService.cs:353,390`, `FiatPayout.cs:252`).** A cash-out is keyed by SHA-256 of
   environment|network|subject|key: per member account, NOT per API key. A replay is honoured only for the tenant that
   drove the original (else 409 `REQUEST_KEY_IN_USE`), returns the existing row verbatim with its current status (a
@@ -172,7 +174,8 @@ the node call under the STORED key, then `RecordAsync` (same lock, applied only 
 - **Member read.** `CashOutRecord` gains `IntentId`, `RequestKey`, `IntentState`, `NeedsReview` (additive). An unanswered
   intent shows the one unclaimed node row of the same amount raised since it was written (display only; the replay
   adopts it). Codes live in `failureCode`; every member sentence is a constant on `CashOutIntentStore`.
-- **Deferred.** A worker for members who never come back; an attempt counter column; the void-at-exhaustion step.
+- **Deferred.** A worker for members who never come back; code that increments `attemptCount` (the column exists, unused); a real
+  `NEEDS_REVIEW` state (not added: `failureCode` carries it); the void-at-exhaustion step.
 
 ## Quoted sales and immutable admission proof (P5-39a)
 
@@ -986,7 +989,9 @@ once the request expires) and is then re-armable. No UI: no admin page lists mon
   terms acknowledgement happens before a mandate exists, so it has nowhere to live, and the guard "refuse when the
   hold's current `definitionHash` differs from the acknowledged one" cannot be stored. Needs a schema slice (a
   terms-acknowledgement table or columns: user, allocation, hold record id, version, definition hash) and a member
-  route.
+  route. The tables now exist (migration `20261202000000_money_records_rearm_terms_stamp`, unused): `ReleaseTermsAcknowledgement` (user, allocation, hold id,
+  hold version, `definitionHash`, `DisclosureVersion` shown; unique per user + hold + hash) and `ReleaseMandateRearmEvent` (append-only
+  audit of every re-arm incl. refused and repeated, indexed for a per-window 24 h count). Whether consent is required is an open owner decision.
 - **Liquidity.** `UnitWindow.HasElapsed` (`TokenBalanceService.cs:56-62`) still treats matured units as liquid whatever
   `workerHoldState` says. Owner: slice `hold-and-mirror-integrity`.
 

@@ -439,3 +439,12 @@ rotation with an open settlement can be detected (G-10). Null on rows dispatched
 `EconomicSettlement` carries the same `valueKeyFingerprint` plus `sendStartedAt`, because the dispatch
 claim (outbox) and the node send are separate transactions. Written by `EconomicOutboxLeaseStore`, enforced by
 `SettlementValueKeyGuard` (`Infrastructure/Outbox/AGENTS.md` §Value-key guard).
+
+## Money records, round 2 (migration `20261202000000_money_records_rearm_terms_stamp`)
+
+Expand only: the EF entities for these ship later, so nothing reads or writes them yet.
+
+- `ReleaseMandateRearmEvent`: append-only, no unique key. One row per re-arm request, refused and repeated ones included. `outcome` is `REARMED` or `REFUSED`; `refusalCode` is null when it re-armed. `actorUserId` and `holdId` are null when the request had no known user or named no window. `mandateIdsJson` is a JSON array of the ids named. The index serves the per-window 24 h count.
+- `ReleaseTermsAcknowledgement`: a member agreed to a hold's terms before any mandate exists. Unique per user + hold + `definitionHash`, so a changed hash needs a new row. `disclosureVersionId` is the `DisclosureVersion` text shown (scope `release-terms`).
+- `PayoutRequest.valueKeyFingerprint` and `sendStartedAt` mirror `EconomicSettlement`; null on rows sent before they existed.
+- `CashOutIntent.attemptCount` (default 0) counts node sends under the stored key. The one-open-intent index is owed, not shipped (`prisma/migrations/README.md` §Owed).

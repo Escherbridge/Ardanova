@@ -2403,6 +2403,8 @@ Table PayoutRequest {
   reversalReasonCode varchar [note: 'Machine code of the reversal the rail reported']
   reversalReceiptReference varchar [unique, note: 'Rail receipt the reversal was read from; unique so a re-read records it once']
   reversalShortfallMinorUnits bigint [note: 'Platform minor units the compensating debit could not recover; null means none recorded']
+  valueKeyFingerprint varchar(12) [note: 'Fingerprint of the AZOA value key the cash-out send used; null on rows sent before it was recorded']
+  sendStartedAt datetime [note: 'When the node send began; null before it was recorded']
 
   indexes {
     (userId, requestKey) [unique]
@@ -3137,6 +3139,7 @@ Table CashOutIntent {
   reversalReasonCode varchar
   reversalReceiptReference varchar [unique, note: 'Rail receipt the reversal was read from; unique so a re-read records it once']
   resolvedAt datetime [note: 'When the record left PENDING/SUBMITTED']
+  attemptCount int [not null, default: 0, note: 'Node sends made under the stored key; bounds retries. Rows written before it existed read 0']
   createdAt datetime [not null, default: `now()`]
   updatedAt datetime [not null, note: 'Updated at']
 
@@ -3268,6 +3271,44 @@ Table ReleaseMandateAcknowledgement {
   }
 }
 Ref: ReleaseMandateAcknowledgement.acknowledgedByUserId > User.id
+
+// One row per re-arm request, refused or repeated ones included; append-only, no unique key. See Implementations/AGENTS.md, Release mandates.
+Table ReleaseMandateRearmEvent {
+  id varchar [not null, pk, default: `cuid()`]
+  tokenAllocationId varchar [not null, note: 'Allocation the re-arm named; by id, no foreign key, so a refusal for an unknown id is still recorded']
+  holdId varchar [note: 'Hold (window) the request named; null when the request named none']
+  actorUserId varchar [note: 'Verified administrator; null when the request had no known user']
+  reason text [note: 'Reason as submitted; null when none was given']
+  mandateIdsJson text [not null, default: '[]', note: 'JSON array of the mandate ids the request named']
+  outcome varchar [not null, note: 'REARMED or REFUSED']
+  refusalCode varchar [note: 'Why a refused request was refused; null when it re-armed']
+  createdAt datetime [not null, default: `now()`]
+
+  indexes {
+    (tokenAllocationId, holdId, createdAt)
+  }
+}
+Ref: ReleaseMandateRearmEvent.actorUserId > User.id [delete: restrict]
+
+// A member's agreement to the release terms of a hold, made before any mandate exists. Unused until the owner decides whether consent is required.
+Table ReleaseTermsAcknowledgement {
+  id varchar [not null, pk, default: `cuid()`]
+  userId varchar [not null]
+  tokenAllocationId varchar [not null]
+  holdId varchar [not null, note: 'Node hold the member agreed to']
+  holdVersion bigint [not null, note: 'Node hold version at the time of agreement']
+  definitionHash varchar [not null, note: 'Hold definitionHash acknowledged; a changed hash needs a new acknowledgement']
+  disclosureVersionId varchar [not null, note: 'The disclosure text shown (scope release-terms)']
+  acknowledgedAt datetime [not null, default: `now()`]
+
+  indexes {
+    (userId, holdId, definitionHash) [unique]
+    (tokenAllocationId)
+    (disclosureVersionId)
+  }
+}
+Ref: ReleaseTermsAcknowledgement.userId > User.id
+Ref: ReleaseTermsAcknowledgement.disclosureVersionId > DisclosureVersion.id
 
 Enum AccountHandoffAttemptState {
   REQUESTED [note: 'Written before the handoff call; the node outcome is not known yet']
