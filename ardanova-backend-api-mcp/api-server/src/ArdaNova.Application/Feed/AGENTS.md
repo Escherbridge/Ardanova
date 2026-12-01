@@ -584,8 +584,9 @@ unchanged). The plain partial index `(lastActivityAt DESC, id DESC)` cannot serv
 `FeedSql.EffectiveAt` is that COALESCE as an EF built-in function (registered in `ArdaNovaDbContext`): a plain `??` throws "cannot apply binary operation on timestamp with time zone and timestamp without time zone" whenever Npgsql legacy timestamp behaviour is off (the test host), because `lastActivityAt` is mapped `timestamp(3)` and `createdAt` is not. Production has both columns as `timestamp`, so SQL sees one type there. `FeedReadFlowTests` sets `Timezone=UTC` on its connection so the mixed-type COALESCE of the EnsureCreated schema is exact on a server in another zone.
 
 **Why a bump never repeats a card.** The cursor pins `asOf`, and the candidate query is `effective <= asOf`:
-1. *Served, then bumped*: its effective time jumps above `asOf`, so no later page of this scroll reads it again. Never twice.
-2. *Not yet served, then bumped*: it also jumps above `asOf`, so this scroll never reaches it. **Third accepted skip** (beside the
+
+1. _Served, then bumped_: its effective time jumps above `asOf`, so no later page of this scroll reads it again. Never twice.
+2. _Not yet served, then bumped_: it also jumps above `asOf`, so this scroll never reaches it. **Third accepted skip** (beside the
    two under §Paging): a visible card skipped for the rest of one scroll. A fresh scroll shows it first, and
    `GET /api/feed/new-since` counts it so the client can offer "N updated" (refetch from the top). Proofs:
    `ABumpedCard_AlreadyServed_...`, `ABumpedCard_NotYetServed_...`.
@@ -606,6 +607,7 @@ unbounded by the viewer's history.
 
 **Card read contract.** `subject`, `state`, `activity` (count + newest 3), `priority`, reason `StateChanged` (about = state code,
 text "Now in review"); additive, so old clients ignore them. Rules, all fail-closed:
+
 - `state` / `activity` / `priority: raised` / the `StateChanged` reason are emitted only when the viewer may read the OBJECT:
   the card passed the gate and, for a PROJECT or TASK subject, the object's project passes `ProjectQueryFilters.VisibleTo`
   (an unresolvable task fails closed). Otherwise `state` is null, `activity` is `{count: 0, latest: []}`, priority `normal`.
