@@ -741,23 +741,25 @@ export default function TasksPage() {
           </div>
 
           <div className="grid grid-cols-1 gap-3 px-4 pb-4 sm:grid-cols-2 lg:flex lg:items-center lg:gap-6">
-            <div className="flex min-w-0 items-center gap-2 text-sm">
-              <Target className="text-muted-foreground size-4" />
-              <span className="text-muted-foreground">Sprint Progress:</span>
-              <span className="text-foreground font-medium">
-                {stats.completedPoints}/{stats.totalPoints || 1} SP
-              </span>
-            </div>
-            <Progress
-              aria-label="Sprint progress"
-              value={
-                stats.totalPoints
-                  ? (stats.completedPoints / stats.totalPoints) * 100
-                  : 0
-              }
-              variant="neon"
-              className="h-2 w-full lg:max-w-xs lg:flex-1"
-            />
+            {stats.totalPoints > 0 ? (
+              <>
+                <div className="flex min-w-0 items-center gap-2 text-sm">
+                  <Target className="text-muted-foreground size-4" />
+                  <span className="text-muted-foreground">
+                    Sprint Progress:
+                  </span>
+                  <span className="text-foreground font-medium">
+                    {stats.completedPoints}/{stats.totalPoints} SP
+                  </span>
+                </div>
+                <Progress
+                  aria-label="Sprint progress"
+                  value={(stats.completedPoints / stats.totalPoints) * 100}
+                  variant="neon"
+                  className="h-2 w-full lg:max-w-xs lg:flex-1"
+                />
+              </>
+            ) : null}
             <div className="flex flex-wrap items-center gap-x-4 gap-y-2 text-sm sm:col-span-2 lg:col-span-1">
               <span className="text-muted-foreground">
                 <span className="text-foreground font-medium">
@@ -798,7 +800,7 @@ export default function TasksPage() {
                 Clear filters
               </Button>
             ) : (
-              <Button asChild>
+              <Button variant="outline" asChild>
                 <Link href="/tasks/create?type=task">New task</Link>
               </Button>
             ),

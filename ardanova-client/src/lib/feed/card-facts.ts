@@ -24,6 +24,12 @@ export function subjectKindOf(card: FeedKitCard): FeedSubjectKind {
     : "NOTE";
 }
 
+/** A project or guild card: its title already names the project or guild the subject chip would name. */
+export function isOwnSubjectCard(card: FeedKitCard): boolean {
+  const kind = subjectKindOf(card);
+  return kind === "PROJECT" || kind === "GUILD";
+}
+
 /** The subject id the card's own object page is keyed by; null for a note. */
 export function subjectIdOf(card: FeedKitCard): string | null {
   return subjectKindOf(card) === "NOTE" ? null : (card.subject?.id ?? null);

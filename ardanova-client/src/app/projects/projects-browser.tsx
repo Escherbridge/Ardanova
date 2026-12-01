@@ -376,7 +376,7 @@ export default function ProjectsPage() {
                 className={cn(
                   "border-border focus-visible:outline-ring flex min-h-12 items-center justify-center border-r px-1 text-center text-xs leading-tight font-semibold last:border-r-0 focus-visible:outline-2 focus-visible:-outline-offset-2 sm:text-sm",
                   selected
-                    ? "bg-primary text-primary-foreground"
+                    ? "bg-foreground text-background"
                     : "text-muted-foreground hover:bg-secondary hover:text-foreground",
                 )}
               >
@@ -403,7 +403,7 @@ export default function ProjectsPage() {
                   Clear filters
                 </Button>
               ) : (
-                <Button asChild>
+                <Button variant="outline" asChild>
                   <Link href="/projects/create">Define a project</Link>
                 </Button>
               ),

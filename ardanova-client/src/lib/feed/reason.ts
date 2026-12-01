@@ -119,18 +119,24 @@ function restatesScope(reason: FeedReason, scope?: FeedScope): boolean {
   }
 }
 
+/** On a project's own card the title names it, so a reason about it says "this project". */
 function projectName(reason: FeedReason, card: FeedKitCard): string {
   const project = card.project;
-  return project && (reason.aboutId === null || reason.aboutId === project.id)
-    ? project.title
-    : "a project";
+  if (!project || (reason.aboutId !== null && reason.aboutId !== project.id))
+    return "a project";
+  return card.subject?.kind === "PROJECT" && card.subject.id === project.id
+    ? "this project"
+    : project.title;
 }
 
+/** On a guild's own card the title names it, so a reason about it says "this guild". */
 function guildName(reason: FeedReason, card: FeedKitCard): string {
   const guild = card.guild;
-  return guild && (reason.aboutId === null || reason.aboutId === guild.id)
-    ? guild.name
-    : "a guild";
+  if (!guild || (reason.aboutId !== null && reason.aboutId !== guild.id))
+    return "a guild";
+  return card.subject?.kind === "GUILD" && card.subject.id === guild.id
+    ? "this guild"
+    : guild.name;
 }
 
 function personName(reason: FeedReason, card: FeedKitCard): string {

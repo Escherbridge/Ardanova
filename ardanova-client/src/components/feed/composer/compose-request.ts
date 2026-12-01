@@ -9,12 +9,16 @@ export interface ComposeRequest {
   introduction?: boolean;
 }
 
-/** Asks the mounted composer to open and take focus (Home's empty state, the intro card). */
+// A request made while no composer is mounted (the bottom bar's Post from another page); the next mount takes it.
+let unclaimedRequest: ComposeRequest | null = null;
+
+/** Asks the composer to open and take focus now, or on mount if it is not on screen yet (Home's empty state, the intro card, the bottom bar's Post). */
 export function requestCompose(request: ComposeRequest = {}) {
+  unclaimedRequest = request;
   window.dispatchEvent(new CustomEvent(COMPOSE_EVENT, { detail: request }));
 }
 
-/** Calls `onRequest` for `requestCompose` and for a `#compose` URL, on mount and on every hash change. */
+/** Calls `onRequest` for `requestCompose` (also one made before mount) and for a `#compose` URL, on mount and on every hash change. */
 export function useComposeRequests(
   onRequest: (request: ComposeRequest) => void,
 ) {
@@ -23,14 +27,21 @@ export function useComposeRequests(
     latest.current = onRequest;
   });
   useEffect(() => {
-    const fromEvent = (event: Event) =>
+    const fromEvent = (event: Event) => {
+      unclaimedRequest = null;
       latest.current((event as CustomEvent<ComposeRequest>).detail ?? {});
+    };
     const fromHash = () => {
       if (window.location.hash === "#compose") latest.current({});
     };
     window.addEventListener(COMPOSE_EVENT, fromEvent);
     window.addEventListener("hashchange", fromHash);
     fromHash();
+    if (unclaimedRequest) {
+      const waiting = unclaimedRequest;
+      unclaimedRequest = null;
+      latest.current(waiting);
+    }
     return () => {
       window.removeEventListener(COMPOSE_EVENT, fromEvent);
       window.removeEventListener("hashchange", fromHash);

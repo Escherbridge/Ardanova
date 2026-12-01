@@ -405,7 +405,7 @@ export default function GovernancePage() {
     : {
         title: "No proposals yet",
         action: (
-          <Button asChild>
+          <Button variant="outline" asChild>
             <Link href="/projects">Browse projects</Link>
           </Button>
         ),
@@ -524,7 +524,14 @@ export default function GovernancePage() {
       }
     >
       <PageFrame variant="canvas" className="space-y-4 px-4 pt-4">
-        <PageHeader title="Governance" />
+        <PageHeader
+          title="Governance"
+          actions={
+            <Button asChild>
+              <Link href="/governance/create">Start a proposal</Link>
+            </Button>
+          }
+        />
 
         <FilterBar
           trailing={

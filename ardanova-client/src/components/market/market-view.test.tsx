@@ -126,8 +126,9 @@ describe("Market view", () => {
     expect(funded.getByText(/^Your last quote 0.5 ARDA per unit/)).toBeTruthy();
 
     const unfunded = within(seedsRow);
-    expect(unfunded.getByText("Withheld")).toBeTruthy();
-    expect(unfunded.getByText("Fewer than 3 holders")).toBeTruthy();
+    // Said once, plainly: no "Withheld" label and no second line repeating the reason.
+    expect(unfunded.queryByText("Withheld")).toBeNull();
+    expect(unfunded.getAllByText("Fewer than 3 holders")).toHaveLength(1);
     expect(unfunded.getByText("500 units in all")).toBeTruthy();
     expect(unfunded.getByText("No activity yet")).toBeTruthy();
     expect(unfunded.getByText("Unavailable")).toBeTruthy();

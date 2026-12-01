@@ -15,22 +15,28 @@ export function SubjectChip({
   following,
   onToggleFollow,
   pending = false,
+  showName = true,
 }: {
   subject: FeedSubject;
   following: boolean;
   /** Omit to render the chip without a toggle (signed out, or the reader is on the team). */
   onToggleFollow?: FollowToggleHandler;
   pending?: boolean;
+  /** False on a project or guild's own card, where the title already names it: only the Follow toggle remains. */
+  showName?: boolean;
 }) {
   const label = following ? "Following" : "Follow";
+  if (!showName && !onToggleFollow) return null;
   return (
     <span className="border-border inline-flex max-w-full min-w-0 items-stretch border text-xs">
-      <Link
-        href={subject.href}
-        className="hover:bg-secondary flex min-h-8 min-w-0 items-center px-2 font-medium transition-colors"
-      >
-        <span className="truncate">{subject.name}</span>
-      </Link>
+      {showName ? (
+        <Link
+          href={subject.href}
+          className="hover:bg-secondary flex min-h-8 min-w-0 items-center px-2 font-medium transition-colors"
+        >
+          <span className="truncate">{subject.name}</span>
+        </Link>
+      ) : null}
       {onToggleFollow ? (
         <button
           type="button"
@@ -39,7 +45,8 @@ export function SubjectChip({
           aria-label={`${label} ${subject.name}`}
           onClick={() => onToggleFollow(subject, !following)}
           className={cn(
-            "border-border flex min-h-8 shrink-0 items-center gap-1 border-l px-2 font-mono text-[11px] font-semibold tracking-[0.06em] uppercase transition-colors disabled:opacity-60",
+            showName && "border-border border-l",
+            "flex min-h-8 shrink-0 items-center gap-1 px-2 font-mono text-[11px] font-semibold tracking-[0.06em] uppercase transition-colors disabled:opacity-60",
             following
               ? "bg-foreground text-background hover:bg-foreground/85"
               : "hover:bg-secondary",
