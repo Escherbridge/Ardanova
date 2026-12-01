@@ -120,3 +120,5 @@ export * from './ReleaseMandateAcknowledgementSchema';
 export * from './ReleaseMandateRearmEventSchema';
 export * from './ReleaseTermsAcknowledgementSchema';
 export * from './AccountHandoffAttemptSchema';
+export * from './TagSchema';
+export * from './ProjectTagSchema';

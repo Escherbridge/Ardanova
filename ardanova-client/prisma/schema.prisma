@@ -223,6 +223,17 @@ enum ProjectCategory {
   AGRICULTURE
   FINANCE
   OTHER
+  CONSTRUCTION
+  MANUFACTURING
+  ENERGY
+  TRANSPORT_LOGISTICS
+  CIVIC
+  ROBOTICS
+  WATER_SANITATION
+  RESEARCH
+  HOUSING
+  RETAIL
+  FOOD_BEVERAGE
 }
 
 enum TaskStatus {
@@ -1219,6 +1230,7 @@ model Project {
   taskCommerceAgreements          TaskCommerceAgreement[]         @relation("TaskCommerceAgreement_projectId")
   projectTokenPolicies            ProjectTokenPolicy[]            @relation("ProjectTokenPolicy_projectId")
   equityOrRedemptionRightPolicies EquityOrRedemptionRightPolicy[] @relation("EquityOrRedemptionRightPolicy_projectId")
+  projectTags                     ProjectTag[]                    @relation("ProjectTag_projectId")
 }
 
 model ProjectTask {
@@ -3366,4 +3378,36 @@ model AccountHandoffAttempt {
   user              User                       @relation("AccountHandoffAttempt_userId", fields: [userId], references: [id])
 
   @@index([userId, createdAt])
+}
+
+model Tag {
+  id             String       @id @default(cuid())
+  slug           String       @unique
+  label          String
+  kind           String       @db.VarChar(16)
+  description    String?      @db.Text
+  parentId       String?
+  sectorCode     String?
+  colorToken     String?      @db.VarChar(24)
+  sortOrder      Int          @default(0)
+  isActive       Boolean      @default(true)
+  createdAt      DateTime     @default(now())
+  updatedAt      DateTime     @updatedAt
+  parent         Tag?         @relation("Tag_parentId", fields: [parentId], references: [id])
+  parentChildren Tag[]        @relation("Tag_parentId")
+  projectTags    ProjectTag[] @relation("ProjectTag_tagId")
+
+  @@index([kind, sortOrder])
+}
+
+model ProjectTag {
+  id        String   @id @default(cuid())
+  projectId String
+  tagId     String
+  createdAt DateTime @default(now())
+  project   Project  @relation("ProjectTag_projectId", fields: [projectId], references: [id], onDelete: Cascade)
+  tag       Tag      @relation("ProjectTag_tagId", fields: [tagId], references: [id], onDelete: Cascade)
+
+  @@unique([projectId, tagId])
+  @@index([tagId])
 }

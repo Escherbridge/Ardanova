@@ -82,6 +82,8 @@ public static class GeneratedModelConfigurations
         modelBuilder.Entity<ReleaseMandateRearmEvent>().HasIndex(e => new { e.tokenAllocationId, e.holdId, e.createdAt });
         modelBuilder.Entity<ReleaseTermsAcknowledgement>().HasIndex(e => new { e.userId, e.holdId, e.definitionHash }).IsUnique();
         modelBuilder.Entity<AccountHandoffAttempt>().HasIndex(e => new { e.userId, e.createdAt });
+        modelBuilder.Entity<Tag>().HasIndex(e => new { e.kind, e.sortOrder });
+        modelBuilder.Entity<ProjectTag>().HasIndex(e => new { e.projectId, e.tagId }).IsUnique();
 
         // Bidirectional FK disambiguation
         // ProjectTask.opportunityId -> Opportunity
