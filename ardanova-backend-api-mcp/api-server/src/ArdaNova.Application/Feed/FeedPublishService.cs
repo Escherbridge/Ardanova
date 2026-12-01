@@ -130,7 +130,8 @@ public sealed class FeedPublishService : IFeedPublishService
                 _ => await PublishObjectAsync(authorId, request, content, ct),
             };
 
-            if (result.IsSuccess)
+            // A NotEligible answer may carry the one write that matters: narrowing a card its project no longer shows.
+            if (result.IsSuccess || result.Status == FeedPublishStatus.NotEligible)
                 await _unitOfWork.CommitTransactionAsync(ct);
             else
                 await _unitOfWork.RollbackTransactionAsync(CancellationToken.None);
@@ -319,7 +320,16 @@ public sealed class FeedPublishService : IFeedPublishService
         else
         {
             if (subject.ForExistingCard is not { } kept)
+            {
+                // Its project went back to private: the stored card stops being public (the projector retracts it too).
+                if (card.visibility == PostVisibility.PUBLIC && card.projectId is not null)
+                {
+                    card.visibility = PostVisibility.PROJECT_MEMBERS;
+                    await _unitOfWork.SaveChangesAsync(ct);
+                }
+
                 return FeedPublishResult.Fail(FeedPublishStatus.NotEligible, NotEligibleMessage);
+            }
 
             if (card.retractedAt is not null)
             {
@@ -369,6 +379,28 @@ public sealed class FeedPublishService : IFeedPublishService
     private async Task<Resolution> ResolveAsync(FeedSubjectKind kind, string id, string authorId, CancellationToken ct)
     {
         var viewer = new ProjectViewer(authorId, IsAdmin: false);
+        var resolved = await ResolveKindAsync(kind, id, authorId, viewer, ct);
+        if (resolved.Subject is not { Targets.ProjectId: { } projectId } subject
+            || await ProjectIsPublicAsync(projectId, ct))
+            return resolved;
+
+        // Whatever hangs off a project that is not public yet (opportunity, event, task, proposal, product) has no
+        // public card: PUBLIC becomes "not eligible" for a new card and for a kept one. Members-only audiences stand.
+        return Resolution.Found(subject with
+        {
+            ForNewCard = subject.ForNewCard == PostVisibility.PUBLIC ? null : subject.ForNewCard,
+            ForExistingCard = subject.ForExistingCard == PostVisibility.PUBLIC ? null : subject.ForExistingCard,
+        });
+    }
+
+    /// <summary>A project is public once it has been published and is out of DRAFT.</summary>
+    private async Task<bool> ProjectIsPublicAsync(string projectId, CancellationToken ct)
+        => await _projects.Query().AnyAsync(project => project.id == projectId
+            && project.status != ProjectStatus.DRAFT && project.publishedAt != null, ct);
+
+    private async Task<Resolution> ResolveKindAsync(
+        FeedSubjectKind kind, string id, string authorId, ProjectViewer viewer, CancellationToken ct)
+    {
         return kind switch
         {
             FeedSubjectKind.PROJECT => await ResolveProjectAsync(id, authorId, viewer, ct),
