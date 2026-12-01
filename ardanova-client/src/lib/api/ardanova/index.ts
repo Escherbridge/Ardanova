@@ -31,6 +31,7 @@ import { ProjectGatesEndpoint } from "./endpoints/project-gates";
 import { ExchangeEndpoint } from "./endpoints/exchange";
 import { PostsEndpoint } from "./endpoints/posts";
 import { FeedEndpoint } from "./endpoints/feed";
+import { MarketEndpoint } from "./endpoints/market";
 import { NotificationsEndpoint } from "./endpoints/notifications";
 import { ActivitiesEndpoint } from "./endpoints/activities";
 import { WalletsEndpoint } from "./endpoints/wallets";
@@ -252,10 +253,7 @@ export type {
   ProjectTokenBalanceDto,
   ConversionPreviewDto,
 } from "./endpoints/token-balances";
-export type {
-  PayoutRequestDto,
-  PayoutStatus,
-} from "./endpoints/payouts";
+export type { PayoutRequestDto, PayoutStatus } from "./endpoints/payouts";
 export type {
   TreasuryStatusDto,
   TreasuryTransactionDto,
@@ -382,6 +380,7 @@ export class ArdaNovaApiClient extends BaseApiClient {
   readonly exchange: ExchangeEndpoint;
   readonly posts: PostsEndpoint;
   readonly feed: FeedEndpoint;
+  readonly market: MarketEndpoint;
   readonly notifications: NotificationsEndpoint;
   readonly activities: ActivitiesEndpoint;
   readonly wallets: WalletsEndpoint;
@@ -425,6 +424,7 @@ export class ArdaNovaApiClient extends BaseApiClient {
     this.exchange = new ExchangeEndpoint(this);
     this.posts = new PostsEndpoint(this);
     this.feed = new FeedEndpoint(this);
+    this.market = new MarketEndpoint(this);
     this.notifications = new NotificationsEndpoint(this);
     this.activities = new ActivitiesEndpoint(this);
     this.wallets = new WalletsEndpoint(this);

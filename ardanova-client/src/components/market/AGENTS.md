@@ -1,0 +1,44 @@
+---
+type: reference
+---
+
+# components/market: the token market view and Home's Feed | Market switch
+
+Server side: `ArdaNova.Application/Market/AGENTS.md` (every field's source, visibility, paging). Proxy: `src/server/api/routers/market.ts`
+(`market.getPage`, `market.economy`). Contract: `src/lib/contracts/market-contract.ts`.
+
+| File                   | Role                                                                                                             |
+| ---------------------- | ---------------------------------------------------------------------------------------------------------------- |
+| `market-view.tsx`      | `MarketView`: economy note, filters, table, loading / error (retry) / "No projects match" / "No market data yet" |
+| `market-table.tsx`     | One `<table>`: dense at md+, stacked rows (project line + three numbers) below; sortable `aria-sort` headers     |
+| `market-filters.tsx`   | Labelled search, category, stage and sort controls; sort is also the phone way to order rows                     |
+| `market-movers.tsx`    | Home rail in market mode; built from the same query as the table's default view                                  |
+| `home-mode.tsx`        | `HomeModeSwitch` (tablist) and `useHomeMode` (URL state, remembered choice, scroll per mode, prefetch)           |
+| `market-sparkline.tsx` | Funding marks as a step line, only with two or more recorded marks                                               |
+| `economy-note.tsx`     | "Practice economy" / "Test network" / "Live economy" beside the numbers, from `/health`                          |
+| `use-market-pages.ts`  | `marketInput` + `useMarketPages`: one cache key shared by table, rail and prefetch                               |
+
+## Honesty rules
+
+- A missing figure reads "Unavailable" or "No target", never 0 and never a dash. Price, volume and change have no source until
+  trades settle (swap execution is refused), so they are null and the table says so once, in one line.
+- A sale-back quote is shown as "Quote ... per unit, <age>" and always labelled "Quote" and never worded as a price anyone traded at.
+- No wording about returns, gains or value. Funding change is "+N points in 7 d" (marks reached), not a performance figure.
+- Holders is a count. The API sends no identity and this view never asks for one.
+
+## The switch
+
+- State is the URL: `?mode=feed|market` via `history.pushState` (Next syncs it into `useSearchParams`, per its History API guide), so
+  reload, share and the back button all work. A `useSyncExternalStore` over `location.search` keeps the hook in step; server and first
+  client render are "feed" so hydration matches.
+- localStorage (`ardanova.home.mode`, try/catch) only applies when the URL names no mode; the URL always wins.
+- Feed stays mounted and is `hidden` in market mode; the market mounts on first visit and then stays. Nothing refetches or
+  loses state on a switch, and the column keeps its width, so nothing jumps. Scroll position is tracked per mode and restored in a
+  layout effect before paint.
+- Hover or focus on the inactive tab prefetches the market's first page (`prefetchInfinite`, 30 s fresh).
+- Keyboard: `handleTabListKeyDown` (arrows, Home, End; focus follows selection).
+
+## Not verified
+
+The sticky header offset (`top-[4.25rem]`) assumes the 4rem top bar; with the top bar's optional banner showing it would sit under
+it. Not checked in a browser.
