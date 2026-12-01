@@ -2,13 +2,14 @@ namespace ArdaNova.Infrastructure.Feed;
 
 using System.Linq.Expressions;
 using ArdaNova.Application.Feed;
+using ArdaNova.Domain.Models.Entities;
 using ArdaNova.Domain.Models.Enums;
 using ArdaNova.Infrastructure.Data;
 using Microsoft.EntityFrameworkCore;
 
 /// <inheritdoc/>
 /// <remarks>Each kind is read by the timestamps that can change its envelope; see Feed/AGENTS.md §Windows.</remarks>
-public sealed class FeedSourceReader : IFeedSourceReader
+public sealed partial class FeedSourceReader : IFeedSourceReader
 {
     private readonly ArdaNovaDbContext _context;
 
@@ -40,7 +41,8 @@ public sealed class FeedSourceReader : IFeedSourceReader
             FeedSourceType.PROJECT => Read(
                 Within(_context.Projects, scope, p => ids.Contains(p.id),
                     p => p.publishedAt >= since || p.updatedAt >= since),
-                p => new ProjectLaunchSource(p.id, p.title, p.createdById, p.publishedAt)
+                p => new ProjectLaunchSource(p.id, p.title, p.createdById, p.publishedAt, p.assignedGuildId,
+                    p.updatedAt, p.ProjectMembers.Count)
                 {
                     Copy = p.title + "\n" + (p.summary ?? "") + "\n" + p.description,
                 }, ct),
@@ -64,9 +66,20 @@ public sealed class FeedSourceReader : IFeedSourceReader
 
             FeedSourceType.PROJECT_TASK => Read(
                 Within(_context.ProjectTasks, scope, t => ids.Contains(t.id),
-                    t => t.completedAt >= since || t.updatedAt >= since),
+                    t => t.completedAt >= since || t.updatedAt >= since
+                        || t.Posts.Any(post => post.type == PostType.HELP_WANTED && post.createdAt >= since)),
+                // The one public help request on the task (Post.taskId is unique) rides along as a fact of the task.
                 t => new ProjectTaskSource(t.id, t.projectId, t.Project!.createdById, t.title, t.completedAt,
-                    t.assignedToId)
+                    t.assignedToId, t.status, t.createdAt, t.updatedAt, t.equityReward > 0, t.estimatedHours,
+                    t.Posts.Where(post => post.type == PostType.HELP_WANTED && post.retractedAt == null
+                            && post.visibility == PostVisibility.PUBLIC)
+                        .Select(post => post.id).FirstOrDefault(),
+                    t.Posts.Where(post => post.type == PostType.HELP_WANTED && post.retractedAt == null
+                            && post.visibility == PostVisibility.PUBLIC)
+                        .Select(post => post.authorId).FirstOrDefault(),
+                    t.Posts.Where(post => post.type == PostType.HELP_WANTED && post.retractedAt == null
+                            && post.visibility == PostVisibility.PUBLIC)
+                        .Select(post => (DateTime?)post.createdAt).FirstOrDefault())
                 {
                     Copy = t.title + "\n" + (t.description ?? ""),
                 }, ct),
@@ -92,7 +105,7 @@ public sealed class FeedSourceReader : IFeedSourceReader
 
             FeedSourceType.GUILD => Read(
                 Within(_context.Guilds, scope, g => ids.Contains(g.id), g => g.createdAt >= since),
-                g => new GuildFoundedSource(g.id, g.name, g.ownerId, g.createdAt)
+                g => new GuildFoundedSource(g.id, g.name, g.ownerId, g.createdAt, g.membersCount, g.projectsCount)
                 {
                     Copy = g.name + "\n" + g.description,
                 }, ct),
@@ -111,7 +124,8 @@ public sealed class FeedSourceReader : IFeedSourceReader
 
             FeedSourceType.OPPORTUNITY => Read(
                 Within(_context.Opportunities, scope, o => ids.Contains(o.id), o => o.updatedAt >= since),
-                o => new OpportunitySource(o.id, o.title, o.posterId, o.status, o.projectId, o.guildId, o.updatedAt)
+                o => new OpportunitySource(o.id, o.title, o.posterId, o.status, o.projectId, o.guildId, o.updatedAt,
+                    o.applicationsCount)
                 {
                     Copy = o.title + "\n" + o.description,
                 }, ct),

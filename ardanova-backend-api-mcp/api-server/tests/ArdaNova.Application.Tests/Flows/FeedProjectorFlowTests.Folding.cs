@@ -1,0 +1,496 @@
+namespace ArdaNova.Application.Tests.Flows;
+
+using ArdaNova.Application.DTOs;
+using ArdaNova.Application.Feed;
+using ArdaNova.Application.Services.Implementations;
+using ArdaNova.Application.Tests.Support;
+using ArdaNova.Domain.Models.Entities;
+using ArdaNova.Domain.Models.Enums;
+using ArdaNova.Application.Common.Results;
+using ArdaNova.Infrastructure.Feed;
+using FluentAssertions;
+using Microsoft.EntityFrameworkCore;
+using TaskStatus = ArdaNova.Domain.Models.Enums.TaskStatus;
+
+/// <summary>
+/// S2: one card per object. Child events fold into their object's card as FeedActivity rows, state changes move
+/// the card's state and (once per cooldown) its lastActivityAt, and the new kinds (member, proposal, product) are
+/// carded under the same read gate. The clock is the faked edge; every source timestamp is set relative to it.
+/// </summary>
+public sealed partial class FeedProjectorFlowTests
+{
+    [PostgresFact]
+    public async Task ClaimingThenCompletingATask_UpdatesOneCard_WritesTheActivities_AndBumpsOncePerCooldown()
+    {
+        var openedAt = Now();
+        var taskId = await CreateTaskAsync("Hang the barn doors");
+        await SetTaskTimesAsync(taskId, createdAt: openedAt, updatedAt: openedAt);
+
+        (await RunCycleAsync()).Projected.Should().Be(1, "an open task earns its card");
+        var card = await SubjectCardAsync(FeedSubjectKind.TASK, taskId);
+        card.activityState.Should().Be("OPEN");
+        card.activityCount.Should().Be(1);
+        card.lastActivityAt.Should().BeCloseTo(openedAt, TimeSpan.FromSeconds(1));
+
+        _clock.Advance(TimeSpan.FromHours(1));
+        var claimedAt = Now();
+        await using (var context = NewContext())
+            Succeeded(await Tasks(context).AssignAsync(taskId, Teammate));
+        await SetTaskTimesAsync(taskId, updatedAt: claimedAt);
+        (await RunCycleAsync()).ActivitiesWritten.Should().Be(1);
+
+        card = await SubjectCardAsync(FeedSubjectKind.TASK, taskId);
+        card.activityState.Should().Be("CLAIMED");
+        card.activityCount.Should().Be(2);
+        card.lastActivityAt.Should().BeCloseTo(openedAt, TimeSpan.FromSeconds(1),
+            "a second event inside the 6 h cooldown moves the state and the count, never the position");
+
+        _clock.Advance(TimeSpan.FromHours(6));
+        var completedAt = Now();
+        await using (var context = NewContext())
+            Succeeded(await Tasks(context).UpdateStatusAsync(taskId, TaskStatus.COMPLETED));
+        await SetTaskTimesAsync(taskId, updatedAt: completedAt, completedAt: completedAt);
+        (await RunCycleAsync()).ActivitiesWritten.Should().Be(1);
+
+        card = await SubjectCardAsync(FeedSubjectKind.TASK, taskId);
+        card.activityState.Should().Be("COMPLETED");
+        card.activityCount.Should().Be(3);
+        card.lastActivityAt.Should().BeCloseTo(completedAt, TimeSpan.FromSeconds(1), "the cooldown has passed, so this one bumps");
+        card.authorId.Should().Be(Teammate, "finished work credits whoever did it");
+        (await ActivitiesOfAsync(card.id)).Select(row => row.state).Should().Equal("OPEN", "CLAIMED", "COMPLETED");
+
+        (await EnvelopesAsync()).Where(row => row.sourceId == taskId).Should().ContainSingle("one card per object");
+        (await RunCycleAsync()).ActivitiesWritten.Should().Be(0);
+        await using (var context = NewContext())
+            await Cycle(context).BackfillAsync(dryRun: false);
+        (await ActivitiesOfAsync(card.id)).Should().HaveCount(3, "reading the same transitions again, from the start, writes no second row");
+        (await SubjectCardAsync(FeedSubjectKind.TASK, taskId)).activityCount.Should().Be(3);
+    }
+
+    [PostgresFact]
+    public async Task AnOpenTask_GetsACard_AndAPublicHelpRequestFoldsIntoIt_WhileATeamOnlyAskStaysItsOwnCard()
+    {
+        var taskId = await CreateTaskAsync("Frame the east wall");
+        var teamTaskId = await CreateTaskAsync("Price the roof");
+        await SetTaskTimesAsync(taskId, createdAt: Now(), updatedAt: Now());
+        await SetTaskTimesAsync(teamTaskId, createdAt: Now(), updatedAt: Now());
+        var askId = await SeedAskAsync(taskId, PostVisibility.PUBLIC);
+        var teamAskId = await SeedAskAsync(teamTaskId, PostVisibility.PROJECT_MEMBERS);
+
+        var run = await RunCycleAsync();
+
+        run.Projected.Should().Be(2, "both open tasks get a card");
+        run.HelpAbsorbed.Should().Be(1, "only the public ask can be shown on a public card");
+        var card = await SubjectCardAsync(FeedSubjectKind.TASK, taskId);
+        (await ActivitiesOfAsync(card.id)).Should().Contain(row =>
+            row.sourceKey == $"TASK:{taskId}:HELP_REQUESTED:{askId}" && row.kind == "HELP_REQUESTED" && row.actorId == Teammate);
+        card.activityState.Should().Be("OPEN", "asking for help does not move the task");
+
+        await using var context = NewContext();
+        var strangerSees = await context.Posts.ReadableBy(Stranger)
+            .Where(post => post.taskId == taskId || (post.subjectKind == FeedSubjectKind.TASK && post.subjectId == taskId))
+            .ToListAsync();
+        strangerSees.Should().ContainSingle("the help request is a flag on the task card, not a second card")
+            .Which.id.Should().Be(card.id);
+        (await context.Posts.AsNoTracking().SingleAsync(post => post.id == askId)).retractedAt.Should().NotBeNull(
+            "withdrawn, never deleted: the asker's words stay in the row");
+        (await context.Posts.AsNoTracking().SingleAsync(post => post.id == teamAskId)).retractedAt.Should().BeNull();
+
+        var rerun = await RunCycleAsync();
+        rerun.HelpAbsorbed.Should().Be(0);
+        rerun.ActivitiesWritten.Should().Be(0);
+    }
+
+    [PostgresFact]
+    public async Task AProjectsMilestoneFundingAndNewMember_FoldOntoItsOneCard()
+    {
+        await TouchProjectAsync(PublishedProjectId);
+        (await RunCycleAsync()).Projected.Should().Be(1);
+        var card = await SubjectCardAsync(FeedSubjectKind.PROJECT, PublishedProjectId);
+        card.activityState.Should().Be("PUBLISHED");
+
+        string milestoneId;
+        await using (var context = NewContext())
+        {
+            milestoneId = Succeeded(await Milestones(context).CreateAsync(new CreateProjectMilestoneDto
+            {
+                ProjectId = PublishedProjectId,
+                Title = "Foundation poured",
+            })).Id;
+            Succeeded(await Milestones(context).CompleteAsync(milestoneId));
+            context.ProjectMembers.Add(new ProjectMember
+            {
+                id = "member-backer",
+                projectId = PublishedProjectId,
+                userId = Backer,
+                role = ProjectRole.CONTRIBUTOR,
+                joinedAt = Now(),
+            });
+            await context.SaveChangesAsync();
+        }
+
+        var run = await RunCycleAsync();
+
+        run.Projected.Should().Be(0, "a milestone and a joining member never earn a card of their own");
+        run.ActivitiesWritten.Should().Be(2);
+        (await EnvelopesAsync()).Should().ContainSingle().Which.id.Should().Be(card.id);
+        var history = await ActivitiesOfAsync(card.id);
+        history.Select(row => row.sourceKey).Should().Contain(new[]
+        {
+            $"PROJECT:{PublishedProjectId}:MILESTONE_COMPLETED:{milestoneId}",
+            $"PROJECT:{PublishedProjectId}:MEMBER_JOINED:member-backer",
+        });
+        history.Single(row => row.kind == "MEMBER_JOINED").actorId.Should().Be(Backer);
+        card = await SubjectCardAsync(FeedSubjectKind.PROJECT, PublishedProjectId);
+        card.activityCount.Should().Be(3);
+        card.lastActivityAt.Should().BeAfter(card.createdAt.AddHours(6), "a month after the launch the cooldown is long over");
+        (await RunCycleAsync()).ActivitiesWritten.Should().Be(0);
+    }
+
+    [PostgresFact]
+    public async Task AnOpportunityAndAnEvent_KeepOneCardThroughTheirStates_AndACancelledEventIsRetracted()
+    {
+        var opportunityId = await OpenOpportunityAsync();
+        var openedAt = Now();
+        await SetOpportunityAsync(opportunityId, OpportunityStatus.OPEN, openedAt);
+        var eventId = await ScheduleEventAsync("Barn raising", EventVisibility.PUBLIC);
+        await SetEventAsync(eventId, EventStatus.SCHEDULED, openedAt);
+
+        (await RunCycleAsync()).Projected.Should().Be(2);
+        var opportunityCard = await SubjectCardAsync(FeedSubjectKind.OPPORTUNITY, opportunityId);
+        var eventCard = await SubjectCardAsync(FeedSubjectKind.EVENT, eventId);
+        opportunityCard.activityState.Should().Be("OPEN");
+        eventCard.activityState.Should().Be("SCHEDULED");
+
+        _clock.Advance(TimeSpan.FromHours(1));
+        await SetOpportunityAsync(opportunityId, OpportunityStatus.FILLED, Now());
+        await SetEventAsync(eventId, EventStatus.LIVE, Now());
+        (await RunCycleAsync()).ActivitiesWritten.Should().Be(2);
+        opportunityCard = await SubjectCardAsync(FeedSubjectKind.OPPORTUNITY, opportunityId);
+        opportunityCard.activityState.Should().Be("FILLED");
+        opportunityCard.lastActivityAt.Should().BeCloseTo(openedAt, TimeSpan.FromSeconds(1), "inside the cooldown");
+
+        _clock.Advance(TimeSpan.FromHours(6));
+        var closedAt = Now();
+        await SetOpportunityAsync(opportunityId, OpportunityStatus.CLOSED, closedAt);
+        await SetEventAsync(eventId, EventStatus.COMPLETED, closedAt);
+        (await RunCycleAsync()).Retracted.Should().Be(0, "closing and ending update the state; the cards stay");
+        opportunityCard = await SubjectCardAsync(FeedSubjectKind.OPPORTUNITY, opportunityId);
+        opportunityCard.activityState.Should().Be("CLOSED");
+        opportunityCard.retractedAt.Should().BeNull();
+        opportunityCard.lastActivityAt.Should().BeCloseTo(closedAt, TimeSpan.FromSeconds(1));
+        (await SubjectCardAsync(FeedSubjectKind.EVENT, eventId)).activityState.Should().Be("ENDED");
+
+        await SetEventAsync(eventId, EventStatus.CANCELLED, Now());
+        (await RunCycleAsync()).Retracted.Should().Be(1);
+        (await SubjectCardAsync(FeedSubjectKind.EVENT, eventId)).retractedAt.Should().NotBeNull("retracted, not deleted");
+        (await EnvelopesAsync()).Where(row => row.subjectId == opportunityId || row.subjectId == eventId).Should().HaveCount(2);
+    }
+
+    [PostgresFact]
+    public async Task ANewMember_GetsExactlyOneJoinedCard_ForSignedInReadersOnly_AndADeactivatedOneIsRetracted()
+    {
+        await AddUserAsync("user-nia", "Nia Newcomer", verified: true, bio: "Beekeeper and carpenter.\nSecond line stays private.", image: "https://img.test/nia.png");
+        await AddUserAsync("user-unverified", "Una Unverified", verified: false);
+        await AddUserAsync("user-nameless", null, verified: true);
+
+        (await RunCycleAsync()).Projected.Should().Be(1, "only a verified sign-up with a display name is a member to show");
+        var card = await SubjectCardAsync(FeedSubjectKind.MEMBER, "user-nia");
+        card.authorId.Should().Be("user-nia");
+        card.type.Should().Be(PostType.MEMBER_JOINED);
+        card.sourceType.Should().BeNull();
+        card.snapshot.Should().Contain("Nia Newcomer").And.Contain("https://img.test/nia.png").And.Contain("Beekeeper and carpenter.")
+            .And.NotContain("Second line").And.NotContain("example.test", "never the email");
+
+        var again = await RunCycleAsync();
+        again.Projected.Should().Be(0);
+        again.AlreadyProjected.Should().Be(1);
+
+        (await ReadAsAsync(card.id, Stranger)).IsSuccess.Should().BeTrue("every signed-in member may read it");
+        (await ReadAsAsync(card.id, null)).Type.Should().Be(ResultType.NotFound, "a viewer with no identity may not");
+        await using (var context = NewContext())
+        {
+            (await context.Posts.ReadableBy(null).AnyAsync(post => post.id == card.id)).Should().BeFalse();
+            (await context.Posts.ReadableBy(Stranger).AnyAsync(post => post.id == card.id)).Should().BeTrue();
+        }
+
+        await SetUserAsync("user-nia", verified: false);
+        (await RunCycleAsync()).Retracted.Should().Be(1);
+        (await ReadAsAsync(card.id, Stranger)).Type.Should().Be(ResultType.NotFound);
+        (await SubjectCardAsync(FeedSubjectKind.MEMBER, "user-nia")).retractedAt.Should().NotBeNull();
+
+        await SetUserAsync("user-nia", verified: true);
+        (await RunCycleAsync()).Restored.Should().Be(1);
+        (await SubjectCardAsync(FeedSubjectKind.MEMBER, "user-nia")).id.Should().Be(card.id, "the same card comes back");
+    }
+
+    [PostgresFact]
+    public async Task AMemberWhoJoinedLongAgo_GetsTheirCardOnBackfill_DatedAtTheirAccount()
+    {
+        var joinedAt = Now().AddMonths(-3);
+        await AddUserAsync("user-veteran", "Val Veteran", verified: true, createdAt: joinedAt);
+
+        (await RunCycleAsync()).Projected.Should().Be(0, "an account that old is outside the look-back window");
+        await using (var context = NewContext())
+            (await Cycle(context).BackfillAsync(dryRun: false)).Projected.Should().Be(2, "the published project's card and the veteran's");
+
+        var card = await SubjectCardAsync(FeedSubjectKind.MEMBER, "user-veteran");
+        card.createdAt.Should().BeCloseTo(joinedAt, TimeSpan.FromSeconds(1));
+        card.lastActivityAt.Should().BeCloseTo(joinedAt, TimeSpan.FromSeconds(1), "history sorts by its own date and cannot flood the top");
+    }
+
+    [PostgresFact]
+    public async Task AProposalOnADraftProject_IsCardedForItsTeamOnly_AndADraftProposalHasNoCard()
+    {
+        await AddProposalAsync("proposal-team", DraftProjectId, ProposalStatus.ACTIVE);
+        await AddProposalAsync("proposal-public", PublishedProjectId, ProposalStatus.ACTIVE);
+        await AddProposalAsync("proposal-draft", PublishedProjectId, ProposalStatus.DRAFT);
+
+        (await RunCycleAsync()).Projected.Should().Be(2, "a DRAFT proposal is private to its author and managers, so it has no card");
+        var teamCard = await SubjectCardAsync(FeedSubjectKind.PROPOSAL, "proposal-team");
+        var publicCard = await SubjectCardAsync(FeedSubjectKind.PROPOSAL, "proposal-public");
+        teamCard.type.Should().Be(PostType.PROPOSAL);
+        teamCard.projectId.Should().Be(DraftProjectId, "the project is what keeps a draft project's talk with its team");
+
+        (await ReadAsAsync(teamCard.id, Stranger)).Type.Should().Be(ResultType.NotFound);
+        (await ReadAsAsync(teamCard.id, Teammate)).IsSuccess.Should().BeTrue();
+        await using (var context = NewContext())
+        {
+            var strangerSees = await context.Posts.ReadableBy(Stranger).Select(post => post.id).ToListAsync();
+            strangerSees.Should().Contain(publicCard.id).And.NotContain(teamCard.id);
+            (await context.Posts.ReadableBy(null).Select(post => post.id).ToListAsync()).Should().Contain(publicCard.id);
+        }
+
+        await SetProposalAsync("proposal-public", ProposalStatus.PASSED);
+        (await RunCycleAsync()).ActivitiesWritten.Should().Be(1);
+        publicCard = await SubjectCardAsync(FeedSubjectKind.PROPOSAL, "proposal-public");
+        publicCard.activityState.Should().Be("PASSED");
+        publicCard.activityCount.Should().Be(2);
+    }
+
+    [PostgresFact]
+    public async Task AProduct_GetsOneCard_ItsUnlistingUpdatesTheState_AndADraftProjectsProductStaysWithTheTeam()
+    {
+        await AddProductAsync("product-public", PublishedProjectId);
+        await AddProductAsync("product-draft", DraftProjectId);
+
+        (await RunCycleAsync()).Projected.Should().Be(2);
+        var publicCard = await SubjectCardAsync(FeedSubjectKind.PRODUCT, "product-public");
+        var draftCard = await SubjectCardAsync(FeedSubjectKind.PRODUCT, "product-draft");
+        publicCard.type.Should().Be(PostType.SHOP_ITEM);
+        publicCard.activityState.Should().Be("LISTED");
+        (await ReadAsAsync(draftCard.id, Stranger)).Type.Should().Be(ResultType.NotFound);
+        (await ReadAsAsync(draftCard.id, Teammate)).IsSuccess.Should().BeTrue();
+
+        await using (var context = NewContext())
+        {
+            await context.Products.Where(row => row.id == "product-public").ExecuteUpdateAsync(setters => setters
+                .SetProperty(row => row.isActive, false)
+                .SetProperty(row => row.updatedAt, Now()));
+        }
+
+        (await RunCycleAsync()).ActivitiesWritten.Should().Be(1);
+        publicCard = await SubjectCardAsync(FeedSubjectKind.PRODUCT, "product-public");
+        publicCard.activityState.Should().Be("UNLISTED");
+        publicCard.retractedAt.Should().BeNull("an unlisted product keeps its card, saying so");
+    }
+
+    [PostgresFact]
+    public async Task TwoWritersForOneObject_CreateOneCard_BecauseTheSubjectLockMakesTheSecondSeeTheFirst()
+    {
+        var subject = new FeedSubjectRef(FeedSubjectKind.PROJECT, "project-race");
+        var now = Now();
+        var projectCard = new FeedEnvelope(
+            PostType.PROJECT_LAUNCHED, new FeedSourceKey(FeedSourceType.PROJECT, "project-race"), PostVisibility.PUBLIC,
+            Founder, now, "Race", "Opened to the public.", null, new FeedEnvelopeTargets(), null,
+            new FeedCardSubject(subject, "PUBLISHED", "{}", now, []));
+        // What a person-published card for the same object looks like: no source key, same subject.
+        var published = new FeedEnvelope(
+            PostType.POST, null, PostVisibility.PUBLIC, Founder, now, "Race", "Shared", null, new FeedEnvelopeTargets(), null,
+            new FeedCardSubject(subject, "PUBLISHED", "{}", now, []));
+
+        await using var rival = NewContext();
+        await using var rivalTransaction = await rival.Database.BeginTransactionAsync();
+        await FeedEnvelopeStore.LockSubjectAsync(rival, subject, CancellationToken.None);
+
+        await using var projector = NewContext();
+        var projecting = new FeedEnvelopeStore(projector).InsertAsync(projectCard, now);
+        await Task.Delay(TimeSpan.FromSeconds(1));
+        projecting.IsCompleted.Should().BeFalse("the projector waits for whoever holds the object's lock");
+
+        rival.Posts.Add(FeedProjectionRules.ToPost(published, now));
+        await rival.SaveChangesAsync();
+        await rivalTransaction.CommitAsync();
+
+        (await projecting).Should().Be(FeedInsertOutcome.AlreadyProjected);
+        await using var check = NewContext();
+        (await check.Posts.CountAsync(post => post.subjectKind == FeedSubjectKind.PROJECT && post.subjectId == "project-race"))
+            .Should().Be(1);
+    }
+
+    private DateTime Now() => _clock.GetUtcNow().UtcDateTime;
+
+    private static long UnixSeconds(DateTime at)
+        => new DateTimeOffset(DateTime.SpecifyKind(at, DateTimeKind.Utc)).ToUnixTimeSeconds();
+
+    private async Task<string> CreateTaskAsync(string title)
+    {
+        await using var context = NewContext();
+        return Succeeded(await Tasks(context).CreateAsync(new CreateTaskDto { ProjectId = PublishedProjectId, Title = title })).Id;
+    }
+
+    private async Task SetTaskTimesAsync(string taskId, DateTime? createdAt = null, DateTime? updatedAt = null, DateTime? completedAt = null)
+    {
+        await using var context = NewContext();
+        var task = await context.ProjectTasks.SingleAsync(row => row.id == taskId);
+        task.createdAt = createdAt ?? task.createdAt;
+        task.updatedAt = updatedAt ?? task.updatedAt;
+        task.completedAt = completedAt ?? task.completedAt;
+        await context.SaveChangesAsync();
+    }
+
+    /// <summary>The one live card a person's help request becomes (Post.taskId is unique): a row as PostService writes it.</summary>
+    private async Task<string> SeedAskAsync(string taskId, PostVisibility visibility)
+    {
+        await using var context = NewContext();
+        var id = Guid.NewGuid().ToString();
+        context.Posts.Add(new Post
+        {
+            id = id,
+            authorId = Teammate,
+            projectId = PublishedProjectId,
+            taskId = taskId,
+            type = PostType.HELP_WANTED,
+            visibility = visibility,
+            content = "Need two hands on Saturday.",
+            createdAt = Now(),
+            updatedAt = Now(),
+        });
+        await context.SaveChangesAsync();
+        return id;
+    }
+
+    private async Task TouchProjectAsync(string projectId)
+    {
+        await using var context = NewContext();
+        await context.Projects.Where(row => row.id == projectId)
+            .ExecuteUpdateAsync(setters => setters.SetProperty(row => row.updatedAt, Now()));
+    }
+
+    private async Task<Post> SubjectCardAsync(FeedSubjectKind kind, string subjectId)
+    {
+        await using var context = NewContext();
+        return await context.Posts.AsNoTracking().SingleAsync(post => post.subjectKind == kind && post.subjectId == subjectId);
+    }
+
+    private async Task<List<FeedActivity>> ActivitiesOfAsync(string postId)
+    {
+        await using var context = NewContext();
+        return await context.FeedActivities.AsNoTracking().Where(row => row.postId == postId)
+            .OrderBy(row => row.occurredAt).ThenBy(row => row.sourceKey).ToListAsync();
+    }
+
+    private async Task<string> OpenOpportunityAsync()
+    {
+        await using var context = NewContext();
+        return Succeeded(await Opportunities(context).CreateAsync(new CreateOpportunityDto
+        {
+            PosterId = Founder,
+            Title = "Site carpenter",
+            Description = "Frame the south wall.",
+            Type = OpportunityType.PROJECT_ROLE,
+            ExperienceLevel = ExperienceLevel.MID,
+            ProjectId = PublishedProjectId,
+            IsOpenForApplications = false,
+        })).Id;
+    }
+
+    private async Task SetOpportunityAsync(string id, OpportunityStatus status, DateTime at)
+    {
+        await using var context = NewContext();
+        await context.Opportunities.Where(row => row.id == id).ExecuteUpdateAsync(setters => setters
+            .SetProperty(row => row.status, status)
+            .SetProperty(row => row.updatedAt, at));
+    }
+
+    private async Task SetEventAsync(string id, EventStatus status, DateTime at)
+    {
+        await using var context = NewContext();
+        await context.Events.Where(row => row.id == id).ExecuteUpdateAsync(setters => setters
+            .SetProperty(row => row.status, status)
+            .SetProperty(row => row.updatedAt, at));
+    }
+
+    private async Task AddUserAsync(
+        string id, string? name, bool verified, string? bio = null, string? image = null, DateTime? createdAt = null)
+    {
+        await using var context = NewContext();
+        var at = createdAt ?? Now();
+        context.Users.Add(new User
+        {
+            id = id,
+            email = $"{id}@example.test",
+            name = name,
+            bio = bio,
+            image = image,
+            emailVerified = verified ? at : null,
+            createdAt = at,
+            updatedAt = at,
+        });
+        await context.SaveChangesAsync();
+    }
+
+    private async Task SetUserAsync(string id, bool verified)
+    {
+        await using var context = NewContext();
+        await context.Users.Where(row => row.id == id).ExecuteUpdateAsync(setters => setters
+            .SetProperty(row => row.emailVerified, verified ? Now() : (DateTime?)null)
+            .SetProperty(row => row.updatedAt, Now()));
+    }
+
+    private async Task AddProposalAsync(string id, string projectId, ProposalStatus status)
+    {
+        await using var context = NewContext();
+        context.Proposals.Add(new Proposal
+        {
+            id = id,
+            projectId = projectId,
+            creatorId = Founder,
+            type = ProposalType.GOVERNANCE,
+            title = $"Proposal {id}",
+            description = "Should the barn have a second door?",
+            options = "[]",
+            quorum = 10,
+            threshold = 50,
+            status = status,
+            createdAt = Now(),
+            updatedAt = Now(),
+        });
+        await context.SaveChangesAsync();
+    }
+
+    private async Task SetProposalAsync(string id, ProposalStatus status)
+    {
+        await using var context = NewContext();
+        await context.Proposals.Where(row => row.id == id).ExecuteUpdateAsync(setters => setters
+            .SetProperty(row => row.status, status)
+            .SetProperty(row => row.updatedAt, Now()));
+    }
+
+    private async Task AddProductAsync(string id, string projectId)
+    {
+        await using var context = NewContext();
+        context.Products.Add(new Product
+        {
+            id = id,
+            projectId = projectId,
+            userId = Founder,
+            name = $"Barn board {id}",
+            price = 12.5m,
+            isActive = true,
+            createdAt = Now(),
+            updatedAt = Now(),
+        });
+        await context.SaveChangesAsync();
+    }
+}

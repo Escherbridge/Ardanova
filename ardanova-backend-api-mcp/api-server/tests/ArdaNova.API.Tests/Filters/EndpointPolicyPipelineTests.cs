@@ -32,7 +32,7 @@ public sealed class EndpointPolicyPipelineTests : IAsyncLifetime
     [
         typeof(AchievementsController), typeof(ActivitiesController), typeof(EventsController),
         typeof(LeaderboardsController), typeof(ProductsController), typeof(ReferralsController),
-        typeof(UserStreaksController), typeof(XPEventsController), typeof(UsersController),
+        typeof(UserStreaksController), typeof(XPEventsController), typeof(UsersController), typeof(AdminFeedController),
     ];
 
     private readonly ConcurrentBag<AwardXPDto> _awards = new();
@@ -199,6 +199,17 @@ public sealed class EndpointPolicyPipelineTests : IAsyncLifetime
         var served = await SendAsync(HttpMethod.Get, route, actor: Attacker, role: "ADMIN", adminKey: true);
         served.StatusCode.Should().Be(HttpStatusCode.OK);
         (await served.Content.ReadAsStringAsync()).Should().Contain("victim@example.test");
+    }
+
+    [Theory]
+    [InlineData("/api/admin/feed/backfill")]
+    [InlineData("/api/admin/feed/backfill-subjects")]
+    public async Task FeedBackfills_RequireTheAdminKeyAndASignedAdministrator(string route)
+    {
+        (await SendAsync(HttpMethod.Post, route)).StatusCode.Should().Be(HttpStatusCode.Unauthorized);
+        (await SendAsync(HttpMethod.Post, route, adminKey: true)).StatusCode.Should().Be(HttpStatusCode.Unauthorized, "a leaked admin key alone must not rewrite the feed");
+        (await SendAsync(HttpMethod.Post, route, actor: Attacker, role: "ADMIN")).StatusCode.Should().Be(HttpStatusCode.Forbidden);
+        (await SendAsync(HttpMethod.Post, route, actor: Attacker, adminKey: true)).StatusCode.Should().Be(HttpStatusCode.Forbidden);
     }
 
     [Theory]
