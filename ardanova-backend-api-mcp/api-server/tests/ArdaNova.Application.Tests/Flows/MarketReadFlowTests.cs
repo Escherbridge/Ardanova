@@ -29,6 +29,13 @@ public sealed class MarketReadFlowTests : IClassFixture<MarketReadFlowTests.Data
     private const string HolderThree = "user-holder-3";
     private const string HolderZero = "user-holder-zero";
 
+    // Distinctive private quote values (100 units, 2 decimals): per unit 0.7319 and 0.9461. Small values like 0.4
+    // also occur in timestamp fractions, so leak checks compare parsed JSON values, never substrings of the wire.
+    private const long OldQuoteMinorUnits = 7319;
+    private const long NewQuoteMinorUnits = 9461;
+    private const decimal OldQuotePerUnit = 0.7319m;
+    private const decimal NewQuotePerUnit = 0.9461m;
+
     private readonly Database _database;
 
     public MarketReadFlowTests(Database database)
@@ -215,13 +222,53 @@ public sealed class MarketReadFlowTests : IClassFixture<MarketReadFlowTests.Data
         }
 
         var own = (await PageAsync(HolderTwo, search: "alpha")).Items.Single().YourQuote;
-        own!.PerUnit.Should().Be(0.5m, "50.00 for 100 units");
+        own!.PerUnit.Should().Be(NewQuotePerUnit, "94.61 for 100 units");
         own.CurrencyCode.Should().Be("ARDA");
 
         var firstHoldersQuote = (await PageAsync(HolderOne, search: "alpha")).Items.Single().YourQuote;
-        firstHoldersQuote!.PerUnit.Should().Be(0.4m);
+        firstHoldersQuote!.PerUnit.Should().Be(OldQuotePerUnit);
 
-        JsonSerializer.Serialize(await PageAsync(Stranger, limit: 50)).Should().NotContain("0.5").And.NotContain("0.4");
+        foreach (var other in new string?[] { null, Stranger })
+        {
+            var everything = await PageAsync(other, limit: 50);
+            everything.Items.Should().OnlyContain(item => item.YourQuote == null);
+            AssertNoPrivateQuoteValue(JsonSerializer.Serialize(everything));
+        }
+
+        // The quote's owner sees it only on their own row, and never the other member's.
+        var ownersPage = await PageAsync(HolderTwo, limit: 50);
+        ownersPage.Items.Where(item => item.YourQuote != null).Select(item => item.Token.Symbol).Should().Equal("ALPHA");
+        ownersPage.Items.Single(item => item.Token.Symbol == "ALPHA").YourQuote!.PerUnit.Should().Be(NewQuotePerUnit);
+        JsonSerializer.Serialize(ownersPage).Should().NotContain("quote-old").And.NotContain(OldQuotePerUnit.ToString(System.Globalization.CultureInfo.InvariantCulture));
+    }
+
+    /// <summary>Fails if any JSON number equals a private quote figure or any string carries a quote id.</summary>
+    private static void AssertNoPrivateQuoteValue(string wire)
+    {
+        decimal[] privateNumbers = [OldQuotePerUnit, NewQuotePerUnit, OldQuoteMinorUnits, NewQuoteMinorUnits, OldQuoteMinorUnits / 100m, NewQuoteMinorUnits / 100m];
+        var stack = new Stack<JsonElement>();
+        stack.Push(JsonDocument.Parse(wire).RootElement);
+        while (stack.Count > 0)
+        {
+            var element = stack.Pop();
+            switch (element.ValueKind)
+            {
+                case JsonValueKind.Object:
+                    foreach (var property in element.EnumerateObject())
+                        stack.Push(property.Value);
+                    break;
+                case JsonValueKind.Array:
+                    foreach (var child in element.EnumerateArray())
+                        stack.Push(child);
+                    break;
+                case JsonValueKind.Number:
+                    privateNumbers.Should().NotContain(element.GetDecimal(), "a private quote figure is a number nobody else may receive");
+                    break;
+                case JsonValueKind.String:
+                    element.GetString().Should().NotContain("quote-", "a quote id is private");
+                    break;
+            }
+        }
     }
 
     [PostgresFact]
@@ -358,13 +405,13 @@ public sealed class MarketReadFlowTests : IClassFixture<MarketReadFlowTests.Data
         context.PayoutSaleQuotes.Add(new PayoutSaleQuote
         {
             id = "quote-old", userId = HolderOne, projectTokenConfigId = "cfg-alpha", holderClass = TokenHolderClass.CONTRIBUTOR,
-            sourceUnitAmount = 100, platformMinorUnits = 4000, usdReferenceMinorUnits = 4000, commandJson = "{}",
+            sourceUnitAmount = 100, platformMinorUnits = OldQuoteMinorUnits, usdReferenceMinorUnits = OldQuoteMinorUnits, commandJson = "{}",
             createdAt = now.AddDays(-4), expiresAt = now.AddDays(-4).AddMinutes(10),
         });
         context.PayoutSaleQuotes.Add(new PayoutSaleQuote
         {
             id = "quote-new", userId = HolderTwo, projectTokenConfigId = "cfg-alpha", holderClass = TokenHolderClass.INVESTOR,
-            sourceUnitAmount = 100, platformMinorUnits = 5000, usdReferenceMinorUnits = 5000, commandJson = "{}",
+            sourceUnitAmount = 100, platformMinorUnits = NewQuoteMinorUnits, usdReferenceMinorUnits = NewQuoteMinorUnits, commandJson = "{}",
             createdAt = now.AddHours(-6), expiresAt = now.AddHours(-6).AddMinutes(10),
         });
         await context.SaveChangesAsync();
