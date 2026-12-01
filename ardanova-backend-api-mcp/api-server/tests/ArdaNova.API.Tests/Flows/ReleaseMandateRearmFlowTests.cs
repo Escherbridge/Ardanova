@@ -145,7 +145,7 @@ public sealed class ReleaseMandateRearmFlowTests : IAsyncLifetime
         review.Status.Should().Be(HttpStatusCode.OK);
         review.Json.GetProperty("switchEnabled").GetBoolean().Should().BeFalse();
         review.Json.GetProperty("rows").GetArrayLength().Should().Be(1);
-        await AssertParkedUntouchedAsync();
+        await AssertParkedUntouchedAsync(expectedRefusedEvents: 1);
     }
 
     [PostgresFact]
@@ -197,11 +197,230 @@ public sealed class ReleaseMandateRearmFlowTests : IAsyncLifetime
         rows.Single(row => row.GetProperty("allocationId").GetString() == "alloc-4").GetProperty("readOnlyReconcile").GetBoolean().Should().BeTrue();
     }
 
-    private const string AdminRole = "ADMIN";
+    // -- audit events and the per-window cap ---------------------------------------------------------
 
-    private async Task AssertParkedUntouchedAsync()
+    [PostgresFact]
+    public async Task AnAcceptedRearm_WritesOneRearmedEvent_WithActorReasonIdsAndWindow_AndTheStateChanges()
+    {
+        var clock = new ManualClock(DateTimeOffset.UtcNow);
+        await StartAsync(switchOn: true, clock);
+        await SeedParkedAsync("alloc-1", attemptCount: 20, code: "ATTEMPTS_EXHAUSTED");
+
+        var response = await PostAsync("alloc-1", Admin, AdminRole, true,
+            new { holdId = "alloc-1-window", mandateIds = new[] { "mandate-a", "mandate-b" }, reason = "  Checked the node  " });
+
+        response.Status.Should().Be(HttpStatusCode.OK);
+        var rearm = (await EventsAsync()).Should().ContainSingle().Subject;
+        (rearm.outcome, rearm.refusalCode, rearm.actorUserId, rearm.reason, rearm.tokenAllocationId, rearm.holdId)
+            .Should().Be(("REARMED", null, Admin, "Checked the node", "alloc-1", "alloc-1-window"));
+        JsonSerializer.Deserialize<string[]>(rearm.mandateIdsJson).Should().Equal("mandate-a", "mandate-b");
+        rearm.createdAt.Should().BeCloseTo(clock.GetUtcNow().UtcDateTime, TimeSpan.FromSeconds(1));
+        await using var db = NewContext();
+        (await db.TokenAllocations.AsNoTracking().SingleAsync()).workerHoldState.Should().Be(AzoaHoldStates.Held);
+    }
+
+    [PostgresFact]
+    public async Task ARepeatRearmNamingAnAlreadyAcknowledgedId_AddsNoAcknowledgement_ButStillAddsAnEvent()
+    {
+        await StartAsync(switchOn: true);
+        await SeedParkedAsync("alloc-1", attemptCount: 20, code: "ATTEMPTS_EXHAUSTED");
+        var body = new { holdId = "alloc-1-window", mandateIds = new[] { "mandate-a" }, reason = "again" };
+
+        (await PostAsync("alloc-1", Admin, AdminRole, true, body)).Status.Should().Be(HttpStatusCode.OK);
+        await ReparkAsync("alloc-1");
+        (await PostAsync("alloc-1", Admin, AdminRole, true, body)).Status.Should().Be(HttpStatusCode.OK);
+
+        await using var db = NewContext();
+        (await db.ReleaseMandateAcknowledgements.AsNoTracking().CountAsync()).Should().Be(1);
+        (await EventsAsync()).Select(e => e.outcome).Should().Equal("REARMED", "REARMED");
+    }
+
+    [PostgresFact]
+    public async Task EveryRefusalThatReachesTheService_WritesOneRefusedEventWithItsCode_AndChangesNothingElse()
+    {
+        await StartAsync(switchOn: true);
+        await SeedParkedAsync("alloc-1", attemptCount: 20, code: "ATTEMPTS_EXHAUSTED");
+        await SeedParkedAsync("alloc-2", attemptCount: 1, code: "HOLD_NOT_RELEASABLE");
+        await SeedAcknowledgementAsync("alloc-2", "belongs-to-two");
+        await SeedHealthyAsync("alloc-3");
+
+        await PostAsync("alloc-1", Admin, AdminRole, true, new { holdId = "an-older-window", mandateIds = new[] { "m" }, reason = "why" });
+        await PostAsync("alloc-1", Admin, AdminRole, true, new { holdId = "alloc-1-window", mandateIds = new[] { "belongs-to-two" }, reason = "why" });
+        await PostAsync("alloc-3", Admin, AdminRole, true, new { holdId = "alloc-3-window", mandateIds = new[] { "m" }, reason = "why" });
+        await PostAsync("alloc-1", Admin, AdminRole, true, new { holdId = "alloc-1-window", mandateIds = Array.Empty<string>(), reason = "why" });
+        await PostAsync("alloc-1", "not-a-user", AdminRole, true, new { holdId = "alloc-1-window", mandateIds = new[] { "m" }, reason = "why" });
+
+        var events = await EventsAsync();
+        events.Select(e => (e.outcome, e.refusalCode)).Should().Equal(
+            ("REFUSED", "WINDOW_MISMATCH"), ("REFUSED", "ACKNOWLEDGED_ELSEWHERE"), ("REFUSED", "NOT_IN_REVIEW"),
+            ("REFUSED", "MANDATE_IDS_REQUIRED"), ("REFUSED", "ACKNOWLEDGER_REQUIRED"));
+        events[1].actorUserId.Should().Be(Admin);
+        events[4].actorUserId.Should().BeNull("an unknown user cannot be a foreign key");
+        JsonSerializer.Deserialize<string[]>(events[1].mandateIdsJson).Should().Equal("belongs-to-two");
+        await using var db = NewContext();
+        (await db.TokenAllocations.AsNoTracking().SingleAsync(row => row.id == "alloc-1")).workerHoldState.Should().Be(ReleaseMandateStates.NeedsReview);
+        (await db.ReleaseMandateAcknowledgements.AsNoTracking().CountAsync()).Should().Be(1, "only the seeded foreign acknowledgement");
+    }
+
+    [PostgresFact]
+    public async Task TheFourthAcceptedRearmInADay_IsRefusedWithTheCapCode_RecordedAsRefused_ThenAcceptedAgainOnceTheWindowRolls()
+    {
+        var clock = new ManualClock(DateTimeOffset.UtcNow);
+        await StartAsync(switchOn: true, clock);
+        await SeedParkedAsync("alloc-1", attemptCount: 20, code: "ATTEMPTS_EXHAUSTED");
+        var body = new { holdId = "alloc-1-window", mandateIds = new[] { "mandate-a" }, reason = "again" };
+
+        for (var count = 0; count < 3; count++)
+        {
+            (await PostAsync("alloc-1", Admin, AdminRole, true, body)).Status.Should().Be(HttpStatusCode.OK);
+            await ReparkAsync("alloc-1");
+            clock.Advance(TimeSpan.FromHours(1));
+        }
+        var fourth = await PostAsync("alloc-1", Admin, AdminRole, true, body);
+
+        fourth.Status.Should().Be(HttpStatusCode.Conflict);
+        fourth.Json.GetProperty("error").GetString().Should().Be(ReleaseMandateRearm.RearmLimitReached);
+        var events = await EventsAsync();
+        events.Select(e => e.outcome).Should().Equal("REARMED", "REARMED", "REARMED", "REFUSED");
+        events[3].refusalCode.Should().Be("REARM_LIMIT_REACHED");
+        await using (var db = NewContext())
+        {
+            (await db.TokenAllocations.AsNoTracking().SingleAsync()).workerHoldState.Should().Be(ReleaseMandateStates.NeedsReview);
+            (await db.ReleaseMandateAttempts.AsNoTracking().SingleAsync()).attemptCount.Should().Be(20);
+        }
+
+        clock.Advance(TimeSpan.FromHours(22));   // the first accepted re-arm is now 25 h old
+        (await PostAsync("alloc-1", Admin, AdminRole, true, body)).Status.Should().Be(HttpStatusCode.OK);
+    }
+
+    [PostgresFact]
+    public async Task TwoConcurrentRearmsWithOneSlotLeft_AcceptExactlyOne()
+    {
+        await StartAsync(switchOn: true);
+        await SeedParkedAsync("alloc-1", attemptCount: 20, code: "ATTEMPTS_EXHAUSTED");
+        await SeedAcceptedEventsAsync("alloc-1", 2, DateTime.UtcNow.AddHours(-1));
+        var body = new { holdId = "alloc-1-window", mandateIds = new[] { "mandate-a" }, reason = "race" };
+
+        var replies = await Task.WhenAll(PostAsync("alloc-1", Admin, AdminRole, true, body), PostAsync("alloc-1", Admin, AdminRole, true, body));
+
+        replies.Select(reply => reply.Status).Should().BeEquivalentTo(new[] { HttpStatusCode.OK, HttpStatusCode.Conflict });
+        var events = await EventsAsync();
+        events.Count(e => e.outcome == "REARMED").Should().Be(3);
+        events.Count(e => e.outcome == "REFUSED").Should().Be(1);
+    }
+
+    [PostgresFact]
+    public async Task WhenTheEventCannotBeWritten_TheRearmDoesNotHappen()
+    {
+        await StartAsync(switchOn: true);
+        await SeedParkedAsync("alloc-1", attemptCount: 20, code: "ATTEMPTS_EXHAUSTED");
+        await using (var db = NewContext())
+        {
+            await db.Database.ExecuteSqlRawAsync("""
+                CREATE FUNCTION refuse_rearm_event() RETURNS trigger AS $$ BEGIN RAISE EXCEPTION 'event write refused'; END $$ LANGUAGE plpgsql;
+                CREATE TRIGGER refuse_rearm_event BEFORE INSERT ON "ReleaseMandateRearmEvent" FOR EACH ROW EXECUTE FUNCTION refuse_rearm_event();
+                """);
+        }
+
+        var response = await PostAsync("alloc-1", Admin, AdminRole, true, new { holdId = "alloc-1-window", mandateIds = new[] { "mandate-a" }, reason = "why" });
+
+        response.Status.Should().Be(HttpStatusCode.InternalServerError);
+        await AssertParkedUntouchedAsync();
+    }
+
+    [PostgresFact]
+    public async Task OversizedDuplicateOrBlankInput_Is400AndRecordsNothing_WhileInputAtTheLimitsIsAccepted()
+    {
+        await StartAsync(switchOn: true);
+        await SeedParkedAsync("alloc-1", attemptCount: 20, code: "ATTEMPTS_EXHAUSTED");
+        string Id(int number) => number.ToString().PadLeft(200, 'x');
+        var tooMany = Enumerable.Range(0, 11).Select(Id).ToArray();
+        var atLimit = Enumerable.Range(0, 10).Select(Id).ToArray();
+
+        var replies = new[]
+        {
+            await PostAsync("alloc-1", Admin, AdminRole, true, new { holdId = "alloc-1-window", mandateIds = tooMany, reason = "why" }),
+            await PostAsync("alloc-1", Admin, AdminRole, true, new { holdId = "alloc-1-window", mandateIds = new[] { new string('y', 201) }, reason = "why" }),
+            await PostAsync("alloc-1", Admin, AdminRole, true, new { holdId = "alloc-1-window", mandateIds = new[] { "a", " a " }, reason = "why" }),
+            await PostAsync("alloc-1", Admin, AdminRole, true, new { holdId = "alloc-1-window", mandateIds = new[] { "a", " " }, reason = "why" }),
+            await PostAsync("alloc-1", Admin, AdminRole, true, new { holdId = "alloc-1-window", mandateIds = new[] { "a" }, reason = new string('r', 501) }),
+        };
+
+        replies.Select(reply => reply.Status).Should().OnlyContain(status => status == HttpStatusCode.BadRequest);
+        await AssertParkedUntouchedAsync();
+        (await PostAsync("alloc-1", Admin, AdminRole, true,
+            new { holdId = "alloc-1-window", mandateIds = atLimit, reason = new string('r', 500) })).Status.Should().Be(HttpStatusCode.OK);
+    }
+
+    [PostgresFact]
+    public async Task TheReviewRead_ShowsAcceptedRearmsInTheLastDay_AndTheLastOnesActorTimeAndReason()
+    {
+        var clock = new ManualClock(DateTimeOffset.UtcNow);
+        await StartAsync(switchOn: true, clock);
+        await SeedParkedAsync("alloc-1", attemptCount: 20, code: "ATTEMPTS_EXHAUSTED");
+        await SeedParkedAsync("alloc-2", attemptCount: 1, code: "HOLD_NOT_RELEASABLE");
+        await PostAsync("alloc-1", Admin, AdminRole, true, new { holdId = "alloc-1-window", mandateIds = new[] { "a" }, reason = "first" });
+        await ReparkAsync("alloc-1");
+        clock.Advance(TimeSpan.FromHours(2));
+        await PostAsync("alloc-1", Admin, AdminRole, true, new { holdId = "alloc-1-window", mandateIds = new[] { "a" }, reason = "second" });
+        await ReparkAsync("alloc-1");
+        await PostAsync("alloc-2", Admin, AdminRole, true, new { holdId = "an-older-window", mandateIds = new[] { "b" }, reason = "refused is not counted" });
+
+        var review = await GetAsync("/review", Admin, AdminRole, true);
+
+        var rows = review.Json.GetProperty("rows").EnumerateArray().ToDictionary(row => row.GetProperty("allocationId").GetString()!);
+        rows["alloc-1"].GetProperty("rearmsLast24Hours").GetInt32().Should().Be(2);
+        var last = rows["alloc-1"].GetProperty("lastRearm");
+        (last.GetProperty("actorUserId").GetString(), last.GetProperty("reason").GetString()).Should().Be((Admin, "second"));
+        last.GetProperty("at").GetDateTimeOffset().Should().BeCloseTo(clock.GetUtcNow(), TimeSpan.FromSeconds(1));
+        rows["alloc-2"].GetProperty("rearmsLast24Hours").GetInt32().Should().Be(0);
+        rows["alloc-2"].GetProperty("lastRearm").ValueKind.Should().Be(JsonValueKind.Null);
+        clock.Advance(TimeSpan.FromHours(23));
+        var later = await GetAsync("/review", Admin, AdminRole, true);
+        later.Json.GetProperty("rows").EnumerateArray().Single(row => row.GetProperty("allocationId").GetString() == "alloc-1")
+            .GetProperty("rearmsLast24Hours").GetInt32().Should().Be(1, "only the second is inside the last 24 hours");
+    }
+
+    private async Task<List<ReleaseMandateRearmEvent>> EventsAsync()
     {
         await using var db = NewContext();
+        return await db.ReleaseMandateRearmEvents.AsNoTracking().OrderBy(e => e.createdAt).ThenBy(e => e.id).ToListAsync();
+    }
+
+    private async Task ReparkAsync(string id)
+    {
+        await using var db = NewContext();
+        await db.TokenAllocations.Where(row => row.id == id).ExecuteUpdateAsync(set => set.SetProperty(row => row.workerHoldState, ReleaseMandateStates.NeedsReview));
+        await db.ReleaseMandateAttempts.Where(row => row.tokenAllocationId == id)
+            .ExecuteUpdateAsync(set => set.SetProperty(row => row.state, ReleaseMandateAttemptState.NEEDS_REVIEW).SetProperty(row => row.attemptCount, 20));
+    }
+
+    private async Task SeedAcceptedEventsAsync(string allocationId, int count, DateTime at)
+    {
+        await using var db = NewContext();
+        for (var index = 0; index < count; index++)
+            db.ReleaseMandateRearmEvents.Add(new ReleaseMandateRearmEvent
+            {
+                id = $"seeded-{allocationId}-{index}", tokenAllocationId = allocationId, holdId = allocationId + "-window", actorUserId = Admin,
+                reason = "seeded", mandateIdsJson = "[]", outcome = "REARMED", createdAt = at.AddMinutes(index),
+            });
+        await db.SaveChangesAsync();
+    }
+
+    private sealed class ManualClock(DateTimeOffset start) : TimeProvider
+    {
+        private DateTimeOffset _now = start;
+        public override DateTimeOffset GetUtcNow() => _now;
+        public void Advance(TimeSpan by) => _now += by;
+    }
+
+    private const string AdminRole = "ADMIN";
+
+    private async Task AssertParkedUntouchedAsync(int expectedRefusedEvents = 0)
+    {
+        await using var db = NewContext();
+        (await db.ReleaseMandateRearmEvents.AsNoTracking().CountAsync()).Should().Be(expectedRefusedEvents);
+        (await db.ReleaseMandateRearmEvents.AsNoTracking().CountAsync(e => e.outcome == "REARMED")).Should().Be(0);
         (await db.ReleaseMandateAcknowledgements.AsNoTracking().CountAsync()).Should().Be(0);
         (await db.TokenAllocations.AsNoTracking().SingleAsync()).workerHoldState.Should().Be(ReleaseMandateStates.NeedsReview);
         var attempt = await db.ReleaseMandateAttempts.AsNoTracking().SingleAsync();
@@ -263,7 +482,7 @@ public sealed class ReleaseMandateRearmFlowTests : IAsyncLifetime
 
     // -- host and requests -------------------------------------------------------------------------
 
-    private async Task StartAsync(bool switchOn)
+    private async Task StartAsync(bool switchOn, TimeProvider? clock = null, ReleaseMandateLimits? limits = null)
     {
         var builder = WebApplication.CreateBuilder(new WebApplicationOptions { EnvironmentName = "Testing" });
         builder.WebHost.UseUrls("http://127.0.0.1:0");
@@ -278,7 +497,8 @@ public sealed class ReleaseMandateRearmFlowTests : IAsyncLifetime
         builder.Services.AddScoped<IReleaseMandateStore>(provider
             => new EfReleaseMandateStore(provider.GetRequiredService<ArdaNovaDbContext>(), Options.Create(new AzoaSettings())));
         builder.Services.AddScoped<IReleaseMandateService>(provider => new ReleaseMandateService(new ReleaseMandateSwitch(switchOn),
-            provider.GetRequiredService<IReleaseMandateStore>(), [], NullLogger<ReleaseMandateService>.Instance, ReleaseMandateLimits.Default));
+            provider.GetRequiredService<IReleaseMandateStore>(), [], NullLogger<ReleaseMandateService>.Instance, clock ?? TimeProvider.System, 50, 200,
+            limits ?? ReleaseMandateLimits.Default));
         builder.Services.AddControllers(options => options.AddArdaNovaEndpointPolicies())
             .ConfigureApplicationPartManager(manager =>
             {

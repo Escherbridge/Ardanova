@@ -27,10 +27,17 @@ public interface IReleaseMandateService
 /// <summary>The review read: the switch as the worker sees it, and the rows needing attention.</summary>
 public sealed record ReleaseMandateReview(bool SwitchEnabled, IReadOnlyList<ReleaseMandateReviewRow> Rows);
 
-/// <summary>One window needing attention; <see cref="Message"/> is the operator text the sweep recorded.</summary>
+/// <summary>
+/// One window needing attention; <see cref="Message"/> is the operator text the sweep recorded.
+/// <see cref="RearmsLast24Hours"/> counts accepted re-arms in the 24 hours before the read; <see cref="LastRearm"/> is the latest accepted one.
+/// </summary>
 public sealed record ReleaseMandateReviewRow(
     string AllocationId, string HoldId, string AttemptState, string? MirrorState, int AttemptCount, string? Code, string? Message,
-    string? MandateId, DateTimeOffset? NextAttemptAt, DateTimeOffset UpdatedAt, bool ReadOnlyReconcile);
+    string? MandateId, DateTimeOffset? NextAttemptAt, DateTimeOffset UpdatedAt, bool ReadOnlyReconcile,
+    int RearmsLast24Hours = 0, ReleaseMandateLastRearm? LastRearm = null);
+
+/// <summary>Who last re-armed a window, when, and why.</summary>
+public sealed record ReleaseMandateLastRearm(string? ActorUserId, DateTimeOffset At, string? Reason);
 
 /// <summary>Re-arm answer: done (with the state the window is now in), or refused with the reason.</summary>
 public sealed record ReleaseMandateRearm(bool Rearmed, string? Refusal, string? MirrorState = null, string? AttemptState = null)
@@ -42,6 +49,41 @@ public sealed record ReleaseMandateRearm(bool Rearmed, string? Refusal, string? 
     public const string AcknowledgerRequired = "Acknowledging a revoked or cancelled mandate needs the user who acknowledged it.";
     public const string SwitchedOff = "Release mandates are switched off.";
     public const string NotInReview = "The window is not in review.";
+    public const string RearmLimitReached = "This window has already been re-armed the maximum number of times in the last 24 hours.";
+    public const string InputOutOfBounds = "A re-arm takes 1-10 distinct mandate ids of at most 200 characters and a reason of at most 500 characters.";
+
+    public const int MaximumMandateIds = 10;
+    public const int MaximumMandateIdLength = 200;
+    public const int MaximumReasonLength = 500;
+
+    /// <summary>The request-shape error, or null when the ids and reason are within bounds. An empty id list is the service's MandateIdsRequired.</summary>
+    public static string? InputError(IReadOnlyCollection<string>? mandateIds, string? reason)
+    {
+        if (reason is { } text && text.Trim().Length > MaximumReasonLength)
+            return InputOutOfBounds;
+        if (mandateIds is null)
+            return null;
+        if (mandateIds.Count > MaximumMandateIds
+            || mandateIds.Any(id => string.IsNullOrWhiteSpace(id) || id.Trim().Length > MaximumMandateIdLength)
+            || mandateIds.Select(id => id.Trim()).Distinct(StringComparer.Ordinal).Count() != mandateIds.Count)
+            return InputOutOfBounds;
+        return null;
+    }
+
+    /// <summary>The stable code stored in <c>ReleaseMandateRearmEvent.refusalCode</c>; never the prose.</summary>
+    public static string CodeFor(string? refusal) => refusal switch
+    {
+        WindowMismatch => "WINDOW_MISMATCH",
+        ReasonRequired => "REASON_REQUIRED",
+        MandateIdsRequired => "MANDATE_IDS_REQUIRED",
+        AcknowledgedElsewhere => "ACKNOWLEDGED_ELSEWHERE",
+        AcknowledgerRequired => "ACKNOWLEDGER_REQUIRED",
+        SwitchedOff => "SWITCHED_OFF",
+        NotInReview => "NOT_IN_REVIEW",
+        RearmLimitReached => "REARM_LIMIT_REACHED",
+        InputOutOfBounds => "INPUT_OUT_OF_BOUNDS",
+        _ => "REFUSED",
+    };
 }
 
 /// <summary>The release-mandate switch, read once at boot. Anything but a literal true is off.</summary>
@@ -88,11 +130,12 @@ public static class ReleaseMandateStates
 }
 
 /// <summary>Per-sweep ceilings on retries, outbound node calls and how long a started release may run.</summary>
-public sealed record ReleaseMandateLimits(int MaximumAttempts, int MaximumNodeCallsPerSweep, int OperationInFlightHours, TimeSpan? LeaseOverride = null)
+public sealed record ReleaseMandateLimits(int MaximumAttempts, int MaximumNodeCallsPerSweep, int OperationInFlightHours, TimeSpan? LeaseOverride = null,
+    int MaximumRearmsPer24Hours = 3)
 {
     public const string Section = "Azoa:ReleaseMandates";
 
-    /// <summary>Conservative defaults: 20 attempts per window, 60 node calls per sweep, 24 hours for a started release.</summary>
+    /// <summary>Conservative defaults: 20 attempts per window, 60 node calls per sweep, 24 hours for a started release, 3 accepted re-arms per window per 24 hours.</summary>
     public static readonly ReleaseMandateLimits Default = new(20, 60, 24);
 
     public static ReleaseMandateLimits FromConfiguration(IConfiguration configuration)
@@ -100,7 +143,7 @@ public sealed record ReleaseMandateLimits(int MaximumAttempts, int MaximumNodeCa
         ArgumentNullException.ThrowIfNull(configuration);
         int Read(string key, int fallback) => int.TryParse(configuration[$"{Section}:{key}"], out var value) && value > 0 ? value : fallback;
         return new(Read("MaximumAttempts", Default.MaximumAttempts), Read("MaximumNodeCallsPerSweep", Default.MaximumNodeCallsPerSweep),
-            Read("OperationInFlightHours", Default.OperationInFlightHours));
+            Read("OperationInFlightHours", Default.OperationInFlightHours), null, Read("MaximumRearmsPer24Hours", Default.MaximumRearmsPer24Hours));
     }
 }
 
@@ -218,12 +261,20 @@ public interface IReleaseMandateStore
     Task<bool> CompleteAsync(string allocationId, string attemptId, DateTime leaseToken, string expectedState, string? nextState,
         DateTimeOffset now, bool synced, ReleaseMandateAttemptResult result, CancellationToken ct = default);
 
-    /// <summary>Operator re-arm under the row lock: records acknowledgements, resets the current window's attempt, returns the mirror to Held.</summary>
+    /// <summary>
+    /// Operator re-arm under the row lock: records acknowledgements, resets the current window's attempt, returns the mirror to Held.
+    /// Writes one <c>ReleaseMandateRearmEvent</c> whatever the outcome: in the same transaction as the reset when accepted, alone when refused.
+    /// Refuses once <paramref name="maximumRearmsPer24Hours"/> accepted re-arms exist for the window in the 24 hours before <paramref name="now"/>.
+    /// </summary>
     Task<ReleaseMandateRearm> RearmAsync(string allocationId, IReadOnlyCollection<string> acknowledgedMandateIds,
-        string acknowledgedByUserId, string reason, DateTimeOffset now, string? windowHoldId = null, CancellationToken ct = default);
+        string? acknowledgedByUserId, string? reason, DateTimeOffset now, int maximumRearmsPer24Hours, string? windowHoldId = null, CancellationToken ct = default);
+
+    /// <summary>Records a re-arm the service refused before the store (switch off, bad input): one refused event, nothing else changes.</summary>
+    Task RecordRearmRefusalAsync(string allocationId, IReadOnlyCollection<string>? mandateIds, string? actorUserId, string? reason,
+        string? windowHoldId, string refusal, DateTimeOffset now, CancellationToken ct = default);
 
     /// <summary>Current-window attempts in review, or past <paramref name="maximumAttempts"/> and still open (read-only reconcile). Oldest first.</summary>
-    Task<IReadOnlyList<ReleaseMandateReviewRow>> ListReviewAsync(int maximumAttempts, int limit, CancellationToken ct = default);
+    Task<IReadOnlyList<ReleaseMandateReviewRow>> ListReviewAsync(int maximumAttempts, int limit, DateTimeOffset now, CancellationToken ct = default);
 }
 
 /// <summary>A held claim: the state it was taken from, the state it now holds, and the order it carries.</summary>

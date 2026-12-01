@@ -993,10 +993,27 @@ Routes (`AdminReleaseMandatesController`, `api/admin/release-mandates`): both ne
 (`AdminApiKey` + `ActorAdministrator`, the `Users.GetAll` pairing). `POST {allocationId}/rearm` takes `holdId`,
 `mandateIds`, `reason`; the acknowledging user is the verified actor, never a body field. Answers 200 with the state after
 (`state` = mirror, `attemptState`), 403 switch off, 409 not in review / id acknowledged elsewhere / stale window, 400
-missing reason, ids or window. `GET review` lists current-window attempts in `NEEDS_REVIEW` and capped rows still reading
-the node (`readOnlyReconcile`), with code and operator message, plus `switchEnabled`; it reads with the switch off. Only
+missing reason, ids or window, and on input out of bounds (see below). `GET review` lists current-window attempts in `NEEDS_REVIEW` and capped rows still reading
+the node (`readOnlyReconcile`), with code and operator message, plus `switchEnabled`; it reads with the switch off. Each row also carries
+`rearmsLast24Hours` (accepted re-arms of that window in the 24 hours before the read) and `lastRearm` (actor, time, reason of the latest accepted one),
+read for the whole page in two grouped queries. Only
 `NEEDS_REVIEW` rows can be re-armed: a capped row in read-only reconcile resolves itself (adopts a mandate, or reviews
 once the request expires) and is then re-armable. No UI: no admin page lists money review items today.
+
+**Audit event, cap and bounds.** Every re-arm request that reaches the service writes exactly one append-only
+`ReleaseMandateRearmEvent` (outcome `REARMED` or `REFUSED`, stable `refusalCode` from `ReleaseMandateRearm.CodeFor`, actor, reason, window,
+`mandateIdsJson` set explicitly as a JSON array, time from the injected clock like the rest of the re-arm). Refusals the store decides
+(not in review, window mismatch, unknown acknowledger, cap, id acknowledged elsewhere) are written by `EfReleaseMandateStore.RearmAsync` and
+committed alone; the accepted event is saved with the acknowledgements and committed in the SAME transaction as the attempt and mirror reset, so there is
+no re-arm without its event and a failing event insert rolls the re-arm back (500). Refusals decided before the store (switch off, bad input, blank
+reason or ids) go through `RecordRearmRefusalAsync`. The actor id is stored only when it is a known `User` (the column is a foreign key). A request
+refused by the controller itself (non-admin, no actor, missing window or reason, ids or reason out of bounds) never reaches the service, so no event.
+The cap is `Azoa:ReleaseMandates:MaximumRearmsPer24Hours` (default 3): accepted events for the same (allocation, hold) newer than
+24 hours before the request, counted after the allocation row `FOR UPDATE` lock and in the same transaction as the new event; over the cap is
+`REARM_LIMIT_REACHED`, HTTP 409. The state check already makes a second concurrent re-arm of a window refuse (the first moves it out of review), so the
+lock is what keeps count-then-insert atomic even if that ever changes. Bounds (`ReleaseMandateRearm.InputError`, enforced in the controller and again in the service):
+at most 10 mandate ids, each 1-200 characters after trimming, no duplicates; reason at most 500 characters (the column is unbounded `text`, so 500 is
+the product limit).
 
 ### Not built, and why
 
@@ -1018,7 +1035,7 @@ once the request expires) and is then re-armable. No UI: no admin page lists mon
 3. Configuration: `Azoa:ReleaseMandates:NativeCurrency`, `NativeDecimals`, and non-zero cost caps
    (`MaximumNetworkFeeBaseUnits` and the others default to 0, which refuses any fee), plus the ceilings above if the
    defaults do not fit.
-4. Done: the admin re-arm route and review read above.
+4. Done: the admin re-arm route and review read above, with an audit event for every request, a per-window cap of re-arms per 24 hours and bounded input.
 5. The switch is not shown in a switches view: none exists (`AdminMoneySwitches` is constants only; no client page). The
    review read reports `switchEnabled`. Build a view for all money switches together when one is wanted.
 
