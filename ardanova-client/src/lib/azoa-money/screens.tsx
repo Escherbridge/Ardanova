@@ -12,6 +12,7 @@ import {
   WithdrawForm,
   useCustodialAccount,
 } from "azoa-sdk/react";
+import { MutationErrorNotice } from "~/components/ui/query-error-state";
 import { api } from "~/trpc/react";
 import { normalizeInternalReturnTo } from "~/lib/auth-navigation";
 import { ArdaMoneyProvider } from "./provider";
@@ -30,7 +31,7 @@ function PageFrame({
   children: ReactNode;
 }) {
   return (
-    <main className="mx-auto max-w-3xl space-y-6 p-4 md:p-8">
+    <div className="mx-auto max-w-3xl space-y-6 py-6">
       <Link
         className="inline-flex min-h-11 items-center text-sm underline"
         href="/portfolio"
@@ -39,7 +40,7 @@ function PageFrame({
       </Link>
       <h1 className="font-mono text-2xl font-semibold">{title}</h1>
       {children}
-    </main>
+    </div>
   );
 }
 
@@ -167,15 +168,15 @@ export function WithdrawScreen({
             </section>
           ) : holdings.error ? (
             !salesOnly ? (
-              <p role="status" className="text-muted-foreground text-sm">
+              <ardaMoneySlots.Alert tone="info">
                 Project unit sales are temporarily unavailable; cash withdrawals
                 above remain active.
-              </p>
+              </ardaMoneySlots.Alert>
             ) : (
-              <p role="alert">
+              <ardaMoneySlots.Alert tone="error">
                 Project holdings could not be loaded. This does not mean you
                 have none.
-              </p>
+              </ardaMoneySlots.Alert>
             )
           ) : holdings.isLoading ? (
             <p role="status">Loading project holdings.</p>
@@ -210,17 +211,18 @@ function VerificationSteps() {
   return (
     <>
       {account.gate === "ready" ? (
-        <p role="status">Your account is ready.</p>
+        <ardaMoneySlots.Alert tone="success">
+          Your account is ready.
+        </ardaMoneySlots.Alert>
       ) : account.gate === "revoked" ? null : (
         <KycStep />
       )}
       {expectedSubject ? (
         <div className="space-y-2">
-          {startIdentomat.error ? (
-            <p role="alert" className="text-destructive text-sm">
-              {startIdentomat.error.message}
-            </p>
-          ) : null}
+          <MutationErrorNotice
+            error={startIdentomat.error}
+            action="start verification"
+          />
           <IdentomatVerificationRide
             session={identomat.data ?? null}
             onStartVerification={async () => {
