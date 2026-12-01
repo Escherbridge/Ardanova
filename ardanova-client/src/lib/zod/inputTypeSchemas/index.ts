@@ -121,6 +121,8 @@ export { ReleaseMandateAcknowledgementScalarFieldEnumSchema } from './ReleaseMan
 export { ReleaseMandateRearmEventScalarFieldEnumSchema } from './ReleaseMandateRearmEventScalarFieldEnumSchema';
 export { ReleaseTermsAcknowledgementScalarFieldEnumSchema } from './ReleaseTermsAcknowledgementScalarFieldEnumSchema';
 export { AccountHandoffAttemptScalarFieldEnumSchema } from './AccountHandoffAttemptScalarFieldEnumSchema';
+export { TagScalarFieldEnumSchema } from './TagScalarFieldEnumSchema';
+export { ProjectTagScalarFieldEnumSchema } from './ProjectTagScalarFieldEnumSchema';
 export { SortOrderSchema } from './SortOrderSchema';
 export { NullableJsonNullValueInputSchema } from './NullableJsonNullValueInputSchema';
 export { JsonNullValueInputSchema } from './JsonNullValueInputSchema';

@@ -37,6 +37,21 @@ two drift. A code it has no entry for is humanized (`PHYSICAL_BUILD` ->
 "Physical build"); a person's free-text category is shown as typed. Labels are
 plain English with no product hype.
 
+## Tag metadata
+
+`taxonomy/tag-reference.ts` mirrors the `Tag` rows seeded by
+`prisma/migrations/20261204120000_tag_metadata_and_industry_categories`
+(`tag-reference.test.ts` fails if the two drift). A tag gives a hashtag or a
+project tag a label, a kind (`INDUSTRY`, `SKILL`, `TOPIC`, `IMPACT_AREA`), an
+optional parent industry and a palette colour token. It adds meaning and never
+gates: a slug with no row keeps working as a plain string everywhere, and
+`tag.resolve` simply omits it. `Tag` is separate from `TaxonomyTerm` on purpose:
+the backend reads every active `TaxonomyTerm` into an enum-typed list, so a new
+`TaxonomyKind` label would break the running backend, while the backend does not
+read `Tag` at all. An `INDUSTRY` tag names the `Project.categories` code it
+groups in `sectorCode`; `ProjectTag` is the join that lets a project be grouped
+by industry or filtered by topic.
+
 ## AZOA workflow statuses
 
 Use the SDK's `isAwaiting` helper for parked workflow runs, then add `Pending`
@@ -59,7 +74,7 @@ translation:
   `components/credentials/credential-card.tsx` and
   `app/credentials/[id]/page.tsx` so the two cannot drift.
 
-Each translator carries a test that asserts the forbidden words over *every*
+Each translator carries a test that asserts the forbidden words over _every_
 string it can return, not over a sampled few — see the "the words a non-crypto
 member/sponsor is shown" blocks in the sibling `*.test.ts` files. Copy that a
 translator returns is the only copy allowed to describe an economic fact.

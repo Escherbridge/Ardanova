@@ -42,6 +42,15 @@ public class ProjectDeletionFlowTests
     }
 
     [Fact]
+    public void TheCascadingChildren_AreExactlyTheCascadeForeignKeysToProjectInTheMigrations()
+    {
+        var fromCode = ProjectDeletionBlockers.CascadingDependents.Select(kind => $"{kind}.projectId");
+
+        fromCode.Should().BeEquivalentTo(ForeignKeysToProjectInMigrations("CASCADE"),
+            "a child the guard skips must be one the database deletes with its project, and no other");
+    }
+
+    [Fact]
     public void EveryBlockingKind_HasAPlainLanguageLabel()
         => Dependents.Select(d => d.Kind).Should().OnlyContain(kind => ProjectDeletionBlockerLabels.Labels.ContainsKey(kind));
 
@@ -78,7 +87,9 @@ public class ProjectDeletionFlowTests
         return context.Model;
     }
 
-    private static IEnumerable<string> RestrictForeignKeysToProjectInMigrations()
+    private static IEnumerable<string> RestrictForeignKeysToProjectInMigrations() => ForeignKeysToProjectInMigrations("RESTRICT");
+
+    private static IEnumerable<string> ForeignKeysToProjectInMigrations(string onDelete)
     {
         var directory = new DirectoryInfo(AppContext.BaseDirectory);
         while (directory is not null && !Directory.Exists(Path.Combine(directory.FullName, "ardanova-client", "prisma", "migrations")))
@@ -86,13 +97,13 @@ public class ProjectDeletionFlowTests
         directory.Should().NotBeNull("the test reads the Prisma migrations as the database's source of truth");
 
         var constraint = new Regex(
-            "ALTER TABLE \"(?<table>\\w+)\" ADD CONSTRAINT \"(?<name>\\w+)\" FOREIGN KEY \\(\"(?<column>\\w+)\"\\) REFERENCES \"Project\"\\(\"id\"\\) ON DELETE (?<action>[A-Z ]+?) ON UPDATE");
+            "ALTER TABLE \"(?<table>\\w+)\" ADD CONSTRAINT \"(?<name>\\w+)\"\\s+FOREIGN KEY \\(\"(?<column>\\w+)\"\\) REFERENCES \"Project\"\\(\"id\"\\) ON DELETE (?<action>[A-Z ]+?) ON UPDATE");
         var latest = new Dictionary<string, (string Column, string Action)>();
         foreach (var file in Directory.GetFiles(Path.Combine(directory!.FullName, "ardanova-client", "prisma", "migrations"), "migration.sql", SearchOption.AllDirectories).Order(StringComparer.Ordinal))
             foreach (System.Text.RegularExpressions.Match match in constraint.Matches(File.ReadAllText(file)))
                 latest[match.Groups["name"].Value] = ($"{match.Groups["table"].Value}.{match.Groups["column"].Value}", match.Groups["action"].Value);
 
-        return latest.Values.Where(fk => fk.Action == "RESTRICT").Select(fk => fk.Column).ToList();
+        return latest.Values.Where(fk => fk.Action == onDelete).Select(fk => fk.Column).ToList();
     }
 
     /// <summary>Rows that reference a project, by entity kind: the in-memory counterpart of the EXISTS probe.</summary>

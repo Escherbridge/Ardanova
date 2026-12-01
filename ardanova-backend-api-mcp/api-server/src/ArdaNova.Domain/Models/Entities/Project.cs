@@ -206,4 +206,6 @@ public partial class Project
 
     public virtual ICollection<EquityOrRedemptionRightPolicy> EquityOrRedemptionRightPolicies { get; set; } = new List<EquityOrRedemptionRightPolicy>();
 
+    public virtual ICollection<ProjectTag> ProjectTags { get; set; } = new List<ProjectTag>();
+
 }
