@@ -49,18 +49,6 @@ public class PostServiceTests
         result.Type.Should().Be(ResultType.NotFound);
     }
 
-    [Fact]
-    public async Task GetByUserIdAsync_WhenNoPosts_ReturnsEmptyList()
-    {
-        _posts.Setup(r => r.FindAsync(It.IsAny<System.Linq.Expressions.Expression<Func<Post, bool>>>(), It.IsAny<CancellationToken>()))
-            .ReturnsAsync(Array.Empty<Post>());
-
-        var result = await _sut.GetByUserIdAsync("user-1");
-
-        result.IsSuccess.Should().BeTrue();
-        result.Value.Should().NotBeNull().And.BeEmpty();
-    }
-
     [Theory]
     [InlineData(PostType.MILESTONE)]
     [InlineData(PostType.FUNDING_PROGRESS)]

@@ -41,7 +41,7 @@ for whom). Retain is never narrower than Enter, and never wider on privacy.
 | OpportunityComment (root only) | DISCUSSION                                          | PUBLIC                                                                          | writer                               | created, opportunity not DRAFT          | deleted / opportunity re-drafted          |
 | Event                          | EVENT_SCHEDULED                                     | the event's own: PUBLIC / PROJECT_MEMBERS / GUILD_MEMBERS                       | organizer                            | SCHEDULED or LIVE, not INVITE_ONLY      | deleted / DRAFT / CANCELLED / INVITE_ONLY |
 
-Proposals and products are excluded for MVP.
+Proposals and products are excluded for MVP. (Superseded by §S2 + S1 at the end: milestone, funding and member rows now fold into their parent's card, and proposals, products and members are carded.)
 
 "Leaves when" splits in two since Phase 2 (Â§Retraction): a source that is **deleted** loses its card (hard
 delete, with its engagement); a source that still exists but stops earning one (DRAFT, CANCELLED, INVITE_ONLY,
@@ -408,3 +408,188 @@ ask already notifies nobody. Proof: `FeedReadFlowTests.TheAsker_IsNotOfferedTheP
   show distinct sharers or dedupe `ShareAsync` per (post, person, destination).
 - **Tag scope with a sector match** ORs a join condition with the GIN containment, so Postgres cannot use the index
   alone. Trigger: tag-scope latency in the logs; then denormalise the project's sectors onto envelopes' hashtags.
+
+## S2 + S1: one card per object (projector folding, activity, subject backfill)
+
+Supersedes §Mapping wherever they differ: a milestone, a funding mark and a joined member are no longer cards, a task
+is a card from the day it exists, and proposals, products and members are carded. Ranking and reads are the S4 lane's;
+this section is what the projector WRITES.
+
+### Identity
+
+A card is identified by `(subjectKind, subjectId)`. The five kinds that already had a source type keep it as a second
+key (PROJECT, TASK = `PROJECT_TASK`, GUILD, OPPORTUNITY, EVENT), so a legacy card is found by either. **MEMBER, PROPOSAL
+and PRODUCT have no `FeedSourceType`** (a new value is a Postgres enum migration, and none ships here): their cards have
+`sourceType`/`sourceId` NULL and are found by subject only. Everywhere the store used to guard on `sourceType != null`
+("never touch a person's post") it now guards on `FeedProjectionRules.IsProjectorCard` = `sourceType != null OR
+subjectKind NOT IN (NULL, NOTE)`. Updates, guild updates and root comments stay `NOTE` cards (`subjectKind = NOTE`,
+no `subjectId`) pointing at their project/guild through the usual targets.
+
+Until the partial unique index ships, one-card-per-object is enforced in `FeedEnvelopeStore` (`.Activity.cs`): insert,
+fold, adopt and backfill all run in one transaction under
+`pg_advisory_xact_lock(hashtextextended('feed-subject:KIND:ID', 0))` (`FeedEnvelopeStore.SubjectLockText`; the publish lane
+takes the same lock), look the subject up, then write. The projector's runner lock is a different, session-level lock; the
+subject lock is what keeps the projector, the publish lane, the backfill and a second instance from creating two cards.
+
+### States and what moves them
+
+| kind        | own state (`activityState`)                                                                                                         | events folded onto the card (`FeedActivity.kind`)                                                                                          |
+| ----------- | ----------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
+| PROJECT     | `PUBLISHED` (fixed)                                                                                                                 | `MILESTONE` (`MILESTONE_COMPLETED`), `FUNDING` (`FUNDING_25/50/75/100`, highest mark only), `MEMBER_JOINED` (every member but the founder) |
+| GUILD       | `FOUNDED` (fixed)                                                                                                                   | `MEMBER_JOINED` (not the owner), `PROJECT_ADDED` (a published project with `assignedGuildId`)                                              |
+| TASK        | `OPEN`, `CLAIMED` (assignee or IN_PROGRESS), `IN_REVIEW`, `COMPLETED`, `REOPENED` (COMPLETED to OPEN, once; it then counts as open) | `HELP_REQUESTED` (no state change)                                                                                                         |
+| OPPORTUNITY | `OPEN` (OPEN/IN_REVIEW), `FILLED`, `CLOSED` (CLOSED/CANCELLED); DRAFT has no card                                                   | -                                                                                                                                          |
+| EVENT       | `SCHEDULED`, `LIVE`, `ENDED`; DRAFT, CANCELLED, INVITE_ONLY retract                                                                 | -                                                                                                                                          |
+| PROPOSAL    | `OPENED` (ACTIVE), `PASSED`, `REJECTED`, `EXECUTED`, `EXPIRED`; DRAFT/CANCELLED have no card                                        | -                                                                                                                                          |
+| PRODUCT     | `LISTED`, `UNLISTED`                                                                                                                | `UPDATED` (an edit after the first minute; no state change)                                                                                |
+| MEMBER      | `JOINED`                                                                                                                            | -                                                                                                                                          |
+
+`TASK` cards keep `PostType.TASK_COMPLETED` (no enum value may be added): read `subjectKind` and `activityState`, never the
+type, to know what a task card says. A project's and a guild's own state never moves, so the cycle does not compare it
+(what their card's state shows later is the newest folded event).
+
+A cycle compares each source with its card (`PlanSourcesAsync`, `Plan.Judge`, `KeepSubjectCurrent`): no state yet means
+**adopt** (a card written before subjects: subject, state, snapshot, `lastActivityAt = coalesce(.., createdAt)`; no activity,
+because its history is unknown); a changed state is a `STATE` activity; a changed title or number is a fresh `snapshot` (the
+store keeps the `state` key). The sweep does the same for every card.
+
+### Activity, keys, bumping
+
+`sourceKey = {SUBJECT}:{id}:{state}[:{discriminator}]`, unique and deterministic:
+
+- own state changes: the discriminator is the event's unix second (`FeedActivityKeys.State`), so claim, reopen, claim again are three rows;
+- folded history: the source row id (`PROJECT:p:MILESTONE_COMPLETED:{milestoneId}`, `PROJECT:p:MEMBER_JOINED:{projectMemberId}`,
+  `GUILD:g:PROJECT_ADDED:{projectId}`, `TASK:t:HELP_REQUESTED:{helpPostId}`), or nothing for a funding mark (`PROJECT:p:FUNDING_50`).
+
+The legacy backfill uses the same keys, so the projector and the backfill fold one event once, in either order
+(`TheBackfillAndTheProjector_FoldTheSameEventOnce`).
+
+`ApplyActivityAsync` (one transaction, subject lock): no card is `NoCard` (deferred, retried while the source is in the window);
+an existing `sourceKey`, or a state-guarded write for a state the card already shows, is `AlreadyApplied`; otherwise it inserts
+the row, `activityCount++`, sets the state (and the snapshot's `state`), re-credits the author when the write says so (finished
+work credits whoever did it) and advances `lastActivityAt` **only if the event is at least `Feed:BumpCooldown` after the last bump
+(default 6 h; a TimeSpan such as `06:00:00`, or whole hours), and never backwards** (`FeedBump.Next`). The time compared is the
+EVENT's time, clamped to now, not the wall clock: a backfill of old history sorts by its own dates and cannot flood the top. Four
+layers keep re-reading a transition idempotent: the Judge's state compare, the store's state guard, the `sourceKey` pre-check
+and the unique index (a lost race is `AlreadyApplied`).
+
+Apply order in a cycle: removals, retractions, restores, re-audiences, re-tags, adoptions, snapshots, inserts (a card's first
+activity is written with it), then folds oldest-first, then help absorption.
+
+### Help requests
+
+`Post.taskId` is unique, so a task has at most one HELP_WANTED post. The task source carries it (`HelpPostId`, only while it is
+PUBLIC and live); the cycle writes `HELP_REQUESTED` on the task's card and then `AbsorbHelpRequestAsync` retracts the person's post
+(never deletes: the words stay in the row, reachable through the id in the `sourceKey`). A team-only ask is NOT folded: a public
+card must not reveal it, so it stays its own member-audience card. **For the read lane:** "asking for help" on a task card is a
+live `HELP_REQUESTED` activity on a task that is not `COMPLETED`; `canClaim` comes from the task card, not from a HELP_WANTED post.
+
+### MEMBER cards (eligibility, audience)
+
+`FeedProjectionRules.IsEligibleMember` (`FeedProjectionRules.Members.cs`): `User.emailVerified IS NOT NULL` (stamped when sign-in
+completes: Google at account creation, email sign-in when the link is used) AND a non-blank `name`. The schema has no
+deactivation, suspension or profile-visibility column, so those two are the only signals: clearing either retracts the card (same
+row; it returns on re-verification). One card per user (subject `MEMBER:{userId}`), authored by that user, PostType
+`MEMBER_JOINED`, `createdAt = lastActivityAt = account creation`. Snapshot: `name`, `image`, `headline` only (the first line of
+`bio`, 120 characters; there is no headline column). Existing users get their card on the projector backfill, dated at their
+account, so the community's history sorts low. **Audience:** `PostVisibility` has no "signed-in members" value (a new value is an
+enum migration), so the card is PUBLIC and `PostVisibilityPolicy.VisibleTo(null)` (the anonymous branch of the read gate, Domain)
+additionally requires `subjectKind <> MEMBER`: every signed-in viewer reads it, a viewer with no identity never does. This is the
+one edit outside the owned files and needs the visibility check.
+
+### PROPOSAL and PRODUCT visibility
+
+- Proposal: copies `GovernanceService.VisibleProposals` (Services/AGENTS.md §Governance visibility): visible when its project is
+  visible, and a DRAFT proposal only to its author and managers. There is no "members only" proposal kind, so non-DRAFT,
+  non-CANCELLED proposals get a PUBLIC card with `projectId` as target (a draft project's proposals are hidden from strangers by
+  `OnAVisibleProject`); DRAFT proposals have no card.
+- Product: `ProductService` reads have no viewer rule at all, so the card is PUBLIC with the product's project as target (never
+  wider than the page; a draft project's products stay with its team). `isActive = false` keeps the card, saying `UNLISTED`.
+  There is no stock column, so "sold out" is unlisting.
+
+### Reading the new kinds
+
+`IFeedSourceReader.ReadSubjectsChangedSinceAsync` / `ReadSubjectsByIdsAsync` read `MemberSource`, `ProposalSource` and
+`ProductSource`; `FeedProjectionRules.Retain/TargetsOf(FeedSubjectSource)` are the hydration checks, as for the other kinds.
+`FeedProjectorWatermark` keeps a per-kind mark for them too.
+
+### S1: subject backfill (`FeedSubjectBackfill`, `POST /api/admin/feed/backfill-subjects?dryRun=`)
+
+Policies `AdminApiKey` + `ActorAdministrator` (class-level, so every admin feed action; a signed non-admin holding the key is 403); a dry run is the default; the runner lock guards an executed run (409
+while a cycle is in flight). It plans in memory over every post with no subject and writes in 200-item batches, one transaction each:
+
+1. An object's oldest legacy card becomes canonical: it gets the subject, a state by its type (launch = PUBLISHED, task = COMPLETED,
+   opportunity = OPEN, guild = FOUNDED, event = SCHEDULED; the projector corrects it next cycle) and a `{title}` snapshot.
+2. Every other legacy card of that object (milestone, funding mark, member joined, a person's help request on the task) becomes a
+   `FeedActivity` row with the projector's key, is retracted (`retractedAt`, never deleted) and gets `subjectKind = NOTE` (the
+   unique index does not look at `retractedAt`, so it must never see two cards). Activities replay oldest-first through the same
+   cooldown bump.
+   **Folding never widens who can read a card's text:** a legacy card is folded only if it is PUBLIC (every canonical card
+   it folds into is), and a help request only if it is also not retracted. A narrower card (a team-only ask) stays its own
+   card, marked `NOTE` with its own audience, and is counted as `Kept` in the report.
+3. Everything else (written posts, updates, comments) becomes `NOTE` with `lastActivityAt = coalesce(lastActivityAt, createdAt)`.
+4. A further card of an object with NO canonical card is `Unresolved`: left untouched and counted (the projector retracts it, and
+   folds its history from the source rows on the projector backfill).
+
+A second run finds no post without a subject and writes nothing. **Before the unique index ships**, run the projector backfill,
+then this, then prove both of these are empty and zero (`FeedSubjectBackfillPrecheck`):
+
+```sql
+SELECT "subjectKind", "subjectId", count(*) AS cards FROM "Post" WHERE "subjectKind" <> 'NOTE' GROUP BY "subjectKind", "subjectId" HAVING count(*) > 1;
+SELECT count(*) FROM "Post" WHERE "subjectKind" IS NULL;   -- only Unresolved children may remain
+```
+
+### Accepted limits (with the trigger to revisit)
+
+- **A child event seen before its parent has a card waits for the window** (a milestone completed while the project was a draft
+  folds only on a projector backfill). Trigger: draft-time history wanted at launch; then fold on the project's publish.
+- **Funding records the highest mark only** (10% to 60% writes `FUNDING_50`, never `25`), as before.
+- **Every task is a card**, not only ones asked for: a project with hundreds of backlog tasks adds hundreds of low-dated cards.
+  Trigger: the feed shows task noise; then enter only unassigned, unblocked tasks.
+- **An open task's `lastActivityAt` is its creation date**, so a backlog task never outranks recent work until it moves.
+- **A guild's `PROJECT_ADDED` time is the project's `updatedAt` when first seen** (no assigned-at column).
+- **A product edit is detected by `updatedAt` after the first minute**; there is no version column.
+
+### Which guards must call the predicate (for the publish lane)
+
+MEMBER, PROPOSAL and PRODUCT cards cannot carry a `sourceType` (no enum value without a migration), so every guard that
+means "a row the system wrote" and tests `sourceType is not null` misses them: a user named as `authorId` (their own joined
+card) could edit or delete it and would see it under "my posts". Use `FeedProjectionRules.IsProjectorWritten(post)` (in memory)
+or the `FeedProjectionRules.IsProjectorCard` expression (in SQL) = `sourceType != null OR subjectKind NOT IN (NULL, NOTE)` in
+`PostService`: `WrittenByAPerson`, `UpdateAsync`, `DeleteAsync`, the comment-as-owner guard and `GetByUserIdAsync`.
+
+### Review round 2 (what changed and why)
+
+- **Help requests stay their author's.** The projector does not delete or hand the ask to the card: it writes `HELP_REQUESTED`
+  and marks the person's HELP_WANTED post `retractedAt = now` + `activityState = 'ABSORBED'`. Retraction keeps the feed to ONE card
+  with no change to the shared read gate; the marker is what `TaskService` (the task DTO's `HelpWanted`) and `PostService.LoadVisibleAsync`
+  (the author's own read, edit, withdraw) honour. The ask does not take the task's subject, so the future unique index never sees it.
+  **The help state the ranker reads** is on the task card: `snapshot.helpWanted` (true while a public ask exists and the task is not
+  COMPLETED) and the `HELP_REQUESTED` / `HELP_WITHDRAWN` activity rows (kind, actorId = the asker, sourceKey ends in the ask's post id).
+  Withdrawing (deleting) the ask is noticed by the next cycle that reads the task (its window, or the hourly sweep): it writes
+  `HELP_WITHDRAWN` (no bump) and the snapshot's `helpWanted` becomes false. Narrowing the ask's audience does the same. A manager can no
+  longer remove an absorbed ask they did not write (the author path only); trigger to revisit: a stuck absorbed ask.
+- **System-card guards** now use `FeedProjectionRules.IsProjectorWritten` in `PostService` (update, delete, discussion-reply) and
+  `WrittenByAPerson` excludes every projector subject kind; the legacy `GetByUserIdAsync` goes through `VisibleTo` (so no retracted rows).
+- **Ordered state.** A folded event moves `activityState` only if it is not older than the latest state-setting activity (and a lower
+  FUNDING mark never replaces a higher one); the object's own state change always applies. `lastActivityAt` never moves back; a
+  `HELP_WITHDRAWN` never bumps.
+- **Subject sweep.** Cards with no source type (member, proposal, product) are re-checked against their source every
+  `Feed:Projector:SubjectSweepIntervalMinutes` (default 5), without the full-table sweep. The reader's contract for the ranker: a deleted
+  subject is an ABSENT row from `ReadSubjectsByIdsAsync`, an unreadable source THROWS; `MemberSource` carries `EmailVerified` + `Name`
+  (eligibility), `ProposalSource` carries `Status` + `ProjectStatus` + `ProjectPublished`, `ProductSource` carries `IsActive` +
+  `ProjectStatus` + `ProjectPublished`.
+- **Backfill never replays a retracted legacy card** (a withdrawn milestone, a removed member): it gets its subject, stays retracted, is
+  counted `Kept`.
+- **Moderation sticks.** `FeedActivityKinds.Moderated` / `ModerationLifted`, rule `FeedModeration.IsModerated` (the latest MODERATED has no
+  later MODERATION_LIFTED). `FeedEnvelopeStore.RestoreAsync` refuses a held card, so neither the cycle nor the sweep nor a backfill restores
+  it, and the subject backfill folds nothing into it (counted as a conflict). The un-retract route belongs to the publish lane: it should
+  write a `MODERATION_LIFTED` activity (occurredAt later than the MODERATED) and then clear `retractedAt`, or leave the clearing to the next
+  cycle, which restores a card whose source still earns one.
+- **No PUBLIC card while the parent project is unpublished or DRAFT** (the publish lane's rule): `FeedProjectionRules.Scoped` narrows a
+  PUBLIC task, opportunity (with a project), event, proposal or product card to `PROJECT_MEMBERS`, and a project that is DRAFT has no card
+  of its own (retracted); the cards widen again when the project publishes. The readers include the project's `updatedAt` in each window so
+  the change is seen within a cycle. Milestone, funding and member activity are folded as before but land on a card the team alone can read
+  while the project is a draft.
+- **Owner decisions, unchanged:** every task of a non-draft project gets a public card (full visibility was asked for); member cards have no
+  opt-out because `User` has no privacy field (owed if a privacy setting is ever added).

@@ -133,13 +133,8 @@ public sealed partial class FeedReadFlowTests : IAsyncLifetime
     public async Task APrivateProjectsActivity_NeverReachesANonMember_ByHome_ByScope_OrByAHandCraftedCursor()
     {
         var draftNote = await WriteNoteAsync(Fern, DraftId, "Secret prototype in the shed.");
-        string draftMilestoneId;
-        await using (var context = NewContext())
-        {
-            var milestones = new ProjectMilestoneService(new Repository<ProjectMilestone>(context), new UnitOfWorkOverContext(context), Mapper);
-            draftMilestoneId = Succeeded(await milestones.CreateAsync(new CreateProjectMilestoneDto { ProjectId = DraftId, Title = "Prototype runs" })).Id;
-            Succeeded(await milestones.CompleteAsync(draftMilestoneId));
-        }
+        // A milestone is history folded into its project's card now; an open task is the draft's own card.
+        var draftTaskId = await SeedTaskAsync(DraftId, "Prototype runs");
 
         string backlogTalkId;
         await using (var context = NewContext())
@@ -161,7 +156,7 @@ public sealed partial class FeedReadFlowTests : IAsyncLifetime
         string backlogCardId;
         await using (var context = NewContext())
         {
-            draftCardId = await context.Posts.Where(post => post.sourceId == draftMilestoneId).Select(post => post.id).SingleAsync();
+            draftCardId = await context.Posts.Where(post => post.sourceId == draftTaskId).Select(post => post.id).SingleAsync();
             backlogCardId = await context.Posts.Where(post => post.sourceId == backlogTalkId).Select(post => post.id).SingleAsync();
         }
 

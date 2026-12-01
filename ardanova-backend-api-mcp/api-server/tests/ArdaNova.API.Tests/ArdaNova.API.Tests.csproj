@@ -69,6 +69,7 @@
     <Compile Include="..\..\src\ArdaNova.API\Middleware\ApiKeyMiddleware.cs" Link="Middleware\ApiKeyMiddleware.cs" />
     <Compile Include="..\..\src\ArdaNova.API\Middleware\ActorAssertionMiddleware.cs" Link="Middleware\ActorAssertionMiddleware.cs" />
     <Compile Include="..\..\src\ArdaNova.API\Controllers\UsersController.cs" Link="Controllers\UsersController.cs" />
+    <Compile Include="..\..\src\ArdaNova.API\Controllers\AdminFeedController.cs" Link="Controllers\AdminFeedController.cs" />
     <Compile Include="..\..\src\ArdaNova.API\Controllers\UserSkillsController.cs" Link="Controllers\UserSkillsController.cs" />
     <Compile Include="..\..\src\ArdaNova.API\Controllers\UserExperienceController.cs" Link="Controllers\UserExperienceController.cs" />
     <Compile Include="..\..\src\ArdaNova.API\Middleware\ApiErrorEnvelope.cs" Link="Middleware\ApiErrorEnvelope.cs" />

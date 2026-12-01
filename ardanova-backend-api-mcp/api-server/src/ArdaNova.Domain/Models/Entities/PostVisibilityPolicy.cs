@@ -16,8 +16,11 @@ namespace ArdaNova.Domain.Models.Entities;
 public static class PostVisibilityPolicy
 {
     /// <summary>The subset a caller with no viewer identity may read.</summary>
+    /// <remarks>A MEMBER ("joined ArdaNova") card is public-profile data for signed-in members only: PostVisibility has
+    /// no such audience, so the gate withholds the kind from a viewer with no identity.</remarks>
     private static readonly Expression<Func<Post, bool>> PublicOnly =
-        post => post.retractedAt == null && post.visibility == PostVisibility.PUBLIC;
+        post => post.retractedAt == null && post.visibility == PostVisibility.PUBLIC
+            && post.subjectKind != FeedSubjectKind.MEMBER;
 
     private static readonly Func<Post, bool> PublicOnlyCheck = PublicOnly.Compile();
 

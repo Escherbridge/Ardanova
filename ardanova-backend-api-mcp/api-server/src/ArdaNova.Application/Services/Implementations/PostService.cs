@@ -100,7 +100,8 @@ namespace ArdaNova.Application.Services.Implementations
             => visibility is PostVisibility.PUBLIC or PostVisibility.PROJECT_MEMBERS;
 
         /// <summary>A post a person wrote; feed envelopes (sourceType set) are system rows. See Implementations/AGENTS.md §Posts.</summary>
-        private static readonly Expression<Func<Post, bool>> WrittenByAPerson = p => p.sourceType == null;
+        private static readonly Expression<Func<Post, bool>> WrittenByAPerson =
+            p => p.sourceType == null && (p.subjectKind == null || p.subjectKind == FeedSubjectKind.NOTE);
 
         private const string UniqueViolationSqlState = "23505";
 
@@ -223,10 +224,13 @@ namespace ArdaNova.Application.Services.Implementations
         /// <summary>Legacy viewer-less read: PUBLIC posts by one author only.</summary>
         public async Task<Result<IReadOnlyList<PostDto>>> GetByUserIdAsync(string userId, CancellationToken ct = default)
         {
-            Expression<Func<Post, bool>> publicByAuthor =
-                p => p.authorId == userId && p.visibility == PostVisibility.PUBLIC && p.sourceType == null;
-            var list = await _posts.FindAsync(publicByAuthor.And(OnAVisibleProject(null)), ct);
-            var ordered = list.OrderByDescending(p => p.createdAt).ToList();
+            var ordered = await _posts.Query()
+                .Where(p => p.authorId == userId && p.visibility == PostVisibility.PUBLIC)
+                .Where(WrittenByAPerson)
+                .Where(PostVisibilityPolicy.VisibleTo(null))
+                .Where(OnAVisibleProject(null))
+                .OrderByDescending(p => p.createdAt)
+                .ToListAsync(ct);
             return Result<IReadOnlyList<PostDto>>.Success(MapPosts(ordered));
         }
 
@@ -361,7 +365,7 @@ namespace ArdaNova.Application.Services.Implementations
                 return Result<PostDto>.NotFound($"Post {id} not found");
             if (!string.Equals(post.authorId, authorId, StringComparison.Ordinal))
                 return Result<PostDto>.Forbidden("Only the author can update this post");
-            if (post.sourceType is not null)
+            if (FeedProjectionRules.IsProjectorWritten(post))
                 return Result<PostDto>.Forbidden(MirroredActivityRefusal);
 
             var nextVisibility = dto.Visibility ?? post.visibility;
@@ -399,7 +403,7 @@ namespace ArdaNova.Application.Services.Implementations
             if (!string.Equals(post.authorId, actorId, StringComparison.Ordinal)
                 && !await MayRemoveAskAsync(post, actorId, ct))
                 return Result<bool>.Forbidden("Only the author can delete this post");
-            if (post.sourceType is not null)
+            if (FeedProjectionRules.IsProjectorWritten(post))
                 return Result<bool>.Forbidden(MirroredActivityRefusal);
 
             var likes = await _likes.FindAsync(l => l.postId == id, ct);
@@ -609,7 +613,7 @@ namespace ArdaNova.Application.Services.Implementations
                 return Result<PostCommentDto>.NotFound($"Post {postId} not found");
 
             // A discussion card points at a thread that already exists; a reply here would start a second one.
-            if (post.type == PostType.DISCUSSION && post.sourceType is not null)
+            if (post.type == PostType.DISCUSSION && FeedProjectionRules.IsProjectorWritten(post))
                 return Result<PostCommentDto>.ValidationError(
                     "This conversation lives in its original thread; reply there so everyone sees one discussion");
 
@@ -684,11 +688,22 @@ namespace ArdaNova.Application.Services.Implementations
         /// <summary>The one read gate: a post resolves only when both the post and its project admit this viewer.</summary>
         /// <remarks>A retracted feed card fails <see cref="PostVisibilityPolicy.VisibleTo"/>, so detail, like,
         /// reply, share and bookmark all answer it with the same not-found as a missing post.</remarks>
-        private Task<Post?> LoadVisibleAsync(string postId, string? viewerId, CancellationToken ct)
-            => _posts.Query()
+        private async Task<Post?> LoadVisibleAsync(string postId, string? viewerId, CancellationToken ct)
+        {
+            var post = await _posts.Query()
                 .Where(p => p.id == postId)
                 .ReadableBy(viewerId)
                 .FirstOrDefaultAsync(ct);
+            if (post is not null || string.IsNullOrEmpty(viewerId))
+                return post;
+
+            // An ask its task's card carries is out of the feed (retracted) but still its author's to read, edit and withdraw.
+            return await _posts.Query()
+                .Where(p => p.id == postId && p.authorId == viewerId && p.type == PostType.HELP_WANTED
+                    && p.retractedAt != null && p.activityState == FeedStates.Absorbed)
+                .Where(OnAVisibleProject(viewerId))
+                .FirstOrDefaultAsync(ct);
+        }
 
         /// <summary>The project half of the read gate; shared with the feed through <see cref="PostReadFilters"/>.</summary>
         private static Expression<Func<Post, bool>> OnAVisibleProject(string? viewerId)
