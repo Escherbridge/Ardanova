@@ -32,7 +32,7 @@ using UnitOfWorkOverContext = ArdaNova.Infrastructure.UnitOfWork.UnitOfWork;
 /// SKIPPED via <see cref="PostgresFactAttribute"/>, the same gate as <see cref="SettlementNoEffectReopenFlowTests"/>.
 /// </summary>
 [Trait("Category", "Database")]
-public sealed class FeedProjectorFlowTests : IAsyncLifetime
+public sealed partial class FeedProjectorFlowTests : IAsyncLifetime
 {
     private const string Founder = "user-founder";
     private const string Teammate = "user-teammate";
@@ -94,7 +94,7 @@ public sealed class FeedProjectorFlowTests : IAsyncLifetime
     }
 
     [PostgresFact]
-    public async Task AnUpdate_AnOpenedOpportunity_AndAReachedMilestone_EachBecomeOneEnvelope_AndARerunChangesNothing()
+    public async Task AnUpdate_AndAnOpenedOpportunity_EachBecomeOneEnvelope_AMilestoneBecomesNone_AndARerunChangesNothing()
     {
         var updateId = await PostProjectUpdateAsync("Roof is on");
         string opportunityId;
@@ -124,7 +124,9 @@ public sealed class FeedProjectorFlowTests : IAsyncLifetime
             Succeeded(await Milestones(context).CompleteAsync(milestoneId));
         }
 
-        (await RunCycleAsync()).Projected.Should().Be(2);
+        var first = await RunCycleAsync();
+        first.Projected.Should().Be(1, "the update; the milestone is history of its project, not a card");
+        first.ActivitiesDeferred.Should().Be(1, "the project has no card in this look-back window to fold it into");
         (await EnvelopesAsync()).Should().NotContain(
             envelope => envelope.sourceType == FeedSourceType.OPPORTUNITY,
             "an opportunity is never in the feed while it is a draft");
@@ -134,16 +136,14 @@ public sealed class FeedProjectorFlowTests : IAsyncLifetime
         (await RunCycleAsync()).Projected.Should().Be(1);
 
         var envelopes = await EnvelopesAsync();
-        envelopes.Should().HaveCount(3);
+        envelopes.Should().HaveCount(2);
         var update = envelopes.Should().ContainSingle(envelope => envelope.sourceId == updateId).Subject;
         update.type.Should().Be(PostType.PROJECT_UPDATE);
         update.sourceType.Should().Be(FeedSourceType.PROJECT_UPDATE);
         update.authorId.Should().Be(Founder);
         update.title.Should().Be("Roof is on");
         update.content.Should().BeEmpty("the update's own words are read live from the update, not copied");
-        var milestone = envelopes.Should().ContainSingle(envelope => envelope.sourceId == milestoneId).Subject;
-        milestone.type.Should().Be(PostType.MILESTONE);
-        milestone.projectId.Should().Be(PublishedProjectId);
+        envelopes.Should().NotContain(envelope => envelope.sourceId == milestoneId);
         var opened = envelopes.Should().ContainSingle(envelope => envelope.sourceId == opportunityId).Subject;
         opened.type.Should().Be(PostType.OPPORTUNITY_OPENED);
         opened.opportunityId.Should().Be(opportunityId);
@@ -152,7 +152,7 @@ public sealed class FeedProjectorFlowTests : IAsyncLifetime
 
         var rerun = await RunCycleAsync();
         rerun.Projected.Should().Be(0);
-        rerun.AlreadyProjected.Should().Be(3);
+        rerun.AlreadyProjected.Should().Be(2);
         (await EnvelopesAsync()).Select(envelope => envelope.id).Should().BeEquivalentTo(envelopes.Select(envelope => envelope.id));
     }
 
@@ -340,22 +340,21 @@ public sealed class FeedProjectorFlowTests : IAsyncLifetime
     [PostgresFact]
     public async Task AStranger_CannotReachADraftProjectsCards_OrBacklogTalk_ButTheTeamCan()
     {
-        string draftMilestoneId;
+        string draftTaskId;
         await using (var context = NewContext())
         {
-            draftMilestoneId = Succeeded(await Milestones(context).CreateAsync(new CreateProjectMilestoneDto
+            draftTaskId = Succeeded(await Tasks(context).CreateAsync(new CreateTaskDto
             {
                 ProjectId = DraftProjectId,
                 Title = "Secret prototype",
             })).Id;
-            Succeeded(await Milestones(context).CompleteAsync(draftMilestoneId));
         }
         var backlogTalkId = await CommentAsync(Teammate, CommentTargetType.PBI, "pbi-wiring");
         var projectTalkId = await CommentAsync(Teammate, CommentTargetType.PROJECT, PublishedProjectId);
         await RunCycleAsync();
 
         var envelopes = await EnvelopesAsync();
-        var draftCard = envelopes.Single(row => row.sourceId == draftMilestoneId);
+        var draftCard = envelopes.Single(row => row.sourceId == draftTaskId);
         var backlogCard = envelopes.Single(row => row.sourceId == backlogTalkId);
         var projectCard = envelopes.Single(row => row.sourceId == projectTalkId);
         backlogCard.visibility.Should().Be(PostVisibility.PROJECT_MEMBERS);
@@ -407,9 +406,11 @@ public sealed class FeedProjectorFlowTests : IAsyncLifetime
     }
 
     [PostgresFact]
-    public async Task FundingCrossingHalf_EmitsExactlyOneEnvelope_WithThePercentAndNoAmountOrBacker()
+    public async Task FundingCrossingHalf_FoldsOntoTheProjectCard_WithThePercentAndNoAmountOrBacker()
     {
         const string configId = "config-published";
+        await TouchProjectAsync(PublishedProjectId);
+        (await RunCycleAsync()).Projected.Should().Be(1, "the project card the funding mark will fold into");
         await using (var context = NewContext())
         {
             context.ProjectTokenConfigs.Add(new ProjectTokenConfig
@@ -426,7 +427,7 @@ public sealed class FeedProjectorFlowTests : IAsyncLifetime
             });
             await context.SaveChangesAsync();
         }
-        (await RunCycleAsync()).Projected.Should().Be(0, "nothing has been raised yet");
+        (await RunCycleAsync()).ActivitiesWritten.Should().Be(0, "nothing has been raised yet");
 
         // The settlement path is the node's (external); what the projector reads is the row it leaves.
         await using (var context = NewContext())
@@ -447,16 +448,15 @@ public sealed class FeedProjectorFlowTests : IAsyncLifetime
             await context.SaveChangesAsync();
         }
 
-        (await RunCycleAsync()).Projected.Should().Be(1);
-        (await RunCycleAsync()).Projected.Should().Be(0);
+        (await RunCycleAsync()).ActivitiesWritten.Should().Be(1);
+        (await RunCycleAsync()).ActivitiesWritten.Should().Be(0, "the same mark read again is no second row");
 
-        var card = (await EnvelopesAsync()).Should().ContainSingle(row => row.type == PostType.FUNDING_PROGRESS).Subject;
-        card.sourceId.Should().Be($"{configId}:50");
-        card.visibility.Should().Be(PostVisibility.PUBLIC);
-        card.authorId.Should().Be(Founder, "a backer is never the face of a funding card");
-        JsonDocument.Parse(card.metadata!).RootElement.EnumerateObject().Select(property => property.Name)
-            .Should().Equal("percent");
-        var everythingShown = $"{card.title} {card.content} {card.metadata}";
+        var card = (await EnvelopesAsync()).Should().ContainSingle("the mark is history of the project, never a card").Subject;
+        card.subjectKind.Should().Be(FeedSubjectKind.PROJECT);
+        card.activityState.Should().Be("FUNDING_50");
+        var history = await ActivitiesOfAsync(card.id);
+        history.Select(row => row.sourceKey).Should().BeEquivalentTo($"PROJECT:{PublishedProjectId}:PUBLISHED:" + UnixSeconds(card.createdAt), $"PROJECT:{PublishedProjectId}:FUNDING_50");
+        var everythingShown = $"{card.title} {card.content} {card.metadata} {card.snapshot} {string.Join(' ', history.Select(row => row.sourceKey + row.kind + row.state + row.actorId))}";
         everythingShown.Should().NotContain("612").And.NotContain("1000").And.NotContain(BackerName).And.NotContain(Backer);
     }
 
@@ -538,20 +538,17 @@ public sealed class FeedProjectorFlowTests : IAsyncLifetime
         FeedProjectorRun preview;
         await using (var context = NewContext())
             preview = await Cycle(context).BackfillAsync(dryRun: true);
-        var expected = new[]
-        {
-            new FeedSourceKey(FeedSourceType.PROJECT, PublishedProjectId),
-            new FeedSourceKey(FeedSourceType.PROJECT_MEMBER, "member-published"),
-            new FeedSourceKey(FeedSourceType.PROJECT_MEMBER, "member-draft"),
-        };
+        var expected = new[] { new FeedSourceKey(FeedSourceType.PROJECT, PublishedProjectId) };
         preview.DryRun.Should().BeTrue();
-        preview.PendingEnvelopes.Select(envelope => envelope.Key).Should().BeEquivalentTo(expected);
+        preview.PendingEnvelopes.Select(envelope => envelope.Key).Should().BeEquivalentTo(expected.Select(key => (FeedSourceKey?)key));
         (await EnvelopesAsync()).Should().BeEmpty();
 
         FeedProjectorRun applied;
         await using (var context = NewContext())
             applied = await Cycle(context).BackfillAsync(dryRun: false);
-        applied.Projected.Should().Be(3);
+        applied.Projected.Should().Be(1, "members are history of their project, not cards");
+        applied.ActivitiesWritten.Should().Be(2, "the project's PUBLISHED row and the teammate's joining");
+        applied.ActivitiesDeferred.Should().Be(1, "the draft project has no card for its member to fold into");
         (await EnvelopesAsync()).Select(row => new FeedSourceKey(row.sourceType!.Value, row.sourceId!))
             .Should().BeEquivalentTo(expected);
     }
@@ -681,42 +678,10 @@ public sealed class FeedProjectorFlowTests : IAsyncLifetime
             Succeeded(await tasks.UpdateStatusAsync(unassignedTaskId, TaskStatus.COMPLETED));
         }
 
-        string assignedMilestoneId;
-        string unassignedMilestoneId;
-        await using (var context = NewContext())
-        {
-            var milestones = Milestones(context);
-            assignedMilestoneId = Succeeded(await milestones.CreateAsync(new CreateProjectMilestoneDto
-            {
-                ProjectId = PublishedProjectId,
-                Title = "Roof raised",
-            })).Id;
-            unassignedMilestoneId = Succeeded(await milestones.CreateAsync(new CreateProjectMilestoneDto
-            {
-                ProjectId = PublishedProjectId,
-                Title = "Site cleared",
-            })).Id;
-        }
-
-        // No milestone endpoint sets an assignee yet; the column is what the reader credits.
-        await using (var context = NewContext())
-        {
-            await context.ProjectMilestones.Where(row => row.id == assignedMilestoneId)
-                .ExecuteUpdateAsync(setters => setters.SetProperty(row => row.assigneeId, Teammate));
-        }
-
-        await using (var context = NewContext())
-        {
-            Succeeded(await Milestones(context).CompleteAsync(assignedMilestoneId));
-            Succeeded(await Milestones(context).CompleteAsync(unassignedMilestoneId));
-        }
-
-        (await RunCycleAsync()).Projected.Should().Be(4);
+        (await RunCycleAsync()).Projected.Should().Be(2);
         var authors = (await EnvelopesAsync()).ToDictionary(row => row.sourceId!, row => row.authorId);
         authors[assignedTaskId].Should().Be(Teammate, "the card credits the person who did the work");
         authors[unassignedTaskId].Should().Be(Founder);
-        authors[assignedMilestoneId].Should().Be(Teammate);
-        authors[unassignedMilestoneId].Should().Be(Founder);
     }
 
     [PostgresFact]

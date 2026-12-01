@@ -45,13 +45,22 @@ public class FeedProjectionRulesTests
 
     [Theory]
     [MemberData(nameof(EverySourceKind))]
-    public void EverySourceKind_ProjectsOneEnvelopeKeyedByItsRow_InPlainProductLanguage(FeedSourceType kind)
+    public void EverySourceKind_ProjectsOneEnvelopeKeyedByItsRow_OrFoldsIntoItsParent_InPlainProductLanguage(FeedSourceType kind)
     {
-        var envelope = FeedProjectionRules.Enter(EligibleSourceOf(kind));
+        var source = EligibleSourceOf(kind);
+        if (FeedProjectionRules.FoldsIntoParent(kind))
+        {
+            FeedProjectionRules.Enter(source).Should().BeNull("history is folded into its parent's card, never a card of its own");
+            FeedProjectionRules.ActivitiesOf(source).Should().ContainSingle(
+                "a milestone, a funding mark and a joined member each leave one row on the parent's card");
+            return;
+        }
+
+        var envelope = FeedProjectionRules.Enter(source);
 
         envelope.Should().NotBeNull();
-        envelope!.Key.SourceType.Should().Be(kind);
-        FeedProjectionRules.RowIdOf(envelope.Key).Should().Be(EligibleSourceOf(kind).Id,
+        envelope!.Key!.Value.SourceType.Should().Be(kind);
+        FeedProjectionRules.RowIdOf(envelope.Key!.Value).Should().Be(EligibleSourceOf(kind).Id,
             "the sweep finds a card's source through this id");
         MachineryOrMoneyWord.IsMatch(envelope.Content).Should().BeFalse(
             $"'{envelope.Content}' is member-facing copy and must say funds or units, never the machinery");
@@ -71,6 +80,7 @@ public class FeedProjectionRulesTests
         { "an update on a draft opportunity stays private", new OpportunityUpdateSource("u", "o", "a", "t", At, OpportunityStatus.DRAFT, null, null), null },
         { "a draft opportunity is never opened", new OpportunitySource("o", "t", "a", OpportunityStatus.DRAFT, null, null, At), null },
         { "an opportunity under review was not just opened", new OpportunitySource("o", "t", "a", OpportunityStatus.IN_REVIEW, null, null, At), null },
+        { "an open task is a card the moment it exists", new ProjectTaskSource("t", "p", "owner", "t", null), PostVisibility.PUBLIC },
         { "a public event is public", Event(EventStatus.SCHEDULED, EventVisibility.PUBLIC), PostVisibility.PUBLIC },
         { "a live event is still on", Event(EventStatus.LIVE, EventVisibility.PUBLIC), PostVisibility.PUBLIC },
         { "a project-members event keeps its audience", Event(EventStatus.SCHEDULED, EventVisibility.PROJECT_MEMBERS, projectId: "p"), PostVisibility.PROJECT_MEMBERS },
@@ -102,8 +112,9 @@ public class FeedProjectionRulesTests
         { "a cancelled event leaves", Event(EventStatus.CANCELLED, EventVisibility.PUBLIC), null },
         { "an event made invite-only leaves", Event(EventStatus.SCHEDULED, EventVisibility.INVITE_ONLY), null },
         { "an event narrowed to its guild follows it", Event(EventStatus.SCHEDULED, EventVisibility.GUILD_MEMBERS, guildId: "g"), PostVisibility.GUILD_MEMBERS },
-        { "a reopened task loses its card", new ProjectTaskSource("t", "p", "owner", "t", null), null },
-        { "a funding mark, once reached, stays reached", new ProjectFundingSource("c", "p", "owner", "t", 1000, 10, At), PostVisibility.PUBLIC },
+        { "a reopened task keeps its card", new ProjectTaskSource("t", "p", "owner", "t", null), PostVisibility.PUBLIC },
+        { "a funding mark is history, so no card of its own is retained", new ProjectFundingSource("c", "p", "owner", "t", 1000, 10, At), null },
+        { "a legacy milestone card is withdrawn", new ProjectMilestoneSource("m", "p", "owner", "t", At), null },
     };
 
     [Theory]
@@ -115,14 +126,25 @@ public class FeedProjectionRulesTests
     {
         { "an assigned task credits whoever did it", new ProjectTaskSource("t", "p", "founder", "t", At, "worker"), "worker" },
         { "an unassigned task credits the founder", new ProjectTaskSource("t", "p", "founder", "t", At), "founder" },
-        { "an assigned milestone credits whoever did it", new ProjectMilestoneSource("m", "p", "founder", "t", At, "worker"), "worker" },
-        { "an unassigned milestone credits the founder", new ProjectMilestoneSource("m", "p", "founder", "t", At), "founder" },
     };
 
     [Theory]
     [MemberData(nameof(CreditRows))]
     public void FinishedWork_IsCreditedToTheAssignee_ElseTheFounder(string because, FeedSource source, string expected)
         => FeedProjectionRules.Enter(source)!.AuthorId.Should().Be(expected, because);
+
+    [Theory]
+    [InlineData("worker", "worker")]
+    [InlineData(null, "founder")]
+    public void AMilestone_IsFoldedIntoItsProject_CreditingWhoeverDidIt(string? assignee, string expectedActor)
+    {
+        var activity = FeedProjectionRules.ActivitiesOf(new ProjectMilestoneSource("m", "p", "founder", "t", At, assignee))
+            .Should().ContainSingle().Subject;
+
+        activity.Subject.Should().Be(new FeedSubjectRef(FeedSubjectKind.PROJECT, "p"));
+        activity.ActorId.Should().Be(expectedActor);
+        activity.SourceKey.Should().Be("PROJECT:p:MILESTONE_COMPLETED:m");
+    }
 
     [Theory]
     [InlineData(1000, 0, null)]
@@ -138,15 +160,17 @@ public class FeedProjectionRulesTests
         => FeedProjectionRules.HighestFundingThreshold(goal, raised).Should().Be(expected);
 
     [Fact]
-    public void AFundingCard_CarriesOnlyThePercent()
+    public void AFundingMark_IsFoldedIntoItsProject_CarryingOnlyThePercent()
     {
-        var envelope = FeedProjectionRules.Enter(
-            new ProjectFundingSource("cfg-1", "p1", "owner", "Solar barn", 1234.56, 700.01, At))!;
+        var source = new ProjectFundingSource("cfg-1", "p1", "owner", "Solar barn", 1234.56, 700.01, At);
 
-        envelope.Key.Should().Be(new FeedSourceKey(FeedSourceType.PROJECT_TOKEN_CONFIG, "cfg-1:50"));
-        envelope.Metadata.Should().Be("""{"percent":50}""");
-        envelope.Content.Should().Be("Reached 50% of its funding goal.");
-        $"{envelope.Title}{envelope.Content}{envelope.Metadata}".Should().NotContain("1234").And.NotContain("700");
+        FeedProjectionRules.Enter(source).Should().BeNull();
+        var activity = FeedProjectionRules.ActivitiesOf(source).Should().ContainSingle().Subject;
+
+        activity.Subject.Should().Be(new FeedSubjectRef(FeedSubjectKind.PROJECT, "p1"));
+        activity.State.Should().Be("FUNDING_50");
+        activity.SourceKey.Should().Be("PROJECT:p1:FUNDING_50");
+        $"{activity.Kind}{activity.State}{activity.SourceKey}".Should().NotContain("1234").And.NotContain("700");
     }
 
     private static EventSource Event(

@@ -29,6 +29,15 @@ public sealed class FeedProjectorOptions
     /// <summary>How often the quality pass recomputes Post.trendingScore (Feed/AGENTS.md §Quality score).</summary>
     public TimeSpan ScoreInterval { get; init; } = TimeSpan.FromMinutes(5);
 
+    /// <summary>
+    /// How long after a card's last bump a folded event may advance its lastActivityAt again; inside it only the
+    /// state and count move. <c>Feed:BumpCooldown</c> (a TimeSpan such as 06:00:00, or whole hours), default 6 h.
+    /// </summary>
+    public TimeSpan BumpCooldown { get; init; } = TimeSpan.FromHours(6);
+
+    /// <summary>The configuration key of <see cref="BumpCooldown"/>, outside the projector's own section: the ranker reads it too.</summary>
+    public const string BumpCooldownKey = "Feed:BumpCooldown";
+
     /// <summary>Reads the operator's settings; a malformed or out-of-range value throws.</summary>
     public static FeedProjectorOptions FromConfiguration(IConfiguration configuration)
     {
@@ -54,6 +63,7 @@ public sealed class FeedProjectorOptions
                 configuration, "SweepBatchSize", defaults.SweepBatchSize, 1, 10_000),
             ScoreInterval = TimeSpan.FromMinutes(ReadInteger(
                 configuration, "ScoreIntervalMinutes", (int)defaults.ScoreInterval.TotalMinutes, 1, 1440)),
+            BumpCooldown = ReadCooldown(configuration, defaults.BumpCooldown),
         };
     }
 
@@ -78,6 +88,22 @@ public sealed class FeedProjectorOptions
             problem = malformed.Message;
             return false;
         }
+    }
+
+    private static TimeSpan ReadCooldown(IConfiguration configuration, TimeSpan fallback)
+    {
+        var raw = configuration[BumpCooldownKey];
+        if (string.IsNullOrWhiteSpace(raw))
+            return fallback;
+
+        var text = raw.Trim();
+        var parsed = int.TryParse(text, NumberStyles.Integer, CultureInfo.InvariantCulture, out var hours)
+            ? TimeSpan.FromHours(hours)
+            : TimeSpan.TryParse(text, CultureInfo.InvariantCulture, out var span) ? span : (TimeSpan?)null;
+        return parsed is { } value && value >= TimeSpan.Zero && value <= TimeSpan.FromDays(30)
+            ? value
+            : throw new InvalidOperationException(
+                $"{BumpCooldownKey} must be whole hours or a TimeSpan between 00:00:00 and 30 days; got '{raw}'.");
     }
 
     private static bool ReadBoolean(IConfiguration configuration, string key, bool fallback)

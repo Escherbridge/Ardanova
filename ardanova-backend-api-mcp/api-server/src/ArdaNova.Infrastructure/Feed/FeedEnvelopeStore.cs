@@ -9,7 +9,7 @@ using Microsoft.Extensions.Logging.Abstractions;
 using Npgsql;
 
 /// <inheritdoc/>
-public sealed class FeedEnvelopeStore : IFeedEnvelopeStore
+public sealed partial class FeedEnvelopeStore : IFeedEnvelopeStore
 {
     /// <summary>Session advisory-lock key owned by the feed projector ("ARDNFEED" in ASCII).</summary>
     public const long RunnerLockKey = 0x4152_444E_4645_4544;
@@ -56,6 +56,9 @@ public sealed class FeedEnvelopeStore : IFeedEnvelopeStore
         CancellationToken ct = default)
     {
         var post = FeedProjectionRules.ToPost(envelope, projectedAt);
+        if (envelope.Subject is { } subject)
+            return await InsertSubjectCardAsync(post, subject, projectedAt, ct);
+
         _context.Posts.Add(post);
         try
         {
@@ -85,7 +88,7 @@ public sealed class FeedEnvelopeStore : IFeedEnvelopeStore
 
         var ids = envelopeIds.ToArray();
         // The sourceType guard is the invariant: whatever id reaches this method, a person's post is never touched.
-        var envelopes = _context.Posts.Where(post => ids.Contains(post.id) && post.sourceType != null);
+        var envelopes = _context.Posts.Where(post => ids.Contains(post.id)).Where(FeedProjectionRules.IsProjectorCard);
 
         await using var transaction = await _context.Database.BeginTransactionAsync(ct);
         await _context.PostComments
@@ -110,7 +113,7 @@ public sealed class FeedEnvelopeStore : IFeedEnvelopeStore
         DateTime changedAt,
         CancellationToken ct = default)
         => _context.Posts
-            .Where(post => post.id == envelopeId && post.sourceType != null)
+            .Where(post => post.id == envelopeId).Where(FeedProjectionRules.IsProjectorCard)
             .ExecuteUpdateAsync(setters => setters
                 .SetProperty(post => post.visibility, visibility)
                 .SetProperty(post => post.updatedAt, changedAt), ct);
@@ -124,7 +127,7 @@ public sealed class FeedEnvelopeStore : IFeedEnvelopeStore
 
         var ids = envelopeIds.ToArray();
         return _context.Posts
-            .Where(post => ids.Contains(post.id) && post.sourceType != null && post.retractedAt == null)
+            .Where(post => ids.Contains(post.id) && post.retractedAt == null).Where(FeedProjectionRules.IsProjectorCard)
             .ExecuteUpdateAsync(setters => setters
                 .SetProperty(post => post.retractedAt, retractedAt)
                 .SetProperty(post => post.updatedAt, retractedAt), ct);
@@ -137,7 +140,7 @@ public sealed class FeedEnvelopeStore : IFeedEnvelopeStore
         DateTime restoredAt,
         CancellationToken ct = default)
         => _context.Posts
-            .Where(post => post.id == envelopeId && post.sourceType != null && post.retractedAt != null)
+            .Where(post => post.id == envelopeId && post.retractedAt != null).Where(FeedProjectionRules.IsProjectorCard)
             .ExecuteUpdateAsync(setters => setters
                 .SetProperty(post => post.retractedAt, (DateTime?)null)
                 .SetProperty(post => post.visibility, visibility)
@@ -146,7 +149,7 @@ public sealed class FeedEnvelopeStore : IFeedEnvelopeStore
     /// <inheritdoc/>
     public Task<int> SetHashtagsAsync(string envelopeId, string[] hashtags, CancellationToken ct = default)
         => _context.Posts
-            .Where(post => post.id == envelopeId && post.sourceType != null)
+            .Where(post => post.id == envelopeId).Where(FeedProjectionRules.IsProjectorCard)
             .ExecuteUpdateAsync(setters => setters.SetProperty(post => post.hashtags, hashtags), ct);
 
     /// <inheritdoc/>

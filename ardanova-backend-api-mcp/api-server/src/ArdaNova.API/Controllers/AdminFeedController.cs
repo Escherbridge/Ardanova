@@ -19,13 +19,38 @@ public sealed class AdminFeedController : ControllerBase
 
     private readonly FeedProjectorCycle _projector;
     private readonly FeedQualityPass _quality;
+    private readonly FeedSubjectBackfill _subjects;
     private readonly ILogger<AdminFeedController> _logger;
 
-    public AdminFeedController(FeedProjectorCycle projector, FeedQualityPass quality, ILogger<AdminFeedController> logger)
+    public AdminFeedController(
+        FeedProjectorCycle projector,
+        FeedQualityPass quality,
+        FeedSubjectBackfill subjects,
+        ILogger<AdminFeedController> logger)
     {
         _projector = projector;
         _quality = quality;
+        _subjects = subjects;
         _logger = logger;
+    }
+
+    /// <summary>
+    /// Gives every existing card its subject: one canonical card per object, its other cards folded in as activity and
+    /// retracted, written posts marked NOTE. A dry run is the default; a second execution writes nothing.
+    /// Run after the projector backfill and before the unique (subjectKind, subjectId) index ships.
+    /// </summary>
+    [HttpPost("backfill-subjects")]
+    public async Task<IActionResult> BackfillSubjects([FromQuery] bool dryRun = true, CancellationToken ct = default)
+    {
+        _logger.LogWarning(
+            "Feed subject backfill ({Mode}) requested by operator {OperatorActorId}.",
+            dryRun ? "dry run" : "execute",
+            ActorId);
+
+        var run = await _subjects.RunAsync(dryRun, ct);
+        return run.Outcome == FeedProjectorOutcome.RunnerBusy
+            ? Conflict(new { error = "The feed projector is in the middle of a cycle; try again in a few seconds." })
+            : Ok(FeedSubjectBackfillResponse.From(run));
     }
 
     /// <summary>Projects every feedable row ever written. A dry run is the default; only dryRun=false writes.</summary>
@@ -88,7 +113,11 @@ public sealed record FeedBackfillResponse(
     int? Rescored,
     IReadOnlyDictionary<string, int> ProjectedByType,
     IReadOnlyDictionary<string, int> ProjectedBySourceType,
-    IReadOnlyList<FeedEnvelopePreview> Preview)
+    IReadOnlyList<FeedEnvelopePreview> Preview,
+    int Adopted = 0,
+    int ActivitiesWritten = 0,
+    int ActivitiesDeferred = 0,
+    int HelpAbsorbed = 0)
 {
     public static FeedBackfillResponse From(FeedProjectorRun run, int previewLimit, FeedQualityRun? scored = null) => new(
         run.DryRun,
@@ -108,14 +137,14 @@ public sealed record FeedBackfillResponse(
             .GroupBy(envelope => envelope.Type.ToString())
             .ToDictionary(group => group.Key, group => group.Count()),
         run.PendingEnvelopes
-            .GroupBy(envelope => envelope.Key.SourceType.ToString())
+            .GroupBy(envelope => envelope.Key?.SourceType.ToString() ?? envelope.Subject?.Ref.Kind.ToString() ?? "")
             .ToDictionary(group => group.Key, group => group.Count()),
         run.PendingEnvelopes
             .Take(previewLimit)
             .Select(envelope => new FeedEnvelopePreview(
                 envelope.Type.ToString(),
-                envelope.Key.SourceType.ToString(),
-                envelope.Key.SourceId,
+                envelope.Key?.SourceType.ToString() ?? envelope.Subject?.Ref.Kind.ToString() ?? "",
+                envelope.Key?.SourceId ?? envelope.Subject?.Ref.Id ?? "",
                 envelope.Visibility.ToString(),
                 envelope.OccurredAt,
                 envelope.Title,
@@ -123,7 +152,29 @@ public sealed record FeedBackfillResponse(
                 envelope.Targets.GuildId,
                 envelope.Targets.OpportunityId,
                 envelope.Targets.EventId))
-            .ToList());
+            .ToList(),
+        run.Adopted,
+        run.ActivitiesWritten,
+        run.ActivitiesDeferred,
+        run.HelpAbsorbed);
+}
+
+/// <summary>A subject backfill result; every count is zero on a second execution.</summary>
+public sealed record FeedSubjectBackfillResponse(
+    bool DryRun,
+    int Examined,
+    int SubjectsSet,
+    int Notes,
+    int Folded,
+    int Activities,
+    int Unresolved,
+    int Conflicts,
+    int Batches,
+    int Writes)
+{
+    public static FeedSubjectBackfillResponse From(FeedSubjectBackfillRun run) => new(
+        run.DryRun, run.Examined, run.Subjects, run.Notes, run.Folded, run.Activities, run.Unresolved, run.Conflicts,
+        run.Batches, run.Writes);
 }
 
 /// <summary>One envelope a dry run would write.</summary>

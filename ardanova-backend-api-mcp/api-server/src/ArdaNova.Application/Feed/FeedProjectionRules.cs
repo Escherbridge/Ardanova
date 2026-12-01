@@ -5,6 +5,7 @@ using System.Text.Json;
 using ArdaNova.Domain.Models.Entities;
 using ArdaNova.Domain.Models.Enums;
 using ArdaNova.Domain.Policies;
+using TaskStatus = ArdaNova.Domain.Models.Enums.TaskStatus;
 
 /// <summary>The row an envelope was projected from: (sourceType, sourceId), unique on Post.</summary>
 public readonly record struct FeedSourceKey(FeedSourceType SourceType, string SourceId);
@@ -18,9 +19,11 @@ public sealed record FeedEnvelopeTargets(
 
 /// <summary>An envelope the rules want to exist, before it is a Post row.</summary>
 /// <param name="Hashtags">Extracted from the source's copy (<see cref="FeedSource.Copy"/>); see Feed/AGENTS.md §Hashtags.</param>
+/// <param name="Key">The (sourceType, sourceId) a card is unique on; null for the cards whose kind has no source type (MEMBER, PROPOSAL, PRODUCT).</param>
+/// <param name="Subject">The object the card is about, its state and first activity; null for a NOTE card (an update or comment).</param>
 public sealed record FeedEnvelope(
     PostType Type,
-    FeedSourceKey Key,
+    FeedSourceKey? Key,
     PostVisibility Visibility,
     string AuthorId,
     DateTime OccurredAt,
@@ -28,17 +31,28 @@ public sealed record FeedEnvelope(
     string Content,
     string? Metadata,
     FeedEnvelopeTargets Targets,
-    IReadOnlyList<string>? Hashtags = null);
+    IReadOnlyList<string>? Hashtags = null,
+    FeedCardSubject? Subject = null)
+{
+    /// <summary>One id per card the plan may insert: the source key, else the subject.</summary>
+    public string Identity => Key is { } key ? $"{key.SourceType}:{key.SourceId}" : $"{Subject?.Ref}";
+}
 
 /// <summary>An envelope already stored, as far as the projector needs to judge it.</summary>
 /// <param name="RetractedAt">Set while the source exists but no longer earns a card; see Feed/AGENTS.md §Retraction.</param>
+/// <param name="Key">Null for a card with no source type (a subject-only kind, or one a person published).</param>
 public sealed record StoredFeedEnvelope(
     string Id,
-    FeedSourceKey Key,
+    FeedSourceKey? Key,
     PostVisibility Visibility,
     FeedEnvelopeTargets Targets,
     DateTime? RetractedAt = null,
-    IReadOnlyList<string>? Hashtags = null);
+    IReadOnlyList<string>? Hashtags = null,
+    FeedSubjectKind? SubjectKind = null,
+    string? SubjectId = null,
+    string? ActivityState = null,
+    string? Snapshot = null,
+    DateTime CreatedAt = default);
 
 /// <summary>A feedable source row, as the facts the rules read; one sealed record per FeedSourceType.</summary>
 public abstract record FeedSource(string Id)
@@ -52,7 +66,15 @@ public abstract record FeedSource(string Id)
     public string? Body { get; init; }
 }
 
-public sealed record ProjectLaunchSource(string Id, string Title, string OwnerId, DateTime? PublishedAt)
+/// <param name="AssignedGuildId">The guild the project was handed to; a published one becomes PROJECT_ADDED activity on that guild's card.</param>
+public sealed record ProjectLaunchSource(
+    string Id,
+    string Title,
+    string OwnerId,
+    DateTime? PublishedAt,
+    string? AssignedGuildId = null,
+    DateTime UpdatedAt = default,
+    int Members = 0)
     : FeedSource(Id)
 {
     public override FeedSourceType Kind => FeedSourceType.PROJECT;
@@ -72,9 +94,25 @@ public sealed record ProjectMilestoneSource(
     public override FeedSourceType Kind => FeedSourceType.PROJECT_MILESTONE;
 }
 
-/// <summary>A task; <paramref name="AssigneeId"/> is who the card credits when set.</summary>
+/// <summary>
+/// A task; <paramref name="AssigneeId"/> is who the card credits when set. The help fields describe the one public
+/// HELP_WANTED post on the task (Post.taskId is unique): it folds into the card as HELP_REQUESTED activity.
+/// </summary>
 public sealed record ProjectTaskSource(
-    string Id, string ProjectId, string ProjectOwnerId, string Title, DateTime? CompletedAt, string? AssigneeId = null)
+    string Id,
+    string ProjectId,
+    string ProjectOwnerId,
+    string Title,
+    DateTime? CompletedAt,
+    string? AssigneeId = null,
+    TaskStatus Status = TaskStatus.TODO,
+    DateTime CreatedAt = default,
+    DateTime UpdatedAt = default,
+    bool Paid = false,
+    int? EstimatedHours = null,
+    string? HelpPostId = null,
+    string? HelpAuthorId = null,
+    DateTime? HelpRequestedAt = null)
     : FeedSource(Id)
 {
     public override FeedSourceType Kind => FeedSourceType.PROJECT_TASK;
@@ -114,7 +152,8 @@ public sealed record ProjectCommentSource(
     public override FeedSourceType Kind => FeedSourceType.PROJECT_COMMENT;
 }
 
-public sealed record GuildFoundedSource(string Id, string Name, string OwnerId, DateTime CreatedAt)
+public sealed record GuildFoundedSource(
+    string Id, string Name, string OwnerId, DateTime CreatedAt, int Members = 0, int Projects = 0)
     : FeedSource(Id)
 {
     public override FeedSourceType Kind => FeedSourceType.GUILD;
@@ -140,7 +179,8 @@ public sealed record OpportunitySource(
     OpportunityStatus Status,
     string? ProjectId,
     string? GuildId,
-    DateTime UpdatedAt)
+    DateTime UpdatedAt,
+    int Applications = 0)
     : FeedSource(Id)
 {
     public override FeedSourceType Kind => FeedSourceType.OPPORTUNITY;
@@ -195,6 +235,10 @@ public static class FeedEnvelopeCopy
     public const string ProjectLaunched = "Opened to the public.";
     public const string MilestoneReached = "Reached a milestone.";
     public const string TaskCompleted = "Finished a piece of work.";
+    public const string Task = "A task on this project.";
+    public const string ProposalOpened = "Opened a proposal.";
+    public const string ProductListed = "Listed a product.";
+    public const string MemberJoined = "Joined ArdaNova.";
     public const string OpportunityOpened = "Opened a new opportunity.";
     public const string GuildFounded = "Founded a new guild.";
     public const string EventScheduled = "Scheduled an event.";
@@ -208,7 +252,7 @@ public static class FeedEnvelopeCopy
 }
 
 /// <summary>What becomes a feed envelope, who may see it, and when it must go; see Feed/AGENTS.md §Mapping.</summary>
-public static class FeedProjectionRules
+public static partial class FeedProjectionRules
 {
     /// <summary>The funding marks a card is written for; only the highest one reached is projected.</summary>
     public static readonly IReadOnlyList<int> FundingThresholds = [25, 50, 75, 100];
@@ -218,42 +262,20 @@ public static class FeedProjectionRules
     {
         ProjectLaunchSource project => project.PublishedAt is { } publishedAt
             ? Envelope(PostType.PROJECT_LAUNCHED, project, PostVisibility.PUBLIC, project.OwnerId, publishedAt,
-                project.Title, FeedEnvelopeCopy.ProjectLaunched, null)
+                project.Title, FeedEnvelopeCopy.ProjectLaunched, null, FactsOf(project))
             : null,
 
         ProjectUpdateSource update => Envelope(PostType.PROJECT_UPDATE, update, PostVisibility.PUBLIC,
             update.AuthorId, update.CreatedAt, update.Title, FeedEnvelopeCopy.HydratedFromSource, null),
 
-        ProjectMilestoneSource milestone => milestone.CompletedAt is { } reachedAt
-            ? Envelope(PostType.MILESTONE, milestone, PostVisibility.PUBLIC,
-                CreditFor(milestone.AssigneeId, milestone.ProjectOwnerId), reachedAt,
-                milestone.Title, FeedEnvelopeCopy.MilestoneReached, null)
-            : null,
+        // A milestone, a funding mark and a joined member are history of their project or guild: ActivitiesOf folds
+        // them into its card; they never earn a card of their own (Feed/AGENTS.md §S2).
+        ProjectMilestoneSource or ProjectFundingSource or ProjectMemberSource or GuildMemberSource => null,
 
-        ProjectTaskSource task => task.CompletedAt is { } finishedAt
-            ? Envelope(PostType.TASK_COMPLETED, task, PostVisibility.PUBLIC,
-                CreditFor(task.AssigneeId, task.ProjectOwnerId), finishedAt,
-                task.Title, FeedEnvelopeCopy.TaskCompleted, null)
-            : null,
-
-        ProjectFundingSource funding => HighestFundingThreshold(funding.Goal, funding.Raised) is { } percent
-            ? new FeedEnvelope(
-                PostType.FUNDING_PROGRESS,
-                FundingKey(funding.Id, percent),
-                PostVisibility.PUBLIC,
-                funding.ProjectOwnerId,
-                funding.UpdatedAt,
-                funding.ProjectTitle,
-                FeedEnvelopeCopy.FundingProgress(percent),
-                JsonSerializer.Serialize(new { percent }),
-                TargetsOf(funding),
-                HashtagsOf(funding))
-            : null,
-
-        ProjectMemberSource member => member.UserId == member.ProjectOwnerId
-            ? null
-            : Envelope(PostType.MEMBER_JOINED, member, PostVisibility.PUBLIC, member.UserId, member.JoinedAt,
-                member.ProjectTitle, FeedEnvelopeCopy.JoinedProject, null),
+        // Every task earns its card the moment it exists (open) and keeps it as it is claimed, reviewed and done.
+        ProjectTaskSource task => Envelope(PostType.TASK_COMPLETED, task, PostVisibility.PUBLIC,
+            CreditFor(task.AssigneeId, task.ProjectOwnerId), TaskOpenedAt(task),
+            task.Title, FeedEnvelopeCopy.Task, null, FactsOf(task)),
 
         ProjectCommentSource comment => comment.ParentId is not null
             ? null
@@ -271,19 +293,14 @@ public static class FeedProjectionRules
                 })),
 
         GuildFoundedSource guild => Envelope(PostType.GUILD_FOUNDED, guild, PostVisibility.PUBLIC, guild.OwnerId,
-            guild.CreatedAt, guild.Name, FeedEnvelopeCopy.GuildFounded, null),
+            guild.CreatedAt, guild.Name, FeedEnvelopeCopy.GuildFounded, null, FactsOf(guild)),
 
         GuildUpdateSource update => Envelope(PostType.GUILD_UPDATE, update, PostVisibility.PUBLIC, update.AuthorId,
             update.CreatedAt, update.Title, FeedEnvelopeCopy.HydratedFromSource, null),
 
-        GuildMemberSource member => member.UserId == member.GuildOwnerId
-            ? null
-            : Envelope(PostType.MEMBER_JOINED, member, PostVisibility.PUBLIC, member.UserId, member.JoinedAt,
-                member.GuildName, FeedEnvelopeCopy.JoinedGuild, null),
-
         OpportunitySource opportunity => opportunity.Status == OpportunityStatus.OPEN
             ? Envelope(PostType.OPPORTUNITY_OPENED, opportunity, PostVisibility.PUBLIC, opportunity.PosterId,
-                opportunity.UpdatedAt, opportunity.Title, FeedEnvelopeCopy.OpportunityOpened, null)
+                opportunity.UpdatedAt, opportunity.Title, FeedEnvelopeCopy.OpportunityOpened, null, FactsOf(opportunity))
             : null,
 
         OpportunityUpdateSource update => update.OpportunityStatus == OpportunityStatus.DRAFT
@@ -310,7 +327,7 @@ public static class FeedProjectionRules
             && EventAudience(evt) is { } audience
             ? Envelope(PostType.EVENT_SCHEDULED, evt, audience, evt.OrganizerId, evt.UpdatedAt, evt.Title,
                 FeedEnvelopeCopy.EventScheduled,
-                JsonSerializer.Serialize(new { startsAt = evt.StartDate }))
+                JsonSerializer.Serialize(new { startsAt = evt.StartDate }), FactsOf(evt))
             : null,
 
         _ => throw new ArgumentOutOfRangeException(nameof(source), source.Kind, "No feed rule for this source."),
@@ -354,9 +371,10 @@ public static class FeedProjectionRules
     /// finished really did open or happen. Never wider on privacy - a draft or invite-only row always goes.</remarks>
     public static PostVisibility? Retain(FeedSource source) => source switch
     {
-        ProjectFundingSource => PostVisibility.PUBLIC,
         OpportunitySource opportunity => opportunity.Status == OpportunityStatus.DRAFT ? null : PostVisibility.PUBLIC,
         EventSource evt => evt.Status is EventStatus.DRAFT or EventStatus.CANCELLED ? null : EventAudience(evt),
+        // A task keeps its card for good: finished work is still the task's page.
+        ProjectTaskSource => PostVisibility.PUBLIC,
         _ => Enter(source)?.Visibility,
     };
 
@@ -416,7 +434,9 @@ public static class FeedProjectionRules
             && (post.sourceType == FeedSourceType.OPPORTUNITY
                 || post.sourceType == FeedSourceType.OPPORTUNITY_UPDATE
                 || post.sourceType == FeedSourceType.OPPORTUNITY_COMMENT))
-        || (post.eventId == null && post.sourceType == FeedSourceType.EVENT);
+        || (post.eventId == null && post.sourceType == FeedSourceType.EVENT)
+        || (post.projectId == null
+            && (post.subjectKind == FeedSubjectKind.PROPOSAL || post.subjectKind == FeedSubjectKind.PRODUCT));
 
     /// <summary>The Post row an envelope is stored as; counters start at zero like any new post.</summary>
     public static Post ToPost(FeedEnvelope envelope, DateTime projectedAt) => new()
@@ -432,8 +452,8 @@ public static class FeedProjectionRules
         title = envelope.Title,
         content = envelope.Content,
         metadata = envelope.Metadata,
-        sourceType = envelope.Key.SourceType,
-        sourceId = envelope.Key.SourceId,
+        sourceType = envelope.Key?.SourceType,
+        sourceId = envelope.Key?.SourceId,
         hashtags = envelope.Hashtags?.ToArray() ?? [],
         likesCount = 0,
         commentsCount = 0,
@@ -444,6 +464,12 @@ public static class FeedProjectionRules
         trendingScore = 0,
         createdAt = envelope.OccurredAt,
         updatedAt = projectedAt,
+        subjectKind = envelope.Subject?.Ref.Kind ?? FeedSubjectKind.NOTE,
+        subjectId = envelope.Subject?.Ref.Id,
+        lastActivityAt = envelope.Subject?.LastActivityAt ?? envelope.OccurredAt,
+        activityState = envelope.Subject?.State,
+        activityCount = envelope.Subject?.Activities.Count ?? 0,
+        snapshot = envelope.Subject is { } subject ? FeedSnapshots.WithState(subject.Snapshot, subject.State) : null,
     };
 
     /// <summary>Project- and milestone-level talk is public; talk on backlog work stays with the team.</summary>
@@ -473,7 +499,8 @@ public static class FeedProjectionRules
         DateTime occurredAt,
         string? title,
         string content,
-        string? metadata)
+        string? metadata,
+        FeedCardFacts? facts = null)
         => new(type, new FeedSourceKey(source.Kind, source.Id), visibility, authorId, occurredAt, title, content,
-            metadata, TargetsOf(source), HashtagsOf(source));
+            metadata, TargetsOf(source), HashtagsOf(source), facts is null ? null : InitialSubject(facts));
 }
