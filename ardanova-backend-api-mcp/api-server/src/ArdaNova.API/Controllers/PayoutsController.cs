@@ -258,6 +258,8 @@ public class PayoutsController : ControllerBase
     [Authorize(Policy = AuthorizationPolicies.ActorAssertion)]
     public async Task<IActionResult> VoidWithdrawal(string requestKey, CancellationToken ct)
     {
+        if (CashOutOff() is { } cashOutOff)
+            return cashOutOff;
         if (CashOut is null) return ServiceUnavailable(CashOutUnavailableMessage);
         var result = await CashOut.VoidWithdrawalAsync(ActorId, requestKey, ct);
         if (result.IsSuccess && result.Value is { Outcome: "voided", CashOut: null })

@@ -128,18 +128,18 @@ singleton, `Azoa/AGENTS.md` §Money switches), so changing a variable alone chan
 literal `true` reads as off. A switched-off route answers 403 `payments_not_configured` before any row is written or AZOA
 call made. Names checked against `AzoaSettings.cs` and `AdminMoneySwitches.cs`.
 
-| Variable | Stops | Live 2026-11-30 |
-|---|---|---|
-| `Azoa__EnableFundingCheckout` | new sponsorship checkout | true |
-| `Azoa__OnRamp__Enabled` | add funds | true |
-| `Azoa__EnableSaleBack` | quote and accept of selling units back | true |
-| `Azoa__EnableCashOut` | withdraw to a bank | true |
-| `Azoa__ClaimInvites__Enabled` | account handoff (moves no value) | true |
-| `Azoa__EnforceFundingAuthorization` | when `true`, every sponsorship is refused until the platform payment asset and policy rows exist; defaults to `true` in code when unset | false |
-| `Azoa__EnableSettlementOutboxWorker` | the hosted settlement loop: stops in-flight settlement (batch 1-100, interval 1-300 s when on) | not in the 2026-11-30 variable list; confirm in Railway |
-| `Treasury__EnableManualLedger` | admin ledger entries that record money no rail moved | unset (off) |
-| `Treasury__EnableTrustProtection` | trust-protection payouts with no rail behind them | unset (off) |
-| `CommercialDocuments__AllowIssuerAttestedPay` | an issuer marking its own invoice paid | unset (off) |
+| Variable                                      | Stops                                                                                                                                   | Live 2026-11-30                                         |
+| --------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------- |
+| `Azoa__EnableFundingCheckout`                 | new sponsorship checkout                                                                                                                | true                                                    |
+| `Azoa__OnRamp__Enabled`                       | add funds                                                                                                                               | true                                                    |
+| `Azoa__EnableSaleBack`                        | quote and accept of selling units back                                                                                                  | true                                                    |
+| `Azoa__EnableCashOut`                         | withdraw to a bank                                                                                                                      | true                                                    |
+| `Azoa__ClaimInvites__Enabled`                 | account handoff (moves no value)                                                                                                        | true                                                    |
+| `Azoa__EnforceFundingAuthorization`           | when `true`, every sponsorship is refused until the platform payment asset and policy rows exist; defaults to `true` in code when unset | false                                                   |
+| `Azoa__EnableSettlementOutboxWorker`          | the hosted settlement loop: stops in-flight settlement (batch 1-100, interval 1-300 s when on)                                          | not in the 2026-11-30 variable list; confirm in Railway |
+| `Treasury__EnableManualLedger`                | admin ledger entries that record money no rail moved                                                                                    | unset (off)                                             |
+| `Treasury__EnableTrustProtection`             | trust-protection payouts with no rail behind them                                                                                       | unset (off)                                             |
+| `CommercialDocuments__AllowIssuerAttestedPay` | an issuer marking its own invoice paid                                                                                                  | unset (off)                                             |
 
 `Azoa__Mode=Simulated` (the code default) keeps the economy reported as `simulated`; it is not an off switch for the rows above.
 
@@ -173,10 +173,12 @@ prepared under, and a row stamped under another key is **not sent and not read**
    -- release mandates use the value key (AzoaReleaseMandateClient.cs:868-871) and AZOA's scoping of them is unverified: drain too
    SELECT state, count(*) FROM "ReleaseMandateAttempt" WHERE state IN ('PENDING', 'UNKNOWN') GROUP BY state;
    ```
+
    Not key-scoped, so no drain query: cash-out and fiat checkout send the CUSTODY key (`AzoaCashOutClient.cs:403-408`,
    `AzoaFiatRailGateway.cs:697-702`), not the value key. Hold commands use the value key (`AzoaHoldClient.cs:670-675`) but their
    operation id excludes it (AZOA `Helpers/HoldCommandIdentity.cs:11`, verified earlier); the NOT_FOUND handling of hold reads is
    unverified. Fiat/cash-out request keys and fungible creation keys: unverified.
+
 3. Change `Azoa__ValueApiKey` only (there is no fingerprint to pin any more), deploy, switch money back on.
 
 **If it was rotated with rows open.** What you see: the backend logs Critical at boot ("not the key N open settlement(s) were
@@ -218,6 +220,7 @@ by hand-stamping.
 A row that was stamped and claimed but never actually sent also stays blocked after a rotation until the old key is restored.
 
 **Unguarded (the value-key guard does not cover these; owed work below).**
+
 - Sale-back: `PayoutService.ProcessPayoutAsync`, `PayoutService.CancelPayoutAsync` and the background parked-sale worker
   (`ParkedPayoutReconcilerService`) read the exchange by key and can believe a NOT_FOUND under a new key, returning units for a
   sale the node paid. `PayoutRequest` has no stamp column. The only protection is step 2: no `PENDING`/`PROCESSING` payout rows
@@ -227,6 +230,17 @@ A row that was stamped and claimed but never actually sent also stays blocked af
 
 Other keys: the hold-command door is not key-scoped (`Helpers/HoldCommandIdentity.cs:11`). Fiat checkout / payout request keys and
 fungible creation (`Helpers/FungibleCreationIdentity.cs`) are not verified; treat them with the same caution.
+
+## Cash-out intents held for review (2026-12-01)
+
+- List: `GET /api/admin/cash-out-intents/review` (admin key plus verified admin assertion; oldest first, at most 200).
+- Why one is parked: the node never answered for 24 h, or the send bound was reached (`Azoa:CashOut:MaximumAttempts`, default 8, half-the-age
+  backoff with a 15 s minimum). During a node outage that can park an intent after roughly 16-30 minutes of continuous polling. A reopened intent
+  that collides with another open one is also parked (`FAILED` + `NEEDS_REVIEW`, node status shown).
+- Resolve: `POST /api/admin/cash-out-intents/{intentId}/resolve` with `{"reason":"..."}`. The node decides: `revealed` adopts its cash-out, `voided`
+  ends the intent and tombstones the key. Needs `Azoa__EnableCashOut` on. If the member's consent is withdrawn it answers 409 "cannot be resolved while
+  the member's consent is withdrawn": no operator exit yet (owed to AZOA).
+- Audit: one structured warning per resolution ("resolved by admin": intent, member, admin, outcome, reason, correlation id). An audit table is owed.
 
 ## Current state (2026-11-27) - read this first
 
@@ -295,7 +309,6 @@ receipts and a vestigial receipt form (DEF-ARDA-09). Money paths checked and sou
 (`money.ts` `subjectProcedure`, controllers use `ClaimTypes.NameIdentifier`), the client-priced sale endpoint is
 refused, node reads fail closed (typed NOT_FOUND only), ArdaNova terminates no payment webhook (the AZOA node does).
 
-
 **Written 2026-09-07. Revised 2026-09-08 (Wave 0 remediation).** State of the
 tree, the blockers that make "green locally" untrue in CI, and the corrections
 owed to earlier commit messages. Read this before believing any checkbox in
@@ -311,9 +324,9 @@ owed to earlier commit messages. Read this before believing any checkbox in
 
 > ### Correction to `ea9b9d1`'s commit message (recorded 2026-09-08)
 >
-> That message claimed: *"Restored ^0.3.0 and the lockfile so package.json:61 and
+> That message claimed: _"Restored ^0.3.0 and the lockfile so package.json:61 and
 > package-lock.json:33,4942-4944 match what RUNBOOK sections 1-2 already
-> document."* **The lockfile half of that sentence is false.**
+> document."_ **The lockfile half of that sentence is false.**
 > `git show --stat ea9b9d1 -- ardanova-client/package-lock.json` returns empty —
 > the file is not in the commit — and the lines it cites as proof read `^0.1.0`
 > and `azoa-sdk-0.1.0.tgz`, the opposite of the claim.
@@ -332,16 +345,16 @@ owed to earlier commit messages. Read this before believing any checkbox in
 
 > ### Correction to the Wave 0 remediation's own thesis refutation (recorded 2026-09-08)
 >
-> That remediation refuted a thesis finding by writing: *"The only surface in the
+> That remediation refuted a thesis finding by writing: _"The only surface in the
 > client that renders a raw wallet address or GUID is `admin/kyc/page.tsx` ... so a
-> non-crypto sponsor cannot reach it."* The admin gate half is true and still holds
+> non-crypto sponsor cannot reach it."_ The admin gate half is true and still holds
 > (`ardanova-client/src/app/admin/kyc/page.tsx:96` redirects a non-`ADMIN` session
 > server-side, and the unbind action re-checks at `:53`). **The refutation was
 > scoped narrower than the test it answered, and read as complete.**
 >
-> The product test names six things, not one: *a wallet address, a mnemonic, a gas
+> The product test names six things, not one: _a wallet address, a mnemonic, a gas
 > fee, **a chain name**, a signed challenge, or the word "token" where
-> "funds"/"stake"/"units" would do.* Only the address clause was checked. The
+> "funds"/"stake"/"units" would do._ Only the address clause was checked. The
 > chain-name clause was violated on an **ungated** page —
 > `src/app/credentials/[id]/page.tsx`, a `"use client"` component with no role
 > check, and the page on which a worker reads the tier they earned. It rendered
@@ -393,8 +406,8 @@ This is the single blocker that makes local success misleading.
 
 > ### Correction to this section's own evidence (recorded 2026-09-08, L0.7)
 >
-> An earlier revision of this row read *"Publishing is blocked on a credential,
-> not on work — `npm whoami` → `E401 Unauthorized`."* **Re-checked and no longer
+> An earlier revision of this row read _"Publishing is blocked on a credential,
+> not on work — `npm whoami` → `E401 Unauthorized`."_ **Re-checked and no longer
 > true:** `npm whoami` now resolves to `jadeoni-az` — a valid `_authToken` for
 > `registry.npmjs.org` is present locally. The remaining blocker is narrower and
 > unchanged in substance: `npm view azoa-sdk@0.4.0 version` still 404s, because
@@ -407,17 +420,17 @@ This is the single blocker that makes local success misleading.
 
 **Evidence (re-verified 2026-09-08):**
 
-| Fact | Where |
-|---|---|
-| The client pins `"azoa-sdk": "^0.4.0"` | `ardanova-client/package.json:62` |
-| The registry has only `0.1.0, 0.2.0, 0.2.1, 0.2.2` | `npm view azoa-sdk versions --json` |
-| The publishable source is **0.4.0**, and exists only locally | `oasis-sleek/sdk/azoa-wallet/package.json` → `"version": "0.4.0"` |
-| Publishing is blocked on the package not existing yet, not (any longer) on a credential | `npm view azoa-sdk@0.4.0 version` → `404 Not Found`; `npm whoami` → `jadeoni-az` (`OI-01`) |
+| Fact                                                                                                                                                                                                                                                                                | Where                                                                                                                                                         |
+| ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| The client pins `"azoa-sdk": "^0.4.0"`                                                                                                                                                                                                                                              | `ardanova-client/package.json:62`                                                                                                                             |
+| The registry has only `0.1.0, 0.2.0, 0.2.1, 0.2.2`                                                                                                                                                                                                                                  | `npm view azoa-sdk versions --json`                                                                                                                           |
+| The publishable source is **0.4.0**, and exists only locally                                                                                                                                                                                                                        | `oasis-sleek/sdk/azoa-wallet/package.json` → `"version": "0.4.0"`                                                                                             |
+| Publishing is blocked on the package not existing yet, not (any longer) on a credential                                                                                                                                                                                             | `npm view azoa-sdk@0.4.0 version` → `404 Not Found`; `npm whoami` → `jadeoni-az` (`OI-01`)                                                                    |
 | **Fixed 2026-09-08:** the pin used to read `^0.3.0`. npm's caret is minor-locked below 1.0, so `^0.3.0` means `>=0.3.0 <0.4.0` and could **never** have accepted the 0.4.0 that is the thing being published — publishing would have left CI red with an error blaming the registry | `scripts/verify-azoa-sdk-pin.mjs` `satisfies()`; regression test `azoa-sdk-pin.test.ts` "rejects a caret pin that the version being published cannot satisfy" |
-| The lockfile still declares and resolves `0.1.0` | `ardanova-client/package-lock.json:33` (`"azoa-sdk": "^0.1.0"`) and `:4942-4944` (`resolved: .../azoa-sdk-0.1.0.tgz`) |
-| Local installs only work through a machine-local symlink | `ardanova-client/node_modules/azoa-sdk -> /c/Users/atooz/Programming/Projects/oasis-sleek/sdk/azoa-wallet/` |
-| CI installs with `npm ci` | `.github/workflows/ardanova-client-image.yml:88` |
-| CI checks the pin **before** that install | `.github/workflows/ardanova-client-image.yml:85` |
+| The lockfile still declares and resolves `0.1.0`                                                                                                                                                                                                                                    | `ardanova-client/package-lock.json:33` (`"azoa-sdk": "^0.1.0"`) and `:4942-4944` (`resolved: .../azoa-sdk-0.1.0.tgz`)                                         |
+| Local installs only work through a machine-local symlink                                                                                                                                                                                                                            | `ardanova-client/node_modules/azoa-sdk -> /c/Users/atooz/Programming/Projects/oasis-sleek/sdk/azoa-wallet/`                                                   |
+| CI installs with `npm ci`                                                                                                                                                                                                                                                           | `.github/workflows/ardanova-client-image.yml:88`                                                                                                              |
+| CI checks the pin **before** that install                                                                                                                                                                                                                                           | `.github/workflows/ardanova-client-image.yml:85`                                                                                                              |
 
 **Why it fails twice over.** `npm ci` refuses to run at all when
 `package.json` and `package-lock.json` disagree (`^0.4.0` vs `^0.1.0`) — it exits
@@ -449,7 +462,7 @@ Ordered, and only in this order:
 
 1. Publish `azoa-sdk@0.4.0` from `oasis-sleek/sdk/azoa-wallet` (AZOA's lane).
    Blocked on `OI-01`: the version has never been published (`npm view
-   azoa-sdk@0.4.0 version` → 404). Not blocked on the credential any more — see
+azoa-sdk@0.4.0 version` → 404). Not blocked on the credential any more — see
    the correction above — but still an operator step no agent session may take
    on this branch (network-write commands are disallowed here).
 2. In `ardanova-client`: `npm install azoa-sdk@^0.4.0` to rewrite
@@ -524,13 +537,14 @@ previous build still serving.
 
 ## 3. The security-hardening pass — **landed in `ea9b9d1`**, no longer uncommitted
 
-Until 2026-09-08 this section read *"The ~81 uncommitted files — do not commit or
-modify"*. That was already untrue when it was last edited: `ea9b9d1` committed
+Until 2026-09-08 this section read _"The ~81 uncommitted files — do not commit or
+modify"_. That was already untrue when it was last edited: `ea9b9d1` committed
 these very files and edited this file in three other places without touching this
 heading. Nothing here is outstanding work; the list is kept as a map of what that
 commit contains.
 
 **New, untracked — the fail-closed value gate**
+
 - `ArdaNova.Application/Services/{Interfaces/IAzoaValueEligibilityService.cs,Implementations/AzoaValueEligibilityService.cs}`
   — `RequireReadyAsync(userId, action, ct)`: "fails closed unless identity,
   approved verification, avatar, and managed-account evidence are all ready."
@@ -543,6 +557,7 @@ commit contains.
   product code.
 
 **Modified, tracked**
+
 - 11 controllers and 8 application services wired to the new eligibility gate,
   plus economic-outbox lease/dispatch changes and actor-boundary test updates.
 - Client: `base-client.ts`, tRPC routers (`chat`, `notification`, `opportunity`,
@@ -551,7 +566,7 @@ commit contains.
 
 > ✅ **Resolved.** The staging hazard this section used to warn about — seven
 > tracked files referencing `IAzoaValueEligibilityService` while the two files
-> that *define* it were untracked, so `git commit -a` would have produced a tree
+> that _define_ it were untracked, so `git commit -a` would have produced a tree
 > that does not build — no longer applies: `ea9b9d1` staged the new files
 > explicitly and the interface is tracked. Kept here because the failure mode
 > recurs whenever a new interface and its callers land in one pass.
@@ -563,12 +578,12 @@ commit contains.
 `f2e4bc5` adopted AZOA's **avatar → user** / **quest → action** rename on the
 **contract surface only**.
 
-| Renamed | Deliberately unchanged |
-|---|---|
+| Renamed                                                                                                                                                                                                                                                 | Deliberately unchanged                                                                                                                                             |
+| ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | `/api/user/register` — **no longer called from ArdaNova production code.** The `AzoaPublicNodeClient` transport and the whole self-sovereign path were deleted in Wave 0; the route survives only in the E2E fixture (`AzoaGoldenPathE2ETests.cs:240`). | `AzoaQuestNodeAdapter`, `AzoaQuestNodeClient`, `IAzoaQuestAuthoringService`. `IAzoaAvatarService`/`AzoaAvatarService` were **deleted**, not merely left unrenamed. |
-| `/api/action*` (`AzoaCustodialNodeClient.cs:78` — `QuestPrefix = "/api/action"`) | `User.azoaAvatarId` (`database-architecture.dbml:84`) |
-| `POST /api/allocation/{userId}` | `Azoa:QuestApiKey`, `ArdaNova.Application/Azoa/Quests/` |
-| Wire field `userId` — `[JsonPropertyName("userId")] public string? AvatarId` in `AzoaCustodialAccountGateway.StatusWire` | |
+| `/api/action*` (`AzoaCustodialNodeClient.cs:78` — `QuestPrefix = "/api/action"`)                                                                                                                                                                        | `User.azoaAvatarId` (`database-architecture.dbml:84`)                                                                                                              |
+| `POST /api/allocation/{userId}`                                                                                                                                                                                                                         | `Azoa:QuestApiKey`, `ArdaNova.Application/Azoa/Quests/`                                                                                                            |
+| Wire field `userId` — `[JsonPropertyName("userId")] public string? AvatarId` in `AzoaCustodialAccountGateway.StatusWire`                                                                                                                                |                                                                                                                                                                    |
 
 The `[JsonPropertyName]` pin is the whole point of the commit: without it,
 `System.Text.Json` silently yielded `null` for the renamed field, tripping the

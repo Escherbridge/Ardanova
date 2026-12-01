@@ -20,13 +20,14 @@ public sealed class AdminCashOutIntentsController(
     ILogger<AdminCashOutIntentsController> logger) : ControllerBase
 {
     private const int MaximumReasonLength = 1000;
+    public const string ConsentWithdrawnMessage = "This cannot be resolved while the member's consent is withdrawn.";
 
     /// <summary>Intents held for review, oldest first, at most <see cref="CashOutIntentStore.ReviewReadLimit"/>.</summary>
     [HttpGet("review")]
     public async Task<IActionResult> Review(CancellationToken ct)
         => Ok((await intents.ListNeedingReviewAsync(ct)).Select(row => new CashOutIntentReviewRow(
             row.id, row.userId, row.requestKey, row.amountMinorUnits, row.currencyCode, row.state.ToString(), row.nodeStatus,
-            row.createdAt, row.lastCheckedAt, row.attemptCount)));
+            row.createdAt, row.lastCheckedAt, row.attemptCount, ConsentWithdrawnMessage)));
 
     /// <summary>
     /// Void-or-reveal on behalf of the intent's member; only the node's answer changes the intent. The actor is the verified
@@ -69,6 +70,8 @@ public sealed class AdminCashOutIntentsController(
         }
 
         LogResolution(intent, actorId, "unresolved", reason, correlationId);
+        if (result.Code?.Trim().ToUpperInvariant() is "FORBIDDEN" or UpstreamFailureCodes.ConsentRequired)
+            return Conflict(new { error = ConsentWithdrawnMessage, code = "consent_withdrawn" });
         return Conflict(MoneyRefusal.ToErrorBody(MoneyRefusal.ForFailedVoid(
             result, MoneyRefusalContext.CashOutGeneral, "The node did not answer; the intent is unchanged.")));
     }
@@ -85,4 +88,4 @@ public sealed record ResolveCashOutIntentRequest(string? Reason);
 /// <summary>One cash-out intent an operator has to resolve.</summary>
 public sealed record CashOutIntentReviewRow(
     string IntentId, string UserId, string RequestKey, long AmountMinorUnits, string CurrencyCode, string State, string? NodeStatus,
-    DateTime CreatedAt, DateTime? LastCheckedAt, int AttemptCount);
+    DateTime CreatedAt, DateTime? LastCheckedAt, int AttemptCount, string ResolveNote);

@@ -154,9 +154,13 @@ the node call under the STORED key, then `RecordAsync` (same lock, applied only 
   void-or-reveal (`VoidWithdrawalAsync`) for the intent's member, so only the node's answer changes the intent (`revealed` adopts the
   cash-out, `voided` ends it; no answer leaves it untouched). The actor is the verified admin assertion, never the body; a reason is
   required; only an unresolved intent (open or reopen conflict) can be resolved; it refuses with 403 `payments_not_configured` while
-  the cash-out switch is off (the member void route has no switch check, this one is deliberately stricter). No audit table exists, so
+  the cash-out switch is off (the member void route refuses the same way). No audit table exists, so
   who/what/why is one structured `LogWarning` ("resolved by admin ... correlation ...") carrying the correlation id; add a table when
-  audit needs more than logs. The member text says support must resolve it.
+  audit needs more than logs. The member text says support must resolve it. **Consent gap (owed to AZOA):** the node authorises a void
+  with the member's consent check, so a member whose consent is withdrawn cannot be resolved by the admin route either; the response and
+  every review row say "This cannot be resolved while the member's consent is withdrawn." There is no operator exit for that case until
+  AZOA offers an operator void that does not need member consent. The page's "Check again" only re-reads status (never voids); cancelling
+  is left to support through this route.
 - **Open-intent index can ship.** The reopen path is now conflict-safe (above), so the partial unique index on `CashOutIntent(userId)` for
   states outside PAID/FAILED/VOIDED/REVERSED can be added by a later migration (raw SQL; Prisma cannot model it). The flow test creates
   that exact index on its throwaway database and drives the reopen sequence through it. Before it ships, check live rows for two open
@@ -178,7 +182,8 @@ the node call under the STORED key, then `RecordAsync` (same lock, applied only 
   unanswered intent: the send count and the resolution window (24 h). `BeginSendAsync` (member lock, own transaction) increments
   `attemptCount` durably BEFORE every node send (first send, replay, resolver); at `MaximumAttempts` (default 8, setting
   `Azoa:CashOut:MaximumAttempts`, whole number >= 1, else default) the next send is refused and the unanswered `PENDING` intent is
-  marked `failureCode=NEEDS_REVIEW` exactly as the window rule does (still open, still blocking, no more sends of any kind, logged at
+  marked `failureCode=NEEDS_REVIEW` exactly as the window rule does (during a node outage, polling at half-the-age backoff, minimum 15 s, can
+  exhaust the default 8 sends and park an intent after roughly 16-30 minutes; the operator action is the admin resolve route) (still open, still blocking, no more sends of any kind, logged at
   error level). Reads that do not send (inside the backoff, switch off, consent or readiness withdrawn, a `SUBMITTED` intent read from
   history) never increment. A void-or-reveal against the node records `VOIDED` or adopts the revealed cash-out.
 - **Switch off.** No new intent and no node call on any write (the controller refuses first). Already-sent intents may

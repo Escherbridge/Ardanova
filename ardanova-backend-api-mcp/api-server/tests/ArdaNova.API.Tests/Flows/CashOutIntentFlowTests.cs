@@ -569,6 +569,7 @@ public sealed partial class CashOutIntentFlowTests : IAsyncLifetime
         public List<Post> Posts { get; } = [];
         public List<(string Avatar, string Key)> Voids { get; } = [];
         public bool VoidDown { get; set; }
+        public bool VoidForbidden { get; set; }
         public List<Row> Rows { get; } = [];
         public Queue<Behaviour> Script { get; } = new();
         public Behaviour Always { get; set; } = Behaviour.Normal;
@@ -599,6 +600,8 @@ public sealed partial class CashOutIntentFlowTests : IAsyncLifetime
                     Voids.Add((avatar, voidKey));
                     if (VoidDown)
                         return Error(HttpStatusCode.ServiceUnavailable, null);
+                    if (VoidForbidden)
+                        return Error(HttpStatusCode.Forbidden, "FORBIDDEN");
                     var found = Rows.FirstOrDefault(row => row.Avatar == avatar && row.Key == voidKey);
                     if (found is not null)
                         return Envelope(HttpStatusCode.OK, $$"""{"outcome":"revealed","cashOut":{{View(found)}}}""");

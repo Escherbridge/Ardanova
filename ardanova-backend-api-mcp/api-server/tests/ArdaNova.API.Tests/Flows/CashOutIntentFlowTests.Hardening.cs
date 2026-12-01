@@ -183,6 +183,36 @@ public sealed partial class CashOutIntentFlowTests
     }
 
     [PostgresFact]
+    public async Task AnAdminResolveTheNodeRefusesForWithdrawnConsent_SaysSoPlainly_AndLeavesTheIntentUnchanged()
+    {
+        await EnsureAdminHostAsync(On);
+        _node.Script.Enqueue(Behaviour.Unavailable503);
+        await Controller("user-1", On).Withdraw(new WithdrawRequestDto { RequestKey = "k1", AmountMinorUnits = 500 }, default);
+        var intentId = Intents("user-1").Single().id;
+        _node.VoidForbidden = true;
+
+        var reply = await AdminSendAsync(HttpMethod.Post, ResolveRoute(intentId), Admin, AdminRole, true, """{"reason":"Support ticket 9"}""");
+
+        reply.Status.Should().Be(HttpStatusCode.Conflict);
+        reply.Json.GetProperty("error").GetString().Should().Be(AdminCashOutIntentsController.ConsentWithdrawnMessage);
+        Intents("user-1").Single().state.Should().Be(CashOutIntentState.PENDING);
+    }
+
+    [PostgresFact]
+    public async Task TheMemberVoidRouteIsRefusedWhileCashOutIsSwitchedOff_AndNeverReachesTheNode()
+    {
+        _node.Script.Enqueue(Behaviour.Unavailable503);
+        await Controller("user-1", On).Withdraw(new WithdrawRequestDto { RequestKey = "k1", AmountMinorUnits = 500 }, default);
+
+        var reply = Read(await Controller("user-1", On with { CashOut = false }).VoidWithdrawal("k1", default));
+
+        reply.Status.Should().Be(403);
+        reply.Body.GetProperty("code").GetString().Should().Be("payments_not_configured");
+        _node.Voids.Should().BeEmpty();
+        Intents("user-1").Single().state.Should().Be(CashOutIntentState.PENDING);
+    }
+
+    [PostgresFact]
     public async Task ResolveRefusesWithoutAReason_ForASettledOrUnknownIntent_AndWhenCashOutIsSwitchedOff_AndNeverAsksTheNode()
     {
         _node.Script.Enqueue(Behaviour.Unavailable503);

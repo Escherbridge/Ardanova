@@ -5,26 +5,28 @@ import { OpenCashOutCheck } from "./open-cash-out";
 
 const edge = vi.hoisted(() => ({
   rows: [] as unknown[],
-  mutate: vi.fn(),
-  outcome: undefined as unknown,
+  refetch: vi.fn(),
+  voidTouched: vi.fn(),
+  fetching: false,
 }));
 vi.mock("next-auth/react", () => ({
   useSession: () => ({ data: { user: { id: "ada" } } }),
 }));
-// Network edge: tRPC. The history rows and the void call are the only things the notice touches.
+// Network edge: tRPC. Touching voidCashOut at all is recorded: a re-check must never reach it.
 vi.mock("~/trpc/react", () => ({
   api: {
     money: {
       cashOutHistory: {
-        useQuery: () => ({ data: edge.rows, refetch: vi.fn() }),
-      },
-      voidCashOut: {
-        useMutation: () => ({
-          mutate: edge.mutate,
-          isPending: false,
+        useQuery: () => ({
+          data: edge.rows,
+          refetch: edge.refetch,
+          isFetching: edge.fetching,
           error: null,
-          data: edge.outcome,
         }),
+      },
+      get voidCashOut() {
+        edge.voidTouched();
+        return { useMutation: () => ({ mutate: edge.voidTouched }) };
       },
     },
   },
@@ -49,12 +51,13 @@ const row = (over: Record<string, unknown>) => ({
 describe("OpenCashOutCheck", () => {
   beforeEach(() => {
     edge.rows = [];
-    edge.outcome = undefined;
-    edge.mutate.mockReset();
+    edge.fetching = false;
+    edge.refetch.mockReset();
+    edge.voidTouched.mockReset();
   });
   afterEach(cleanup);
 
-  it("offers a check for the member's own open cash-out, using that cash-out's saved key", () => {
+  it("re-reads the cash-out status and never voids it", () => {
     edge.rows = [row({})];
     render(<OpenCashOutCheck />);
 
@@ -63,10 +66,19 @@ describe("OpenCashOutCheck", () => {
     );
     fireEvent.click(screen.getByRole("button", { name: "Check again" }));
 
-    expect(edge.mutate).toHaveBeenCalledWith({
-      expectedSubject: "ada",
-      requestKey: "saved-key",
-    });
+    expect(edge.refetch).toHaveBeenCalledTimes(1);
+    expect(edge.voidTouched).not.toHaveBeenCalled();
+  });
+
+  it("disables the check while one is in flight", () => {
+    edge.rows = [row({})];
+    edge.fetching = true;
+    render(<OpenCashOutCheck />);
+
+    expect(
+      (screen.getByRole("button", { name: "Check again" }) as HTMLButtonElement)
+        .disabled,
+    ).toBe(true);
   });
 
   it.each([
@@ -78,14 +90,5 @@ describe("OpenCashOutCheck", () => {
     const { container } = render(<OpenCashOutCheck />);
 
     expect(container.textContent).toBe("");
-  });
-
-  it("says plainly that a voided request was not sent", () => {
-    edge.outcome = { outcome: "voided" };
-    render(<OpenCashOutCheck />);
-
-    expect(screen.getByRole("status").textContent).toBe(
-      "It was not sent. You can start a new cash-out.",
-    );
   });
 });
