@@ -83,6 +83,7 @@ describe("a project or guild card says its own name once", () => {
           },
         })}
       />,
+      {},
     );
     const card = container.querySelector<HTMLElement>("article")!;
 
