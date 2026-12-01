@@ -210,6 +210,82 @@ public sealed class MoneyRecordsMigrationFlowTests : IAsyncLifetime
             .Should().Be("CashOutIntent_reversalReceiptReference_key");
     }
 
+    [PostgresFact]
+    public async Task RoundTwo_RearmEventsRepeatTermsAcknowledgementIsKeyedOnceAndNewColumnsRoundTrip()
+    {
+        await ApplyMigrationsAsync(MigrationDirectories());
+        await SqlAsync($"INSERT INTO \"User\"(id, email, \"updatedAt\") VALUES ('{UserId}', 'money@example.test', now())");
+        BuildEf();
+        var at = new DateTime(2026, 12, 3, 7, 45, 30, 456, DateTimeKind.Utc);
+
+        await using (var context = NewContext())
+        {
+            await new Repository<DisclosureVersion>(context).AddAsync(new DisclosureVersion
+            {
+                id = "dv-terms", scope = "release-terms", version = "release-terms-v1",
+                textHash = new string('b', 64), body = "Release terms.", publishedAt = at, createdAt = at,
+            });
+            await new Repository<ReleaseMandateRearmEvent>(context).AddAsync(NewRearm("rearm-1", "REFUSED", "TOO_SOON", at));
+            await new Repository<ReleaseMandateRearmEvent>(context).AddAsync(NewRearm("rearm-2", "REARMED", null, at.AddMinutes(1)));
+            await new Repository<ReleaseTermsAcknowledgement>(context).AddAsync(NewTermsAcknowledgement("terms-1", "hash-1", at));
+            await new Repository<CashOutIntent>(context).AddAsync(NewCashOut("co-n1", "withdraw-n1", "cashout-receipt-n1", at));
+            await new Repository<CashOutIntent>(context).AddAsync(new CashOutIntent
+            {
+                id = "co-n2", userId = UserId, avatarId = "a", requestKey = "withdraw-n2", amountMinorUnits = 5, currencyCode = "USD",
+                attemptCount = 3, createdAt = at, updatedAt = at,
+            });
+            var payout = NewPayout("payout-n1", "receipt-n1", at);
+            payout.valueKeyFingerprint = "abcdef012345";
+            payout.sendStartedAt = at.AddSeconds(5);
+            await new Repository<PayoutRequest>(context).AddAsync(payout);
+            await new UnitOfWorkOverContext(context).SaveChangesAsync();
+        }
+
+        await using (var context = NewContext())
+        {
+            var events = await context.ReleaseMandateRearmEvents.Where(e => e.tokenAllocationId == "allocation-1" && e.holdId == "window-1")
+                .OrderBy(e => e.createdAt).ToListAsync();
+            events.Select(e => (e.id, e.outcome, e.refusalCode)).Should().Equal(("rearm-1", "REFUSED", "TOO_SOON"), ("rearm-2", "REARMED", null));
+            events[0].actorUserId.Should().Be(UserId);
+            events[0].mandateIdsJson.Should().Be("[\"m-1\"]");
+            events[0].createdAt.Should().Be(at);
+            events[0].createdAt.Kind.Should().Be(DateTimeKind.Utc);
+
+            var terms = await context.ReleaseTermsAcknowledgements.SingleAsync(t => t.userId == UserId && t.holdId == "hold-1");
+            terms.holdVersion.Should().Be(9_007_199_254_740_993);
+            terms.definitionHash.Should().Be("hash-1");
+            terms.disclosureVersionId.Should().Be("dv-terms");
+            terms.acknowledgedAt.Should().Be(at);
+
+            (await context.CashOutIntents.SingleAsync(c => c.id == "co-n1")).attemptCount.Should().Be(0, "a writer that never sets it stores 0");
+            (await context.CashOutIntents.SingleAsync(c => c.id == "co-n2")).attemptCount.Should().Be(3);
+            var stamped = await context.PayoutRequests.SingleAsync(p => p.id == "payout-n1");
+            stamped.valueKeyFingerprint.Should().Be("abcdef012345");
+            stamped.sendStartedAt.Should().Be(at.AddSeconds(5));
+            stamped.sendStartedAt!.Value.Kind.Should().Be(DateTimeKind.Utc);
+        }
+
+        // A repeat re-arm for the same allocation and window is accepted: the table has no unique key.
+        (await UniqueViolationAsync(NewRearm("rearm-3", "REFUSED", "TOO_SOON", at.AddMinutes(2)))).Should().BeNull();
+        (await ScalarAsync("""SELECT count(*) FROM "ReleaseMandateRearmEvent" WHERE "tokenAllocationId" = 'allocation-1' AND "holdId" = 'window-1'""")).Should().Be("3");
+
+        (await UniqueViolationAsync(NewTermsAcknowledgement("terms-2", "hash-1", at)))
+            .Should().Be("ReleaseTermsAcknowledgement_userId_holdId_definitionHash_key");
+        (await UniqueViolationAsync(NewTermsAcknowledgement("terms-3", "hash-2", at))).Should().BeNull("a changed definition hash is a new row");
+    }
+
+    private static ReleaseMandateRearmEvent NewRearm(string id, string outcome, string? refusalCode, DateTime at) => new()
+    {
+        id = id, tokenAllocationId = "allocation-1", holdId = "window-1", actorUserId = UserId, reason = "operator re-arm",
+        mandateIdsJson = "[\"m-1\"]", outcome = outcome, refusalCode = refusalCode, createdAt = at,
+    };
+
+    private static ReleaseTermsAcknowledgement NewTermsAcknowledgement(string id, string definitionHash, DateTime at) => new()
+    {
+        id = id, userId = UserId, tokenAllocationId = "allocation-1", holdId = "hold-1", holdVersion = 9_007_199_254_740_993,
+        definitionHash = definitionHash, disclosureVersionId = "dv-terms", acknowledgedAt = at,
+    };
+
     private static ReleaseMandateAttempt NewMandate(string id, string window, string key, string? receipt, DateTime at, string? mandateId = null) => new()
     {
         id = id, tokenAllocationId = "allocation-1", holdId = "worker-hold-1", windowKey = window, requestKey = key,

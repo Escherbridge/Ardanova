@@ -53,3 +53,5 @@ has not applied fails every query on those tables with `42703`.
 `/health` (liveness) never queries the ledger; it is reachable only once the gate has passed.
 
 Bump `RequiredMigration` in the same change that maps a new migration's columns in the EF model.
+
+Currently `20261202000000_money_records_rearm_terms_stamp` (round 2: `ReleaseMandateRearmEvent`, `ReleaseTermsAcknowledgement`, `PayoutRequest` stamp, `CashOutIntent.attemptCount`); it supersedes the round-1 name, which it follows in migration order.

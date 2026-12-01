@@ -78,6 +78,8 @@ public static class GeneratedModelConfigurations
         modelBuilder.Entity<HoldOpenIntent>().HasIndex(e => new { e.state, e.createdAt });
         modelBuilder.Entity<HoldOpenIntent>().HasIndex(e => new { e.state, e.nextSweepAt });
         modelBuilder.Entity<ReleaseMandateAttempt>().HasIndex(e => new { e.state, e.nextAttemptAt });
+        modelBuilder.Entity<ReleaseMandateRearmEvent>().HasIndex(e => new { e.tokenAllocationId, e.holdId, e.createdAt });
+        modelBuilder.Entity<ReleaseTermsAcknowledgement>().HasIndex(e => new { e.userId, e.holdId, e.definitionHash }).IsUnique();
         modelBuilder.Entity<AccountHandoffAttempt>().HasIndex(e => new { e.userId, e.createdAt });
 
         // Bidirectional FK disambiguation
