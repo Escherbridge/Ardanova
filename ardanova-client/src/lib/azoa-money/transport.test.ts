@@ -249,6 +249,47 @@ describe("Arda money host transport", () => {
   );
   it.each([
     [
+      "definite",
+      "You already have a cash-out in progress. Wait for it to finish before starting another.",
+      "You already have a cash-out in progress. Wait for it to finish before starting another.",
+    ],
+    [
+      "needs_review",
+      "We could not confirm whether this cash-out was sent. Support has been notified and must resolve it; please do not start another.",
+      "We could not confirm whether this cash-out was sent. Support has been notified and must resolve it; please do not start another.",
+    ],
+    [
+      "definite",
+      "Request to /api/Payouts/withdraw failed",
+      "This request could not continue. Resume the saved request to check its outcome.",
+    ],
+    [
+      "needs_review",
+      "NEEDS_REVIEW: Support must resolve it.",
+      "Support must resolve it.",
+    ],
+  ])(
+    "a typed %s cash-out refusal says its own plain sentence, never a path (%s)",
+    async (moneyCode, serverText, expected) => {
+      const transport = createArdaMoneyTransport(
+        host({
+          startCashOut: async () => {
+            throw Object.assign(new Error(serverText), { data: { moneyCode } });
+          },
+        }),
+      );
+      const answer = await transport.cashOut.start({
+        requestKey: "k",
+        amountMinorUnits: 2500,
+      });
+      expect(answer).toMatchObject({
+        ok: false,
+        refusal: { code: moneyCode, message: expected },
+      });
+    },
+  );
+  it.each([
+    [
       "404 with the BFF's unconfirmed code",
       { data: { moneyCode: "unconfirmed" } },
     ],

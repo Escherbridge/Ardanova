@@ -18,6 +18,7 @@ import { ArdaMoneyProvider } from "./provider";
 import { AccountAccessStep } from "./access-step";
 import { ArdaConsentStatus } from "./consent-status";
 import { ArdaMoneyGate } from "./money-gate";
+import { OpenCashOutCheck } from "./open-cash-out";
 import { ardaMoneySlots } from "./slots";
 import type { MoneyHolding } from "./contracts";
 
@@ -136,6 +137,7 @@ export function WithdrawScreen({
           {!salesOnly ? (
             <>
               <BalanceSummary />
+              <OpenCashOutCheck />
               <WithdrawForm key={revision} />
             </>
           ) : null}

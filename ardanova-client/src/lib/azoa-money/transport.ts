@@ -8,6 +8,7 @@ import type {
 import { z } from "zod";
 import * as c from "./contracts";
 import { moneyCodeOf } from "~/lib/commerce/money-refusal";
+import { memberSentence } from "./member-sentence";
 
 export interface MoneyHost {
   voidCashOut(requestKey: string): Promise<unknown>;
@@ -43,6 +44,7 @@ async function result<T, U>(
   schema: z.ZodType<T>,
   map: (value: T) => U,
   kind: "read" | "value" = "value",
+  ownSentence = false,
 ): Promise<MoneyResult<U>> {
   try {
     return { ok: true, value: map(schema.parse(await call())) };
@@ -69,18 +71,33 @@ async function result<T, U>(
       known !== "counsel_approval_required"
         ? known
         : "unconfirmed";
+    // A typed refusal from our own cash-out routes carries a plain sentence that says which state it is.
+    const sentence =
+      ownSentence &&
+      (code === "definite" || code === "needs_review") &&
+      error instanceof Error
+        ? memberSentence(error.message)
+        : null;
     return {
       ok: false,
       refusal: {
         code,
         message:
           ownText ??
+          sentence ??
           (code === "unconfirmed"
             ? "We could not confirm the result. The request stays saved; check again before starting another."
             : refusalText[code]),
       },
     };
   }
+}
+
+/** The cash-out as the SDK knows it: the page-only record fields stay out of its hands. */
+function forSdk(value: z.infer<typeof c.withdrawalSchema>) {
+  const { requestKey, intentState, needsReview, ...record } = value;
+  void [requestKey, intentState, needsReview];
+  return record;
 }
 
 export const READ_UNAVAILABLE_MESSAGE =
@@ -104,7 +121,8 @@ const refusalText: Record<MoneyRefusalCode, string> = {
   definite:
     "This request could not continue. Resume the saved request to check its outcome.",
   unconfirmed: "The result is not confirmed.",
-  needs_review: "This request needs a manual check. Its reference stays saved.",
+  needs_review:
+    "Support must resolve this request. Its reference stays saved; please do not start another.",
   unauthenticated: "Sign in again to continue the saved request.",
 };
 
@@ -238,7 +256,12 @@ export function createArdaMoneyTransport(
         result(
           () => host.voidCashOut(requestKey),
           c.cashOutVoidSchema,
-          (value) => value,
+          (value) =>
+            value.outcome === "voided"
+              ? value
+              : { ...value, cashOut: forSdk(value.cashOut) },
+          "value",
+          true,
         ),
       availability: () =>
         result(
@@ -277,13 +300,15 @@ export function createArdaMoneyTransport(
         result(
           () => host.startCashOut(request),
           c.withdrawalSchema,
-          (value) => value,
+          forSdk,
+          "value",
+          true,
         ),
       history: () =>
         result(
           () => host.cashOutHistory(),
           z.array(c.withdrawalSchema),
-          (value) => value,
+          (value) => value.map(forSdk),
           "read",
         ),
     },

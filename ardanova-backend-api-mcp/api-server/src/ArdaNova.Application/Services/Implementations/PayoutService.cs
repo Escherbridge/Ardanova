@@ -749,8 +749,13 @@ namespace ArdaNova.Application.Services.Implementations
             if (!CashOutIntentStore.IsOpen(intent) || CashOutIntentStore.NeedsReview(intent))
                 return StoredAnswer(intent);
 
+            // The attempt is counted durably before the send; at the bound the intent goes to review instead.
+            var ticket = await _cashOutIntents!.BeginSendAsync(intent.id, ct);
+            if (!ticket.MaySend)
+                return StoredAnswer(ticket.Intent);
+
             var answer = await _cashOutNode!.RequestAsync(avatarId, intent.requestKey, intent.amountMinorUnits, ct);
-            var recorded = await _cashOutIntents!.RecordAsync(intent.id, CashOutNodeAnswer.From(answer), ct, firstSend);
+            var recorded = await _cashOutIntents.RecordAsync(intent.id, CashOutNodeAnswer.From(answer), ct, firstSend);
             if (!CashOutIntentStore.IsOpen(recorded) || CashOutIntentStore.NeedsReview(recorded))
                 return StoredAnswer(recorded);
 
@@ -768,6 +773,8 @@ namespace ArdaNova.Application.Services.Implementations
         /// <summary>What a replay of a non-open (or under-review) intent answers, from the stored row alone.</summary>
         private static Result<CashOutRecord> StoredAnswer(CashOutIntent intent) => intent.state switch
         {
+            _ when CashOutIntentStore.NeedsReview(intent)
+                => Result<CashOutRecord>.Failure(CashOutIntentStore.ReviewMessage(intent)).WithCode(UpstreamFailureCodes.IntentNeedsReview),
             CashOutIntentState.PAID or CashOutIntentState.REVERSED
                 => Result<CashOutRecord>.Success(CashOutIntentStore.ViewOf(intent, null)),
             CashOutIntentState.VOIDED => Result<CashOutRecord>.Conflict("This request key was withdrawn. Nothing can start under it.")
@@ -776,7 +783,7 @@ namespace ArdaNova.Application.Services.Implementations
                 => Result<CashOutRecord>.Forbidden(CashOutIntentStore.GateRefusedMessage).WithCode(intent.failureCode),
             CashOutIntentState.FAILED => Result<CashOutRecord>.BadRequest(CashOutIntentStore.ViewOf(intent, null).StatusMessage)
                 .WithCode(UpstreamFailureCodes.RequestDeclined),
-            _ => Result<CashOutRecord>.Failure(CashOutIntentStore.NeedsReviewMessage),
+            _ => Result<CashOutRecord>.Failure(CashOutIntentStore.NeedsReviewMessage).WithCode(UpstreamFailureCodes.IntentNeedsReview),
         };
 
         private const string WithdrawalOutcomeUnknown =
@@ -858,13 +865,14 @@ namespace ArdaNova.Application.Services.Implementations
         private async Task<CashOutIntent> ResolveOpenAsync(
             CashOutIntent intent, Guid avatarId, IReadOnlyList<CashOutRecord> nodeRows, bool mayResend, bool canSend, CancellationToken ct)
         {
-            if (!CashOutIntentStore.IsOpen(intent))
+            if (!CashOutIntentStore.IsUnresolved(intent))
                 return intent;
 
+            // A reopen held for review has a node id: its status is read from the node's history like a submitted one.
             if (intent.nodeIntentId is not null)
             {
                 var row = nodeRows.FirstOrDefault(r => r.Id == intent.nodeIntentId);
-                return row is null || string.Equals(row.Status, intent.nodeStatus, StringComparison.Ordinal)
+                return row is null || (!CashOutIntentStore.IsReopenConflict(intent) && string.Equals(row.Status, intent.nodeStatus, StringComparison.Ordinal))
                     ? intent
                     : await _cashOutIntents!.RecordAsync(intent.id, new(CashOutAnswerKind.Admitted, row), ct);
             }
@@ -878,6 +886,10 @@ namespace ArdaNova.Application.Services.Implementations
             // Eligibility or consent withdrawn since the original request: no send, the intent stays unresolved.
             if (!canSend)
                 return intent;
+
+            var ticket = await _cashOutIntents.BeginSendAsync(intent.id, ct);
+            if (!ticket.MaySend)
+                return ticket.Intent;
 
             var answer = await _cashOutNode!.RequestAsync(avatarId, intent.requestKey, intent.amountMinorUnits, ct);
             return await _cashOutIntents.RecordAsync(intent.id, CashOutNodeAnswer.From(answer), ct);

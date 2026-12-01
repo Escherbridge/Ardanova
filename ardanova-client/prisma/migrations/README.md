@@ -59,10 +59,11 @@ runs it: without `-1`, `SET LOCAL lock_timeout` only warns and has no effect.
 
 ## Owed
 
-- `CashOutIntent`: partial unique index for one open cash-out per member. Ships with the backend change that makes the reopen path
-  conflict-safe (reopen into a review state or handle 23505): `CashOutIntentStore` reopens a FAILED intent on a positive node
-  answer, so an index added earlier would 500 that write and lose a cash-out the node proved it sent. Prisma cannot model a
-  partial index; when it ships it is raw SQL in its migration, and `prisma migrate diff` ignores it.
+- `CashOutIntent`: partial unique index for one open cash-out per member can now ship. The backend reopen path is conflict-safe
+  (a reopen beside another open intent stays `FAILED` with `failureCode=NEEDS_REVIEW`, see `Implementations/AGENTS.md` section Cash-out intent), and
+  a flow test drives it through this exact index. Raw SQL in its own migration (Prisma cannot model a partial index and `prisma migrate diff`
+  ignores it): `CREATE UNIQUE INDEX ... ON "CashOutIntent" ("userId") WHERE state NOT IN ('PAID','FAILED','VOIDED','REVERSED')`. Check the live
+  table for two open rows per member first (there are none today: no cash-out rows exist).
 
 ## Manual rollback of a SUCCESSFUL apply: 20261202000000_money_records_rearm_terms_stamp
 

@@ -6,12 +6,14 @@ import { useCustodialAccount, useMoneyContext } from "azoa-sdk/react";
 import { api } from "~/trpc/react";
 import { Button } from "~/components/ui/button";
 import { moneyCodeOf } from "~/lib/commerce/money-refusal";
+import { memberSentence } from "./member-sentence";
 import {
   handoffSchema,
   type MemberHandoff,
   type SignedAccessLink,
 } from "./contracts";
 
+export { memberSentence };
 export const VERIFICATION_PATH = "/settings/verification";
 const SETUP_FIRST_TEXT =
   "Finish account setup first: verify your email and complete your profile.";
@@ -36,12 +38,6 @@ export function isRateLimited(error: unknown): boolean {
     error !== null &&
     (error as { data?: { code?: unknown } }).data?.code === "TOO_MANY_REQUESTS"
   );
-}
-
-/** A server sentence fit for a member: no CODE: prefix and no raw path (older servers sent both); else null. */
-export function memberSentence(text: string | null): string | null {
-  const stripped = text?.replace(/^[A-Z][A-Z0-9_]{2,63}:\s*/u, "").trim();
-  return stripped && !/(^|\s)\/[\w-]+/u.test(stripped) ? stripped : null;
 }
 
 /** Member line for a failed step call, chosen by typed money code, never one sentence for all (see AGENTS.md section Setup-needed vs unavailable). */

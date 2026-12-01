@@ -36,11 +36,12 @@ namespace ArdaNova.API.Tests.Flows;
 /// :390 replays an existing row verbatim, :1255 refuses with INVALID_REQUEST). See Implementations/AGENTS.md §Cash-out intent.
 /// </summary>
 [Trait("Category", "Database")]
-public sealed class CashOutIntentFlowTests : IAsyncLifetime
+public sealed partial class CashOutIntentFlowTests : IAsyncLifetime
 {
     private static readonly MoneySwitches On = new(true, true, true, true, true);
     private static readonly CashOutIntentPolicy Policy = new(TimeSpan.FromHours(1), TimeSpan.FromSeconds(15), TimeSpan.FromMinutes(10));
 
+    private CashOutIntentPolicy _policy = Policy;
     private readonly TestClock _clock = new();
     private readonly FakeNode _node = new();
     private bool _consentWithdrawn;
@@ -73,6 +74,7 @@ public sealed class CashOutIntentFlowTests : IAsyncLifetime
 
     public async Task DisposeAsync()
     {
+        await StopAdminHostAsync();
         foreach (var context in _contexts) await context.DisposeAsync();
         if (_options is not null)
             await using (var db = NewContext()) await db.Database.EnsureDeletedAsync();
@@ -351,11 +353,10 @@ public sealed class CashOutIntentFlowTests : IAsyncLifetime
 
     private async Task<JsonElement> ReviewRows()
     {
-        var context = NewContext();
-        var store = new CashOutIntentStore(
-            new Repository<CashOutIntent>(context), new UnitOfWork(context), new CashOutIntentLock(context), _clock,
-            NullLogger<CashOutIntentStore>.Instance, Policy);
-        return Read(await new AdminCashOutIntentsController(store).Review(default)).Body;
+        await EnsureAdminHostAsync(On);
+        var reply = await AdminSendAsync(HttpMethod.Get, ReviewRoute, Admin, AdminRole, adminKey: true, body: null);
+        reply.Status.Should().Be(HttpStatusCode.OK);
+        return reply.Json;
     }
 
     [PostgresFact]
@@ -487,25 +488,7 @@ public sealed class CashOutIntentFlowTests : IAsyncLifetime
     private PayoutsController Controller(string userId, MoneySwitches switches)
     {
         var context = NewContext();
-        var unitOfWork = new UnitOfWork(context);
-        var store = new CashOutIntentStore(
-            new Repository<CashOutIntent>(context), unitOfWork, new CashOutIntentLock(context), _clock,
-            NullLogger<CashOutIntentStore>.Instance, Policy);
-        var eligibility = new Mock<IAzoaValueEligibilityService>();
-        eligibility.Setup(v => v.RequireReadyAsync(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<CancellationToken>()))
-            .ReturnsAsync((string user, string _, CancellationToken _) => _ineligible
-                ? ArdaNova.Application.Common.Results.Result<AzoaCustodialAccountStatusDto>.Forbidden("Not eligible.")
-                : ArdaNova.Application.Common.Results.Result<AzoaCustodialAccountStatusDto>.Success(new()
-                {
-                    AvatarId = AvatarOf(user).ToString(), Ready = true, Ownership = "claimed", Consent = "granted",
-                    ConsentScopes = _consentWithdrawn ? [] : ["transfer:sign"], ConsentExpiresAt = _clock.GetUtcNow().AddYears(1),
-                }));
-        var service = new PayoutService(
-            new Repository<PayoutRequest>(context), new Repository<ProjectTokenConfig>(context), unitOfWork,
-            new Mock<IMapper>().Object, new Mock<ITokenBalanceService>().Object, new Mock<IExchangeService>().Object,
-            eligibility.Object,
-            cashOutNode: new AzoaCashOutClient(new HttpClient(_node) { BaseAddress = new Uri("https://azoa.example") }, NullLogger<AzoaCashOutClient>.Instance),
-            userRepository: new Repository<User>(context), timeProvider: _clock, cashOutIntents: store);
+        var service = NewService(context, out _);
         return new PayoutsController(service, service, switches)
         {
             ControllerContext = new ControllerContext
@@ -516,6 +499,30 @@ public sealed class CashOutIntentFlowTests : IAsyncLifetime
                 },
             },
         };
+    }
+
+    /// <summary>The real service graph over one DbContext: real repositories, unit of work, store and lock; only the node's HTTP is faked.</summary>
+    private PayoutService NewService(ArdaNovaDbContext context, out CashOutIntentStore store)
+    {
+        var unitOfWork = new UnitOfWork(context);
+        store = new CashOutIntentStore(
+            new Repository<CashOutIntent>(context), unitOfWork, new CashOutIntentLock(context), _clock,
+            NullLogger<CashOutIntentStore>.Instance, _policy);
+        var eligibility = new Mock<IAzoaValueEligibilityService>();
+        eligibility.Setup(v => v.RequireReadyAsync(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync((string user, string _, CancellationToken _) => _ineligible
+                ? ArdaNova.Application.Common.Results.Result<AzoaCustodialAccountStatusDto>.Forbidden("Not eligible.")
+                : ArdaNova.Application.Common.Results.Result<AzoaCustodialAccountStatusDto>.Success(new()
+                {
+                    AvatarId = AvatarOf(user).ToString(), Ready = true, Ownership = "claimed", Consent = "granted",
+                    ConsentScopes = _consentWithdrawn ? [] : ["transfer:sign"], ConsentExpiresAt = _clock.GetUtcNow().AddYears(1),
+                }));
+        return new PayoutService(
+            new Repository<PayoutRequest>(context), new Repository<ProjectTokenConfig>(context), unitOfWork,
+            new Mock<IMapper>().Object, new Mock<ITokenBalanceService>().Object, new Mock<IExchangeService>().Object,
+            eligibility.Object,
+            cashOutNode: new AzoaCashOutClient(new HttpClient(_node) { BaseAddress = new Uri("https://azoa.example") }, NullLogger<AzoaCashOutClient>.Instance),
+            userRepository: new Repository<User>(context), timeProvider: _clock, cashOutIntents: store);
     }
 
     private sealed record Reply(int Status, JsonElement Body);
@@ -560,6 +567,9 @@ public sealed class CashOutIntentFlowTests : IAsyncLifetime
         }
 
         public List<Post> Posts { get; } = [];
+        public List<(string Avatar, string Key)> Voids { get; } = [];
+        public bool VoidDown { get; set; }
+        public bool VoidForbidden { get; set; }
         public List<Row> Rows { get; } = [];
         public Queue<Behaviour> Script { get; } = new();
         public Behaviour Always { get; set; } = Behaviour.Normal;
@@ -587,6 +597,11 @@ public sealed class CashOutIntentFlowTests : IAsyncLifetime
                 var voidKey = Uri.UnescapeDataString(path.Split('/')[6]);
                 lock (_gate)
                 {
+                    Voids.Add((avatar, voidKey));
+                    if (VoidDown)
+                        return Error(HttpStatusCode.ServiceUnavailable, null);
+                    if (VoidForbidden)
+                        return Error(HttpStatusCode.Forbidden, "FORBIDDEN");
                     var found = Rows.FirstOrDefault(row => row.Avatar == avatar && row.Key == voidKey);
                     if (found is not null)
                         return Envelope(HttpStatusCode.OK, $$"""{"outcome":"revealed","cashOut":{{View(found)}}}""");
@@ -670,6 +685,7 @@ public sealed class CashOutIntentCompositionTests
         var configuration = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
         {
             ["ConnectionStrings:DefaultConnection"] = "Host=localhost;Database=ardanova_di_test;Username=postgres;Password=not-used",
+            [CashOutIntentPolicy.MaximumAttemptsSetting] = "3",
         }).Build();
         var environment = new Mock<IHostEnvironment>();
         environment.SetupGet(e => e.EnvironmentName).Returns("Staging");
@@ -686,7 +702,18 @@ public sealed class CashOutIntentCompositionTests
         var payouts = scope.ServiceProvider.GetRequiredService<IPayoutService>();
 
         scope.ServiceProvider.GetRequiredService<ICashOutIntentLock>().Should().BeOfType<CashOutIntentLock>();
+        scope.ServiceProvider.GetRequiredService<CashOutIntentStore>().Policy.MaximumAttempts.Should().Be(3, "the send bound is configurable");
         typeof(PayoutService).GetField("_cashOutIntents", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!
             .GetValue(payouts).Should().BeOfType<CashOutIntentStore>();
     }
+
+    [Theory]
+    [InlineData(null, CashOutIntentPolicy.DefaultMaximumAttempts)]
+    [InlineData("", CashOutIntentPolicy.DefaultMaximumAttempts)]
+    [InlineData("many", CashOutIntentPolicy.DefaultMaximumAttempts)]
+    [InlineData("0", CashOutIntentPolicy.DefaultMaximumAttempts)]
+    [InlineData("-2", CashOutIntentPolicy.DefaultMaximumAttempts)]
+    [InlineData("5", 5)]
+    public void TheSendBoundSettingFallsBackToTheDefaultWhenAbsentOrUnusable(string? setting, int expected)
+        => CashOutIntentPolicy.FromSetting(setting).MaximumAttempts.Should().Be(expected);
 }

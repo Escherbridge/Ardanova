@@ -141,14 +141,30 @@ the node call under the STORED key, then `RecordAsync` (same lock, applied only 
   stay in the set only because `AzoaNodeClient` lifts them from a 403's wording. An uncoded or unrecognised 401/403 is ambiguous
   (logged at error level; the client folds a 401 into Forbidden). **Owed to AZOA:** specific gate codes on the cash-out path.
 - **A positive node answer reopens a refused intent** (`RecordAsync`): the node is the authority; a refusal never closes a settled one.
+  **Reopen is conflict-safe.** Under the member lock, a FAILED intent whose node answer is still in flight (not paid, reversed, refused or
+  returned) reopens to `SUBMITTED` only if the member has no other `PENDING`/`SUBMITTED` intent. Otherwise it keeps `state=FAILED`, records
+  the node's `nodeIntentId`/`nodeStatus`, and gets `failureCode=NEEDS_REVIEW` (a "reopen conflict", `CashOutIntentStore.IsReopenConflict`):
+  the truth is never dropped, yet the row stays outside the open states so the partial unique index cannot be violated. A reopen
+  conflict still blocks a new cash-out (`UnresolvedFor`), shows to the member as `NeedsReview` with `ConflictReviewMessage`, is listed by
+  the admin review read, is re-read from the node's history on every member read, and reopens to `SUBMITTED` by itself on the first read
+  after the other intent ends. A terminal node answer (paid/reversed) never conflicts.
 - **Needs review is blocked but visible.** Past the 24 h window an unanswered intent keeps blocking the member (the node may have paid);
-  `GET /api/admin/cash-out-intents/review` lists them. The operator action is the existing member void-or-reveal route
-  (`POST /api/Payouts/withdraw/requests/{key}/void`): `revealed` adopts the cash-out, `voided` ends the intent. The member text says
-  support must resolve it.
-- **Owed (schema).** A partial unique index on `CashOutIntent(userId)` for open states (anything but PAID/FAILED/VOIDED/REVERSED); today "one open intent"
-  rests on the advisory lock alone. It ships with the backend change that makes the reopen path conflict-safe (reopen into a review state or
-  handle 23505): `RecordAsync` reopens a FAILED intent on a positive node answer (via `VoidWithdrawalAsync`), so an earlier index would 500 it.
-  `CashOutIntent.attemptCount` exists since migration `20261202000000_money_records_rearm_terms_stamp` (default 0, unused).
+  `GET /api/admin/cash-out-intents/review` lists them (oldest first, capped at `ReviewReadLimit` = 200). The operator action is
+  `POST /api/admin/cash-out-intents/{intentId}/resolve` (`{ "reason": "..." }`, same two admin policies): it runs the member's
+  void-or-reveal (`VoidWithdrawalAsync`) for the intent's member, so only the node's answer changes the intent (`revealed` adopts the
+  cash-out, `voided` ends it; no answer leaves it untouched). The actor is the verified admin assertion, never the body; a reason is
+  required; only an unresolved intent (open or reopen conflict) can be resolved; it refuses with 403 `payments_not_configured` while
+  the cash-out switch is off (the member void route refuses the same way). No audit table exists, so
+  who/what/why is one structured `LogWarning` ("resolved by admin ... correlation ...") carrying the correlation id; add a table when
+  audit needs more than logs. The member text says support must resolve it. **Consent gap (owed to AZOA):** the node authorises a void
+  with the member's consent check, so a member whose consent is withdrawn cannot be resolved by the admin route either; the response and
+  every review row say "This cannot be resolved while the member's consent is withdrawn." There is no operator exit for that case until
+  AZOA offers an operator void that does not need member consent. The page's "Check again" only re-reads status (never voids); cancelling
+  is left to support through this route.
+- **Open-intent index can ship.** The reopen path is now conflict-safe (above), so the partial unique index on `CashOutIntent(userId)` for
+  states outside PAID/FAILED/VOIDED/REVERSED can be added by a later migration (raw SQL; Prisma cannot model it). The flow test creates
+  that exact index on its throwaway database and drives the reopen sequence through it. Before it ships, check live rows for two open
+  intents per member. `attemptCount` is in use (below).
 - **Node idempotency (AZOA `OffRampService.cs:353,390`, `FiatPayout.cs:252`).** A cash-out is keyed by SHA-256 of
   environment|network|subject|key: per member account, NOT per API key. A replay is honoured only for the tenant that
   drove the original (else 409 `REQUEST_KEY_IN_USE`), returns the existing row verbatim with its current status (a
@@ -162,11 +178,14 @@ the node call under the STORED key, then `RecordAsync` (same lock, applied only 
   node's history for a `SUBMITTED` intent needs neither (it cannot create a cash-out).
 - **Resolution (member driven, no worker).** `POST withdraw` with the saved key replays it. `GET withdraw` resolves open
   intents: a `SUBMITTED` one from the node's history; a `PENDING` one by replaying its key once the backoff has
-  elapsed. Backoff is half the intent's age clamped to `CashOutIntentPolicy` (15 s .. 30 min). The table has no
-  attempt counter, so the bound is the resolution window (24 h): past it an unanswered `PENDING` intent is marked
-  `failureCode=NEEDS_REVIEW` (still open, still blocking, no more sends of any kind, logged at error level with the
-  intent id) and the member reads "support has been notified". A void-or-reveal against the node records `VOIDED` or
-  adopts the revealed cash-out.
+  elapsed. Backoff is half the intent's age clamped to `CashOutIntentPolicy` (15 s .. 30 min). Two bounds stop an
+  unanswered intent: the send count and the resolution window (24 h). `BeginSendAsync` (member lock, own transaction) increments
+  `attemptCount` durably BEFORE every node send (first send, replay, resolver); at `MaximumAttempts` (default 8, setting
+  `Azoa:CashOut:MaximumAttempts`, whole number >= 1, else default) the next send is refused and the unanswered `PENDING` intent is
+  marked `failureCode=NEEDS_REVIEW` exactly as the window rule does (during a node outage, polling at half-the-age backoff, minimum 15 s, can
+  exhaust the default 8 sends and park an intent after roughly 16-30 minutes; the operator action is the admin resolve route) (still open, still blocking, no more sends of any kind, logged at
+  error level). Reads that do not send (inside the backoff, switch off, consent or readiness withdrawn, a `SUBMITTED` intent read from
+  history) never increment. A void-or-reveal against the node records `VOIDED` or adopts the revealed cash-out.
 - **Switch off.** No new intent and no node call on any write (the controller refuses first). Already-sent intents may
   still be read from the node's history; a replayed send is not made until the switch is on again.
 - **Legacy.** `PayoutRequest` and the node's earlier cash-outs have no intent. They pass through the history read as
@@ -174,8 +193,10 @@ the node call under the STORED key, then `RecordAsync` (same lock, applied only 
 - **Member read.** `CashOutRecord` gains `IntentId`, `RequestKey`, `IntentState`, `NeedsReview` (additive). An unanswered
   intent shows the one unclaimed node row of the same amount raised since it was written (display only; the replay
   adopts it). Codes live in `failureCode`; every member sentence is a constant on `CashOutIntentStore`.
-- **Deferred.** A worker for members who never come back; code that increments `attemptCount` (the column exists, unused); a real
-  `NEEDS_REVIEW` state (not added: `failureCode` carries it); the void-at-exhaustion step.
+- **Member copy.** A replay of an intent under review answers with money code `needs_review` (`INTENT_NEEDS_REVIEW`): never a key release,
+  never a resend. The client words it in `azoa-money/transport.ts`; "already in progress" is `definite` with the server sentence.
+- **Deferred.** A worker for members who never come back; a real `NEEDS_REVIEW` state (not added: `failureCode` carries it); the
+  void-at-exhaustion step; an audit table for operator resolutions (structured log only); the partial unique index itself (its own migration).
 
 ## Quoted sales and immutable admission proof (P5-39a)
 

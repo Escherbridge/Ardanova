@@ -169,6 +169,10 @@ export const withdrawalSchema = z.object({
   requestedAt: z.string(),
   paidAt: z.string().nullable(),
   reversedAt: z.string().nullable(),
+  // The member's own durable record of this cash-out; used by the page, never handed to the SDK.
+  requestKey: z.string().nullish(),
+  intentState: z.string().nullish(),
+  needsReview: z.boolean().nullish(),
 });
 export const sellableSchema = z.object({
   projectTokenConfigId: recordIdSchema,
