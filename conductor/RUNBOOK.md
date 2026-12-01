@@ -223,7 +223,10 @@ A row that was stamped and claimed but never actually sent also stays blocked af
 payout stamped under another key is not sent, not read and not cancelled, no units are returned, and it stays `PENDING`/`PROCESSING` with
 `AZOA_VALUE_KEY_MISMATCH` (`AZOA_VALUE_KEY_UNPROVEN` for an attempted payout with no stamp). Blocked payouts add to the same
 `checks.valueKey.blockedRows` count and the guard logs Critical on each refusal. A blocked payout is recovered only by restoring the key that
-sent it; there is no hand-stamp procedure for payouts.
+sent it; there is no hand-stamp procedure for payouts. Two limits: (a) a `PENDING` payout sent by pre-stamp code that left no stored trace
+(no `processedAt`, no receipt) reads as never attempted and takes the running key, so the step-2 drain (no `PENDING`/`PROCESSING` payouts before a
+rotation) is what covers it; (b) never deploy a code change and rotate the key in the same window, because an old-code instance still running
+sends without a stamp. The `/ready` count loads the open payout rows, which is fine at current volume.
 
 **Unguarded (the value-key guard does not cover these; owed work).**
 

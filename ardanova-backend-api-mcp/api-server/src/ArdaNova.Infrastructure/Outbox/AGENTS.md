@@ -145,6 +145,10 @@ configured pin: an operator-editable pin was the earlier design's flaw (editing 
   "never attempted" comes from durable fields (no stamp, no `sendStartedAt`, no `processedAt`, no receipt hashes, status PENDING). Legacy: an
   attempted unstamped payout is Unproven under any key (production held no payout rows when this shipped); an unattempted one takes the running
   key at its first send.
+  Limits: a PENDING payout sent by pre-stamp code that left no stored trace reads as never attempted, so the RUNBOOK drain precondition covers
+  it; never deploy a code change and rotate the key in one window (an old-code instance sends without a stamp). The parked-sale worker batch
+  query takes only rows stamped with the running key, so blocked rows cannot starve servable ones; they stay held and counted, and rejoin the
+  batch when their key is restored. The `/ready` count loads open payout rows (fine at current volume).
 - **Still unguarded.** NOT_FOUND handling on hold, fiat and cash-out reads, and fungible creation keys.
 - **Outbox stamp follows the settlement's.** The claim copies the settlement's stamp onto the outbox row in SQL and never writes
   the running key there, so a claim that lost a stamping race cannot leave the two rows disagreeing. The guard evaluates every

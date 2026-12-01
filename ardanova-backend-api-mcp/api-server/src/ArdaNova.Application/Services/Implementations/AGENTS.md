@@ -350,7 +350,9 @@ units (`FailSaleAsync`) for a sale the node paid, and the parked-sale worker cou
   spend. Recovery is restoring the key that sent it; there is no hand-stamp procedure for payouts.
 - **Legacy.** An attempted payout with no stamp is Unproven under any key; an unattempted one takes the running key at its first send. A read
   of a never-attempted unstamped row is allowed: nothing was sent, so no key holds anything.
-- **Known limit.** The worker batch is oldest-first, so many permanently blocked rows can crowd out newer ones (an existing limit, now likelier).
+- **Worker batch.** `ReconcileOnceAsync` takes the running fingerprint and selects only rows stamped with it, so blocked rows take no batch slot.
+  `_saleStore` is registered unconditionally (`Infrastructure/DependencyInjection.cs`) and a container test asserts it is composed: every full-row
+  write reloads the row under `LockPayoutAsync`, which is what keeps a stale entity from writing NULL over the stamp.
 
 # Node proof
 
