@@ -161,10 +161,11 @@ the node call under the STORED key, then `RecordAsync` (same lock, applied only 
   every review row say "This cannot be resolved while the member's consent is withdrawn." There is no operator exit for that case until
   AZOA offers an operator void that does not need member consent. The page's "Check again" only re-reads status (never voids); cancelling
   is left to support through this route.
-- **Open-intent index can ship.** The reopen path is now conflict-safe (above), so the partial unique index on `CashOutIntent(userId)` for
-  states outside PAID/FAILED/VOIDED/REVERSED can be added by a later migration (raw SQL; Prisma cannot model it). The flow test creates
-  that exact index on its throwaway database and drives the reopen sequence through it. Before it ships, check live rows for two open
-  intents per member. `attemptCount` is in use (below).
+- **Open-intent index** `CashOutIntent_userId_open_key` (raw SQL, migration `20261203000000_cash_out_one_open_per_member`): unique on `userId`
+  where state is not PAID/FAILED/VOIDED/REVERSED. Every writer of an open state runs under the member lock (admission inserts PENDING; `RecordAsync`
+  covers send answers, history re-polls, the admin resolve and the member void; a reopen beside another open intent stays FAILED + NEEDS_REVIEW).
+  Belt and braces: `AdmitAsync` maps a 23505 on that index name to `AnotherOpen` (the "already in progress" refusal). The flow tests create
+  the index under the real name on their throwaway database.
 - **Node idempotency (AZOA `OffRampService.cs:353,390`, `FiatPayout.cs:252`).** A cash-out is keyed by SHA-256 of
   environment|network|subject|key: per member account, NOT per API key. A replay is honoured only for the tenant that
   drove the original (else 409 `REQUEST_KEY_IN_USE`), returns the existing row verbatim with its current status (a
