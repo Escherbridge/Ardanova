@@ -10,6 +10,7 @@ using ArdaNova.Application.Services.Interfaces;
 using ArdaNova.Application.Tests.Support;
 using ArdaNova.Domain.Models.Entities;
 using ArdaNova.Domain.Models.Enums;
+using ArdaNova.Infrastructure;
 using ArdaNova.Infrastructure.Azoa;
 using ArdaNova.Infrastructure.Data;
 using ArdaNova.Infrastructure.Outbox;
@@ -18,6 +19,8 @@ using ArdaNova.Infrastructure.UnitOfWork;
 using FluentAssertions;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Diagnostics;
+using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Logging.Abstractions;
 using Microsoft.Extensions.Options;
 using Moq;
@@ -216,6 +219,66 @@ public sealed class PayoutKeyStampFlowTests : IAsyncLifetime
         (await BalanceAsync()).Should().Be((UnitsHeld, (long)UnitsSold));
     }
 
+    [PostgresFact]
+    public async Task BlockedSalesDoNotStarveAHealthySaleInTheWorkersBatch_AndResumeWhenTheirKeyIsRestored()
+    {
+        const int batch = 2;
+        var old = DateTime.UtcNow.AddHours(-2);
+        await using (var db = NewContext())
+        {
+            for (var i = 0; i < batch + 1; i++)
+                db.PayoutRequests.Add(Parked("blocked-" + i, OldFingerprint, old.AddMinutes(i)));
+            db.PayoutRequests.Add(Parked("healthy", NewFingerprint, DateTime.UtcNow.AddHours(-1)));
+            await db.SaveChangesAsync();
+            await db.TokenBalances.ExecuteUpdateAsync(setters => setters.SetProperty(item => item.lockedBalance, (long)(batch + 2)));
+        }
+
+        _node.SeedExecuted(new[] { "ardanova:unit-sale:healthy" }, NewKey);
+        await using (var db = NewContext())
+        {
+            var first = await ParkedPayoutReconcilerService.ReconcileOnceAsync(
+                new Repository<PayoutRequest>(db), NewService(db, NewKey),
+                new ParkedPayoutReconcilerOptions { MinimumAge = TimeSpan.Zero, BatchSize = batch }, DateTimeOffset.UtcNow,
+                NullLogger.Instance, CancellationToken.None, NewFingerprint);
+            first.Examined.Should().Be(1, "rows the running key cannot serve take no batch slot");
+        }
+
+        (await SaleAsync("healthy")).status.Should().Be(PayoutStatus.COMPLETED, "the healthy sale settles in the first cycle");
+        (await BlockedAsync(NewKey)).Should().Be(new ValueKeyBlockedRows(batch + 1, 0), "blocked rows stay held and counted");
+
+        _node.SeedExecuted(Enumerable.Range(0, batch + 1).Select(i => "ardanova:unit-sale:blocked-" + i), OldKey);
+        await using var restored = NewContext();
+        await ParkedPayoutReconcilerService.ReconcileOnceAsync(
+            new Repository<PayoutRequest>(restored), NewService(restored, OldKey),
+            new ParkedPayoutReconcilerOptions { MinimumAge = TimeSpan.Zero, BatchSize = batch + 1 }, DateTimeOffset.UtcNow,
+            NullLogger.Instance, CancellationToken.None, OldFingerprint);
+        await using var check = NewContext();
+        (await check.PayoutRequests.CountAsync(p => p.id.StartsWith("blocked-") && p.status == PayoutStatus.COMPLETED)).Should().Be(batch + 1);
+    }
+
+    [PostgresFact]
+    public void TheRealContainerComposesThePayoutServiceWithItsSaleStore_SoNoFullRowWriteRunsFromAStaleEntity()
+    {
+        var configuration = new ConfigurationManager
+        {
+            ["ConnectionStrings:DefaultConnection"] = "Host=localhost;Database=ardanova_di_test;Username=postgres;Password=not-used",
+            ["Azoa:ValueApiKey"] = OldKey,
+        };
+        var services = new ServiceCollection();
+        services.AddSingleton<IConfiguration>(configuration);
+        services.AddLogging();
+        services.AddApplication();
+        services.AddInfrastructure(configuration);
+        services.SuppressManyServiceProvidersCreatedWarning();
+
+        using var provider = services.BuildServiceProvider(new ServiceProviderOptions { ValidateScopes = true });
+        using var scope = provider.CreateScope();
+        var payouts = scope.ServiceProvider.GetRequiredService<IPayoutService>();
+        var store = typeof(PayoutService).GetField("_saleStore", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic)!
+            .GetValue(payouts);
+        store.Should().BeOfType<PayoutSaleStore>("the stamp is protected by a reload under the row lock, which needs the store");
+    }
+
     // --- Harness -----------------------------------------------------------------------------
 
     private string _parkedId = string.Empty;
@@ -293,6 +356,14 @@ public sealed class PayoutKeyStampFlowTests : IAsyncLifetime
         _node.OnExchange = FakeNode.Behaviour.Settle;
     }
 
+    private static PayoutRequest Parked(string id, string stamp, DateTime requestedAt) => new()
+    {
+        id = id, userId = UserId, sourceProjectTokenConfigId = ConfigId, sourceTokenAmount = 1,
+        holderClass = TokenHolderClass.CONTRIBUTOR, status = PayoutStatus.PROCESSING, ardaMinorUnits = 100,
+        requestedAt = requestedAt, processedAt = requestedAt, exchangeAdmitBefore = requestedAt.AddMinutes(5),
+        valueKeyFingerprint = stamp, sendStartedAt = requestedAt,
+    };
+
     private async Task SeedLegacyParkedSaleAsync()
     {
         _parkedId = "legacy";
@@ -327,7 +398,7 @@ public sealed class PayoutKeyStampFlowTests : IAsyncLifetime
         return await ParkedPayoutReconcilerService.ReconcileOnceAsync(
             new Repository<PayoutRequest>(db), NewService(db, runningKey),
             new ParkedPayoutReconcilerOptions { MinimumAge = TimeSpan.Zero }, DateTimeOffset.UtcNow,
-            NullLogger.Instance, CancellationToken.None);
+            NullLogger.Instance, CancellationToken.None, AzoaValueKeyFingerprint.Of(runningKey));
     }
 
     private async Task<PayoutRequest> SaleAsync(string? id = null)
@@ -366,6 +437,12 @@ public sealed class PayoutKeyStampFlowTests : IAsyncLifetime
             => Requests.Where(request => request.Path == "/api/exchange/" + AvatarId.ToString("D"));
 
         public IReadOnlyCollection<string> Executed => _executed.Keys;
+
+        public void SeedExecuted(IEnumerable<string> keys, string admittedUnderKey)
+        {
+            foreach (var key in keys)
+                _executed[key] = admittedUnderKey;
+        }
 
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
         {
