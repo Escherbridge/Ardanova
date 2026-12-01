@@ -1,0 +1,108 @@
+// @vitest-environment jsdom
+import {
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  within,
+} from "@testing-library/react";
+import { afterEach, describe, expect, it, vi } from "vitest";
+
+const tasksQuery = vi.hoisted(() => ({
+  current: {} as Record<string, unknown>,
+}));
+
+vi.mock("next-auth/react", () => ({
+  useSession: () => ({ status: "authenticated" }),
+}));
+vi.mock("~/trpc/react", () => ({
+  api: {
+    task: {
+      getMyTasks: { useQuery: () => tasksQuery.current },
+      getAll: { useQuery: () => tasksQuery.current },
+    },
+  },
+}));
+
+const { default: DashboardTasksPage } = await import("./page");
+
+afterEach(cleanup);
+
+function setQuery(overrides: Record<string, unknown>) {
+  tasksQuery.current = {
+    data: undefined,
+    isLoading: false,
+    isFetching: false,
+    isError: false,
+    error: null,
+    refetch: vi.fn(),
+    ...overrides,
+  };
+}
+
+const emptyTasks = { items: [], totalCount: 0 };
+
+describe("/dashboard/tasks list states", () => {
+  it("shows a labelled skeleton while tasks load", () => {
+    setQuery({ isLoading: true });
+    render(<DashboardTasksPage />);
+    expect(screen.getByRole("status").textContent).toContain("Loading tasks");
+  });
+
+  it("shows a failed load with Try again, which refetches, and no raw error text", () => {
+    const refetch = vi.fn();
+    setQuery({
+      isError: true,
+      error: { message: "upstream stack trace detail" },
+      refetch,
+    });
+    render(<DashboardTasksPage />);
+    expect(screen.getByRole("alert").textContent).toContain(
+      "Tasks didn't load",
+    );
+    expect(screen.queryByText(/stack trace/)).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+    expect(refetch).toHaveBeenCalledTimes(1);
+  });
+
+  it("shows the empty state with one New task action", () => {
+    setQuery({ data: emptyTasks });
+    render(<DashboardTasksPage />);
+    const panel = screen.getByRole("tabpanel");
+    expect(
+      within(panel).getByRole("heading", { name: "No tasks yet" }).textContent,
+    ).toBe("No tasks yet");
+    expect(
+      within(panel).getAllByRole("link", { name: "New task" }),
+    ).toHaveLength(1);
+  });
+
+  it("offers Clear filters when the search leaves nothing, and clearing empties the search", () => {
+    setQuery({ data: emptyTasks });
+    render(<DashboardTasksPage />);
+    const search = screen.getByRole("textbox", { name: "Search tasks" });
+    fireEvent.change(search, { target: { value: "barn" } });
+
+    const panel = screen.getByRole("tabpanel");
+    expect(
+      within(panel).getByRole("heading", { name: "No matches" }).textContent,
+    ).toBe("No matches");
+    fireEvent.click(
+      within(panel).getByRole("button", { name: "Clear filters" }),
+    );
+    expect((search as HTMLInputElement).value).toBe("");
+  });
+
+  it("keeps one h1 titled Tasks and a single New Task action in the header", () => {
+    setQuery({ data: emptyTasks });
+    render(<DashboardTasksPage />);
+    const headings = screen.getAllByRole("heading", { level: 1 });
+    expect(headings).toHaveLength(1);
+    expect(headings[0]?.textContent).toBe("Tasks");
+    expect(
+      within(screen.getByRole("banner")).getByRole("link", {
+        name: "New Task",
+      }).textContent,
+    ).toContain("New Task");
+  });
+});

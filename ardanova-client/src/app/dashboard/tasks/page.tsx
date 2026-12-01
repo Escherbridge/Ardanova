@@ -8,7 +8,6 @@ import {
   Plus,
   LayoutGrid,
   List,
-  Circle,
   Search,
   FolderKanban,
   User,
@@ -17,6 +16,11 @@ import {
 } from "lucide-react";
 
 import { Button } from "~/components/ui/button";
+import { EmptyState } from "~/components/ui/empty-state";
+import { FilterBar, FilterChip } from "~/components/ui/filter-bar";
+import { PageFrame } from "~/components/ui/page-frame";
+import { PageHeader } from "~/components/ui/page-header";
+import { QueryRegion } from "~/components/ui/query-region";
 import { Card, CardContent } from "~/components/ui/card";
 import { Badge } from "~/components/ui/badge";
 import { Avatar, AvatarFallback, AvatarImage } from "~/components/ui/avatar";
@@ -530,6 +534,18 @@ export default function DashboardTasksPage() {
 
   // ── Auth guard ────────────────────────────────────────────────────────────────
 
+  const hasFilters =
+    search.trim() !== "" ||
+    statusFilter !== "ALL" ||
+    priorityFilter !== "ALL" ||
+    typeFilter !== "ALL";
+  const clearFilters = () => {
+    setSearch("");
+    setStatusFilter("ALL");
+    setPriorityFilter("ALL");
+    setTypeFilter("ALL");
+  };
+
   if (sessionStatus === "loading") {
     return (
       <div className="flex min-h-[60vh] items-center justify-center">
@@ -542,7 +558,7 @@ export default function DashboardTasksPage() {
     return (
       <div className="flex min-h-[60vh] flex-col items-center justify-center gap-4">
         <p className="text-muted-foreground">Sign in to view your tasks.</p>
-        <Button asChild variant="neon">
+        <Button asChild>
           <Link href={buildSignInHref("/dashboard/tasks")}>Sign in</Link>
         </Button>
       </div>
@@ -553,336 +569,354 @@ export default function DashboardTasksPage() {
 
   return (
     <div className="bg-background min-h-screen">
-      {/* ── Sticky header ── */}
-      <div className="border-border bg-background relative z-10 border-b-2">
-        <div className="p-4 pb-0">
-          {/* Title row */}
-          <div className="mb-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-            <h1 className="text-foreground flex items-center gap-2 font-mono text-2xl font-bold">
-              <CheckSquare className="text-primary size-6" />
-              Tasks
-              <span className="bg-primary ml-1 inline-block h-5 w-3 animate-pulse" />
-            </h1>
+      <PageFrame variant="canvas" className="space-y-0">
+        {/* ── Sticky header ── */}
+        <div className="border-border bg-background relative z-10 border-b-2">
+          <div className="p-4 pb-0">
+            <PageHeader
+              title="Tasks"
+              actions={
+                <Button asChild size="sm">
+                  <Link href="/tasks/create">
+                    <Plus className="mr-2 size-4" />
+                    New Task
+                  </Link>
+                </Button>
+              }
+            />
 
-            <div className="flex flex-wrap items-center gap-2">
-              {/* View toggle */}
+            {/* Tabs */}
+            <div
+              className="flex gap-0 overflow-x-auto border-b-0"
+              role="tablist"
+              aria-label="Task scope"
+              onKeyDown={handleTabListKeyDown}
+            >
+              {tabs.map((tab) => (
+                <button
+                  key={tab.id}
+                  type="button"
+                  onClick={() => setActiveTab(tab.id)}
+                  role="tab"
+                  id={`dashboard-tasks-tab-${tab.id}`}
+                  aria-selected={activeTab === tab.id}
+                  aria-controls={`dashboard-tasks-panel-${tab.id}`}
+                  tabIndex={activeTab === tab.id ? 0 : -1}
+                  className={cn(
+                    "min-h-11 border-b-2 px-4 py-2 font-mono text-sm whitespace-nowrap transition-colors",
+                    activeTab === tab.id
+                      ? "text-primary border-primary"
+                      : "text-muted-foreground hover:text-foreground hover:border-border border-transparent",
+                  )}
+                >
+                  {tab.label}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          {/* Filter bar */}
+          <FilterBar
+            className="px-4 pt-3"
+            trailing={
               <div
                 className="border-border flex border-2"
                 role="group"
                 aria-label="Task view"
               >
-                <button
+                <Button
                   type="button"
+                  variant={viewMode === "list" ? "secondary" : "ghost"}
+                  size="icon"
                   onClick={() => setViewMode("list")}
-                  className={cn(
-                    "min-h-11 min-w-11 px-3 py-1.5 transition-colors",
-                    viewMode === "list"
-                      ? "bg-primary text-primary-foreground"
-                      : "text-muted-foreground hover:text-foreground hover:bg-card",
-                  )}
                   aria-label="List view"
                   aria-pressed={viewMode === "list"}
                 >
-                  <List className="size-4" />
-                </button>
-                <button
+                  <List />
+                </Button>
+                <Button
                   type="button"
+                  variant={viewMode === "grid" ? "secondary" : "ghost"}
+                  size="icon"
                   onClick={() => setViewMode("grid")}
-                  className={cn(
-                    "border-border min-h-11 min-w-11 border-l-2 px-3 py-1.5 transition-colors",
-                    viewMode === "grid"
-                      ? "bg-primary text-primary-foreground"
-                      : "text-muted-foreground hover:text-foreground hover:bg-card",
-                  )}
                   aria-label="Grid view"
                   aria-pressed={viewMode === "grid"}
                 >
-                  <LayoutGrid className="size-4" />
-                </button>
+                  <LayoutGrid />
+                </Button>
               </div>
-
-              <Button asChild variant="neon" size="sm">
-                <Link href="/tasks/create">
-                  <Plus className="mr-2 size-4" />
-                  New Task
-                </Link>
-              </Button>
+            }
+          >
+            {/* Search */}
+            <div className="relative min-w-0">
+              <label htmlFor="dashboard-task-search" className="sr-only">
+                Search tasks
+              </label>
+              <Search className="text-muted-foreground absolute top-1/2 left-3 size-3.5 -translate-y-1/2" />
+              <input
+                type="text"
+                id="dashboard-task-search"
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                placeholder="Search tasks…"
+                className="bg-card border-border text-foreground placeholder:text-muted-foreground focus-visible:outline-ring min-h-11 w-full border-2 py-1.5 pr-4 pl-9 text-sm focus-visible:outline-2 lg:w-52"
+              />
             </div>
-          </div>
 
-          {/* Tabs */}
-          <div
-            className="flex gap-0 overflow-x-auto border-b-0"
-            role="tablist"
-            aria-label="Task scope"
-            onKeyDown={handleTabListKeyDown}
-          >
-            {tabs.map((tab) => (
-              <button
-                key={tab.id}
-                type="button"
-                onClick={() => setActiveTab(tab.id)}
-                role="tab"
-                id={`dashboard-tasks-tab-${tab.id}`}
-                aria-selected={activeTab === tab.id}
-                aria-controls={`dashboard-tasks-panel-${tab.id}`}
-                tabIndex={activeTab === tab.id ? 0 : -1}
-                className={cn(
-                  "min-h-11 border-b-2 px-4 py-2 font-mono text-sm whitespace-nowrap transition-colors",
-                  activeTab === tab.id
-                    ? "text-primary border-primary"
-                    : "text-muted-foreground hover:text-foreground hover:border-border border-transparent",
-                )}
-              >
-                {tab.label}
-              </button>
-            ))}
-          </div>
-        </div>
-
-        {/* Filter bar */}
-        <div className="bg-background grid grid-cols-1 gap-2 px-4 py-3 sm:grid-cols-2 lg:flex lg:flex-wrap lg:items-center">
-          {/* Search */}
-          <div className="relative min-w-0">
-            <label htmlFor="dashboard-task-search" className="sr-only">
-              Search tasks
-            </label>
-            <Search className="text-muted-foreground absolute top-1/2 left-3 size-3.5 -translate-y-1/2" />
-            <input
-              type="text"
-              id="dashboard-task-search"
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              placeholder="Search tasks…"
-              className="bg-card border-border text-foreground placeholder:text-muted-foreground focus:border-primary min-h-11 w-full border-2 py-1.5 pr-4 pl-9 text-sm focus:outline-none lg:w-52"
-            />
-          </div>
-
-          {/* Status */}
-          <Select
-            value={statusFilter}
-            onValueChange={(v) => setStatusFilter(v as TaskStatus | "ALL")}
-          >
-            <SelectTrigger
-              aria-label="Filter by status"
-              className="min-h-11 w-full border-2 text-xs lg:w-36"
-            >
-              <SelectValue placeholder="Status" />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="ALL">All Statuses</SelectItem>
-              <SelectItem value="TODO">To Do</SelectItem>
-              <SelectItem value="IN_PROGRESS">In Progress</SelectItem>
-              <SelectItem value="REVIEW">Review</SelectItem>
-              <SelectItem value="COMPLETED">Completed</SelectItem>
-              <SelectItem value="BLOCKED">Blocked</SelectItem>
-            </SelectContent>
-          </Select>
-
-          {/* Priority */}
-          <Select
-            value={priorityFilter}
-            onValueChange={(v) => setPriorityFilter(v as TaskPriority | "ALL")}
-          >
-            <SelectTrigger
-              aria-label="Filter by priority"
-              className="min-h-11 w-full border-2 text-xs lg:w-36"
-            >
-              <SelectValue placeholder="Priority" />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="ALL">All Priorities</SelectItem>
-              <SelectItem value="LOW">Low</SelectItem>
-              <SelectItem value="MEDIUM">Medium</SelectItem>
-              <SelectItem value="HIGH">High</SelectItem>
-              <SelectItem value="URGENT">Urgent</SelectItem>
-            </SelectContent>
-          </Select>
-
-          {/* Type */}
-          <Select
-            value={typeFilter}
-            onValueChange={(v) => setTypeFilter(v as TaskType | "ALL")}
-          >
-            <SelectTrigger
-              aria-label="Filter by task type"
-              className="min-h-11 w-full border-2 text-xs lg:w-40"
-            >
-              <SelectValue placeholder="Type" />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem value="ALL">All Types</SelectItem>
-              <SelectItem value="FEATURE">Feature</SelectItem>
-              <SelectItem value="BUG">Bug</SelectItem>
-              <SelectItem value="ENHANCEMENT">Enhancement</SelectItem>
-              <SelectItem value="DOCUMENTATION">Documentation</SelectItem>
-              <SelectItem value="RESEARCH">Research</SelectItem>
-              <SelectItem value="DESIGN">Design</SelectItem>
-              <SelectItem value="TESTING">Testing</SelectItem>
-              <SelectItem value="REVIEW">Review</SelectItem>
-              <SelectItem value="MAINTENANCE">Maintenance</SelectItem>
-              <SelectItem value="OTHER">Other</SelectItem>
-            </SelectContent>
-          </Select>
-
-          {/* Sort */}
-          <div className="flex min-w-0 items-center gap-1.5 lg:ml-auto">
-            <ArrowUpDown className="text-muted-foreground size-3.5" />
+            {/* Status */}
             <Select
-              value={sortBy}
-              onValueChange={(v) => setSortBy(v as SortBy)}
+              value={statusFilter}
+              onValueChange={(v) => setStatusFilter(v as TaskStatus | "ALL")}
             >
               <SelectTrigger
-                aria-label="Sort tasks"
+                aria-label="Filter by status"
                 className="min-h-11 w-full border-2 text-xs lg:w-36"
               >
-                <SelectValue placeholder="Sort by" />
+                <SelectValue placeholder="Status" />
               </SelectTrigger>
               <SelectContent>
-                <SelectItem value="dueDate">Due Date</SelectItem>
-                <SelectItem value="priority">Priority</SelectItem>
-                <SelectItem value="status">Status</SelectItem>
-                <SelectItem value="createdAt">Created Date</SelectItem>
+                <SelectItem value="ALL">All Statuses</SelectItem>
+                <SelectItem value="TODO">To Do</SelectItem>
+                <SelectItem value="IN_PROGRESS">In Progress</SelectItem>
+                <SelectItem value="REVIEW">Review</SelectItem>
+                <SelectItem value="COMPLETED">Completed</SelectItem>
+                <SelectItem value="BLOCKED">Blocked</SelectItem>
               </SelectContent>
             </Select>
-          </div>
-        </div>
-      </div>
 
-      {/* ── Stats bar ── */}
-      {!activeError && (
-        <div className="border-border bg-background/80 flex flex-wrap gap-3 border-b-2 px-4 py-3">
-          <StatCard label="Total" value={stats.total} />
-          <StatCard
-            label="In Progress"
-            value={stats.inProgress}
-            accent="text-neon"
-          />
-          <StatCard
-            label="Blocked"
-            value={stats.blocked}
-            accent="text-destructive"
-          />
-          <StatCard
-            label="Done This Week"
-            value={stats.completedThisWeek}
-            accent="text-neon-green"
-          />
-          <div className="text-muted-foreground ml-auto flex items-center gap-2 self-center font-mono text-xs">
-            <FolderKanban className="size-3.5" />
-            <span>
-              Showing{" "}
-              <span className="text-foreground font-semibold">
-                {filtered.length}
-              </span>{" "}
-              tasks
-            </span>
-          </div>
-        </div>
-      )}
-
-      {/* ── Content ── */}
-      <div
-        className="p-4"
-        role="tabpanel"
-        id={`dashboard-tasks-panel-${activeTab}`}
-        aria-labelledby={`dashboard-tasks-tab-${activeTab}`}
-      >
-        {isLoading ? (
-          <div className="text-muted-foreground py-16 text-center font-mono text-sm">
-            Loading tasks…
-          </div>
-        ) : activeError ? (
-          <div
-            role="alert"
-            className="border-destructive bg-destructive/10 border-2 p-8 text-center"
-          >
-            <p className="text-destructive font-medium">
-              Tasks didn&apos;t load.
-            </p>
-            <Button
-              type="button"
-              variant="outline"
-              className="mt-4"
-              onClick={() => void refetchActive()}
+            {/* Priority */}
+            <Select
+              value={priorityFilter}
+              onValueChange={(v) =>
+                setPriorityFilter(v as TaskPriority | "ALL")
+              }
             >
-              Try again
-            </Button>
-          </div>
-        ) : filtered.length === 0 ? (
-          <div className="border-border border-2 border-dashed py-16 text-center">
-            <Circle className="text-border mx-auto mb-3 size-8" />
-            <p className="text-muted-foreground font-mono text-sm">
-              No tasks here.
-            </p>
-            <p className="text-muted-foreground mt-1 text-xs">
-              <Link href="/tasks/create" className="text-primary underline">
-                Create a task
-              </Link>
-            </p>
-          </div>
-        ) : viewMode === "grid" ? (
-          /* ── Grid view ── */
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
-            {filtered.map((task) => (
-              <TaskGridCard key={task.id} task={task} />
-            ))}
-          </div>
-        ) : (
-          /* ── List view ── */
-          <>
-            <div className="grid grid-cols-1 gap-4 md:hidden">
-              {filtered.map((task) => (
-                <TaskGridCard key={task.id} task={task} />
-              ))}
+              <SelectTrigger
+                aria-label="Filter by priority"
+                className="min-h-11 w-full border-2 text-xs lg:w-36"
+              >
+                <SelectValue placeholder="Priority" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="ALL">All Priorities</SelectItem>
+                <SelectItem value="LOW">Low</SelectItem>
+                <SelectItem value="MEDIUM">Medium</SelectItem>
+                <SelectItem value="HIGH">High</SelectItem>
+                <SelectItem value="URGENT">Urgent</SelectItem>
+              </SelectContent>
+            </Select>
+
+            {/* Type */}
+            <Select
+              value={typeFilter}
+              onValueChange={(v) => setTypeFilter(v as TaskType | "ALL")}
+            >
+              <SelectTrigger
+                aria-label="Filter by task type"
+                className="min-h-11 w-full border-2 text-xs lg:w-40"
+              >
+                <SelectValue placeholder="Type" />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="ALL">All Types</SelectItem>
+                <SelectItem value="FEATURE">Feature</SelectItem>
+                <SelectItem value="BUG">Bug</SelectItem>
+                <SelectItem value="ENHANCEMENT">Enhancement</SelectItem>
+                <SelectItem value="DOCUMENTATION">Documentation</SelectItem>
+                <SelectItem value="RESEARCH">Research</SelectItem>
+                <SelectItem value="DESIGN">Design</SelectItem>
+                <SelectItem value="TESTING">Testing</SelectItem>
+                <SelectItem value="REVIEW">Review</SelectItem>
+                <SelectItem value="MAINTENANCE">Maintenance</SelectItem>
+                <SelectItem value="OTHER">Other</SelectItem>
+              </SelectContent>
+            </Select>
+
+            {/* Sort */}
+            <div className="flex min-w-0 items-center gap-1.5 lg:ml-auto">
+              <ArrowUpDown className="text-muted-foreground size-3.5" />
+              <Select
+                value={sortBy}
+                onValueChange={(v) => setSortBy(v as SortBy)}
+              >
+                <SelectTrigger
+                  aria-label="Sort tasks"
+                  className="min-h-11 w-full border-2 text-xs lg:w-36"
+                >
+                  <SelectValue placeholder="Sort by" />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="dueDate">Due Date</SelectItem>
+                  <SelectItem value="priority">Priority</SelectItem>
+                  <SelectItem value="status">Status</SelectItem>
+                  <SelectItem value="createdAt">Created Date</SelectItem>
+                </SelectContent>
+              </Select>
             </div>
-            <Card className="hidden md:block">
-              <CardContent className="p-0">
-                <div className="overflow-x-auto">
-                  <table className="w-full min-w-[800px]">
-                    <thead>
-                      <tr className="border-border border-b-2">
-                        <th className="text-muted-foreground p-3 text-left font-mono text-xs tracking-widest uppercase">
-                          Title
-                        </th>
-                        <th className="text-muted-foreground p-3 text-left font-mono text-xs tracking-widest uppercase">
-                          Project
-                        </th>
-                        <th className="text-muted-foreground p-3 text-left font-mono text-xs tracking-widest uppercase">
-                          Status
-                        </th>
-                        <th className="text-muted-foreground p-3 text-left font-mono text-xs tracking-widest uppercase">
-                          Priority
-                        </th>
-                        <th className="text-muted-foreground p-3 text-left font-mono text-xs tracking-widest uppercase">
-                          Type
-                        </th>
-                        <th className="text-muted-foreground p-3 text-left font-mono text-xs tracking-widest uppercase">
-                          Assignee
-                        </th>
-                        <th className="text-muted-foreground p-3 text-left font-mono text-xs tracking-widest uppercase">
-                          Due
-                        </th>
-                        <th className="text-muted-foreground p-3 text-left font-mono text-xs tracking-widest uppercase">
-                          <div className="flex items-center gap-1">
-                            <Coins className="size-3" />
-                            Project stake
-                          </div>
-                        </th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {filtered.map((task) => (
-                        <TaskListRow key={task.id} task={task} />
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-              </CardContent>
-            </Card>
-          </>
+            {search.trim() && (
+              <FilterChip
+                label={`Search: ${search.trim()}`}
+                onClear={() => setSearch("")}
+              />
+            )}
+            {statusFilter !== "ALL" && (
+              <FilterChip
+                label={statusFilter.replace("_", " ")}
+                onClear={() => setStatusFilter("ALL")}
+              />
+            )}
+            {priorityFilter !== "ALL" && (
+              <FilterChip
+                label={priorityFilter}
+                onClear={() => setPriorityFilter("ALL")}
+              />
+            )}
+            {typeFilter !== "ALL" && (
+              <FilterChip
+                label={typeFilter}
+                onClear={() => setTypeFilter("ALL")}
+              />
+            )}
+          </FilterBar>
+        </div>
+
+        {/* ── Stats bar ── */}
+        {!activeError && (
+          <div className="border-border bg-background/80 flex flex-wrap gap-3 border-b-2 px-4 py-3">
+            <StatCard label="Total" value={stats.total} />
+            <StatCard
+              label="In Progress"
+              value={stats.inProgress}
+              accent="text-neon"
+            />
+            <StatCard
+              label="Blocked"
+              value={stats.blocked}
+              accent="text-destructive"
+            />
+            <StatCard
+              label="Done This Week"
+              value={stats.completedThisWeek}
+              accent="text-neon-green"
+            />
+            <div className="text-muted-foreground ml-auto flex items-center gap-2 self-center font-mono text-xs">
+              <FolderKanban className="size-3.5" />
+              <span>
+                Showing{" "}
+                <span className="text-foreground font-semibold">
+                  {filtered.length}
+                </span>{" "}
+                tasks
+              </span>
+            </div>
+          </div>
         )}
-      </div>
+
+        {/* ── Content ── */}
+        <div
+          className="p-4"
+          role="tabpanel"
+          id={`dashboard-tasks-panel-${activeTab}`}
+          aria-labelledby={`dashboard-tasks-tab-${activeTab}`}
+        >
+          <QueryRegion
+            query={{
+              data: activeTab === "mine" ? myTasksData : allTasksData,
+              isLoading,
+              isError: Boolean(activeError),
+              error: activeError,
+              refetch: refetchActive,
+            }}
+            label="tasks"
+            isEmpty={() => rawTasks.length === 0}
+            empty={{
+              title: hasFilters ? "No matches" : "No tasks yet",
+              action: hasFilters ? (
+                <Button variant="outline" onClick={clearFilters}>
+                  Clear filters
+                </Button>
+              ) : (
+                <Button asChild>
+                  <Link href="/tasks/create">New task</Link>
+                </Button>
+              ),
+            }}
+          >
+            {() =>
+              filtered.length === 0 ? (
+                <EmptyState
+                  title="No matches"
+                  action={
+                    <Button variant="outline" onClick={clearFilters}>
+                      Clear filters
+                    </Button>
+                  }
+                />
+              ) : viewMode === "grid" ? (
+                /* ── Grid view ── */
+                <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+                  {filtered.map((task) => (
+                    <TaskGridCard key={task.id} task={task} />
+                  ))}
+                </div>
+              ) : (
+                /* ── List view ── */
+                <>
+                  <div className="grid grid-cols-1 gap-4 md:hidden">
+                    {filtered.map((task) => (
+                      <TaskGridCard key={task.id} task={task} />
+                    ))}
+                  </div>
+                  <Card className="hidden md:block">
+                    <CardContent className="p-0">
+                      <div className="overflow-x-auto">
+                        <table className="w-full min-w-[800px]">
+                          <thead>
+                            <tr className="border-border border-b-2">
+                              <th className="text-muted-foreground p-3 text-left font-mono text-xs tracking-widest uppercase">
+                                Title
+                              </th>
+                              <th className="text-muted-foreground p-3 text-left font-mono text-xs tracking-widest uppercase">
+                                Project
+                              </th>
+                              <th className="text-muted-foreground p-3 text-left font-mono text-xs tracking-widest uppercase">
+                                Status
+                              </th>
+                              <th className="text-muted-foreground p-3 text-left font-mono text-xs tracking-widest uppercase">
+                                Priority
+                              </th>
+                              <th className="text-muted-foreground p-3 text-left font-mono text-xs tracking-widest uppercase">
+                                Type
+                              </th>
+                              <th className="text-muted-foreground p-3 text-left font-mono text-xs tracking-widest uppercase">
+                                Assignee
+                              </th>
+                              <th className="text-muted-foreground p-3 text-left font-mono text-xs tracking-widest uppercase">
+                                Due
+                              </th>
+                              <th className="text-muted-foreground p-3 text-left font-mono text-xs tracking-widest uppercase">
+                                <div className="flex items-center gap-1">
+                                  <Coins className="size-3" />
+                                  Project stake
+                                </div>
+                              </th>
+                            </tr>
+                          </thead>
+                          <tbody>
+                            {filtered.map((task) => (
+                              <TaskListRow key={task.id} task={task} />
+                            ))}
+                          </tbody>
+                        </table>
+                      </div>
+                    </CardContent>
+                  </Card>
+                </>
+              )
+            }
+          </QueryRegion>
+        </div>
+      </PageFrame>
     </div>
   );
 }
