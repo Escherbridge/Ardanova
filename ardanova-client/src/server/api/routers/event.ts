@@ -4,7 +4,9 @@ import {
   protectedProcedure,
   publicProcedure,
 } from "~/server/api/trpc";
+import { TRPCError } from "@trpc/server";
 import { apiClient } from "~/lib/api";
+import { resolveEventZone, wallTimeToInstant } from "~/lib/events/event-time";
 
 // Event type enum
 const EventType = z.enum([
@@ -81,7 +83,7 @@ export const eventRouter = createTRPCRouter({
         isOnline: input.format === "virtual" || input.format === "hybrid",
         location: input.location,
         meetingUrl: input.virtualLink,
-        timezone: input.timezone,
+        timezone: resolveEventZone(input.timezone) ?? input.timezone,
         startDate,
         endDate,
         maxAttendees: input.maxAttendees,
@@ -314,15 +316,23 @@ export const eventRouter = createTRPCRouter({
     }),
 });
 
-// Helper function to combine date and time into ISO string
-function combineDateTime(
-  date: string,
-  time: string,
-  _timezone: string,
-): string {
-  // Simple implementation - in production, use a proper date library like date-fns or luxon
-  const dateTime = new Date(`${date}T${time}`);
-  return dateTime.toISOString();
+/** The instant a wall-clock date and time names in the organiser's zone; never the server's zone. */
+function combineDateTime(date: string, time: string, timezone: string): string {
+  const zone = resolveEventZone(timezone);
+  if (!zone) {
+    throw new TRPCError({
+      code: "BAD_REQUEST",
+      message: "Choose a valid time zone.",
+    });
+  }
+  try {
+    return wallTimeToInstant(date, time, zone);
+  } catch {
+    throw new TRPCError({
+      code: "BAD_REQUEST",
+      message: "Enter a valid date and time.",
+    });
+  }
 }
 
 // Helper function to map frontend event type to backend format

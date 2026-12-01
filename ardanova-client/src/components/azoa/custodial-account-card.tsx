@@ -55,7 +55,7 @@ export function describeIdentityStep(
     case "Pending":
       return "In progress";
     case "PendingVendorCredentials":
-      return "Queued (Identomat verification link ready)";
+      return "Not available yet";
     case "UnderReview":
       return "Complete, final review open";
     case "Rejected":

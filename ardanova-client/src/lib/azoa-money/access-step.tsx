@@ -1,6 +1,5 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
-import Link from "next/link";
 import { useSession } from "next-auth/react";
 import { useCustodialAccount, useMoneyContext } from "azoa-sdk/react";
 import { api } from "~/trpc/react";
@@ -14,7 +13,6 @@ import {
 } from "./contracts";
 
 export { memberSentence };
-export const VERIFICATION_PATH = "/settings/verification";
 const SETUP_FIRST_TEXT =
   "Finish account setup first: verify your email and complete your profile.";
 const NOT_STARTED_TEXT = "Setup could not be started. Try again in a moment.";
@@ -307,10 +305,6 @@ export function AccountAccessStep({
     eligibility.data?.eligible === false
       ? (eligibility.data.setupStep ?? "account")
       : null;
-  const verificationHref =
-    typeof window === "undefined"
-      ? VERIFICATION_PATH
-      : `${VERIFICATION_PATH}?returnTo=${encodeURIComponent(window.location.pathname)}`;
   return (
     <section
       className="border-border space-y-3 border p-5"
@@ -357,7 +351,7 @@ export function AccountAccessStep({
               </Button>
               {mintedLink?.deferralStatus === "deferred_credentials" ? (
                 <span className="text-muted-foreground font-mono text-xs">
-                  Signed locally while vendor credentials finish provisioning
+                  This service isn&apos;t fully available yet.
                 </span>
               ) : null}
             </div>
@@ -431,12 +425,6 @@ export function AccountAccessStep({
                 <p role="status">
                   {setupStep === "email" ? EMAIL_STEP_TEXT : SETUP_FIRST_TEXT}
                 </p>
-                <Link
-                  className="inline-flex min-h-11 items-center underline"
-                  href={verificationHref}
-                >
-                  Open account verification
-                </Link>
               </div>
             ) : (
               <Button
@@ -492,14 +480,6 @@ export function AccountAccessStep({
       {failure ? (
         <div role="alert" className="space-y-2">
           <p>{failure.message}</p>
-          {failure.needsSetup ? (
-            <Link
-              className="inline-flex min-h-11 items-center underline"
-              href={verificationHref}
-            >
-              Open account verification
-            </Link>
-          ) : null}
         </div>
       ) : null}
     </section>

@@ -21,6 +21,7 @@ import {
   EVENT_STATE_TONE,
   eventStateAt,
 } from "~/lib/events/event-state";
+import { formatEventRange } from "~/lib/events/event-time";
 import { feedRoutes } from "~/lib/feed/routes";
 import { humanizeCode } from "~/lib/taxonomy/labels";
 import { api } from "~/trpc/react";
@@ -29,19 +30,6 @@ import { api } from "~/trpc/react";
 type HostedEvent = ApiEvent & {
   organizer?: { name?: string | null } | null;
 };
-
-function whenOf(event: ApiEvent): string {
-  const start = new Date(event.startDate);
-  const end = new Date(event.endDate);
-  const day = start.toLocaleDateString(undefined, {
-    weekday: "long",
-    day: "numeric",
-    month: "long",
-    year: "numeric",
-  });
-  const clock = { hour: "numeric", minute: "2-digit" } as const;
-  return `${day}, ${start.toLocaleTimeString(undefined, clock)} - ${end.toLocaleTimeString(undefined, clock)} ${event.timezone}`;
-}
 
 /** One event: when, where, who hosts, how many are coming, and the RSVP. See ../AGENTS.md. */
 export default function EventDetailPage() {
@@ -67,6 +55,7 @@ export default function EventDetailPage() {
   const refresh = () => {
     void utils.event.getAttendees.invalidate();
     void utils.event.getRegisteredEvents.invalidate();
+    void utils.event.getById.invalidate();
   };
   const register = api.event.register.useMutation({
     onSuccess: () => {
@@ -202,7 +191,9 @@ export default function EventDetailPage() {
                     <dt className="text-muted-foreground font-mono text-xs uppercase">
                       When
                     </dt>
-                    <dd>{whenOf(loaded)}</dd>
+                    <dd>
+                      {formatEventRange(loaded.startDate, loaded.endDate)}
+                    </dd>
                   </div>
                 </div>
                 <div className="flex gap-3">
@@ -255,7 +246,7 @@ export default function EventDetailPage() {
                       <dt className="text-muted-foreground font-mono text-xs uppercase">
                         Join link
                       </dt>
-                      <dd className="truncate">
+                      <dd className="break-all">
                         {safeExternalUrl(loaded.meetingUrl) ? (
                           <a
                             href={

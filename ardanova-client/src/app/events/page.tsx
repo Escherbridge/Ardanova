@@ -44,6 +44,7 @@ import {
   eventStateAt,
   type EventState,
 } from "~/lib/events/event-state";
+import { localDateKey, viewerZoneName } from "~/lib/events/event-time";
 import { feedRoutes } from "~/lib/feed/routes";
 import { toast } from "sonner";
 
@@ -134,13 +135,13 @@ function mapApiEventToCard(e: ApiEvent, registeredIds: Set<string>): EventCard {
     description: e.description ?? "",
     type,
     format,
-    date: start.toISOString().slice(0, 10),
+    date: localDateKey(start),
     startTime: start.toLocaleTimeString([], {
       hour: "2-digit",
       minute: "2-digit",
     }),
     endTime: end.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
-    timezone: e.timezone,
+    timezone: viewerZoneName(start),
     location: e.location ?? "—",
     organizer: {
       name: org?.name ?? "Organizer",
@@ -155,7 +156,7 @@ function mapApiEventToCard(e: ApiEvent, registeredIds: Set<string>): EventCard {
 }
 
 function formatDate(dateString: string): string {
-  const date = new Date(dateString);
+  const date = new Date(`${dateString}T00:00:00`);
   return date.toLocaleDateString("en-US", {
     weekday: "short",
     month: "short",
@@ -427,7 +428,7 @@ export default function EventsPage() {
                           {formatDate(event.date)}
                         </span>
                       </div>
-                      <p className="truncate text-sm font-medium">
+                      <p className="text-sm font-medium break-words">
                         {event.title}
                       </p>
                       <p className="text-muted-foreground text-xs">
@@ -729,12 +730,14 @@ export default function EventsPage() {
                       <div className="w-16 flex-shrink-0 text-center">
                         <div className="bg-neon/20 border-neon/30 rounded-lg border p-2">
                           <div className="text-neon text-xs font-medium uppercase">
-                            {new Date(event.date).toLocaleDateString("en-US", {
+                            {new Date(
+                              `${event.date}T00:00:00`,
+                            ).toLocaleDateString("en-US", {
                               month: "short",
                             })}
                           </div>
                           <div className="text-foreground text-2xl font-bold">
-                            {new Date(event.date).getDate()}
+                            {new Date(`${event.date}T00:00:00`).getDate()}
                           </div>
                         </div>
                       </div>
@@ -769,7 +772,7 @@ export default function EventsPage() {
                           </div>
                         </div>
 
-                        <h3 className="mb-1 truncate text-lg font-semibold">
+                        <h3 className="mb-1 text-lg font-semibold break-words">
                           <Link
                             href={feedRoutes.event(event.id)}
                             className="focus-visible:outline-ring hover:underline focus-visible:outline-2 focus-visible:outline-offset-2"
@@ -777,18 +780,20 @@ export default function EventsPage() {
                             {event.title}
                           </Link>
                         </h3>
-                        <p className="text-muted-foreground mb-3 line-clamp-2 text-sm">
+                        <p className="text-muted-foreground mb-3 text-sm break-words">
                           {event.description}
                         </p>
 
                         <div className="text-muted-foreground mb-3 flex flex-wrap gap-x-4 gap-y-2 text-sm">
                           <div className="flex items-center gap-1">
-                            <Clock className="h-4 w-4" />
+                            <Clock className="h-4 w-4 shrink-0" />
                             {event.startTime} - {event.endTime} {event.timezone}
                           </div>
                           <div className="flex items-center gap-1">
-                            <MapPin className="h-4 w-4" />
-                            {event.location}
+                            <MapPin className="h-4 w-4 shrink-0" />
+                            <span className="min-w-0 break-words">
+                              {event.location}
+                            </span>
                           </div>
                           <div className="flex items-center gap-1">
                             <Users className="h-4 w-4" />

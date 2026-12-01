@@ -2,7 +2,7 @@
 
 import { describeMutationError } from "~/components/ui/query-error-copy";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import {
@@ -34,6 +34,7 @@ import {
 import { api } from "~/trpc/react";
 import { toast } from "sonner";
 import { feedRoutes } from "~/lib/feed/routes";
+import { browserZone, eventZoneOptions } from "~/lib/events/event-time";
 
 type EventFormat = "virtual" | "in-person" | "hybrid";
 
@@ -58,15 +59,6 @@ function mapEventTypeIdToRouter(
   if (u.includes("MEET")) return "meetup";
   return "meetup";
 }
-
-const timezones = [
-  { id: "UTC", label: "UTC" },
-  { id: "EST", label: "EST (UTC-5)" },
-  { id: "PST", label: "PST (UTC-8)" },
-  { id: "CET", label: "CET (UTC+1)" },
-  { id: "IST", label: "IST (UTC+5:30)" },
-  { id: "JST", label: "JST (UTC+9)" },
-];
 
 interface EventFormData {
   title: string;
@@ -110,6 +102,12 @@ export default function CreateEventPage() {
     maxAttendees: "",
     tags: [],
   });
+  // Default to the organiser's own zone once the browser is known (the server render cannot know it).
+  useEffect(() => {
+    setFormData((prev) =>
+      prev.timezone === "UTC" ? { ...prev, timezone: browserZone() } : prev,
+    );
+  }, []);
   const [newTag, setNewTag] = useState("");
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -482,9 +480,9 @@ export default function CreateEventPage() {
                       <SelectValue placeholder="Select timezone" />
                     </SelectTrigger>
                     <SelectContent>
-                      {timezones.map((tz) => (
-                        <SelectItem key={tz.id} value={tz.id}>
-                          {tz.label}
+                      {eventZoneOptions(formData.timezone).map((zone) => (
+                        <SelectItem key={zone} value={zone}>
+                          {zone.replaceAll("_", " ")}
                         </SelectItem>
                       ))}
                     </SelectContent>

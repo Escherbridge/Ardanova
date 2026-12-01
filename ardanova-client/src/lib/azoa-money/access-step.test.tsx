@@ -172,8 +172,8 @@ describe("account setup step tells the member what happened", () => {
     const alert = await screen.findByRole("alert");
     expect(alert.textContent).toContain("Verify your email address first");
     expect(alert.textContent).not.toContain("Keep the current reference");
-    const link = screen.getByRole("link", { name: SETUP_LINK });
-    expect(link.getAttribute("href")).toMatch(/^\/settings\/verification\?/u);
+    // The page owns the single verification link; the step only says what to do.
+    expect(screen.queryByRole("link", { name: SETUP_LINK })).toBeNull();
   });
 
   it("today's mislabelled refusal (kyb_required) gets the same next step, not business wording", async () => {
@@ -188,7 +188,7 @@ describe("account setup step tells the member what happened", () => {
     const alert = await screen.findByRole("alert");
     expect(alert.textContent).toContain("Finish account setup first");
     expect(alert.textContent).not.toMatch(/business|kyb/iu);
-    expect(screen.getByRole("link", { name: SETUP_LINK })).toBeTruthy();
+    expect(screen.queryByRole("link", { name: SETUP_LINK })).toBeNull();
   });
 
   it("handoff switch off: not available here yet, no setup link", async () => {
@@ -303,9 +303,8 @@ describe("members who cannot begin, or are told to wait, are not left guessing",
           : dotNetAnswer(500),
       );
       renderStep();
-      const link = await screen.findByRole("link", { name: SETUP_LINK });
-      expect(link.getAttribute("href")).toMatch(/^\/settings\/verification\?/u);
-      expect(screen.getByRole("status").textContent).toContain(sentence);
+      await screen.findByText(sentence, { exact: false });
+      expect(screen.queryByRole("link", { name: SETUP_LINK })).toBeNull();
       expect(
         screen.queryByRole("button", { name: "Continue secure setup" }),
       ).toBeNull();
@@ -328,7 +327,7 @@ describe("members who cannot begin, or are told to wait, are not left guessing",
     const alert = await screen.findByRole("alert");
     expect(alert.textContent).not.toMatch(/KYC_FORBIDDEN|\/settings/u);
     expect(alert.textContent).toContain("Finish account setup first");
-    expect(screen.getByRole("link", { name: SETUP_LINK })).toBeTruthy();
+    expect(screen.queryByRole("link", { name: SETUP_LINK })).toBeNull();
   });
 
   it("a rate-limited begin says to wait about an hour and cannot be pressed again", async () => {

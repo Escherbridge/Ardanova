@@ -27,3 +27,9 @@ The SDK's `deriveAccountGate` maps any not-ready account with `!identityReady ||
 Handoff begin (`access-step.tsx`): the page reads `money.handoffEligibility` (same predicate the server enforces); an incomplete member sees the next step and the verification link instead of "Continue secure setup", so no begin is spent. A failed read leaves the button enabled (the server still enforces). A refusal sentence is shown only through `memberSentence`, which drops a `CODE:` prefix and refuses any text with a raw path (older servers sent both). A 429 is worded by call (begin: about an hour, resend: a minute) and that button stays disabled for the same window in this page view.
 
 Access links: the withdraw/commercial pages no longer show a mint form; the account-setup step mints only `consent`/`cash_out` (server rules: `ArdaNova.Application/Services/Implementations/AGENTS.md` §Access links). Client expiry max is `MAX_ACCESS_LINK_EXPIRY_MINUTES`.
+
+## Member wording for verification
+
+`verification-status.ts` is the one table from the node's identity statuses (Unknown, Pending, PendingVendorCredentials, UnderReview, Approved, Rejected; anything else is neutral) to a plain sentence, label and action. It also feeds the SDK's own `messages.kycStatus` / `kycStatusLabel` (provider.tsx), and `IdentityVerification` replaces the SDK's `IdentomatVerificationRide`, which printed the vendor name, the enum and the node's `deferredReason` code. `PendingVendorCredentials` means the identity provider is not connected: an operator condition, so the sentence says it is unavailable and no Start/Continue action is offered (`ArdaMoneyGate` and `VerificationSteps` both skip the SDK's `KycStep`). Never print `deferredReason`, `unavailableReason` or a status value as member text.
+
+One verification link per screen: the access step gives the next step in words only; the page's "Account setup" link (below the gate) is the single link.

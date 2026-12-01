@@ -173,4 +173,30 @@ describe("EventsPage states", () => {
         .getAttribute("href"),
     ).toBe("/events/event-meetup");
   });
+
+  it("shows the viewer's own day, clock and zone, and wraps long titles and places instead of clipping", () => {
+    process.env.TZ = "America/Denver";
+    const longTitle =
+      "Community developer workshop on building accessible forms for everyone, part two";
+    state.events = loaded([
+      {
+        ...meetupEvent,
+        title: longTitle,
+        location: "The old mill on Riverside Avenue, second floor, room 4B",
+        // 03:00-05:00 UTC on Jan 10 is the evening of Jan 9 in Denver.
+        startDate: "2099-01-10T03:00:00Z",
+        endDate: "2099-01-10T05:00:00Z",
+      },
+    ]);
+    render(<EventsPage />);
+    const row = within(screen.getByRole("article"));
+
+    row.getByText("8:00 PM - 10:00 PM MST", { exact: false });
+    row.getByText("Jan");
+    row.getByText("9");
+    const title = row.getByRole("link", { name: longTitle });
+    expect(title.parentElement?.className).not.toMatch(/truncate|line-clamp/);
+    const place = row.getByText(/The old mill/);
+    expect(place.className).not.toMatch(/truncate|line-clamp/);
+  });
 });
