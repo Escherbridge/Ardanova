@@ -21,7 +21,7 @@ import { Button } from "~/components/ui/button";
 import { Badge } from "~/components/ui/badge";
 import { Progress } from "~/components/ui/progress";
 import { Avatar, AvatarFallback } from "~/components/ui/avatar";
-import { cn } from "~/lib/utils";
+import { cn, formatDateOnly } from "~/lib/utils";
 import { api, type RouterOutputs } from "~/trpc/react";
 import { toast } from "sonner";
 import type { ProjectMilestoneDto } from "~/lib/contracts/project-contract";
@@ -605,16 +605,24 @@ function SprintDetail({
           {sprint.startDate && sprint.endDate && (
             <span className="flex items-center gap-1">
               <Calendar className="size-3" />
-              {new Date(sprint.startDate).toLocaleDateString("en-US", {
-                month: "short",
-                day: "numeric",
-              })}
+              {formatDateOnly(
+                sprint.startDate,
+                {
+                  month: "short",
+                  day: "numeric",
+                },
+                "en-US",
+              )}
               {" - "}
-              {new Date(sprint.endDate).toLocaleDateString("en-US", {
-                month: "short",
-                day: "numeric",
-                year: "numeric",
-              })}
+              {formatDateOnly(
+                sprint.endDate,
+                {
+                  month: "short",
+                  day: "numeric",
+                  year: "numeric",
+                },
+                "en-US",
+              )}
             </span>
           )}
           {velocity !== null && (

@@ -68,6 +68,32 @@ describe("a project or guild card says its own name once", () => {
     expect(within(card).getByText("You're in this guild")).toBeTruthy();
   });
 
+  it("a guild card shows its description line and member and project counts under the name", () => {
+    const { container } = renderWithTrpcEdge(
+      <FeedCard
+        card={objectCard("GUILD", {
+          title: guild.name,
+          guild,
+          detail: {
+            guild: {
+              description: "Timber frames for the commons.",
+              memberCount: 12,
+              projectCount: 1,
+            },
+          },
+        })}
+      />,
+      {},
+    );
+    const card = container.querySelector<HTMLElement>("article")!;
+
+    expect(timesSaid(card, guild.name)).toBe(1);
+    expect(
+      within(card).getByText("Timber frames for the commons."),
+    ).toBeTruthy();
+    expect(within(card).getByText("12 members · 1 project")).toBeTruthy();
+  });
+
   it("a guild card a reader does not belong to keeps its Follow toggle, without repeating the name", () => {
     const { container } = renderWithTrpcEdge(
       <FeedCard

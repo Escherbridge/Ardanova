@@ -105,3 +105,47 @@ describe("/opportunities list states", () => {
     ).toBe("Post opportunity");
   });
 });
+
+describe("/opportunities: deadlines are calendar dates", () => {
+  const originalTimeZone = process.env.TZ;
+  afterEach(() => {
+    vi.useRealTimers();
+    if (originalTimeZone === undefined) delete process.env.TZ;
+    else process.env.TZ = originalTimeZone;
+  });
+
+  it("reads a deadline falling today as 'Today' on its evening west of UTC, not 'Expired'", () => {
+    process.env.TZ = "America/Denver";
+    vi.useFakeTimers({ toFake: ["Date"] });
+    // 10 Mar 20:00 in Denver is already 11 Mar 02:00 UTC.
+    vi.setSystemTime(new Date("2026-03-11T02:00:00.000Z"));
+    setQuery({
+      data: {
+        items: [
+          {
+            id: "opp-1",
+            title: "Frame the east wall",
+            slug: "frame-the-east-wall",
+            description: "Two hands for a Saturday build.",
+            type: "TASK_BOUNTY",
+            status: "OPEN",
+            origin: "TASK_GENERATED",
+            deadline: "2026-03-10T00:00:00.000Z",
+            isRemote: true,
+            applicationsCount: 0,
+            poster: { id: "user-1", name: "Bea" },
+            createdAt: "2026-03-01T12:00:00Z",
+            updatedAt: "2026-03-01T12:00:00Z",
+          },
+        ],
+        page: 1,
+        totalCount: 1,
+        totalPages: 1,
+      },
+    });
+    render(<OpportunitiesPage />);
+
+    expect(screen.getAllByText("Today").length).toBeGreaterThan(0);
+    expect(screen.queryByText("Expired")).toBeNull();
+  });
+});

@@ -18,7 +18,7 @@ import { Button } from "~/components/ui/button";
 import { Badge } from "~/components/ui/badge";
 import { Progress } from "~/components/ui/progress";
 import { Avatar, AvatarFallback } from "~/components/ui/avatar";
-import { cn } from "~/lib/utils";
+import { cn, formatDateOnly, dateOnlyToInstant } from "~/lib/utils";
 import { api, type RouterOutputs } from "~/trpc/react";
 import { toast } from "sonner";
 import type { ProjectMilestoneDto } from "~/lib/contracts/project-contract";
@@ -95,7 +95,7 @@ export default function RoadmapTab({ projectId, isOwner }: RoadmapTabProps) {
       projectId,
       title: newMilestoneTitle.trim(),
       targetDate: newMilestoneDate
-        ? new Date(newMilestoneDate).toISOString()
+        ? dateOnlyToInstant(newMilestoneDate)
         : undefined,
     });
   };
@@ -331,11 +331,15 @@ function MilestoneNode({
               {milestone.targetDate && (
                 <span className="flex items-center gap-1">
                   <Calendar className="size-3" />
-                  {new Date(milestone.targetDate).toLocaleDateString("en-US", {
-                    month: "short",
-                    day: "numeric",
-                    year: "numeric",
-                  })}
+                  {formatDateOnly(
+                    milestone.targetDate,
+                    {
+                      month: "short",
+                      day: "numeric",
+                      year: "numeric",
+                    },
+                    "en-US",
+                  )}
                 </span>
               )}
             </div>
@@ -563,15 +567,23 @@ function EpicCard({ epic }: { epic: Epic }) {
                 </span>
                 {sprint.startDate && sprint.endDate && (
                   <span className="text-muted-foreground whitespace-nowrap">
-                    {new Date(sprint.startDate).toLocaleDateString("en-US", {
-                      month: "short",
-                      day: "numeric",
-                    })}
+                    {formatDateOnly(
+                      sprint.startDate,
+                      {
+                        month: "short",
+                        day: "numeric",
+                      },
+                      "en-US",
+                    )}
                     {" - "}
-                    {new Date(sprint.endDate).toLocaleDateString("en-US", {
-                      month: "short",
-                      day: "numeric",
-                    })}
+                    {formatDateOnly(
+                      sprint.endDate,
+                      {
+                        month: "short",
+                        day: "numeric",
+                      },
+                      "en-US",
+                    )}
                   </span>
                 )}
               </div>

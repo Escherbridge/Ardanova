@@ -134,6 +134,14 @@ export const feedDetailSchema = z.object({
     .nullish(),
   member: z.object({ headline: z.string().nullish() }).nullish(),
   project: z.object({ problem: z.string(), stage: z.string() }).nullish(),
+  guild: z
+    .object({
+      /** First line of the guild's description, already clamped; null when it has none. */
+      description: z.string().nullish(),
+      memberCount: z.number().int().nonnegative(),
+      projectCount: z.number().int().nonnegative(),
+    })
+    .nullish(),
 });
 
 /** A hashtag the Tag table knows; slugs it does not know are absent from a card's `tags`. */

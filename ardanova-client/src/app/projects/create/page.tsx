@@ -46,7 +46,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "~/components/ui/select";
-import { cn } from "~/lib/utils";
+import { cn, formatDateOnly } from "~/lib/utils";
 import {
   PostToFeedControls,
   afterCreateHref,
@@ -3017,9 +3017,7 @@ export default function CreateProjectPage() {
                               {milestone.targetDate && (
                                 <div className="text-muted-foreground mt-2 flex items-center gap-2 text-sm">
                                   <Calendar className="size-4" />
-                                  {new Date(
-                                    milestone.targetDate,
-                                  ).toLocaleDateString()}
+                                  {formatDateOnly(milestone.targetDate)}
                                 </div>
                               )}
                             </div>
@@ -3739,9 +3737,7 @@ export default function CreateProjectPage() {
                             </p>
                             {milestone.targetDate && (
                               <p className="text-muted-foreground text-xs">
-                                {new Date(
-                                  milestone.targetDate,
-                                ).toLocaleDateString()}
+                                {formatDateOnly(milestone.targetDate)}
                               </p>
                             )}
                           </div>

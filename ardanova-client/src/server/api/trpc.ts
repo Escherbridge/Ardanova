@@ -150,7 +150,8 @@ export const createTRPCRouter = t.router;
 const timingMiddleware = t.middleware(async ({ next, path }) => {
   const start = Date.now();
 
-  if (t._config.isDev) {
+  // Vitest runs in dev mode too; a random 100-500 ms per call made chained reads outlast Testing Library's 1 s waits.
+  if (t._config.isDev && !process.env.VITEST) {
     // artificial delay in dev
     const waitMs = Math.floor(Math.random() * 400) + 100;
     await new Promise((resolve) => setTimeout(resolve, waitMs));

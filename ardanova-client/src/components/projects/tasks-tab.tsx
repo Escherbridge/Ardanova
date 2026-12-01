@@ -21,7 +21,7 @@ import {
 import { Button } from "~/components/ui/button";
 import { Badge } from "~/components/ui/badge";
 import { Avatar, AvatarFallback, AvatarImage } from "~/components/ui/avatar";
-import { cn } from "~/lib/utils";
+import { cn, formatDateOnly } from "~/lib/utils";
 import { api, type RouterInputs, type RouterOutputs } from "~/trpc/react";
 import { toast } from "sonner";
 import { TaskEconomicState } from "~/components/tasks/task-economic-state";
@@ -631,10 +631,14 @@ function TaskCard({ task }: { task: ProjectTask }) {
           {task.dueDate && (
             <span className="flex items-center gap-0.5">
               <Clock className="size-3" />
-              {new Date(task.dueDate).toLocaleDateString("en-US", {
-                month: "short",
-                day: "numeric",
-              })}
+              {formatDateOnly(
+                task.dueDate,
+                {
+                  month: "short",
+                  day: "numeric",
+                },
+                "en-US",
+              )}
             </span>
           )}
         </div>
@@ -772,10 +776,14 @@ function TaskListItem({ task }: { task: ProjectTask }) {
       {/* Due date */}
       {task.dueDate && (
         <span className="text-muted-foreground text-xs whitespace-nowrap">
-          {new Date(task.dueDate).toLocaleDateString("en-US", {
-            month: "short",
-            day: "numeric",
-          })}
+          {formatDateOnly(
+            task.dueDate,
+            {
+              month: "short",
+              day: "numeric",
+            },
+            "en-US",
+          )}
         </span>
       )}
     </div>

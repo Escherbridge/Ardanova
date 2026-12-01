@@ -106,3 +106,42 @@ describe("/dashboard/tasks list states", () => {
     ).toContain("New Task");
   });
 });
+
+describe("/dashboard/tasks: due dates are calendar dates", () => {
+  const originalTimeZone = process.env.TZ;
+  afterEach(() => {
+    vi.useRealTimers();
+    if (originalTimeZone === undefined) delete process.env.TZ;
+    else process.env.TZ = originalTimeZone;
+  });
+
+  it("calls a task due today 'Today' on its due evening west of UTC, not overdue", () => {
+    process.env.TZ = "America/Denver";
+    vi.useFakeTimers({ toFake: ["Date"] });
+    // 10 Mar 20:00 in Denver is already 11 Mar 02:00 UTC.
+    vi.setSystemTime(new Date("2026-03-11T02:00:00.000Z"));
+    setQuery({
+      data: {
+        items: [
+          {
+            id: "task-due",
+            projectId: "project-1",
+            title: "Pour the footing",
+            description: "",
+            status: "TODO",
+            priority: "MEDIUM",
+            taskType: "FEATURE",
+            dueDate: "2026-03-10T00:00:00.000Z",
+            createdAt: "2026-02-01T00:00:00Z",
+            updatedAt: "2026-02-02T00:00:00Z",
+          },
+        ],
+        totalCount: 1,
+      },
+    });
+    render(<DashboardTasksPage />);
+
+    expect(screen.getAllByText("Today").length).toBeGreaterThan(0);
+    expect(screen.queryByText(/overdue/)).toBeNull();
+  });
+});

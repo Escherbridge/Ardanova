@@ -19,7 +19,7 @@ import {
 import { Button } from "~/components/ui/button";
 import { Badge } from "~/components/ui/badge";
 import { Avatar, AvatarFallback, AvatarImage } from "~/components/ui/avatar";
-import { cn } from "~/lib/utils";
+import { cn, formatDateOnly } from "~/lib/utils";
 import {
   Flag,
   Target,
@@ -211,8 +211,7 @@ function getWorkItemMetadata(
 }
 
 function formatDate(value: string): string {
-  const date = new Date(value);
-  return Number.isNaN(date.getTime()) ? "Unknown" : date.toLocaleDateString();
+  return formatDateOnly(value) || "Unknown";
 }
 
 const LEVEL_LABELS: Record<WorkItemLevel, string> = {

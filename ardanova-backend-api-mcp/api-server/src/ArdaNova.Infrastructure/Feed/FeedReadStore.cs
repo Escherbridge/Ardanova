@@ -164,6 +164,15 @@ public sealed class FeedReadStore : IFeedReadStore
                     details[post] = new FeedDetailDto(Project: new FeedProjectDetailDto(Cut(project.problemStatement, 200), project.status.ToString()));
         }
 
+        var guilds = IdsOf(FeedSubjectKind.GUILD);
+        if (guilds.Length > 0)
+        {
+            // Guild pages are public (GuildsController reads carry no authorization); counts are the page's own stored columns.
+            foreach (var guild in await _context.Guilds.AsNoTracking().Where(row => guilds.Contains(row.id)).Select(row => new { row.id, row.description, row.membersCount, row.projectsCount }).ToListAsync(ct))
+                foreach (var post in PostsOf(FeedSubjectKind.GUILD, guild.id))
+                    details[post] = new FeedDetailDto(Guild: new FeedGuildDetailDto(FirstLine(guild.description, 140), Math.Max(0, guild.membersCount), Math.Max(0, guild.projectsCount)));
+        }
+
         return details;
     }
 

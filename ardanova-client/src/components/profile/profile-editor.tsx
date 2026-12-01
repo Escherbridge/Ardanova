@@ -21,6 +21,7 @@ import {
   type ProfileFormValues,
 } from "./profile-form";
 import { ProfileIdentityBadges } from "./profile-identity-badges";
+import { dateOnlyToInstant } from "~/lib/utils";
 
 const textFields: {
   field: Exclude<keyof ProfileFormValues, "bio">;
@@ -159,10 +160,10 @@ export function ProfileEditor() {
       title: experience.title.trim(),
       company: experience.company.trim(),
       description: experience.description.trim() || undefined,
-      startDate: new Date(experience.startDate),
+      startDate: new Date(dateOnlyToInstant(experience.startDate)),
       endDate:
         !experience.isCurrent && experience.endDate
-          ? new Date(experience.endDate)
+          ? new Date(dateOnlyToInstant(experience.endDate))
           : undefined,
       isCurrent: experience.isCurrent,
     });

@@ -18,6 +18,7 @@ import {
 } from "lucide-react";
 import Link from "next/link";
 import { toast } from "sonner";
+import { formatDateOnly } from "~/lib/utils";
 
 interface OpportunitiesTabProps {
   guildId: string;
@@ -258,10 +259,7 @@ export function OpportunitiesTab({
                           <div className="flex items-center gap-1.5">
                             <Calendar className="size-4" />
                             <span>
-                              Deadline:{" "}
-                              {new Date(
-                                opportunity.deadline,
-                              ).toLocaleDateString()}
+                              Deadline: {formatDateOnly(opportunity.deadline)}
                             </span>
                           </div>
                         )}

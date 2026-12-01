@@ -26,7 +26,7 @@ import { FilterBar, FilterChip } from "~/components/ui/filter-bar";
 import { PageFrame } from "~/components/ui/page-frame";
 import { PageHeader } from "~/components/ui/page-header";
 import { QueryRegion } from "~/components/ui/query-region";
-import { cn } from "~/lib/utils";
+import { cn, daysUntilDateOnly } from "~/lib/utils";
 import { handleTabListKeyDown } from "~/lib/accessibility";
 import { FeedLayout } from "~/components/layouts/feed-layout";
 import { api } from "~/trpc/react";
@@ -134,11 +134,8 @@ function isOpportunityUrgent(
   status?: string | null,
 ): boolean {
   if (!deadline || status !== "OPEN") return false;
-  const deadlineDate = new Date(deadline);
-  const now = new Date();
-  const diffMs = deadlineDate.getTime() - now.getTime();
-  const diffDays = diffMs / (1000 * 60 * 60 * 24);
-  return diffDays < 3 && diffDays >= 0;
+  const diffDays = daysUntilDateOnly(deadline);
+  return diffDays !== null && diffDays < 3 && diffDays >= 0;
 }
 
 function formatRelativeTime(dateString: string): string {
@@ -155,10 +152,8 @@ function formatRelativeTime(dateString: string): string {
 
 function formatDeadline(dateString?: string | null): string {
   if (!dateString) return "Open";
-  const date = new Date(dateString);
-  const now = new Date();
-  const diffMs = date.getTime() - now.getTime();
-  const diffDay = Math.floor(diffMs / (1000 * 60 * 60 * 24));
+  const diffDay = daysUntilDateOnly(dateString);
+  if (diffDay === null) return "Open";
 
   if (diffDay < 0) return "Expired";
   if (diffDay === 0) return "Today";

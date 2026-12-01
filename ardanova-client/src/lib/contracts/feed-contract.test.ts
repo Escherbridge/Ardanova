@@ -197,6 +197,32 @@ describe("feed API contract", () => {
       expect(card?.task?.askedBy).toEqual({ id: "user-f", name: "Fern" });
     });
 
+    it("reads a guild card's detail, and an older API's guild card without it", () => {
+      const withDetail = firstCard({
+        ...newShape,
+        subject: { kind: "GUILD", id: "guild-g" },
+        detail: {
+          guild: {
+            description: "Timber frames for the commons.",
+            memberCount: 12,
+            projectCount: 3,
+          },
+        },
+      });
+      expect(withDetail?.detail?.guild).toEqual({
+        description: "Timber frames for the commons.",
+        memberCount: 12,
+        projectCount: 3,
+      });
+
+      const withoutDetail = firstCard({
+        ...newShape,
+        subject: { kind: "GUILD", id: "guild-g" },
+      });
+      expect(withoutDetail?.subject).toEqual({ kind: "GUILD", id: "guild-g" });
+      expect(withoutDetail?.detail).toBeUndefined();
+    });
+
     it("reads a card from an API without detail, tags or askedBy", () => {
       const card = firstCard({ ...newShape, task: { id: "t", state: "OPEN" } });
 

@@ -30,6 +30,7 @@ import {
 } from "~/components/feed/post-to-feed";
 import { api } from "~/trpc/react";
 import EntitySelector from "~/components/opportunities/entity-selector";
+import { dateOnlyKey, dateOnlyToInstant } from "~/lib/utils";
 
 // Label overrides for opportunity types
 const jobTypeLabels: Record<string, string> = {
@@ -158,7 +159,7 @@ export function OpportunityForm({
       : "",
     location: opportunity?.location ?? "",
     experienceLevel: opportunity?.experienceLevel ?? "",
-    deadline: opportunity?.deadline ? opportunity.deadline.split("T")[0] : "",
+    deadline: dateOnlyKey(opportunity?.deadline) ?? "",
     projectRole: opportunity?.projectRole ?? defaultProjectRole ?? "",
   });
   const [newSkill, setNewSkill] = useState("");
@@ -263,7 +264,9 @@ export function OpportunityForm({
         isRemote:
           formData.location.toLowerCase().includes("remote") ||
           !formData.location,
-        deadline: formData.deadline || undefined,
+        deadline: formData.deadline
+          ? dateOnlyToInstant(formData.deadline)
+          : undefined,
         projectRole: formData.projectRole
           ? (formData.projectRole as
               | "FOUNDER"
@@ -297,7 +300,9 @@ export function OpportunityForm({
         isRemote:
           formData.location.toLowerCase().includes("remote") ||
           !formData.location,
-        deadline: formData.deadline || undefined,
+        deadline: formData.deadline
+          ? dateOnlyToInstant(formData.deadline)
+          : undefined,
         projectId:
           resolvedEntityType === "project"
             ? resolvedEntityId || undefined
