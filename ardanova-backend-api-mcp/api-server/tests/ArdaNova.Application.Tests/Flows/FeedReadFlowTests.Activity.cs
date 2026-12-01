@@ -222,16 +222,12 @@ public sealed partial class FeedReadFlowTests
         signedOut.State.ActorName.Should().BeNull("a signed-out reader may not see member profiles");
         signedOut.Activity!.Latest.Should().OnlyContain(item => item.ActorName == null);
 
-        // A card that passes the post gate but whose object is a private task: no state, no activity, no state reason.
+        // A card that passes the post gate (no project, PUBLIC) but whose object is a private task: it is not a candidate at all.
         var draftTask = await SeedTaskAsync(DraftId, "Test the prototype", status: TaskStatus.REVIEW);
         var legacy = await SeedCardAsync("card-private-task", Fern, null, at, FeedSubjectKind.TASK, draftTask, at, "IN_REVIEW", activityCount: 2);
         await AddActivityAsync(legacy, "TASK", "IN_REVIEW", Fern, at);
 
-        var stranger = (await PageAsync(Sol)).Items.Single(card => card.Id == legacy);
-        stranger.State.Should().BeNull();
-        stranger.Activity.Should().Be(new FeedActivityDto(0, []));
-        stranger.Priority.Should().Be(FeedPriority.Normal);
-        stranger.Reasons.Should().NotContain(reason => reason.Kind == nameof(FeedReasonKind.StateChanged));
+        (await WalkAsync(Sol)).Should().NotContain(legacy, "the object's own page is closed to Sol");
 
         var team = (await PageAsync(Tam)).Items.Single(card => card.Id == legacy);
         team.State!.Code.Should().Be("IN_REVIEW");
@@ -240,40 +236,74 @@ public sealed partial class FeedReadFlowTests
     }
 
     [PostgresFact]
-    public async Task WhenASourceCannotBeRead_TheSnapshotDrawsTheCard_ButNeverForSomeoneTheGateRefuses()
+    public async Task AnObjectThatGoesPrivateAfterAStateChange_IsNeitherServedNorCounted_BeforeTheProjectorRetractsItsCard()
+    {
+        var at = WholeMilliseconds(DateTime.UtcNow).AddMinutes(-30);
+        var since = at.AddHours(-1);
+        await EnsureProjectAsync("p-turns-private", Fern);
+        var card = await SeedCardAsync("card-turns-private", Fern, null, at.AddHours(-2), FeedSubjectKind.PROJECT, "p-turns-private", at, "FUNDED");
+        await AddActivityAsync(card, "FUNDING", "FUNDED", Fern, at);
+
+        (await WalkAsync(Sol)).Should().Contain(card);
+        Succeeded(await Feed().CountNewSinceAsync(new FeedNewSinceRequest(Sol, since))).Count.Should().Be(1);
+
+        await using (var context = NewContext())
+            await context.Database.ExecuteSqlRawAsync("UPDATE \"Project\" SET status = 'DRAFT'::\"ProjectStatus\", \"publishedAt\" = NULL WHERE id = 'p-turns-private'");
+
+        (await WalkAsync(Sol)).Should().NotContain(card, "the card has not been retracted yet, but its object is closed to Sol");
+        Succeeded(await Feed().CountNewSinceAsync(new FeedNewSinceRequest(Sol, since))).Count
+            .Should().Be(0, "a state change on an object Sol cannot open is not news to Sol");
+        Succeeded(await Feed().CountNewSinceAsync(new FeedNewSinceRequest(Fern, since))).Count.Should().Be(1);
+    }
+
+    [PostgresFact]
+    public async Task ACardWhoseSourceCannotBeRead_IsNotServedEvenWithASnapshot_AndOneWhoseObjectWentPrivateIsNot_Either()
     {
         string barnUpdate;
-        string draftUpdate;
         await using (var context = NewContext())
-        {
             Succeeded(await Updates(context).CreateAsync(new CreateProjectUpdateDto { ProjectId = BarnId, UserId = Bo, Title = "Wall framed", Content = "South wall is up." }));
-            Succeeded(await Updates(context).CreateAsync(new CreateProjectUpdateDto { ProjectId = DraftId, UserId = Fern, Title = "Prototype runs", Content = "Secret numbers." }));
-        }
 
         await RunCycleAsync();
         await using (var context = NewContext())
         {
             barnUpdate = await context.Posts.Where(post => post.projectId == BarnId && post.sourceType == FeedSourceType.PROJECT_UPDATE).Select(post => post.id).SingleAsync();
-            draftUpdate = await context.Posts.Where(post => post.projectId == DraftId && post.sourceType == FeedSourceType.PROJECT_UPDATE).Select(post => post.id).SingleAsync();
             const string snapshot = """{"title":"Wall framed (stored)","body":"Stored copy of the update."}""";
-            await context.Database.ExecuteSqlRawAsync(
-                "UPDATE \"Post\" SET \"snapshot\" = {0}::jsonb WHERE id IN ({1}, {2})", snapshot, barnUpdate, draftUpdate);
+            await context.Database.ExecuteSqlRawAsync("UPDATE \"Post\" SET \"snapshot\" = {0}::jsonb WHERE id = {1}", snapshot, barnUpdate);
         }
 
-        var degraded = FeedWithUnreadableSources();
-        var drawn = Succeeded(await degraded.GetPageAsync(new FeedPageRequest(Ada, Limit: 50))).Items.Single(card => card.Id == barnUpdate);
-        drawn.Title.Should().Be("Wall framed (stored)");
-        drawn.Body.Should().Be("Stored copy of the update.");
-        drawn.State.Should().BeNull("state and activity are never drawn from a snapshot");
-
-        Succeeded(await degraded.GetPageAsync(new FeedPageRequest(Sol, Limit: 50))).Items.Select(card => card.Id)
-            .Should().NotContain(draftUpdate, "the snapshot never widens what the read gate allows");
-        Succeeded(await degraded.GetPageAsync(new FeedPageRequest(Tam, Limit: 50))).Items.Select(card => card.Id).Should().Contain(draftUpdate);
+        Succeeded(await Feed().GetPageAsync(new FeedPageRequest(Ada, Limit: 50))).Items.Select(card => card.Id)
+            .Should().Contain(barnUpdate, "the control: with the source readable the card is served");
+        Succeeded(await FeedWithUnreadableSources().GetPageAsync(new FeedPageRequest(Ada, Limit: 50))).Items.Select(card => card.Id)
+            .Should().NotContain(barnUpdate, "a snapshot never stands in for the re-read");
 
         await using (var context = NewContext())
-            await context.Database.ExecuteSqlRawAsync("UPDATE \"Post\" SET \"snapshot\" = NULL WHERE id = {0}", barnUpdate);
-        Succeeded(await FeedWithUnreadableSources().GetPageAsync(new FeedPageRequest(Ada, Limit: 50))).Items.Select(card => card.Id)
-            .Should().NotContain(barnUpdate, "with nothing stored to draw from, an unreadable source still fails closed");
+            await context.Database.ExecuteSqlRawAsync("UPDATE \"Project\" SET status = 'DRAFT'::\"ProjectStatus\", \"publishedAt\" = NULL WHERE id = {0}", BarnId);
+        Succeeded(await Feed().GetPageAsync(new FeedPageRequest(Ada, Limit: 50))).Items.Select(card => card.Id)
+            .Should().NotContain(barnUpdate, "the object went private after the snapshot was written");
+    }
+
+    [PostgresFact]
+    public async Task ACardWhoseSourceIsGone_IsNeitherServedNorCountedByNewSince_BeforeTheSweepRemovesIt()
+    {
+        var since = DateTime.UtcNow.AddMinutes(-5);
+        await using (var context = NewContext())
+            Succeeded(await Updates(context).CreateAsync(new CreateProjectUpdateDto { ProjectId = BarnId, UserId = Bo, Title = "Wall framed", Content = "South wall is up." }));
+        await RunCycleAsync();
+        string envelope;
+        await using (var context = NewContext())
+        {
+            envelope = await context.Posts.Where(post => post.sourceType == FeedSourceType.PROJECT_UPDATE).Select(post => post.id).SingleAsync();
+            await context.Database.ExecuteSqlRawAsync("UPDATE \"Post\" SET \"lastActivityAt\" = {0} WHERE id = {1}", DateTime.UtcNow, envelope);
+        }
+
+        Succeeded(await Feed().CountNewSinceAsync(new FeedNewSinceRequest(Sol, since))).Count.Should().Be(1, "the control: a live card counts");
+
+        await using (var context = NewContext())
+            await context.Database.ExecuteSqlRawAsync("DELETE FROM \"ProjectUpdate\"");
+
+        (await WalkAsync(Sol)).Should().NotContain(envelope);
+        Succeeded(await Feed().CountNewSinceAsync(new FeedNewSinceRequest(Sol, since))).Count
+            .Should().Be(0, "the pill counts only what a page would serve");
     }
 
     /// <summary>lastActivityAt is timestamp(3) and rounds; a createdAt it must tie with has to be a whole millisecond too.</summary>

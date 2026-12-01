@@ -44,6 +44,9 @@ public interface IFeedReadStore
         IReadOnlyCollection<string> postIds,
         CancellationToken ct = default);
 
+    /// <summary>Ids of the tasks on the given projects, as a deferred subquery (the subject gate for TASK cards).</summary>
+    IQueryable<string> TaskIdsOnProjects(IQueryable<string> projectIds);
+
     /// <summary>Significant transitions per post inside [from, to], for the ranker's state boost; a post with none is absent.</summary>
     Task<IReadOnlyDictionary<string, int>> ReadTransitionCountsAsync(
         IReadOnlyCollection<string> postIds,

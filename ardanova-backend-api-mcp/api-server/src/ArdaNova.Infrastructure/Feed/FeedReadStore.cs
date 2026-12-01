@@ -108,6 +108,10 @@ public sealed class FeedReadStore : IFeedReadStore
     }
 
     /// <inheritdoc/>
+    public IQueryable<string> TaskIdsOnProjects(IQueryable<string> projectIds)
+        => _context.ProjectTasks.AsNoTracking().Where(task => projectIds.Contains(task.projectId)).Select(task => task.id);
+
+    /// <inheritdoc/>
     public async Task<IReadOnlyDictionary<string, FeedPostActivity>> ReadActivityAsync(
         IReadOnlyCollection<string> postIds,
         CancellationToken ct = default)

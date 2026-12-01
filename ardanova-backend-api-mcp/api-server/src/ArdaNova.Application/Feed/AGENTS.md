@@ -592,7 +592,8 @@ unchanged). The plain partial index `(lastActivityAt DESC, id DESC)` cannot serv
    `ABumpedCard_AlreadyServed_...`, `ABumpedCard_NotYetServed_...`.
 
 **new-since** (`FeedService.CountNewSinceAsync`, `GET /api/feed/new-since?asOf=&scope=&view=&kinds=`): the same gate, scope, view
-and kinds as the page, counting `asOf < effective <= now`, at most 99 (`{count, capped}`; it reads 100 rows, never the table).
+and kinds as the page, counting `asOf < effective <= now` among cards a page would serve, at most 99 (`{count, capped}`; it reads
+the newest 100 rows, never the table).
 Rate limit: the global per-actor limiter that covers `GET /api/feed`. Own bumps are counted (the client refetches anyway).
 
 **Views and kinds** (`ApplyFilter`, composed after the gate so they only narrow). `needs-you`: raised cards (a transition in the
@@ -616,10 +617,22 @@ text "Now in review"); additive, so old clients ignore them. Rules, all fail-clo
   one rule (`ActorNameFor`) is "signed-in members see members; signed-out sees no actor names". Change it there when the setting lands.
 - `state.changedAt` / `actorName` come from the newest significant transition whose state equals `activityState`, else
   `lastActivityAt ?? createdAt` and no actor. `activity.latest[].text` is always null for now (`FeedActivity` has no text column).
-- **Snapshot** (`Post.snapshot`, tolerant `{"title":..,"body":..}`): used ONLY when an envelope's source kind cannot be read for the
-  page (`CurrentSourcesAsync` reports it unreadable) and a usable snapshot exists. The card is drawn with the snapshot's title and
-  body; state and activity are never taken from it. The read gate still runs first, so the snapshot cannot show a card the gate
-  hides; a source that is merely gone (or no snapshot) still drops the card. Proof `WhenASourceCannotBeRead_...`.
+- **Snapshot rule: hydration is fail-closed with no exception.** If an envelope's source cannot be re-read (unreadable kind,
+  read error, missing row) its card is skipped for that request, snapshot or not. `Post.snapshot` is never a substitute for the
+  re-read, and no read path serves a card from it. It may only supply presentation fields of a card whose source WAS re-read and
+  passed the visibility checks in this request (nothing uses it that way yet). Proofs: `ACardWhoseSourceCannotBeRead_...`
+  (unreadable source with a snapshot; object went private after the snapshot), `ACardWhoseSourceIsGone_...`.
+
+**Activity never moves what a viewer cannot be served.** (1) A PROJECT or TASK card is a candidate only while its object's
+project passes the project page rule for that viewer (`OnAReadableSubject`, in the shared query, so rank, keyset position and
+new-since all start from the same set); a bump on an object that just went private moves nothing, before the projector
+retracts the card (`AnObjectThatGoesPrivateAfterAStateChange_...`). (2) new-since reads the newest 100 candidates and counts
+only those that pass the serving checks (`ServableAsync`: source re-read, audience and targets unchanged, then
+`ReadableObjectsAsync`), so it may under-count but never counts a card a page would drop. (3) Ranking is per card
+(`score` has no cross-card term), so a card hydration drops cannot change the order of the others; it only costs a refill round
+and is fingerprinted as served, as before. (4) "A cursor can only skip, never reveal" still holds under the new keyset: the
+cursor carries only keys and fingerprints of rows the viewer's own gate returned, every page re-applies the gate, and a forged
+key just selects a range of what the viewer may already read; the bumped-card skips are the third accepted skip above.
 
 **Deferred.** (1) The viewer's own bump counts in new-since (cheap fix: exclude cards whose newest `FeedActivity.actorId` is the
 viewer, once the projector always writes it). (2) `needs-you` has no per-kind "actionable" table beyond tasks; opportunity
