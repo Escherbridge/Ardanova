@@ -62,6 +62,7 @@ export * from './ShareSwapSchema';
 export * from './LiquidityPoolSchema';
 export * from './LiquidityProviderSchema';
 export * from './PostSchema';
+export * from './FeedActivitySchema';
 export * from './PostMediaSchema';
 export * from './PostLikeSchema';
 export * from './PostCommentSchema';
