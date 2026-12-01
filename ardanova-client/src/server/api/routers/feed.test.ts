@@ -5,7 +5,7 @@ vi.mock("server-only", () => ({}));
 
 const { currentSession, feed } = vi.hoisted(() => ({
   currentSession: vi.fn<() => Promise<unknown>>(),
-  feed: { getPage: vi.fn() },
+  feed: { getPage: vi.fn(), publish: vi.fn() },
 }));
 
 vi.mock("~/server/auth", () => ({ auth: currentSession }));
@@ -13,6 +13,7 @@ vi.mock("~/lib/api", () => ({ apiClient: { feed } }));
 
 import { createCallerFactory, createTRPCContext } from "~/server/api/trpc";
 import { getActorAssertion } from "~/server/actor-assertion";
+import { readRetryAfterSeconds } from "~/server/api/retry-after-error";
 import { feedRouter } from "./feed";
 
 /** A .NET FeedCardDto as the API serializes it. */
@@ -77,7 +78,12 @@ describe("feed reads", () => {
             id: "post-2",
             postType: "HARVEST_LOGGED",
             reasons: [
-              { kind: "SeasonalPick", text: "In season", about: null, aboutId: null },
+              {
+                kind: "SeasonalPick",
+                text: "In season",
+                about: null,
+                aboutId: null,
+              },
             ],
           }),
           card(),
@@ -100,13 +106,18 @@ describe("feed reads", () => {
    * never as nobody (PUBLIC only) and never as a value the caller supplied.
    */
   it("signs the API read as the signed-in session user", async () => {
-    process.env.ACTOR_ASSERTION_HMAC_KEY = "feed-test-signing-key-at-least-32-bytes";
+    process.env.ACTOR_ASSERTION_HMAC_KEY =
+      "feed-test-signing-key-at-least-32-bytes";
     let signedSubject: string | undefined;
     feed.getPage.mockImplementation(async () => {
       const assertion = getActorAssertion({ method: "GET", url: "/api/feed" });
       const payload = assertion?.split(".")[0];
       signedSubject = payload
-        ? (JSON.parse(Buffer.from(payload, "base64url").toString()) as { subject: string }).subject
+        ? (
+            JSON.parse(Buffer.from(payload, "base64url").toString()) as {
+              subject: string;
+            }
+          ).subject
         : undefined;
       return { status: 200, data: { items: [], nextCursor: null } };
     });
@@ -137,5 +148,27 @@ describe("feed reads", () => {
 
     await expect(read).rejects.toBeInstanceOf(TRPCError);
     await expect(read).rejects.toMatchObject({ code });
+  });
+  it("carries the API's Retry-After on a refused publish, for the composer", async () => {
+    feed.publish.mockResolvedValue({
+      status: 429,
+      error: "Too many requests",
+      retryAfterSeconds: 42,
+    });
+    currentSession.mockResolvedValue({
+      expires: "2099-01-01T00:00:00Z",
+      user: { id: "user-ada", role: "INDIVIDUAL" },
+    });
+    const caller = createCallerFactory(feedRouter)(
+      await createTRPCContext({ headers: new Headers() }),
+    );
+
+    const refused = await caller
+      .publish({ subjectKind: "NOTE", content: "hello", visibility: "PUBLIC" })
+      .catch((error: unknown) => error);
+
+    expect(refused).toBeInstanceOf(TRPCError);
+    expect((refused as TRPCError).code).toBe("TOO_MANY_REQUESTS");
+    expect(readRetryAfterSeconds(refused as TRPCError)).toBe(42);
   });
 });

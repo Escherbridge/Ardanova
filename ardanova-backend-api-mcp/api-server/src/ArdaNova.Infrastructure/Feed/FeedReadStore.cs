@@ -223,6 +223,7 @@ public sealed class FeedReadStore : IFeedReadStore
                         ActorId = activity.actorId,
                         ActorName = activity.Actor != null ? activity.Actor.name : null,
                         OccurredAt = activity.occurredAt,
+                        Text = activity.text,
                     })
                     .ToList(),
             })
@@ -243,6 +244,7 @@ public sealed class FeedReadStore : IFeedReadStore
                         ActorId = activity.actorId,
                         ActorName = activity.Actor != null ? activity.Actor.name : null,
                         OccurredAt = activity.occurredAt,
+                        Text = activity.text,
                     })
                     .FirstOrDefault(),
             })
@@ -264,6 +266,7 @@ public sealed class FeedReadStore : IFeedReadStore
                         ActorId = activity.actorId,
                         ActorName = activity.Actor != null ? activity.Actor.name : null,
                         OccurredAt = activity.occurredAt,
+                        Text = activity.text,
                     })
                     .FirstOrDefault(),
             })
@@ -566,8 +569,9 @@ public sealed class FeedReadStore : IFeedReadStore
         public string? ActorId { get; init; }
         public string? ActorName { get; init; }
         public DateTime OccurredAt { get; init; }
+        public string? Text { get; init; }
 
-        public FeedActivityRow ToRow() => new(Kind, State, ActorId, ActorName, DateTime.SpecifyKind(OccurredAt, DateTimeKind.Utc));
+        public FeedActivityRow ToRow() => new(Kind, State, ActorId, ActorName, DateTime.SpecifyKind(OccurredAt, DateTimeKind.Utc), Text);
     }
 
     /// <summary>One account's engagement with one post.</summary>

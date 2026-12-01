@@ -6,6 +6,7 @@ import {
   publicProcedure,
 } from "~/server/api/trpc";
 import { runWithActorAssertion } from "~/server/actor-assertion";
+import { errorWithRetryAfter } from "~/server/api/retry-after-error";
 import { apiClient } from "~/lib/api";
 import {
   FEED_SUBJECT_KINDS,
@@ -121,11 +122,11 @@ export const feedRouter = createTRPCRouter({
     .mutation(async ({ input }) => {
       const response = await apiClient.feed.publish(input);
       if (response.error || !response.data) {
-        throw new TRPCError({
-          code:
-            PUBLISH_STATUS_CODES[response.status] ?? "INTERNAL_SERVER_ERROR",
-          message: response.error ?? "Failed to publish to the feed",
-        });
+        throw errorWithRetryAfter(
+          PUBLISH_STATUS_CODES[response.status] ?? "INTERNAL_SERVER_ERROR",
+          response.error ?? "Failed to publish to the feed",
+          response.retryAfterSeconds,
+        );
       }
       return response.data;
     }),

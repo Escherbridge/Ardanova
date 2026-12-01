@@ -106,7 +106,8 @@ public sealed record FeedViewerObjects(
 public sealed record FeedDetailRequest(string PostId, FeedSubjectKind Kind, string ObjectId);
 
 /// <summary>One FeedActivity row with its actor's raw display name (a viewer may not be allowed to see it).</summary>
-public sealed record FeedActivityRow(string Kind, string? State, string? ActorId, string? ActorName, DateTime OccurredAt);
+/// <param name="Text">FeedActivity.text: the author's words on a SHARED or INTRODUCED row; never read for any other kind.</param>
+public sealed record FeedActivityRow(string Kind, string? State, string? ActorId, string? ActorName, DateTime OccurredAt, string? Text = null);
 
 /// <param name="Latest">Newest first, at most three.</param>
 /// <param name="LatestTransition">The newest row that carries a state (a significant transition), if any.</param>

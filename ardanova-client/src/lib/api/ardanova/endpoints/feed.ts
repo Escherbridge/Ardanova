@@ -6,7 +6,6 @@ import type {
   FeedPage,
   FeedPostTypeCode,
   FeedScope,
-  FeedSubjectKind,
   FeedView,
 } from "~/lib/contracts/feed-contract";
 

@@ -765,10 +765,26 @@ public sealed class FeedService : IFeedService
             transition is null ? null : ActorNameFor(viewerId, transition));
     }
 
+    /// <summary>
+    /// One activity row as the viewer may read it. Only SHARED and INTRODUCED rows carry words (<c>text</c>, or <c>state</c> on rows
+    /// written before the column), and their <c>state</c> is never shown (it may be those words); withdrawn words yield null. A
+    /// MODERATED row, its reason and its moderator never get here: they are excluded from the read (FeedActivityRules.Hidden).
+    /// </summary>
+    private static FeedActivityItemDto ActivityItemOf(FeedActivityRow item, string? viewerId)
+    {
+        var words = item.Kind is FeedPublishService.SharedKind or FeedPublishService.IntroducedKind;
+        return new FeedActivityItemDto(
+            item.Kind,
+            words ? null : item.State,
+            ActorNameFor(viewerId, item),
+            item.OccurredAt,
+            words ? FeedActivityText.Of(item.Kind, item.Text, item.State) : null);
+    }
+
     private static FeedActivityDto ActivityOf(HydrationRow row, FeedPostActivity? activity, string? viewerId)
     {
         var latest = (activity?.Latest ?? [])
-            .Select(item => new FeedActivityItemDto(item.Kind, item.State, ActorNameFor(viewerId, item), item.OccurredAt, null))
+            .Select(item => ActivityItemOf(item, viewerId))
             .ToList();
         // Visible rows only: the stored counter also counts moderation and withdrawn-help rows.
         return new FeedActivityDto(Math.Max(activity?.VisibleCount ?? 0, latest.Count), latest);

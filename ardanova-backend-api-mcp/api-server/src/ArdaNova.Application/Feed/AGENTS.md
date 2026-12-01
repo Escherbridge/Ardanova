@@ -813,7 +813,12 @@ key just selects a range of what the viewer may already read; the bumped-card sk
   new-since.
 - **Guild activity follows the draft rule.** `PROJECT_ADDED` on a guild card is written only while the project is not a DRAFT (a
   cancelled project can go back to DRAFT with `publishedAt` still set).
-- `activity.latest[*].text` stays null until the `FeedActivity.text` model property is on main.
+- **Activity words** (`ActivityItemOf`). `activity.latest[*].text` is `FeedActivityText.Of(kind, text, state)` for SHARED and INTRODUCED
+  rows only (the `state` of those kinds may hold older words, so it is never served as `state`); withdrawn words
+  (`WORDS_WITHDRAWN`) give null. MODERATED / MODERATION*LIFTED rows, their reason text and their moderator are excluded in the read
+  (`FeedActivityRules.Hidden`), and activity is read only for cards the viewer is served and whose object they may open, so words
+  never show on a card they are not served. An introduction's words show on the MEMBER card. Proof:
+  `SharedWords_ShowForWhoeverIsServedTheCard*...`, `AnIntroductionsWords\_...`.
 
 **Deferred.** (1) The viewer's own bump counts in new-since (cheap fix: exclude cards whose newest `FeedActivity.actorId` is the
 viewer, once the projector always writes it). (2) `needs-you` has no per-kind "actionable" table beyond tasks; opportunity

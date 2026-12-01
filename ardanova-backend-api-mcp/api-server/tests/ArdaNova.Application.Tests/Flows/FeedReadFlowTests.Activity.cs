@@ -616,6 +616,49 @@ public sealed partial class FeedReadFlowTests
         }
     }
 
+    [PostgresFact]
+    public async Task SharedWords_ShowForWhoeverIsServedTheCard_WithdrawnWordsAndModerationNever()
+    {
+        var at = WholeMilliseconds(DateTime.UtcNow).AddHours(-1);
+        var open = await SeedCardAsync("card-words", Fern, BarnId, at, FeedSubjectKind.PROJECT, BarnId, at, "PUBLISHED");
+        await AddActivityAsync(open, "SHARED", null, Bo, at.AddMinutes(1), text: "Come and help frame the wall");
+        await AddActivityAsync(open, "SHARED", "Words from before the column", Ada, at.AddMinutes(2));
+        await AddActivityAsync(open, "SHARED", "WORDS_WITHDRAWN", Bo, at.AddMinutes(3));
+        await AddActivityAsync(open, "MODERATED", null, Tam, at.AddMinutes(4), text: "moderator reason: spam ring");
+        await AddActivityAsync(open, "MODERATION_LIFTED", null, Tam, at.AddMinutes(5), text: "lifted: appeal accepted");
+
+        var secret = await SeedCardAsync("card-words-secret", Fern, DraftId, at, FeedSubjectKind.PROJECT, DraftId, at, "PUBLISHED");
+        await AddActivityAsync(secret, "SHARED", null, Fern, at.AddMinutes(1), text: "Draft-only plans for the shed");
+
+        var page = await PageAsync(Sol);
+        var texts = page.Items.Single(item => item.Id == open).Activity!.Latest.Select(item => (item.Kind, item.State, item.Text)).ToList();
+        texts.Should().Equal(
+            ("SHARED", null, null),
+            ("SHARED", null, "Words from before the column"),
+            ("SHARED", null, "Come and help frame the wall"));
+        var json = System.Text.Json.JsonSerializer.Serialize(page);
+        json.Should().NotContain("moderator reason").And.NotContain("lifted: appeal").And.NotContain("Draft-only plans", "a card the viewer is not served shows no words");
+        (await WalkAsync(Sol)).Should().NotContain(secret);
+        System.Text.Json.JsonSerializer.Serialize(await PageAsync(Fern)).Should().Contain("Draft-only plans for the shed");
+    }
+
+    [PostgresFact]
+    public async Task AnIntroductionsWords_ShowOnTheMemberCard()
+    {
+        var joined = DateTime.UtcNow.AddHours(-1);
+        await using (var context = NewContext())
+        {
+            context.Users.Add(new User { id = "user-intro", email = "intro@example.test", name = "intro", emailVerified = joined, createdAt = joined, updatedAt = joined });
+            await context.SaveChangesAsync();
+        }
+
+        var card = await SeedCardAsync("member-intro", "user-intro", null, joined, FeedSubjectKind.MEMBER, "user-intro", type: PostType.MEMBER_JOINED);
+        await AddActivityAsync(card, "INTRODUCED", null, "user-intro", joined.AddMinutes(1), text: "Hi, I weld and I teach.");
+
+        (await PageAsync(Sol)).Items.Single(item => item.Id == card).Activity!.Latest
+            .Should().ContainSingle(item => item.Kind == "INTRODUCED").Which.Text.Should().Be("Hi, I weld and I teach.");
+    }
+
     /// <summary>lastActivityAt is timestamp(3) and rounds; a createdAt it must tie with has to be a whole millisecond too.</summary>
     private static DateTime WholeMilliseconds(DateTime value)
         => new(value.Ticks - value.Ticks % TimeSpan.TicksPerMillisecond, DateTimeKind.Utc);
@@ -735,7 +778,7 @@ public sealed partial class FeedReadFlowTests
         return id;
     }
 
-    private async Task AddActivityAsync(string postId, string kind, string? state, string? actorId, DateTime occurredAt)
+    private async Task AddActivityAsync(string postId, string kind, string? state, string? actorId, DateTime occurredAt, string? text = null)
     {
         await using var context = NewContext();
         context.FeedActivities.Add(new FeedActivity
@@ -746,6 +789,7 @@ public sealed partial class FeedReadFlowTests
             state = state,
             actorId = actorId,
             occurredAt = occurredAt,
+            text = text,
             sourceKey = $"{kind}:{postId}:{state}:{Guid.NewGuid():N}",
             createdAt = occurredAt,
         });

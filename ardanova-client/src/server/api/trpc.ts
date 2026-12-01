@@ -18,6 +18,7 @@ import {
   readMoneyIntentId,
 } from "~/server/api/money-refusal-error";
 import { readHelpWantedExistingPostId } from "~/server/api/help-wanted-conflict-error";
+import { readRetryAfterSeconds } from "~/server/api/retry-after-error";
 import { readTaskClaimCode } from "~/server/api/task-claim-conflict-error";
 import { InvalidApiPathError } from "~/lib/api/path";
 import {
@@ -112,6 +113,8 @@ const t = initTRPC.context<typeof createTRPCContext>().create({
         helpWantedExistingPostId: readHelpWantedExistingPostId(error),
         // Set only on a refused claim's 409: TASK_TAKEN / TASK_DONE / TASK_UNDER_AGREEMENT, so the card words each.
         taskClaimCode: readTaskClaimCode(error),
+        // Set only when the API sent Retry-After (a publish 429): whole seconds until the composer may try again.
+        retryAfterSeconds: readRetryAfterSeconds(error),
       },
     };
   },
