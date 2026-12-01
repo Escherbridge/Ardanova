@@ -21,6 +21,7 @@ import { Badge } from "~/components/ui/badge";
 import { cn } from "~/lib/utils";
 import { handleTabListKeyDown } from "~/lib/accessibility";
 import { ShareToFeedButton } from "~/components/feed/post-to-feed";
+import { safeExternalUrl } from "~/lib/utils";
 import { api } from "~/trpc/react";
 
 import {
@@ -155,9 +156,9 @@ export default function GuildDetailPage() {
           <div className="flex flex-col gap-4 sm:flex-row sm:items-start">
             {/* Logo */}
             <div className="flex-shrink-0">
-              {guild.logo ? (
+              {safeExternalUrl(guild.logo) ? (
                 <Image
-                  src={guild.logo}
+                  src={safeExternalUrl(guild.logo) ?? ""}
                   alt={guild.name}
                   width={96}
                   height={96}

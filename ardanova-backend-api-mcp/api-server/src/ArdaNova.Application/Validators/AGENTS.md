@@ -12,12 +12,12 @@ reasons: the rules are few and flat, and this lane may not add dependencies.
 
 ## Rules (loop 3)
 
-| DTO | Rules |
-| --- | --- |
-| `CreateEventDto` / `UpdateEventDto` | title 1-200 characters; description up to 20,000; location up to 500; `meetingUrl`/`locationUrl` absolute `http(s)` only; `coverImage` `http(s)` or a site path; timezone known; `maxAttendees` 1-100,000; end not before start (when both are sent) |
-| `RegisterEventDto` | notes up to 500 |
-| `CreateProductDto` / `UpdateProductDto` | name 1-200; `price`/`cost` 0 to 10^12; sku and category up to 100 |
-| `CreateReferralDto` | referrer is not the referred user; code is 4-64 characters from `[A-Za-z0-9_-]` |
+| DTO                                     | Rules                                                                                                                                                                                                                                                |
+| --------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `CreateEventDto` / `UpdateEventDto`     | title 1-200 characters; description up to 20,000; location up to 500; `meetingUrl`/`locationUrl` absolute `http(s)` only; `coverImage` `http(s)` or a site path; timezone known; `maxAttendees` 1-100,000; end not before start (when both are sent) |
+| `RegisterEventDto`                      | notes up to 500                                                                                                                                                                                                                                      |
+| `CreateProductDto` / `UpdateProductDto` | name 1-200; `price`/`cost` 0 to 10^12; sku and category up to 100                                                                                                                                                                                    |
+| `CreateReferralDto`                     | referrer is not the referred user; code is 4-64 characters from `[A-Za-z0-9_-]`                                                                                                                                                                      |
 
 Why these rules:
 
@@ -37,12 +37,12 @@ Why these rules:
 
 ## Rules (loop 4)
 
-| DTO | Rules |
-| --- | --- |
-| `CreateGuildDto` / `UpdateGuildDto` | name 1-200; description up to 20,000 (required on create); `email` a plain address of at most 254 characters (required on create); `website` absolute `http(s)`; `logo` `http(s)` or a site path; phone up to 50; address up to 500; portfolio and specialties up to 20,000 |
-| `UpdateUserDto` | name up to 200; bio up to 20,000; location up to 500; phone up to 50; `website` absolute `http(s)`; `linkedIn`/`twitter` a handle or an `http(s)` URL; `image` `http(s)` or a site path |
-| `CreateGroupConversationDto` / `UpdateGroupConversationDto` | name 1-200; `avatarUrl` `http(s)` or a site path |
-| `CreateNotificationDto` | title 1-500; message 1-20,000; `actionUrl` `http(s)` or a site path |
+| DTO                                                         | Rules                                                                                                                                                                                                                                                                       |
+| ----------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `CreateGuildDto` / `UpdateGuildDto`                         | name 1-200; description up to 20,000 (required on create); `email` a plain address of at most 254 characters (required on create); `website` absolute `http(s)`; `logo` `http(s)` or a site path; phone up to 50; address up to 500; portfolio and specialties up to 20,000 |
+| `UpdateUserDto`                                             | name up to 200; bio up to 20,000; location up to 500; phone up to 50; `website` absolute `http(s)`; `linkedIn`/`twitter` a handle or an `http(s)` URL; `image` `http(s)` or a site path                                                                                     |
+| `CreateGroupConversationDto` / `UpdateGroupConversationDto` | name 1-200; `avatarUrl` `http(s)` or a site path                                                                                                                                                                                                                            |
+| `CreateNotificationDto`                                     | title 1-500; message 1-20,000; `actionUrl` `http(s)` or a site path                                                                                                                                                                                                         |
 
 Loop 4 QA stored a guild whose website was `javascript:alert(document.domain)`
 and whose email was `not-an-email`. These rules mirror the BFF's zod schemas
@@ -56,3 +56,16 @@ for it.
 profile form does. A value that names a scheme must use `http(s)`, and any
 control character is refused. Browsers strip tabs and newlines out of an `href`
 scheme, so `java\tscript:` would otherwise slip past the scheme check.
+
+## Rules (URL sweep)
+
+`CreateOpportunityDto` / `UpdateOpportunityDto` `coverImage` is `http(s)` or a site
+path; `ApplyToOpportunityDto.portfolio` is an absolute `http(s)` URL.
+`FieldRules.IsWebUrl` now also refuses whitespace/control characters and
+`user:pass@` credentials, matching the client's `safeExternalUrl`.
+
+Existing rows are not migrated. Check stored values of: `Event.meetingUrl`,
+`Event.locationUrl`, `Event.coverImage`, `Guild.website`, `Guild.logo`,
+`User.website`/`linkedIn`/`twitter`/`image`, `Opportunity.coverImage`,
+`OpportunityApplication.portfolio`, attachment/media URLs, and the `images`
+JSON of projects and updates (not validated server-side).

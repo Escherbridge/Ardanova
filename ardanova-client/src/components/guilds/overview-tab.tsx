@@ -1,5 +1,6 @@
 "use client";
 
+import { safeExternalUrl } from "~/lib/utils";
 import {
   Building2,
   Mail,
@@ -28,6 +29,7 @@ interface OverviewTabProps {
 }
 
 export function OverviewTab({ guild }: OverviewTabProps) {
+  const websiteHref = safeExternalUrl(guild.website);
   return (
     <div className="space-y-6">
       <Card className="bg-card border-border border-2">
@@ -81,14 +83,18 @@ export function OverviewTab({ guild }: OverviewTabProps) {
           {guild.website && (
             <div className="text-foreground flex items-center gap-3">
               <Globe className="text-muted-foreground size-4" />
-              <a
-                href={guild.website}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="hover:text-primary inline-flex min-h-11 items-center transition-colors"
-              >
-                {guild.website}
-              </a>
+              {websiteHref ? (
+                <a
+                  href={websiteHref}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="hover:text-primary inline-flex min-h-11 items-center transition-colors"
+                >
+                  {guild.website}
+                </a>
+              ) : (
+                <span>{guild.website}</span>
+              )}
             </div>
           )}
           {guild.address && (
@@ -162,10 +168,10 @@ export function OverviewTab({ guild }: OverviewTabProps) {
                   <Button asChild variant="default">
                     <a href={`mailto:${guild.email}`}>Email the guild</a>
                   </Button>
-                ) : guild.website ? (
+                ) : websiteHref ? (
                   <Button asChild variant="default">
                     <a
-                      href={guild.website}
+                      href={websiteHref}
                       rel="noopener noreferrer"
                       target="_blank"
                     >

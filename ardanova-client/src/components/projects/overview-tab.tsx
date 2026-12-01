@@ -1,5 +1,6 @@
 "use client";
 
+import { safeExternalUrl } from "~/lib/utils";
 import {
   Target,
   Lightbulb,
@@ -36,13 +37,13 @@ interface OverviewTabProps {
 function MediaFigure({ item }: { item: ProjectMediaItem }) {
   const caption = item.fileName || "Project attachment";
 
-  if (item.kind === "image" && item.url) {
+  if (item.kind === "image" && safeExternalUrl(item.url)) {
     return (
       // next/image is not used here: bucket hosts are not in an images.remotePatterns
       // allow-list, and a project's media host is deployment-specific.
       // eslint-disable-next-line @next/next/no-img-element
       <img
-        src={item.url}
+        src={safeExternalUrl(item.url) ?? undefined}
         alt={caption}
         loading="lazy"
         className="border-border h-40 w-auto max-w-full rounded-lg border-2 object-cover"
@@ -50,10 +51,10 @@ function MediaFigure({ item }: { item: ProjectMediaItem }) {
     );
   }
 
-  if (item.kind === "video" && item.url) {
+  if (item.kind === "video" && safeExternalUrl(item.url)) {
     return (
       <video
-        src={item.url}
+        src={safeExternalUrl(item.url) ?? undefined}
         controls
         preload="metadata"
         aria-label={caption}
@@ -69,9 +70,9 @@ function MediaFigure({ item }: { item: ProjectMediaItem }) {
     </span>
   );
 
-  return item.url ? (
+  return safeExternalUrl(item.url) ? (
     <a
-      href={item.url}
+      href={safeExternalUrl(item.url) ?? undefined}
       target="_blank"
       rel="noopener noreferrer"
       className="focus-visible:ring-ring rounded-lg focus-visible:ring-2 focus-visible:outline-none"

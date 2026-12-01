@@ -20,6 +20,10 @@ public sealed class ProfileBoundaryTests
         { new UpdateUserDto { Website = "ftp://files.example.test" }, "website" },
         { new CreateGroupConversationDto { Name = "Team", AvatarUrl = "//evil.example.test/a.png", MemberUserIds = [] }, "avatarUrl" },
         { new CreateNotificationDto { UserId = Member, Type = default, Title = "t", Message = "m", ActionUrl = "vbscript:x" }, "actionUrl" },
+        { new UpdateUserDto { Website = "https://user:pass@evil.example.test" }, "website" },
+        { new ApplyToOpportunityDto { CoverLetter = "hi", Portfolio = "javascript:alert(1)" }, "portfolio" },
+        { new CreateOpportunityDto { Title = "t", Description = "d", Type = default, ExperienceLevel = default, CoverImage = "data:text/html,x" }, "coverImage" },
+        { new UpdateOpportunityDto { CoverImage = "//evil.example.test/a.png" }, "coverImage" },
     };
 
     [Theory]

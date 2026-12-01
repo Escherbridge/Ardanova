@@ -2,6 +2,8 @@ import { Briefcase, Globe, Link2, MapPin, Sparkles } from "lucide-react";
 
 import { Card, CardContent, CardHeader, CardTitle } from "~/components/ui/card";
 
+import { safeExternalUrl } from "~/lib/utils";
+
 import { formatExperienceMonth } from "./profile-labels";
 
 export interface ProfileDetailsData {
@@ -19,16 +21,6 @@ export interface ProfileDetailsData {
     endDate?: string | null;
     isCurrent: boolean;
   }[];
-}
-
-/** Only http(s) links are rendered as anchors; anything else is shown as text. */
-function safeExternalHref(value: string): string | null {
-  try {
-    const url = new URL(value);
-    return url.protocol === "https:" || url.protocol === "http:" ? url.href : null;
-  } catch {
-    return null;
-  }
 }
 
 /** Read-only skills, experience and links for a profile view. */
@@ -67,7 +59,10 @@ export function ProfileDetails({
                   className="border-border border-2 px-2 py-1 font-mono text-xs"
                 >
                   {skill.skill}
-                  <span className="text-muted-foreground"> · {skill.level}/10</span>
+                  <span className="text-muted-foreground">
+                    {" "}
+                    · {skill.level}/10
+                  </span>
                 </li>
               ))}
             </ul>
@@ -81,7 +76,7 @@ export function ProfileDetails({
                 </li>
               )}
               {links.map(({ label, value, icon: Icon }) => {
-                const href = safeExternalHref(value);
+                const href = safeExternalUrl(value);
                 return (
                   <li key={label} className="flex min-w-0 items-center gap-2">
                     <Icon className="size-4 shrink-0" aria-hidden="true" />
@@ -125,7 +120,9 @@ export function ProfileDetails({
                   </p>
                   <p className="text-muted-foreground text-xs">
                     {formatExperienceMonth(entry.startDate)} –{" "}
-                    {entry.isCurrent ? "present" : formatExperienceMonth(entry.endDate) || "—"}
+                    {entry.isCurrent
+                      ? "present"
+                      : formatExperienceMonth(entry.endDate) || "—"}
                   </p>
                   {entry.description && (
                     <p className="text-muted-foreground mt-1 text-sm">
