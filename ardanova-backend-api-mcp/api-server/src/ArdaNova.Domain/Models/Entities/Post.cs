@@ -86,7 +86,23 @@ public partial class Post
 
     public string? taskId { get; set; }
 
+    public FeedSubjectKind? subjectKind { get; set; }
+
+    public string? subjectId { get; set; }
+
+    public DateTime? lastActivityAt { get; set; }
+
+    public string? activityState { get; set; }
+
+    [Required]
+    public int activityCount { get; set; }
+
+    [Column(TypeName = "jsonb")]
+    public string? snapshot { get; set; }
+
     public virtual ICollection<Notification> Notifications { get; set; } = new List<Notification>();
+
+    public virtual ICollection<FeedActivity> FeedActivities { get; set; } = new List<FeedActivity>();
 
     [ForeignKey("authorId")]
     public virtual User? Author { get; set; }

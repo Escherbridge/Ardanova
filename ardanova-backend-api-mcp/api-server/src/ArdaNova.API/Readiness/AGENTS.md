@@ -54,4 +54,4 @@ has not applied fails every query on those tables with `42703`.
 
 Bump `RequiredMigration` in the same change that maps a new migration's columns in the EF model.
 
-Currently `20261202000000_money_records_rearm_terms_stamp` (round 2: `ReleaseMandateRearmEvent`, `ReleaseTermsAcknowledgement`, `PayoutRequest` stamp, `CashOutIntent.attemptCount`); it supersedes the round-1 name, which it follows in migration order.
+Currently `20261204000000_feed_subjects_activity_expand` (feed S0: `FeedSubjectKind`, six `Post` columns, `FeedActivity`); it follows round 2 (`20261202000000_money_records_rearm_terms_stamp`) in migration order.
