@@ -49,7 +49,7 @@ function onlyPrimaryAction(container: HTMLElement): HTMLElement {
     "[data-primary-action]",
   );
   expect(actions).toHaveLength(1);
-  return actions[0]!;
+  return actions[0];
 }
 
 /** One fixture per subject kind, then the legacy shapes the unified card must still draw. */
