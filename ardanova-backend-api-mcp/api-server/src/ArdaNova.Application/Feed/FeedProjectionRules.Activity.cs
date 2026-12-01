@@ -23,6 +23,14 @@ public static partial class FeedProjectionRules
     public static readonly IReadOnlyList<FeedSubjectKind> SubjectOnlyKinds =
         [FeedSubjectKind.MEMBER, FeedSubjectKind.PROPOSAL, FeedSubjectKind.PRODUCT];
 
+    private static readonly Func<Post, bool> IsProjectorCardCheck = IsProjectorCard.Compile();
+
+    /// <summary>
+    /// In-memory form of <see cref="IsProjectorCard"/>: true for a card the system wrote (so a person cannot edit,
+    /// delete or own it). MEMBER, PROPOSAL and PRODUCT cards have no source type, so a check on sourceType alone misses them.
+    /// </summary>
+    public static bool IsProjectorWritten(Post post) => IsProjectorCardCheck(post);
+
     /// <summary>The object a source's own card is about; null for notes (updates, comments) and for history rows (milestone, member, funding).</summary>
     public static FeedSubjectRef? SubjectOf(FeedSource source) => source switch
     {

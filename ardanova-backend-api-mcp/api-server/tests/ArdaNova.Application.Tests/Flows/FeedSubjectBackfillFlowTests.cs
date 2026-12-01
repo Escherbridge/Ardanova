@@ -1,6 +1,7 @@
 namespace ArdaNova.Application.Tests.Flows;
 
 using ArdaNova.Application.Feed;
+using ArdaNova.Application.Services.Implementations;
 using ArdaNova.Application.Tests.Support;
 using ArdaNova.Domain.Models.Entities;
 using ArdaNova.Domain.Models.Enums;
@@ -120,6 +121,61 @@ public sealed class FeedSubjectBackfillFlowTests : IAsyncLifetime
         (await context.Database.SqlQueryRaw<long>(
             $"SELECT count(*) AS \"Value\" FROM ({FeedSubjectBackfillPrecheck.DuplicateSubjects}) duplicates").SingleAsync())
             .Should().Be(0);
+    }
+
+    [PostgresFact]
+    public async Task ANarrowerHelpRequest_IsNotFoldedIntoTheTaskCard_AndKeepsItsOwnAudience()
+    {
+        const string teamWords = "Team only: the budget for the doors is tight.";
+        await using (var context = NewContext())
+        {
+            context.Posts.AddRange(
+                new Post
+                {
+                    id = "ask-team", authorId = Teammate, projectId = ProjectId, taskId = "task-team", type = PostType.HELP_WANTED,
+                    visibility = PostVisibility.PROJECT_MEMBERS, content = teamWords, createdAt = Day1.AddDays(5), updatedAt = Day1.AddDays(5),
+                },
+                new Post
+                {
+                    id = "ask-withdrawn", authorId = Teammate, projectId = ProjectId, taskId = "task-withdrawn", type = PostType.HELP_WANTED,
+                    visibility = PostVisibility.PUBLIC, content = "Withdrawn ask.", createdAt = Day1.AddDays(5), updatedAt = Day1.AddDays(5),
+                    retractedAt = Day1.AddDays(6),
+                });
+            foreach (var id in new[] { "task-team", "task-withdrawn" })
+            {
+                context.ProjectTasks.Add(new ProjectTask { id = id, projectId = ProjectId, title = id, createdAt = Day1, updatedAt = Day1 });
+                context.Posts.Add(new Post
+                {
+                    id = "card-" + id, authorId = Founder, projectId = ProjectId, type = PostType.TASK_COMPLETED,
+                    visibility = PostVisibility.PUBLIC, content = "A task.", title = id, sourceType = FeedSourceType.PROJECT_TASK,
+                    sourceId = id, createdAt = Day1, updatedAt = Day1,
+                });
+            }
+
+            await context.SaveChangesAsync();
+        }
+
+        var applied = await RunBackfillAsync(dryRun: false);
+
+        applied.Kept.Should().Be(2, "the report counts what was kept apart");
+        var posts = await PostsAsync();
+        foreach (var id in new[] { "ask-team", "ask-withdrawn" })
+        {
+            var ask = posts.Single(post => post.id == id);
+            ask.subjectKind.Should().Be(FeedSubjectKind.NOTE);
+        }
+
+        posts.Single(post => post.id == "ask-team").retractedAt.Should().BeNull("it stays its own card, for its own audience");
+        posts.Single(post => post.id == "ask-team").visibility.Should().Be(PostVisibility.PROJECT_MEMBERS);
+        var teamCard = posts.Single(post => post.subjectId == "task-team");
+        (await ActivitiesOfAsync(teamCard.id)).Should().BeEmpty("nothing of the ask rides on the public card");
+        (await ActivitiesOfAsync(posts.Single(post => post.subjectId == "task-withdrawn").id)).Should().BeEmpty();
+
+        await using var context2 = NewContext();
+        var strangerReads = await context2.Posts.ReadableBy("user-stranger").ToListAsync();
+        strangerReads.Should().NotContain(post => post.id == "ask-team");
+        strangerReads.Should().NotContain(post => (post.content + post.title + post.snapshot + post.metadata).Contains(teamWords));
+        (await context2.Posts.ReadableBy(Teammate).AnyAsync(post => post.id == "ask-team")).Should().BeTrue("its team still reads it");
     }
 
     [PostgresFact]

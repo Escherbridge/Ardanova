@@ -296,6 +296,28 @@ public sealed partial class FeedProjectorFlowTests
     }
 
     [PostgresFact]
+    public async Task EveryCardTheProjectorWrites_IsRecognisedAsTheSystems_AndAPersonsNoteIsNot()
+    {
+        await AddUserAsync("user-nia", "Nia Newcomer", verified: true);
+        await AddProposalAsync("proposal-public", PublishedProjectId, ProposalStatus.ACTIVE);
+        await AddProductAsync("product-public", PublishedProjectId);
+        var taskId = await CreateTaskAsync("Hang the doors");
+        await SetTaskTimesAsync(taskId, createdAt: Now(), updatedAt: Now());
+        var noteId = await WriteFieldNoteAsync("A note a person wrote.");
+
+        (await RunCycleAsync()).Projected.Should().Be(4);
+
+        await using var context = NewContext();
+        var cards = await context.Posts.AsNoTracking().Where(post => post.subjectKind != null && post.subjectKind != FeedSubjectKind.NOTE).ToListAsync();
+        cards.Select(card => card.subjectKind!.Value).Should().BeEquivalentTo(
+            new[] { FeedSubjectKind.MEMBER, FeedSubjectKind.PROPOSAL, FeedSubjectKind.PRODUCT, FeedSubjectKind.TASK });
+        cards.Should().OnlyContain(card => FeedProjectionRules.IsProjectorWritten(card), "the edit/delete/own-post guards must treat these as system rows");
+        cards.Where(card => card.sourceType == null).Should().HaveCount(3, "the three kinds with no source type are exactly why a sourceType check is not enough");
+        FeedProjectionRules.IsProjectorWritten(await context.Posts.AsNoTracking().SingleAsync(post => post.id == noteId)).Should().BeFalse();
+        (await context.Posts.Where(FeedProjectionRules.IsProjectorCard).CountAsync()).Should().Be(4);
+    }
+
+    [PostgresFact]
     public async Task TwoWritersForOneObject_CreateOneCard_BecauseTheSubjectLockMakesTheSecondSeeTheFirst()
     {
         var subject = new FeedSubjectRef(FeedSubjectKind.PROJECT, "project-race");
