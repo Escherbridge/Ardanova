@@ -1036,7 +1036,8 @@ once the request expires) and is then re-armable. No UI: no admin page lists mon
 (not in review, window mismatch, unknown acknowledger, cap, id acknowledged elsewhere) are written by `EfReleaseMandateStore.RearmAsync` and
 committed alone; the accepted event is saved with the acknowledgements and committed in the SAME transaction as the attempt and mirror reset, so there is
 no re-arm without its event and a failing event insert rolls the re-arm back (500). Refusals decided before the store (switch off, bad input, blank
-reason or ids) go through `RecordRearmRefusalAsync`. The actor id is stored only when it is a known `User` (the column is a foreign key). A request
+reason or ids) go through `RecordRearmRefusalAsync`. The actor id column is stored only when it is a known `User` (it is a foreign key); a REFUSED event whose asserted actor is not a `User` row instead
+prefixes `reason` with `[actor:<id>] ` (id clipped to 200) so the asserted id is durable. Owed: a dedicated non-FK `assertedActorId` column (needs a migration) to replace the prefix. A caller-typed reason (or acknowledgement note) that starts with `[actor:` is stored with a leading backslash so only the server writes an unescaped marker. A request
 refused by the controller itself (non-admin, no actor, missing window or reason, ids or reason out of bounds) never reaches the service, so no event.
 The cap is `Azoa:ReleaseMandates:MaximumRearmsPer24Hours` (default 3): accepted events for the same (allocation, hold) newer than
 24 hours before the request, counted after the allocation row `FOR UPDATE` lock and in the same transaction as the new event; over the cap is

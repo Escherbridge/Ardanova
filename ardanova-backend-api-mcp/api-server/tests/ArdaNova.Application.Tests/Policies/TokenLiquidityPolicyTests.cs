@@ -468,6 +468,7 @@ public class WorkerWindowSpendSeamTests
 public class ParkedPayoutReconcilerTests
 {
     private static readonly DateTimeOffset Now = new(2026, 3, 1, 12, 0, 0, TimeSpan.Zero);
+    private const string RunningFingerprint = "running-key-fingerprint";
 
     [Fact]
     public async Task ParkedSale_IsSettledWithoutAnOperator()
@@ -490,7 +491,8 @@ public class ParkedPayoutReconcilerTests
             new ParkedPayoutReconcilerOptions(),
             Now,
             NullLogger.Instance,
-            CancellationToken.None);
+            CancellationToken.None,
+            RunningFingerprint);
 
         outcome.Examined.Should().Be(1);
         outcome.Settled.Should().Be(1);
@@ -513,7 +515,8 @@ public class ParkedPayoutReconcilerTests
             new ParkedPayoutReconcilerOptions(),
             Now,
             NullLogger.Instance,
-            CancellationToken.None);
+            CancellationToken.None,
+            RunningFingerprint);
 
         outcome.Examined.Should().Be(0);
         payoutService.VerifyNoOtherCalls();
@@ -540,7 +543,8 @@ public class ParkedPayoutReconcilerTests
             new ParkedPayoutReconcilerOptions(),
             Now,
             NullLogger.Instance,
-            CancellationToken.None);
+            CancellationToken.None,
+            RunningFingerprint);
 
         outcome.Settled.Should().Be(0);
         outcome.StillParked.Should().Be(1);
@@ -564,7 +568,8 @@ public class ParkedPayoutReconcilerTests
             new ParkedPayoutReconcilerOptions(),
             Now,
             NullLogger.Instance,
-            CancellationToken.None);
+            CancellationToken.None,
+            RunningFingerprint);
 
         outcome.ExchangeUnavailable.Should().BeTrue();
         payoutService.Verify(
@@ -648,6 +653,7 @@ public class ParkedPayoutReconcilerTests
         sourceProjectTokenConfigId = "config-source",
         sourceTokenAmount = 10,
         status = PayoutStatus.PROCESSING,
+        valueKeyFingerprint = RunningFingerprint,
         holderClass = TokenHolderClass.CONTRIBUTOR,
         gateStatusAtRequest = ProjectGateStatus.ACTIVE,
         requestedAt = requestedAt.UtcDateTime,

@@ -25,7 +25,7 @@ public interface IReleaseMandateService
 }
 
 /// <summary>The review read: the switch as the worker sees it, and the rows needing attention.</summary>
-public sealed record ReleaseMandateReview(bool SwitchEnabled, IReadOnlyList<ReleaseMandateReviewRow> Rows);
+public sealed record ReleaseMandateReview(bool SwitchEnabled, IReadOnlyList<ReleaseMandateReviewRow> Rows, bool Truncated = false);
 
 /// <summary>
 /// One window needing attention; <see cref="Message"/> is the operator text the sweep recorded.

@@ -256,10 +256,67 @@ public sealed class ReleaseMandateRearmFlowTests : IAsyncLifetime
             ("REFUSED", "MANDATE_IDS_REQUIRED"), ("REFUSED", "ACKNOWLEDGER_REQUIRED"));
         events[1].actorUserId.Should().Be(Admin);
         events[4].actorUserId.Should().BeNull("an unknown user cannot be a foreign key");
+        events[4].reason.Should().Be("[actor:not-a-user] why", "the asserted id is not lost with the foreign key");
+        events[1].reason.Should().Be("why", "a known actor needs no prefix");
+        events.Select(e => e.mandateIdsJson).Should().OnlyContain(json => json.StartsWith("["), "every writer sets the ids explicitly, never the empty string");
         JsonSerializer.Deserialize<string[]>(events[1].mandateIdsJson).Should().Equal("belongs-to-two");
         await using var db = NewContext();
         (await db.TokenAllocations.AsNoTracking().SingleAsync(row => row.id == "alloc-1")).workerHoldState.Should().Be(ReleaseMandateStates.NeedsReview);
         (await db.ReleaseMandateAcknowledgements.AsNoTracking().CountAsync()).Should().Be(1, "only the seeded foreign acknowledgement");
+    }
+
+    [PostgresFact]
+    public async Task ARefusalDecidedBeforeTheStore_ByAnUnknownActor_StillCarriesTheAssertedActorId()
+    {
+        await StartAsync(switchOn: false);
+        await SeedParkedAsync("alloc-1", attemptCount: 20, code: "ATTEMPTS_EXHAUSTED");
+
+        await PostAsync("alloc-1", "ghost-admin", AdminRole, true, new { holdId = "alloc-1-window", mandateIds = new[] { "m" }, reason = "why" });
+        await PostAsync("alloc-1", Admin, AdminRole, true, new { holdId = "alloc-1-window", mandateIds = new[] { "m" }, reason = "known" });
+
+        var events = await EventsAsync();
+        (events[0].actorUserId, events[0].reason).Should().Be(((string?)null, "[actor:ghost-admin] why"));
+        (events[1].actorUserId, events[1].reason).Should().Be((Admin, "known"));
+    }
+
+    [PostgresFact]
+    public async Task TheReviewReadReturnsAtMostTwoHundredRows()
+    {
+        await StartAsync(switchOn: true);
+        await using (var db = NewContext())
+        {
+            for (var index = 0; index < 201; index++)
+            {
+                var id = "bulk-" + index;
+                db.TokenAllocations.Add(Allocation(id, ReleaseMandateStates.NeedsReview));
+                db.ReleaseMandateAttempts.Add(Attempt(id, id + "-window", ReleaseMandateAttemptState.NEEDS_REVIEW, 20, "ATTEMPTS_EXHAUSTED", "parked"));
+            }
+
+            await db.SaveChangesAsync();
+        }
+
+        var review = await GetAsync("/review", Admin, AdminRole, adminKey: true);
+
+        review.Json.GetProperty("rows").GetArrayLength().Should().Be(200);
+        review.Json.GetProperty("truncated").GetBoolean().Should().BeTrue();
+    }
+
+    [PostgresFact]
+    public async Task ATypedLeadingActorMarker_IsEscaped_SoOnlyTheServerCanWriteOne()
+    {
+        await StartAsync(switchOn: true);
+        await SeedParkedAsync("alloc-1", attemptCount: 20, code: "ATTEMPTS_EXHAUSTED");
+
+        await PostAsync("alloc-1", Admin, AdminRole, true, new { holdId = "an-older-window", mandateIds = new[] { "m" }, reason = "[actor:other-admin] approved" });
+        await PostAsync("alloc-1", "ghost-admin", AdminRole, true, new { holdId = "alloc-1-window", mandateIds = new[] { "m" }, reason = "[actor:other-admin] approved" });
+        await PostAsync("alloc-1", Admin, AdminRole, true, new { holdId = "alloc-1-window", mandateIds = new[] { "mandate-a" }, reason = "[actor:other-admin] accepted" });
+
+        var events = await EventsAsync();
+        events[0].reason.Should().StartWith("\\[actor:other-admin]", "a known user's typed marker is escaped, not left looking like the server's");
+        events[1].reason.Should().Be("[actor:ghost-admin] \\[actor:other-admin] approved", "the real asserted id stays the only unescaped marker");
+        events[2].reason.Should().StartWith("\\[actor:");
+        await using var db = NewContext();
+        (await db.ReleaseMandateAcknowledgements.AsNoTracking().SingleAsync()).note.Should().StartWith("\\[actor:");
     }
 
     [PostgresFact]
