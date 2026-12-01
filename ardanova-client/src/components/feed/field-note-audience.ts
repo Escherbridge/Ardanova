@@ -21,6 +21,18 @@ const audienceDescriptions: Record<FieldNoteAudience, string> = {
   PRIVATE: "Only you can read it.",
 };
 
+/** Who reads it, as a phrase for "Visible to: …". */
+const audienceReaders: Record<FieldNoteAudience, string> = {
+  PUBLIC: "everyone",
+  PROJECT_MEMBERS: "project members",
+  GUILD_MEMBERS: "guild members",
+  PRIVATE: "only you",
+};
+
+export function audienceReadersLabel(audience: string): string {
+  return audienceReaders[audience as FieldNoteAudience] ?? "whoever can see it";
+}
+
 /** The audiences a note written inside a project may choose between. */
 export const projectAudienceOptions: readonly FieldNoteAudience[] = [
   "PUBLIC",

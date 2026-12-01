@@ -3,42 +3,19 @@ import { describe, expect, it } from "vitest";
 import { mergeFeedPages, withCardPatched } from "./stream";
 
 type Card = { id: string; copy: string };
-const leading = (id: string): Card => ({ id, copy: "local" });
 const served = (id: string): Card => ({ id, copy: "stream" });
 
-describe("mergeFeedPages: leading cards keep their place, the stream's copy wins", () => {
-  it.each([
-    {
-      flow: "a leading card the stream has not read yet stays as published",
-      lead: [leading("new")],
-      pages: [[served("a")]],
-      merged: [leading("new"), served("a")],
-    },
-    {
-      flow: "once the stream carries it, its copy shows in the leading place, once",
-      lead: [leading("new")],
-      pages: [[served("a"), served("new")]],
-      merged: [served("new"), served("a")],
-    },
-    {
-      flow: "a copy on a later page still replaces the leading one",
-      lead: [leading("b"), leading("new")],
-      pages: [[served("a")], [served("new")]],
-      merged: [leading("b"), served("new"), served("a")],
-    },
-    {
-      flow: "a card repeated across pages shows once, first copy",
-      lead: [],
-      pages: [[served("a")], [{ id: "a", copy: "repeat" }, served("c")]],
-      merged: [served("a"), served("c")],
-    },
-  ])("$flow", ({ lead, pages, merged }) => {
-    expect(
-      mergeFeedPages<Card>(
-        lead,
-        pages.map((items) => ({ items })),
-      ),
-    ).toEqual(merged);
+describe("mergeFeedPages", () => {
+  it("shows a card repeated across pages once, in its first place and first copy", () => {
+    const pages = [
+      { items: [served("a")] },
+      { items: [{ id: "a", copy: "repeat" }, served("c")] },
+    ];
+    expect(mergeFeedPages<Card>(pages)).toEqual([served("a"), served("c")]);
+  });
+
+  it("is empty before the first page lands", () => {
+    expect(mergeFeedPages<Card>(undefined)).toEqual([]);
   });
 });
 

@@ -13,7 +13,6 @@ import {
 } from "~/components/feed";
 import { Button } from "~/components/ui/button";
 import { describeMutationError } from "~/components/ui/query-error-copy";
-import type { FeedCard } from "~/lib/contracts/feed-contract";
 import { feedSubjectKey } from "~/lib/feed/stream";
 import type { FeedSubject } from "~/lib/feed/types";
 import { useSubjectFollow } from "~/lib/feed/use-subject-follow";
@@ -175,9 +174,6 @@ export interface ProjectFeedTabProps {
   /** The signed-in reader; the composer is offered only to the team (`canPost`), and the API refuses anyone else. */
   author: ComposerAuthor | null;
   canPost: boolean;
-  /** Posts published on this page, newest first; the stream skips its own copy of each. */
-  leadingCards: readonly FeedCard[];
-  onPublished: (card: FeedCard) => void;
   follow: ProjectFollow;
 }
 
@@ -187,8 +183,6 @@ export function ProjectFeedTab({
   projectStatus,
   author,
   canPost,
-  leadingCards,
-  onPublished,
   follow,
 }: ProjectFeedTabProps) {
   return (
@@ -198,14 +192,13 @@ export function ProjectFeedTab({
           projectId={projectId}
           projectStatus={projectStatus}
           author={author}
-          onPublished={onPublished}
         />
       ) : null}
       <FeedStream
         scope={`project:${projectId}`}
         label="Project feed"
         viewerId={author?.id ?? null}
-        leadingCards={leadingCards}
+        viewerName={author?.name ?? null}
         onToggleFollow={author ? follow.toggleFromCard : undefined}
         // The header and this project's chips read one state, so a header change after a chip tap shows on the chips.
         following={{ [feedSubjectKey("project", projectId)]: follow.following }}

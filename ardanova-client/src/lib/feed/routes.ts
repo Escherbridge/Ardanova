@@ -16,6 +16,16 @@ export const feedRoutes = {
   tag: (tag: string) => `/tag/${segment(tag)}`,
   /** Opens a draft; the conversation is created on first send, never on load. */
   chatWith: (userId: string) => `/chats?with=${segment(userId)}`,
+  /** The event's own page: when, where, who hosts, RSVP. */
+  event: (eventId: string) => `/events/${segment(eventId)}`,
+  /** A governance proposal's page. */
+  proposal: (proposalId: string) => `/governance/${segment(proposalId)}`,
+  /** A shop item's page under its project. */
+  product: (projectSlug: string, productId: string) =>
+    `/projects/${segment(projectSlug)}/shop/${segment(productId)}`,
+  /** The "add a shop item" form of a project. */
+  newProduct: (projectSlug: string) =>
+    `/projects/${segment(projectSlug)}/shop/new`,
   events: "/events",
   startProject: "/projects/create",
 } as const;

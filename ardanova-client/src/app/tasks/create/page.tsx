@@ -27,6 +27,11 @@ import {
   SelectValue,
 } from "~/components/ui/select";
 import { useEnumOptions } from "~/hooks/use-enum";
+import {
+  PostToFeedControls,
+  afterCreateHref,
+  usePostToFeed,
+} from "~/components/feed/post-to-feed";
 import { api } from "~/trpc/react";
 import { toast } from "sonner";
 
@@ -82,10 +87,13 @@ export default function CreateTaskPage() {
     limit: 50,
     page: 1,
   });
+  const postToFeed = usePostToFeed("TASK");
   const createTask = api.task.create.useMutation({
-    onSuccess: () => {
+    onSuccess: (task) => {
       toast.success("Task created");
-      router.push("/tasks");
+      void postToFeed.afterCreate(task.id, () =>
+        router.push(afterCreateHref("/tasks")),
+      );
     },
     onError: (e) => toast.error(describeMutationError(e, "create the task")),
   });
@@ -294,9 +302,7 @@ export default function CreateTaskPage() {
           {/* Task Info */}
           <Card className="bg-card border-border">
             <CardHeader className="pb-3">
-              <CardTitle className="text-lg">
-                Details
-              </CardTitle>
+              <CardTitle className="text-lg">Details</CardTitle>
             </CardHeader>
             <CardContent className="space-y-4">
               <div>
@@ -656,12 +662,19 @@ export default function CreateTaskPage() {
             </Card>
           )}
 
+          {itemType === "task" ? (
+            <PostToFeedControls
+              state={postToFeed}
+              audienceLine="Visible to whoever can see the task."
+            />
+          ) : null}
+
           {/* Submit Button */}
           <div className="flex flex-col gap-3 sm:flex-row sm:gap-4">
             <Button
               type="submit"
               className="bg-system text-system-foreground hover:bg-system/90 flex-1 py-6 font-semibold"
-              disabled={isSubmitting}
+              disabled={isSubmitting || postToFeed.stalled}
             >
               {isSubmitting ? (
                 <>

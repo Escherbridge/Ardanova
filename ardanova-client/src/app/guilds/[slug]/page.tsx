@@ -20,6 +20,7 @@ import { Card, CardContent } from "~/components/ui/card";
 import { Badge } from "~/components/ui/badge";
 import { cn } from "~/lib/utils";
 import { handleTabListKeyDown } from "~/lib/accessibility";
+import { ShareToFeedButton } from "~/components/feed/post-to-feed";
 import { api } from "~/trpc/react";
 
 import {
@@ -203,6 +204,14 @@ export default function GuildDetailPage() {
                       isOwner={isOwner}
                     />
                   )}
+                  <ShareToFeedButton
+                    subjectKind="GUILD"
+                    subjectId={guild.id}
+                    canShare={
+                      Boolean(currentUserId) &&
+                      (!roleResolved || isOwner || Boolean(userMember))
+                    }
+                  />
                 </div>
               </div>
 

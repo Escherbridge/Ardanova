@@ -163,4 +163,14 @@ describe("EventsPage states", () => {
     expect(headings).toHaveLength(1);
     expect(headings[0]).toHaveProperty("textContent", "Events");
   });
+
+  it("links each event's title to its own page", () => {
+    state.events = loaded([meetupEvent]);
+    render(<EventsPage />);
+    expect(
+      within(screen.getByRole("article"))
+        .getByRole("link", { name: "Forge night" })
+        .getAttribute("href"),
+    ).toBe("/events/event-meetup");
+  });
 });

@@ -1,21 +1,24 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useSession } from "next-auth/react";
-import { matchMutation, useQueryClient } from "@tanstack/react-query";
-import { getMutationKey } from "@trpc/react-query";
 import { ArrowUpRight } from "lucide-react";
 
 import {
   FeedStream,
+  FeedViews,
   FieldNoteComposer,
+  IntroduceYourself,
   RecordNotes,
-  feedCardFromPost,
-  useAttachableSubjects,
+  defaultFeedEnd,
+  requestCompose,
+  useFeedFilters,
   type ComposerAuthor,
-  type PublishedPost,
+  type FeedEndState,
+  type FeedStreamHandle,
 } from "~/components/feed";
+import { FEED_KIND_LABELS } from "~/components/feed/composer/composer-kinds";
 import {
   HomeModeSwitch,
   MarketMovers,
@@ -23,16 +26,17 @@ import {
   useHomeMode,
 } from "~/components/market";
 import { SetupPrompt } from "~/components/onboarding/setup-prompt";
+import { Button } from "~/components/ui/button";
+import { EmptyState } from "~/components/ui/empty-state";
+import type { FeedSubjectKind, FeedView } from "~/lib/contracts/feed-contract";
 import { feedRoutes } from "~/lib/feed/routes";
 import type { FeedKitCard } from "~/lib/feed/types";
 import { useSubjectFollow } from "~/lib/feed/use-subject-follow";
-import { api, type RouterOutputs } from "~/trpc/react";
+import { api } from "~/trpc/react";
 
-type MyTask = RouterOutputs["task"]["getMyTasks"]["items"][number];
+const RAIL_ITEM_LIMIT = 3;
 
-const RAIL_TASK_LIMIT = 3;
-
-/** Home is the feed: composer, ranked stream, cold-start row; "Your work" and the record notes in the rail. See ./AGENTS.md. */
+/** Home is the feed: composer, views, ranked stream, cold-start row; "Your work" and the record notes in the rail. See ./AGENTS.md. */
 export default function HomePage() {
   const { data: session } = useSession();
   const viewerId = session?.user?.id;
@@ -44,12 +48,30 @@ export default function HomePage() {
     [viewerId, viewerName, viewerImage],
   );
 
-  const published = usePublishedCards(viewer);
+  const streamRef = useRef<FeedStreamHandle>(null);
+  const filters = useFeedFilters();
   const onToggleFollow = useSubjectFollow();
   const { mode, selectMode, prefetchMarket } = useHomeMode();
   // The market mounts on first visit and stays, so switching back keeps its filters and loaded pages.
   const [marketMounted, setMarketMounted] = useState(false);
   if (mode === "market" && !marketMounted) setMarketMounted(true);
+
+  const renderEnd = (state: FeedEndState) => (
+    <>
+      {state.isEmpty ? (
+        <FeedEmpty
+          view={filters.view}
+          kinds={filters.kinds}
+          signedIn={viewer !== null}
+          onClearKinds={filters.clearKinds}
+        />
+      ) : (
+        defaultFeedEnd(state)
+      )}
+      {/* Below lg the rail is hidden, so the notes close the stream instead of preceding its first card. */}
+      <RecordNotes className="mt-6 lg:hidden" />
+    </>
+  );
 
   return (
     <div className="grid gap-x-12 gap-y-10 py-6 sm:py-10 lg:grid-cols-[minmax(0,40rem)_16rem] lg:justify-center">
@@ -70,17 +92,34 @@ export default function HomePage() {
         >
           <SetupPrompt />
           {viewer ? (
-            <section aria-label="Post an update">
-              <FieldNoteComposer author={viewer} />
-            </section>
+            <>
+              <IntroduceYourself enabled />
+              <section id="compose" aria-label="Post an update">
+                <FieldNoteComposer
+                  author={viewer}
+                  onPublishResult={(result) =>
+                    void streamRef.current?.restartAndReveal(result.cardId)
+                  }
+                />
+              </section>
+            </>
           ) : null}
-          {/* Below lg the rail would follow an endless stream, so the notes sit above it. */}
-          <RecordNotes className="lg:hidden" />
+          <FeedViews
+            view={filters.view}
+            kinds={filters.kinds}
+            onSelectView={filters.selectView}
+            onToggleKind={filters.toggleKind}
+          />
           <FeedStream
+            ref={streamRef}
             scope="home"
+            view={filters.view}
+            kinds={filters.kinds}
+            showUpdates
             viewerId={viewer?.id ?? null}
+            viewerName={viewer?.name ?? null}
             onToggleFollow={onToggleFollow}
-            leadingCards={published}
+            renderEnd={renderEnd}
           />
         </div>
         <div
@@ -112,83 +151,110 @@ export default function HomePage() {
   );
 }
 
-/**
- * Every post the person publishes (or, as an ask, edits) while Home is open, newest first, as leading cards: they
- * sit above the stream because they are newer than its pinned asOf, and an edit replaces the stream's copy. Observer
- * on the mutation cache, so it follows any composer that writes through `post.create`/`post.update` without depending
- * on that composer's callback shape. The card's subject comes from the composer's own attach lists (same cache).
- */
-function usePublishedCards(viewer: ComposerAuthor | null): FeedKitCard[] {
-  const queryClient = useQueryClient();
-  const [posts, setPosts] = useState<PublishedPost[]>([]);
-  const subjects = useAttachableSubjects(viewer !== null);
-
-  useEffect(() => {
-    const writes = [api.post.create, api.post.update].map((procedure) => ({
-      mutationKey: getMutationKey(procedure),
-    }));
-    return queryClient.getMutationCache().subscribe((event) => {
-      if (event.type !== "updated" || event.action.type !== "success") return;
-      const mutation = event.mutation;
-      if (!writes.some((write) => matchMutation(write, mutation))) return;
-      const post = event.action.data as PublishedPost | undefined;
-      if (!post?.id) return;
-      setPosts((current) => [
-        post,
-        ...current.filter((earlier) => earlier.id !== post.id),
-      ]);
-    });
-  }, [queryClient]);
-
-  return useMemo(
-    () =>
-      viewer
-        ? posts.map((post) =>
-            feedCardFromPost(post, {
-              author: viewer,
-              project: subjects.projects.find(
-                (project) => project.id === post.projectId,
-              )?.card,
-              guild: subjects.guilds.find((guild) => guild.id === post.guildId)
-                ?.card,
-            }),
-          )
-        : [],
-    [posts, viewer, subjects.projects, subjects.guilds],
-  );
+/** What an empty stream says: it depends on the view and on any kind filter that emptied it. */
+function FeedEmpty({
+  view,
+  kinds,
+  signedIn,
+  onClearKinds,
+}: {
+  view: FeedView;
+  kinds: readonly FeedSubjectKind[];
+  signedIn: boolean;
+  onClearKinds: () => void;
+}) {
+  if (kinds.length > 0) {
+    const [only] = kinds;
+    return (
+      <EmptyState
+        variant="compact"
+        title={
+          kinds.length === 1 && only
+            ? `No ${FEED_KIND_LABELS[only].plural.toLowerCase()} here`
+            : "Nothing matches these filters"
+        }
+        action={
+          <Button type="button" variant="outline" onClick={onClearKinds}>
+            Clear filter
+          </Button>
+        }
+      />
+    );
+  }
+  const postAnUpdate = signedIn ? (
+    <Button type="button" onClick={() => requestCompose()}>
+      Post an update
+    </Button>
+  ) : undefined;
+  switch (view) {
+    case "needs-you":
+      return <EmptyState variant="compact" title="Nothing needs you" />;
+    case "following":
+      return (
+        <EmptyState variant="compact" title="Nothing from your follows yet" />
+      );
+    case "mine":
+      return (
+        <EmptyState
+          variant="compact"
+          title="You haven't posted yet"
+          action={postAnUpdate}
+        />
+      );
+    default:
+      return (
+        <EmptyState
+          variant="compact"
+          title="No posts yet"
+          action={postAnUpdate}
+        />
+      );
+  }
 }
 
-/** Rail (lg+): up to three open tasks assigned to the person. */
+/** Where a Needs-you card leads: its task, project, job post, guild or events page; null where it has no page. */
+function railHrefFor(card: FeedKitCard): string | null {
+  const subject = card.subject;
+  if (subject?.kind === "TASK") return feedRoutes.task(subject.id);
+  if (card.task) return feedRoutes.task(card.task.id);
+  if (subject?.kind === "OPPORTUNITY" && card.opportunity) {
+    return feedRoutes.opportunity(card.opportunity);
+  }
+  if (subject?.kind === "EVENT") return feedRoutes.events;
+  if (subject?.kind === "GUILD" && card.guild) {
+    return feedRoutes.guild(card.guild.slug);
+  }
+  if (card.project) return feedRoutes.project(card.project.slug);
+  return null;
+}
+
+/** Rail (lg+): the top three of the Needs-you view, so the rail and the view cannot disagree. */
 function YourWork({ enabled }: { enabled: boolean }) {
-  const myTasksQuery = api.task.getMyTasks.useQuery(
-    { limit: 100 },
-    { enabled },
+  const needsYou = api.feed.getPage.useQuery(
+    { limit: RAIL_ITEM_LIMIT, scope: "home", view: "needs-you" },
+    { enabled, refetchOnWindowFocus: false },
   );
-  const openTasks: MyTask[] = (myTasksQuery.data?.items ?? [])
-    .filter((task) => task.status !== "COMPLETED")
-    .slice(0, RAIL_TASK_LIMIT);
+  const items = needsYou.data?.items.slice(0, RAIL_ITEM_LIMIT) ?? [];
 
   return (
     <section aria-labelledby="your-work-heading" className="hidden lg:block">
       <h2
         id="your-work-heading"
-        className="border-foreground text-muted-foreground border-b-2 pb-2 font-mono text-[11px] font-semibold tracking-[0.08em] uppercase"
+        className="border-foreground text-muted-foreground border-b-2 pb-2 font-mono text-xs font-semibold tracking-[0.08em] uppercase"
       >
         Your work
       </h2>
-      {myTasksQuery.isPending && enabled ? (
+      {needsYou.isPending && enabled ? (
         <p role="status" className="text-muted-foreground py-3 text-sm">
           Loading
         </p>
-      ) : myTasksQuery.isError ? (
+      ) : needsYou.isError ? (
         <p role="alert" className="py-3 text-sm">
-          Tasks didn&apos;t load.
+          Your work didn&apos;t load.
         </p>
-      ) : openTasks.length === 0 ? (
+      ) : items.length === 0 ? (
         <div className="space-y-2 py-3">
-          <p className="text-muted-foreground text-sm">
-            Nothing assigned to you.
-          </p>
+          <p className="text-muted-foreground text-sm">Nothing needs you.</p>
           <Link
             href="/opportunities"
             className="inline-flex min-h-8 items-center gap-1 text-sm font-semibold underline-offset-4 hover:underline"
@@ -199,21 +265,33 @@ function YourWork({ enabled }: { enabled: boolean }) {
         </div>
       ) : (
         <ol>
-          {openTasks.map((task) => (
-            <li key={task.id} className="border-border border-b">
-              <Link
-                href={feedRoutes.task(task.id)}
-                className="hover:bg-secondary focus-visible:bg-secondary block py-3 transition-colors"
-              >
-                <span className="text-muted-foreground block font-mono text-[11px] tracking-[0.06em] uppercase">
-                  {task.status.replaceAll("_", " ")}
+          {items.map((card) => {
+            const href = railHrefFor(card);
+            const content = (
+              <>
+                <span className="text-muted-foreground block font-mono text-xs tracking-[0.06em] uppercase">
+                  {card.state?.label ?? "Needs you"}
                 </span>
                 <span className="mt-0.5 line-clamp-2 block text-sm leading-snug font-semibold">
-                  {task.title}
+                  {card.title ?? card.body}
                 </span>
-              </Link>
-            </li>
-          ))}
+              </>
+            );
+            return (
+              <li key={card.id} className="border-border border-b">
+                {href ? (
+                  <Link
+                    href={href}
+                    className="hover:bg-secondary focus-visible:bg-secondary block py-3 transition-colors"
+                  >
+                    {content}
+                  </Link>
+                ) : (
+                  <div className="py-3">{content}</div>
+                )}
+              </li>
+            );
+          })}
         </ol>
       )}
     </section>

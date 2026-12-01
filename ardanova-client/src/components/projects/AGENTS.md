@@ -77,3 +77,14 @@ subject chip on this project's stream.
   chip tap shows on every chip with no remount (the old `streamKey` workaround is gone; the final join added the
   prop). A chip on another project or a guild goes through the shared `lib/feed/use-subject-follow.ts`, the same
   dispatch Home and tag pages use, and keeps the stream's own optimistic state.
+
+## Proposals and the feed
+
+`proposals-tab.tsx` puts a proposal in the feed in two places, both through `feed.publish` (kind `PROPOSAL`).
+
+- **Publish a draft** carries the "Post to the feed" checkbox (default on, `usePostToFeed("PROPOSAL")`). The proposal's own
+  publish runs first; the post follows; the proposals list refreshes only once that step has settled, so a failed post
+  keeps the draft's row on screen with "Published. It could not be posted to the feed." and Try again / Continue, and the
+  draft's Publish is disabled meanwhile (the server already published it).
+- **Share to feed** on a published proposal (ACTIVE, PASSED, REJECTED, EXECUTED, EXPIRED) for the project's members. A
+  draft or cancelled proposal is never offered: the server refuses it (422).

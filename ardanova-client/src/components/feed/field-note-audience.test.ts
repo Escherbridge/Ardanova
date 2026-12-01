@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import {
   audienceDescription,
   audienceOptionsFor,
+  audienceReadersLabel,
   audienceWithin,
   type AudienceContext,
   type FieldNoteAudience,
@@ -61,5 +62,18 @@ describe("audienceDescription: true wherever the note shows", () => {
     ["PROJECT_MEMBERS", true, "Only people on the project team can read it."],
   ])("%s (draft: %s)", (audience, projectIsDraft, line) => {
     expect(audienceDescription(audience, { projectIsDraft })).toBe(line);
+  });
+});
+
+describe("audienceReadersLabel", () => {
+  it.each([
+    ["PUBLIC", "everyone"],
+    ["PROJECT_MEMBERS", "project members"],
+    ["GUILD_MEMBERS", "guild members"],
+    ["PRIVATE", "only you"],
+    // An audience a newer API invents is never claimed to be "everyone".
+    ["SOMETHING_NEW", "whoever can see it"],
+  ])('%s reads as %s in "Visible to: ..."', (audience, phrase) => {
+    expect(audienceReadersLabel(audience)).toBe(phrase);
   });
 });

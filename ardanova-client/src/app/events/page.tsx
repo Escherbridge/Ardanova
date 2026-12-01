@@ -15,7 +15,7 @@ import { PageFrame } from "~/components/ui/page-frame";
 import { PageHeader } from "~/components/ui/page-header";
 import { QueryErrorState } from "~/components/ui/query-error-state";
 import { QueryRegion } from "~/components/ui/query-region";
-import { StateBadge, type StateTone } from "~/components/ui/state-badge";
+import { StateBadge } from "~/components/ui/state-badge";
 import {
   Select,
   SelectContent,
@@ -38,6 +38,13 @@ import {
 } from "lucide-react";
 import { FeedLayout } from "~/components/layouts/feed-layout";
 import { handleTabListKeyDown } from "~/lib/accessibility";
+import {
+  EVENT_STATE_LABEL,
+  EVENT_STATE_TONE,
+  eventStateAt,
+  type EventState,
+} from "~/lib/events/event-state";
+import { feedRoutes } from "~/lib/feed/routes";
 import { toast } from "sonner";
 
 interface FeedTab {
@@ -82,21 +89,6 @@ const locationFilters = [
   { id: "remote", label: "Remote Only" },
 ];
 
-type EventState = "scheduled" | "live" | "ended";
-
-const EVENT_STATE_LABEL: Record<EventState, string> = {
-  scheduled: "Scheduled",
-  live: "Live",
-  ended: "Ended",
-};
-
-// In-progress and upcoming events read as "system"; ended events are neutral.
-const EVENT_STATE_TONE: Record<EventState, StateTone> = {
-  scheduled: "system",
-  live: "system",
-  ended: "neutral",
-};
-
 type EventCard = {
   id: string;
   title: string;
@@ -115,12 +107,6 @@ type EventCard = {
   tags: string[];
   state: EventState;
 };
-
-function eventStateAt(start: Date, end: Date, now: number): EventState {
-  if (now < start.getTime()) return "scheduled";
-  if (now <= end.getTime()) return "live";
-  return "ended";
-}
 
 function mapApiEventToCard(e: ApiEvent, registeredIds: Set<string>): EventCard {
   const start = new Date(e.startDate);
@@ -784,7 +770,12 @@ export default function EventsPage() {
                         </div>
 
                         <h3 className="mb-1 truncate text-lg font-semibold">
-                          {event.title}
+                          <Link
+                            href={feedRoutes.event(event.id)}
+                            className="focus-visible:outline-ring hover:underline focus-visible:outline-2 focus-visible:outline-offset-2"
+                          >
+                            {event.title}
+                          </Link>
                         </h3>
                         <p className="text-muted-foreground mb-3 line-clamp-2 text-sm">
                           {event.description}

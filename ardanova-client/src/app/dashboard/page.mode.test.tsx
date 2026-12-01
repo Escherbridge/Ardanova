@@ -69,7 +69,12 @@ function renderHome() {
     "GET /api/projects/mine": () => ({ body: [] }),
     "GET /api/guilds/mine": () => ({ body: [] }),
     "GET /api/tasks/me": () => ({ body: [] }),
-    "GET /api/feed": () => ({ body: { items: [framing], nextCursor: null } }),
+    "GET /api/feed": (call) => ({
+      body: {
+        items: new URLSearchParams(call.search).get("view") ? [] : [framing],
+        nextCursor: null,
+      },
+    }),
     "GET /api/market/projects": () => ({
       body: marketPageFixture([marketRowFixture()]),
     }),
@@ -81,6 +86,12 @@ function renderHome() {
 }
 
 const modeTab = (name: "Feed" | "Market") => screen.getByRole("tab", { name });
+const streamReads = (dotNet: ReturnType<typeof renderHome>) =>
+  dotNet.calls.filter(
+    (call) =>
+      call.path === "/api/feed" &&
+      !new URLSearchParams(call.search).has("view"),
+  );
 const marketCalls = (dotNet: ReturnType<typeof renderHome>) =>
   dotNet.calls.filter((call) => call.path === "/api/market/projects");
 
@@ -98,9 +109,7 @@ describe("Home's Feed | Market switch", () => {
     await screen.findByText("Framing the east wall Saturday, need two hands");
     expect(modeTab("Feed").getAttribute("aria-selected")).toBe("true");
     expect(marketCalls(dotNet)).toHaveLength(0);
-    const feedReads = dotNet.calls.filter(
-      (call) => call.path === "/api/feed",
-    ).length;
+    const feedReads = streamReads(dotNet).length;
 
     fireEvent.click(modeTab("Market"));
 
@@ -128,9 +137,7 @@ describe("Home's Feed | Market switch", () => {
       screen.getByRole("complementary", { name: "Your work and records" }),
     ).toBeTruthy();
     // Nothing refetched: the stream and the market both stayed mounted.
-    expect(
-      dotNet.calls.filter((call) => call.path === "/api/feed"),
-    ).toHaveLength(feedReads);
+    expect(streamReads(dotNet)).toHaveLength(feedReads);
   });
 
   it("opens in the mode the URL names, and the URL beats the choice remembered on this browser", async () => {

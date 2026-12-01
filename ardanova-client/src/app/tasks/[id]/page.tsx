@@ -28,6 +28,7 @@ import {
   taskClaimRefusalOf,
   type TaskClaimRefusalCode,
 } from "~/lib/tasks/claim-refusal";
+import { ShareToFeedButton } from "~/components/feed/post-to-feed";
 import { api, type RouterOutputs } from "~/trpc/react";
 
 type TaskDetail = RouterOutputs["task"]["getById"];
@@ -170,6 +171,11 @@ export default function TaskDetailPage() {
             </p>
           )}
           <PickUpTask task={task} viewerId={viewerId} isMember={isMember} />
+          <ShareToFeedButton
+            subjectKind="TASK"
+            subjectId={task.id}
+            canShare={Boolean(viewerId) && isMember !== false}
+          />
         </CardContent>
       </Card>
 

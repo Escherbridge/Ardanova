@@ -63,7 +63,7 @@ const { createTRPCContext, createTRPCRouter } = await import(
 const router = createTRPCRouter({
   task: (await import("~/server/api/routers/task")).taskRouter,
   project: (await import("~/server/api/routers/project")).projectRouter,
-  post: (await import("~/server/api/routers/post")).postRouter,
+  feed: (await import("~/server/api/routers/feed")).feedRouter,
   taxonomy: (await import("~/server/api/routers/taxonomy")).taxonomyRouter,
   comment: (await import("~/server/api/routers/comment")).commentRouter,
 });
@@ -223,30 +223,15 @@ function serve(overrides: Record<string, DotNetRoute> = {}) {
         hasPreviousPage: false,
       }),
     "GET /api/taxonomy": () => ok(taxonomy),
-    // PostService.CreateAsync: the stored post, author taken from the actor.
-    "POST /api/posts": ({ body }) => ({
-      status: 201,
-      body: {
-        id: "post-ask",
-        authorId: viewer.id,
-        projectId: body?.projectId ?? null,
-        guildId: null,
-        type: body?.type,
-        visibility: body?.visibility,
-        title: null,
-        content: body?.content,
-        metadata: null,
-        hashtags: [],
-        taskId: body?.taskId ?? null,
-        likesCount: 0,
-        commentsCount: 0,
-        sharesCount: 0,
-        viewsCount: 0,
-        isPinned: false,
-        createdAt: NOW,
-        updatedAt: NOW,
-      },
-    }),
+    // feed.publish: a help request on the task's one card.
+    "POST /api/feed/items": () =>
+      ok({
+        cardId: "card-task-1",
+        outcome: "Created",
+        subjectKind: "TASK",
+        subjectId: "task-1",
+        audience: "PROJECT_MEMBERS",
+      }),
     ...overrides,
   };
 }
@@ -340,7 +325,7 @@ describe(
         await screen.findByRole("button", { name: "Ask for help" }),
       );
       const words = await screen.findByRole<HTMLTextAreaElement>("textbox", {
-        name: "Who can help?",
+        name: "Your ask",
       });
       await waitFor(() => expect(document.activeElement).toBe(words));
       // The fixed task is named on the sheet, not picked.
@@ -355,12 +340,12 @@ describe(
       expect(
         screen.getByRole("link", { name: "Open task" }).getAttribute("href"),
       ).toBe("/tasks/task-1");
-      const creates = callsTo("POST", "/api/posts");
+      const creates = callsTo("POST", "/api/feed/items");
       expect(creates).toHaveLength(1);
-      expect(creates[0]?.body).toMatchObject({
-        type: "HELP_WANTED",
-        projectId: "project-p",
-        taskId: "task-1",
+      expect(creates[0]?.body).toEqual({
+        subjectKind: "TASK",
+        subjectId: "task-1",
+        ask: true,
         content: "Framing the east wall Saturday, need two hands",
       });
     });
@@ -371,7 +356,7 @@ describe(
         await screen.findByRole("button", { name: "Ask for help" }),
       );
       const words = await screen.findByRole<HTMLTextAreaElement>("textbox", {
-        name: "Who can help?",
+        name: "Your ask",
       });
 
       fireEvent.change(words, { target: { value: "Need two hands #carp" } });
@@ -418,7 +403,7 @@ describe(
         expect(
           screen.queryByRole("button", { name: "Ask for help" }),
         ).toBeNull();
-        expect(callsTo("POST", "/api/posts")).toHaveLength(0);
+        expect(callsTo("POST", "/api/feed/items")).toHaveLength(0);
       },
     );
   },

@@ -47,6 +47,11 @@ import {
   SelectValue,
 } from "~/components/ui/select";
 import { cn } from "~/lib/utils";
+import {
+  PostToFeedControls,
+  afterCreateHref,
+  usePostToFeed,
+} from "~/components/feed/post-to-feed";
 import { api } from "~/trpc/react";
 import { useEnumOptions } from "~/hooks/use-enum";
 import { toast } from "sonner";
@@ -478,6 +483,7 @@ export default function CreateProjectPage() {
     .toUpperCase()
     .slice(0, 8);
 
+  const postToFeed = usePostToFeed("PROJECT");
   const createMutation = api.project.create.useMutation();
   const addResourceMutation = api.project.addResource.useMutation();
   const addMilestoneMutation = api.project.addMilestone.useMutation();
@@ -1214,7 +1220,9 @@ export default function CreateProjectPage() {
           // The server result remains authoritative when tab storage is unavailable.
         }
       }
-      router.push(`/projects/${project.slug}`);
+      await postToFeed.afterCreate(project.id, () =>
+        router.push(afterCreateHref(`/projects/${project.slug}`)),
+      );
     } catch (error) {
       // Rollback: delete the project if it was created but later steps failed
       if (createdProjectId) {
@@ -3817,11 +3825,16 @@ export default function CreateProjectPage() {
                     </Link>
                   </Button>
                 ))}
+              <PostToFeedControls
+                state={postToFeed}
+                audienceLine="Visible to the project team until it is published."
+                className="w-full"
+              />
               <Button
                 variant="default"
                 className="bg-system text-system-foreground hover:bg-system/90 min-h-11 w-full font-semibold sm:w-auto"
                 onClick={handleSubmit}
-                disabled={isSubmitting}
+                disabled={isSubmitting || postToFeed.stalled}
                 aria-describedby="create-project-readiness"
               >
                 {isSubmitting ? (
