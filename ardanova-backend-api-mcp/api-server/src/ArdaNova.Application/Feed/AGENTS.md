@@ -524,6 +524,9 @@ while a cycle is in flight). It plans in memory over every post with no subject 
    `FeedActivity` row with the projector's key, is retracted (`retractedAt`, never deleted) and gets `subjectKind = NOTE` (the
    unique index does not look at `retractedAt`, so it must never see two cards). Activities replay oldest-first through the same
    cooldown bump.
+   **Folding never widens who can read a card's text:** a legacy card is folded only if it is PUBLIC (every canonical card
+   it folds into is), and a help request only if it is also not retracted. A narrower card (a team-only ask) stays its own
+   card, marked `NOTE` with its own audience, and is counted as `Kept` in the report.
 3. Everything else (written posts, updates, comments) becomes `NOTE` with `lastActivityAt = coalesce(lastActivityAt, createdAt)`.
 4. A further card of an object with NO canonical card is `Unresolved`: left untouched and counted (the projector retracts it, and
    folds its history from the source rows on the projector backfill).
@@ -546,3 +549,11 @@ SELECT count(*) FROM "Post" WHERE "subjectKind" IS NULL;   -- only Unresolved ch
 - **An open task's `lastActivityAt` is its creation date**, so a backlog task never outranks recent work until it moves.
 - **A guild's `PROJECT_ADDED` time is the project's `updatedAt` when first seen** (no assigned-at column).
 - **A product edit is detected by `updatedAt` after the first minute**; there is no version column.
+
+### Which guards must call the predicate (for the publish lane)
+
+MEMBER, PROPOSAL and PRODUCT cards cannot carry a `sourceType` (no enum value without a migration), so every guard that
+means "a row the system wrote" and tests `sourceType is not null` misses them: a user named as `authorId` (their own joined
+card) could edit or delete it and would see it under "my posts". Use `FeedProjectionRules.IsProjectorWritten(post)` (in memory)
+or the `FeedProjectionRules.IsProjectorCard` expression (in SQL) = `sourceType != null OR subjectKind NOT IN (NULL, NOTE)` in
+`PostService`: `WrittenByAPerson`, `UpdateAsync`, `DeleteAsync`, the comment-as-owner guard and `GetByUserIdAsync`.
