@@ -400,7 +400,7 @@ namespace ArdaNova.Application.Services.Implementations
             if (string.IsNullOrWhiteSpace(actorId))
                 return Result<bool>.Unauthorized("A signed-in author is required");
 
-            var post = await LoadVisibleAsync(id, actorId, ct);
+            var post = await LoadVisibleAsync(id, actorId, ct) ?? await LoadAbsorbedAskOfMyProjectAsync(id, actorId, ct);
             if (post is null)
                 return Result<bool>.NotFound($"Post {id} not found");
             if (!string.Equals(post.authorId, actorId, StringComparison.Ordinal)
@@ -706,6 +706,16 @@ namespace ArdaNova.Application.Services.Implementations
                     && p.retractedAt != null && p.activityState == FeedStates.Absorbed)
                 .Where(OnAVisibleProject(viewerId))
                 .FirstOrDefaultAsync(ct);
+        }
+
+        /// <summary>An absorbed ask is out of the feed and its author's to read; a manager of its project may still withdraw it (delete only).</summary>
+        private async Task<Post?> LoadAbsorbedAskOfMyProjectAsync(string postId, string actorId, CancellationToken ct)
+        {
+            var ask = await _posts.Query()
+                .Where(p => p.id == postId && p.type == PostType.HELP_WANTED
+                    && p.retractedAt != null && p.activityState == FeedStates.Absorbed)
+                .FirstOrDefaultAsync(ct);
+            return ask is not null && await MayRemoveAskAsync(ask, actorId, ct) ? ask : null;
         }
 
         /// <summary>The project half of the read gate; shared with the feed through <see cref="PostReadFilters"/>.</summary>

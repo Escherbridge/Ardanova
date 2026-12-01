@@ -322,22 +322,34 @@ public sealed class FeedPublishFlowTests : IAsyncLifetime
     // -- Ask -------------------------------------------------------------------------------------
 
     [PostgresFact]
-    public async Task AskOnATask_MarksTheTaskCard_AndCreatesNoHelpWantedPost()
+    public async Task AskOnATask_LeavesTheShapeTheProjectorLeaves_AnAbsorbedAskAndAHelpRequestedFlag()
     {
         var asked = await PublishOkAsync(Lee, FeedSubjectKind.TASK, "task-open", "Two hands on Saturday?", ask: true);
 
         await using (var context = NewContext())
         {
-            context.Posts.Count(post => post.type == PostType.HELP_WANTED).Should().Be(0);
+            var ask = await context.Posts.SingleAsync(post => post.type == PostType.HELP_WANTED);
+            ask.taskId.Should().Be("task-open");
+            ask.authorId.Should().Be(Lee);
+            ask.content.Should().Be("Two hands on Saturday?");
+            (ask.retractedAt != null, ask.activityState).Should().Be((true, FeedStates.Absorbed), "out of the feed, still its author's");
+            (await context.Posts.ReadableBy(Cy).AnyAsync(post => post.id == ask.id)).Should().BeFalse("one card, not two");
+
             var card = await context.Posts.SingleAsync(post => post.id == asked.CardId);
             card.subjectKind.Should().Be(FeedSubjectKind.TASK);
-            card.activityState.Should().NotBe("HELP_REQUESTED", "asking for help is a flag on the card, not a state");
-            var kinds = await context.FeedActivities.Where(row => row.postId == card.id).Select(row => row.kind).ToListAsync();
-            kinds.Should().BeEquivalentTo(new[] { FeedPublishService.SharedKind, FeedActivityKinds.HelpRequested });
+            card.activityState.Should().NotBe(FeedStates.Absorbed, "the flag is on the task, its state is untouched");
+            System.Text.Json.JsonDocument.Parse(card.snapshot!).RootElement.GetProperty("helpWanted").GetBoolean().Should().BeTrue();
+            var activities = await context.FeedActivities.Where(row => row.postId == card.id).ToListAsync();
+            var request = activities.Should().ContainSingle().Subject;
+            request.kind.Should().Be(FeedActivityKinds.HelpRequested);
+            request.text.Should().Be("Two hands on Saturday?");
+            request.sourceKey.Should().EndWith(":" + ask.id, "the projector's key scheme, so a later pass finds it applied");
         }
 
         var again = await PublishOkAsync(Fern, FeedSubjectKind.TASK, "task-open", ask: true);
         again.Outcome.Should().Be("Unchanged", "a task is asked for once");
+        await using (var once = NewContext())
+            (await once.Posts.CountAsync(post => post.type == PostType.HELP_WANTED)).Should().Be(1);
 
         var refusals = new (string Actor, FeedSubjectKind Kind, string Id, int Status, string Why)[]
         {
@@ -370,6 +382,7 @@ public sealed class FeedPublishFlowTests : IAsyncLifetime
 
         (await PublishOkAsync(Lee, FeedSubjectKind.TASK, "task-open", ask: true)).Outcome.Should().Be("Unchanged");
         await using var check = NewContext();
+        (await check.Posts.CountAsync(post => post.type == PostType.HELP_WANTED)).Should().Be(0, "no second ask next to the projector's");
         (await check.FeedActivities.CountAsync(row => row.postId == card.CardId && row.kind == FeedActivityKinds.HelpRequested))
             .Should().Be(1);
     }
@@ -554,18 +567,18 @@ public sealed class FeedPublishFlowTests : IAsyncLifetime
     // -- Whatever hangs off a private project has no public card ---------------------------------
 
     [PostgresFact]
-    public async Task AProposalOrProductUnderADraftProject_HasNoPublicCard_AndAStrangerReadsNone()
+    public async Task AProposalOrProductUnderADraftProject_GetsATeamOnlyCard_AndAStrangerReadsNone()
     {
         foreach (var (kind, id) in new[] { (FeedSubjectKind.PROPOSAL, "prop-on-draft-project"), (FeedSubjectKind.PRODUCT, "product-on-draft-project") })
         {
-            StatusOf(await PublishAsync(Fern, kind, id, "Not yet")).Should().Be(422, $"{kind}: its owner, whose project is a draft");
+            var card = await PublishOkAsync(Fern, kind, id, "Not yet");
+            card.Audience.Should().Be(nameof(PostVisibility.PROJECT_MEMBERS), $"{kind}: the projector's Scoped rule gives the same");
             StatusOf(await PublishAsync(Cy, kind, id)).Should().Be(404, $"{kind}: a stranger cannot see it at all");
         }
 
         await using var context = NewContext();
-        (await context.Posts.CountAsync(post => post.subjectId == "prop-on-draft-project" || post.subjectId == "product-on-draft-project"))
-            .Should().Be(0);
         (await context.Posts.ReadableBy(Cy).CountAsync()).Should().Be(0);
+        (await context.Posts.ReadableBy(Lee).CountAsync()).Should().Be(2, "the team reads both");
     }
 
     [PostgresFact]
@@ -582,12 +595,28 @@ public sealed class FeedPublishFlowTests : IAsyncLifetime
             await context.SaveChangesAsync();
         }
 
-        StatusOf(await PublishAsync(Fern, FeedSubjectKind.PROPOSAL, "prop-goes-private", "Again")).Should().Be(422);
+        (await PublishOkAsync(Fern, FeedSubjectKind.PROPOSAL, "prop-goes-private", "Again")).Audience
+            .Should().Be(nameof(PostVisibility.PROJECT_MEMBERS));
 
         await using var check = NewContext();
         (await ReadCardAsync(card.CardId)).visibility.Should().Be(PostVisibility.PROJECT_MEMBERS);
         (await check.Posts.ReadableBy(Cy).AnyAsync(post => post.id == card.CardId)).Should().BeFalse();
         (await check.Posts.ReadableBy(Lee).AnyAsync(post => post.id == card.CardId)).Should().BeTrue();
+    }
+
+    [PostgresFact]
+    public async Task AProjectManager_CanWithdrawAnAbsorbedAskTheyDidNotWrite_AStrangerCannot()
+    {
+        await PublishOkAsync(Lee, FeedSubjectKind.TASK, "task-open", ask: true);
+        string askId;
+        await using (var context = NewContext())
+            askId = (await context.Posts.SingleAsync(post => post.type == PostType.HELP_WANTED)).id;
+
+        StatusOf(await AsAsync<PostsController>(Cy, posts => posts.Delete(askId, CancellationToken.None))).Should().Be(404);
+        StatusOf(await AsAsync<PostsController>(Fern, posts => posts.Delete(askId, CancellationToken.None))).Should().Be(204, "the founder manages the project");
+
+        await using var check = NewContext();
+        (await check.Posts.CountAsync(post => post.type == PostType.HELP_WANTED)).Should().Be(0);
     }
 
     // -- Moderation ------------------------------------------------------------------------------
@@ -607,7 +636,29 @@ public sealed class FeedPublishFlowTests : IAsyncLifetime
         await using var context = NewContext();
         (await context.Posts.ReadableBy(Lee).AnyAsync(post => post.id == card.CardId)).Should().BeFalse();
         (await context.Posts.ReadableBy(Fern).AnyAsync(post => post.id == card.CardId)).Should().BeFalse("not even its author");
-        (await context.FeedActivities.SingleAsync(row => row.kind == FeedPublishService.ModeratedKind)).text.Should().Be("Spam");
+        (await context.FeedActivities.SingleAsync(row => row.kind == FeedActivityKinds.Moderated)).text.Should().Be("Spam");
+    }
+
+    [PostgresFact]
+    public async Task AnUnretraction_NeedsAReason_AndLetsTheCardComeBack()
+    {
+        var card = await PublishOkAsync(Fern, FeedSubjectKind.PROJECT, BarnId, "Open house");
+        StatusOf(await AsAdminAsync(Fern, admin => admin.Retract(card.CardId, new RetractCardRequest("Spam"), CancellationToken.None))).Should().Be(200);
+        StatusOf(await PublishAsync(Fern, FeedSubjectKind.PROJECT, BarnId)).Should().Be(422);
+
+        StatusOf(await AsAdminAsync(Fern, admin => admin.Unretract(card.CardId, new RetractCardRequest(" "), CancellationToken.None))).Should().Be(400);
+        StatusOf(await AsAdminAsync(Fern, admin => admin.Unretract("missing", new RetractCardRequest("Mistake"), CancellationToken.None))).Should().Be(404);
+        StatusOf(await AsAdminAsync(Fern, admin => admin.Unretract(card.CardId, new RetractCardRequest("Mistake"), CancellationToken.None))).Should().Be(200);
+
+        await using (var context = NewContext())
+        {
+            var moderated = await context.FeedActivities.SingleAsync(row => row.kind == FeedActivityKinds.Moderated);
+            var lifted = await context.FeedActivities.SingleAsync(row => row.kind == FeedActivityKinds.ModerationLifted);
+            lifted.occurredAt.Should().BeAfter(moderated.occurredAt);
+            lifted.text.Should().Be("Mistake");
+        }
+
+        (await PublishOkAsync(Fern, FeedSubjectKind.PROJECT, BarnId)).Outcome.Should().Be("Restored");
     }
 
     // -- Seams -----------------------------------------------------------------------------------

@@ -82,6 +82,9 @@ public interface IFeedPublishService
 
     /// <summary>Moderation: hides a card from every read. The reason is required and is recorded on the card as a MODERATED activity.</summary>
     Task<FeedRetractResult> RetractAsync(string cardId, string operatorId, string reason, CancellationToken ct = default);
+
+    /// <summary>Lifts a moderation: writes MODERATION_LIFTED later than the last MODERATED; the card is restored by the projector's next cycle or the author's re-publish.</summary>
+    Task<FeedRetractResult> UnretractAsync(string cardId, string operatorId, string reason, CancellationToken ct = default);
 }
 
 /// <summary>A transaction-scoped advisory lock on a text key, so check-then-act on one author or one subject is serial.</summary>

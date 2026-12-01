@@ -76,6 +76,25 @@ public sealed class AdminFeedController : ControllerBase
         };
     }
 
+    /// <summary>Lifts a moderation: MODERATION_LIFTED is written later than the last MODERATED and the projector restores the card on its next cycle.</summary>
+    [HttpPost("cards/{id}/unretract")]
+    public async Task<IActionResult> Unretract(string id, [FromBody] RetractCardRequest request, CancellationToken ct = default)
+    {
+        _logger.LogWarning(
+            "Feed card {CardId} un-retraction requested by operator {OperatorActorId}, correlation {CorrelationId}.",
+            id,
+            ActorId,
+            CorrelationIdMiddleware.Current(HttpContext));
+
+        var result = await _publish.UnretractAsync(id, ActorId ?? string.Empty, request.Reason ?? string.Empty, ct);
+        return result.Status switch
+        {
+            FeedPublishStatus.Ok => Ok(new { cardId = id, lifted = !result.AlreadyRetracted }),
+            FeedPublishStatus.NotFound => NotFound(new { error = result.Error }),
+            _ => BadRequest(new { error = result.Error }),
+        };
+    }
+
     /// <summary>Projects every feedable row ever written. A dry run is the default; only dryRun=false writes.</summary>
     /// <remarks>Idempotent: an envelope already projected is counted as such (the unique index), never doubled.
     /// An executed backfill then re-scores every post, so freshly projected cards rank on real signals.</remarks>

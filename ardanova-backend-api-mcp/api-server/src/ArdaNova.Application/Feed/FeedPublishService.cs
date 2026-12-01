@@ -20,13 +20,13 @@ public sealed class FeedPublishService : IFeedPublishService
 {
     public const string SharedKind = "SHARED";
     public const string IntroducedKind = "INTRODUCED";
-    public const string ModeratedKind = "MODERATED";
 
     /// <summary>The longest words an author may attach to an object's card (a note keeps PostService's own rules).</summary>
     public const int MaxActivityTextLength = 2000;
 
     public const string NotEligibleMessage = "That cannot be shared to the feed right now.";
     public const string ModeratedMessage = "A moderator removed this card.";
+    public const string DefaultAskText = "Could use a hand on this task.";
     public const string AskOnADoneTask = "This task is done.";
     public const string AskOnlyOnATask = "Only a task can ask for help.";
     public const string NotAMember = "Only its creator or a member of its project or guild can share this.";
@@ -128,8 +128,7 @@ public sealed class FeedPublishService : IFeedPublishService
                 _ => await PublishObjectAsync(authorId, request, content, ct),
             };
 
-            // A NotEligible answer may carry the one write that matters: narrowing a card its project no longer shows.
-            if (result.IsSuccess || result.Status == FeedPublishStatus.NotEligible)
+            if (result.IsSuccess)
                 await _unitOfWork.CommitTransactionAsync(ct);
             else
                 await _unitOfWork.RollbackTransactionAsync(CancellationToken.None);
@@ -324,16 +323,7 @@ public sealed class FeedPublishService : IFeedPublishService
         else
         {
             if (subject.ForExistingCard is not { } kept)
-            {
-                // Its project went back to private: the stored card stops being public (the projector retracts it too).
-                if (card.visibility == PostVisibility.PUBLIC && card.projectId is not null)
-                {
-                    card.visibility = PostVisibility.PROJECT_MEMBERS;
-                    await _unitOfWork.SaveChangesAsync(ct);
-                }
-
                 return FeedPublishResult.Fail(FeedPublishStatus.NotEligible, NotEligibleMessage);
-            }
 
             if (card.retractedAt is not null)
             {
@@ -351,15 +341,21 @@ public sealed class FeedPublishService : IFeedPublishService
         }
 
         var wrote = outcome != FeedPublishOutcome.Updated;
-        if (content is not null && !await RepeatedWithinCooldownAsync(card, authorId, content, now, ct))
+        // An ask carries its words on the HELP_REQUESTED activity (and the ask post); every other share is a SHARED activity.
+        if (content is not null && request.Ask != true && !await RepeatedWithinCooldownAsync(card, authorId, content, now, ct))
         {
             await AddActivityAsync(card, SharedKind, content, authorId, SharedKey(kind, subjectId, authorId, content, now), now, ct);
             Advance(card, now);
             wrote = true;
         }
 
-        if (request.Ask == true && await MarkAskAsync(card, subjectId, authorId, now, ct))
-            wrote = true;
+        if (request.Ask == true)
+        {
+            var (marked, refusal) = await MarkAskAsync(card, subjectId, authorId, content, now, ct);
+            if (refusal is not null)
+                return refusal;
+            wrote |= marked;
+        }
 
         if (!wrote)
             outcome = FeedPublishOutcome.Unchanged;
@@ -383,18 +379,7 @@ public sealed class FeedPublishService : IFeedPublishService
     private async Task<Resolution> ResolveAsync(FeedSubjectKind kind, string id, string authorId, CancellationToken ct)
     {
         var viewer = new ProjectViewer(authorId, IsAdmin: false);
-        var resolved = await ResolveKindAsync(kind, id, authorId, viewer, ct);
-        if (resolved.Subject is not { Targets.ProjectId: { } projectId } subject
-            || await ProjectIsPublicAsync(projectId, ct))
-            return resolved;
-
-        // Whatever hangs off a project that is not public yet (opportunity, event, task, proposal, product) has no
-        // public card: PUBLIC becomes "not eligible" for a new card and for a kept one. Members-only audiences stand.
-        return Resolution.Found(subject with
-        {
-            ForNewCard = subject.ForNewCard == PostVisibility.PUBLIC ? null : subject.ForNewCard,
-            ForExistingCard = subject.ForExistingCard == PostVisibility.PUBLIC ? null : subject.ForExistingCard,
-        });
+        return await ResolveKindAsync(kind, id, authorId, viewer, ct);
     }
 
     /// <summary>A project is public once it has been published and is out of DRAFT.</summary>
@@ -450,12 +435,13 @@ public sealed class FeedPublishService : IFeedPublishService
         var project = await _projects.Query()
             .Where(ProjectQueryFilters.VisibleTo(viewer))
             .Where(candidate => candidate.id == task.projectId)
-            .Select(candidate => new { candidate.publishedAt })
+            .Select(candidate => new { candidate.id })
             .FirstOrDefaultAsync(ct);
         if (project is null)
             return Resolution.Hidden();
 
-        var audience = project.publishedAt is null ? (PostVisibility?)null : PostVisibility.PUBLIC;
+        // The projector's rule (FeedProjectionRules.Scoped): PUBLIC while the project is published, the team's until then.
+        var audience = FeedProjectionRules.Scoped(PostVisibility.PUBLIC, task.projectId, await ProjectIsPublicAsync(task.projectId, ct));
         return Resolution.Found(new Subject(
             task.title,
             new FeedEnvelopeTargets(ProjectId: task.projectId),
@@ -475,7 +461,8 @@ public sealed class FeedPublishService : IFeedPublishService
         var opportunity = read.Value!;
         var source = new OpportunitySource(
             opportunity.Id, opportunity.Title, opportunity.PosterId, opportunity.Status,
-            opportunity.ProjectId, opportunity.GuildId, opportunity.UpdatedAt);
+            opportunity.ProjectId, opportunity.GuildId, opportunity.UpdatedAt,
+            ProjectPublished: opportunity.ProjectId is null || await ProjectIsPublicAsync(opportunity.ProjectId, ct));
         var mayPost = string.Equals(opportunity.PosterId, authorId, StringComparison.Ordinal)
             || (opportunity.ProjectId is not null
                 && await _authorization.IsProjectMemberAsync(authorId, opportunity.ProjectId, ct))
@@ -517,7 +504,8 @@ public sealed class FeedPublishService : IFeedPublishService
 
         var source = new EventSource(
             evt.id, evt.title, evt.organizerId, evt.status, evt.visibility,
-            evt.projectId, evt.guildId, evt.startDate, evt.updatedAt);
+            evt.projectId, evt.guildId, evt.startDate, evt.updatedAt,
+            ProjectPublished: evt.projectId is null || await ProjectIsPublicAsync(evt.projectId, ct));
         return Resolution.Found(new Subject(
             evt.title,
             FeedProjectionRules.TargetsOf(source),
@@ -570,7 +558,9 @@ public sealed class FeedPublishService : IFeedPublishService
         if (proposal is null)
             return Resolution.Hidden();
 
-        var audience = proposal.status is ProposalStatus.DRAFT or ProposalStatus.CANCELLED ? (PostVisibility?)null : PostVisibility.PUBLIC;
+        var audience = proposal.status is ProposalStatus.DRAFT or ProposalStatus.CANCELLED
+            ? (PostVisibility?)null
+            : FeedProjectionRules.Scoped(PostVisibility.PUBLIC, proposal.projectId, await ProjectIsPublicAsync(proposal.projectId, ct));
         return Resolution.Found(new Subject(
             proposal.title,
             new FeedEnvelopeTargets(ProjectId: proposal.projectId),
@@ -602,7 +592,9 @@ public sealed class FeedPublishService : IFeedPublishService
         if (!product.isActive && !mayPost)
             return Resolution.Hidden();
 
-        var audience = product.isActive ? PostVisibility.PUBLIC : (PostVisibility?)null;
+        var audience = product.isActive
+            ? FeedProjectionRules.Scoped(PostVisibility.PUBLIC, product.projectId, await ProjectIsPublicAsync(product.projectId, ct))
+            : (PostVisibility?)null;
         return Resolution.Found(new Subject(
             product.name, new FeedEnvelopeTargets(ProjectId: product.projectId), audience, audience, mayPost));
     }
@@ -704,8 +696,17 @@ public sealed class FeedPublishService : IFeedPublishService
         => FeedPublishResult.Success(new FeedPublishResponse(
             card.id, outcome.ToString(), (card.subjectKind ?? FeedSubjectKind.NOTE).ToString(), card.subjectId, card.visibility.ToString()));
 
+    /// <summary>True while the card's latest MODERATED has no later MODERATION_LIFTED (the projector's own rule, FeedModeration).</summary>
     private async Task<bool> IsModeratedAsync(string cardId, CancellationToken ct)
-        => await _activities.Query().AnyAsync(activity => activity.postId == cardId && activity.kind == ModeratedKind, ct);
+    {
+        var moderated = await _activities.Query()
+            .Where(activity => activity.postId == cardId && activity.kind == FeedActivityKinds.Moderated)
+            .MaxAsync(activity => (DateTime?)activity.occurredAt, ct);
+        var lifted = await _activities.Query()
+            .Where(activity => activity.postId == cardId && activity.kind == FeedActivityKinds.ModerationLifted)
+            .MaxAsync(activity => (DateTime?)activity.occurredAt, ct);
+        return FeedModeration.IsModerated(moderated, lifted);
+    }
 
     private async Task<bool> IsGuildMemberAsync(string userId, string guildId, CancellationToken ct)
         => await _guilds.Query().AnyAsync(guild => guild.id == guildId
@@ -763,19 +764,54 @@ public sealed class FeedPublishService : IFeedPublishService
             card.lastActivityAt = now;
     }
 
-    /// <summary>Marks the task card as asking for help once; true when this call is the one that marked it.</summary>
-    private async Task<bool> MarkAskAsync(Post card, string taskId, string authorId, DateTime now, CancellationToken ct)
+    /// <summary>
+    /// Marks the task card as asking for help, in exactly the shape the projector leaves: a real HELP_WANTED post (so
+    /// PostService's membership, one-per-task and audience rules apply and the asker keeps it), absorbed at once
+    /// (retracted, <c>activityState = ABSORBED</c>), a HELP_REQUESTED activity keyed on that post, and
+    /// <c>snapshot.helpWanted = true</c>. The projector's next pass finds all of it already applied.
+    /// </summary>
+    private async Task<(bool Marked, FeedPublishResult? Refusal)> MarkAskAsync(
+        Post card, string taskId, string authorId, string? words, DateTime now, CancellationToken ct)
     {
-        // The projector's shape: a HELP_REQUESTED flag (no state change). Any existing one - folded from a legacy ask
-        // post or from an earlier ask - means the task is already marked, so the two writers cannot double up.
         if (await _activities.Query().AnyAsync(activity => activity.postId == card.id
                 && activity.kind == FeedActivityKinds.HelpRequested, ct))
-            return false;
+            return (false, null);
+        // A live or absorbed ask (taskId is unique) is the projector's to fold; a second would only collide.
+        if (await _posts.Query().AnyAsync(post => post.taskId == taskId, ct))
+            return (false, null);
 
-        var key = FeedActivityKeys.Child(new FeedSubjectRef(FeedSubjectKind.TASK, taskId), FeedActivityKinds.HelpRequested, "ask");
-        await AddActivityAsync(card, FeedActivityKinds.HelpRequested, null, authorId, key, now, ct);
+        var created = await _postService.CreateAsync(new CreatePostDto
+        {
+            AuthorId = authorId,
+            TaskId = taskId,
+            Type = PostType.HELP_WANTED,
+            Visibility = PostVisibility.PUBLIC,
+            Content = words ?? DefaultAskText,
+        }, ct);
+        if (!created.IsSuccess)
+            return (false, FeedPublishResult.Fail(
+                created.Type == Common.Results.ResultType.Forbidden ? FeedPublishStatus.Forbidden : FeedPublishStatus.NotEligible,
+                created.Error ?? NotEligibleMessage));
+
+        var ask = await _posts.Query().SingleAsync(post => post.id == created.Value!.Id, ct);
+        ask.retractedAt = now;
+        ask.activityState = FeedStates.Absorbed;
+        ask.updatedAt = now;
+
+        var subject = new FeedSubjectRef(FeedSubjectKind.TASK, taskId);
+        await AddActivityAsync(card, FeedActivityKinds.HelpRequested, words, authorId,
+            FeedActivityKeys.Child(subject, FeedActivityKinds.HelpRequested, ask.id), now, ct);
+        card.snapshot = WithHelpWanted(card.snapshot);
         Advance(card, now);
-        return true;
+        return (true, null);
+    }
+
+    private static string WithHelpWanted(string? snapshot)
+    {
+        var node = (string.IsNullOrWhiteSpace(snapshot) ? null : System.Text.Json.Nodes.JsonNode.Parse(snapshot))
+            as System.Text.Json.Nodes.JsonObject ?? new System.Text.Json.Nodes.JsonObject();
+        node["helpWanted"] = true;
+        return node.ToJsonString();
     }
 
     // ---- Limits -----------------------------------------------------------------------------
@@ -835,11 +871,45 @@ public sealed class FeedPublishService : IFeedPublishService
         var actorExists = !string.IsNullOrWhiteSpace(operatorId)
             && await _users.Query().AnyAsync(user => user.id == operatorId, ct);
         await AddActivityAsync(
-            card, ModeratedKind, trimmed.Length > 500 ? trimmed[..500] : trimmed,
+            card, FeedActivityKinds.Moderated, trimmed.Length > 500 ? trimmed[..500] : trimmed,
             actorExists ? operatorId : null, $"moderated:{card.id}:{now.Ticks}", now, ct);
         await _unitOfWork.SaveChangesAsync(ct);
         _logger.LogWarning(
             "Feed card {CardId} ({SubjectKind} {SubjectId}) retracted by operator {OperatorActorId}: {Reason}",
+            card.id, card.subjectKind, card.subjectId, operatorId, trimmed);
+        return new FeedRetractResult(FeedPublishStatus.Ok);
+    }
+
+    public async Task<FeedRetractResult> UnretractAsync(string cardId, string operatorId, string reason, CancellationToken ct = default)
+    {
+        if (string.IsNullOrWhiteSpace(reason))
+            return new FeedRetractResult(FeedPublishStatus.Invalid, "A reason is required");
+        if (string.IsNullOrWhiteSpace(cardId))
+            return new FeedRetractResult(FeedPublishStatus.Invalid, "A card id is required");
+
+        var card = await _posts.Query().FirstOrDefaultAsync(post => post.id == cardId, ct);
+        if (card is null)
+            return new FeedRetractResult(FeedPublishStatus.NotFound, "Card not found");
+        if (!await IsModeratedAsync(card.id, ct))
+            return new FeedRetractResult(FeedPublishStatus.Ok, AlreadyRetracted: true);
+
+        // Strictly later than the last MODERATED, so FeedModeration.IsModerated reads it as lifted.
+        var lastModerated = await _activities.Query()
+            .Where(activity => activity.postId == card.id && activity.kind == FeedActivityKinds.Moderated)
+            .MaxAsync(activity => activity.occurredAt, ct);
+        var now = DateTime.UtcNow;
+        if (now <= lastModerated)
+            now = lastModerated.AddMilliseconds(1);
+        var trimmed = reason.Trim();
+        var actorExists = !string.IsNullOrWhiteSpace(operatorId)
+            && await _users.Query().AnyAsync(user => user.id == operatorId, ct);
+        await AddActivityAsync(
+            card, FeedActivityKinds.ModerationLifted, trimmed.Length > 500 ? trimmed[..500] : trimmed,
+            actorExists ? operatorId : null, $"moderation-lifted:{card.id}:{now.Ticks}", now, ct);
+        // The projector restores a card whose source still earns one on its next cycle; the author's re-publish also can.
+        await _unitOfWork.SaveChangesAsync(ct);
+        _logger.LogWarning(
+            "Feed card {CardId} ({SubjectKind} {SubjectId}) moderation lifted by operator {OperatorActorId}: {Reason}",
             card.id, card.subjectKind, card.subjectId, operatorId, trimmed);
         return new FeedRetractResult(FeedPublishStatus.Ok);
     }

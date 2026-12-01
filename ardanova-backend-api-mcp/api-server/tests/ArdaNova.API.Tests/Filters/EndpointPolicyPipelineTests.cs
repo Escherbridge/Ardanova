@@ -358,6 +358,7 @@ public sealed class EndpointPolicyPipelineTests : IAsyncLifetime
             _feedPosts.Object, _feedStore.Object, feedOptions, TimeProvider.System));
         services.AddSingleton(new ArdaNova.Application.Feed.FeedQualityPass(
             new Mock<ArdaNova.Application.Feed.IFeedReadStore>().Object, _feedStore.Object, feedOptions, TimeProvider.System));
+        services.AddSingleton(new Mock<ArdaNova.Application.Feed.IFeedPublishService>().Object);
     }
 
     /// <summary>An empty queryable EF's async operators accept (the standard test double), so a dry run plans without a database.</summary>
