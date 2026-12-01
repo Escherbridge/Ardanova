@@ -560,6 +560,11 @@ task-or-milestone check missed root-level epics, sprints, features and PBIs (all
 a milestone) and every non-plan dependent (members, followers, comments, treasury...), so the opaque 400
 was still reachable.
 
+A child whose foreign key is deliberately `ON DELETE CASCADE` (`ProjectTag`, the tag join added by
+`20261204120000_tag_metadata_and_industry_categories`) is listed in `ProjectDeletionBlockers.CascadingDependents`
+and skipped: deleting the project removes its rows, so it must not block. `ProjectDeletionFlowTests` pins that
+list to the `CASCADE` constraints in the migrations the same way.
+
 A project with history should be moved to CANCELLED instead. Deleting stays meant for an empty project,
 for example the create page rolling back a project whose creation failed halfway.
 

@@ -88,6 +88,7 @@ export const SECTOR_LABELS: Readonly<Record<string, string>> = {
   MEDIA: "Media",
   RESEARCH: "Research",
   RETAIL: "Retail",
+  ROBOTICS: "Robotics",
   SOCIAL_IMPACT: "Social impact",
   SPORTS_RECREATION: "Sports and recreation",
   TECHNOLOGY: "Technology",

@@ -17,11 +17,14 @@ public sealed class ProjectDeletionBlockers : IProjectDeletionBlockers
 
     public ProjectDeletionBlockers(ArdaNovaDbContext context) => _context = context;
 
-    /// <summary>Every required FK to Project: Prisma emits RESTRICT for required relations and SET NULL for optional ones.</summary>
+    /// <summary>Child tables whose FK to Project is ON DELETE CASCADE in the migrations, so deleting the project takes their rows with it (pinned by ProjectDeletionFlowTests).</summary>
+    public static readonly IReadOnlySet<string> CascadingDependents = new HashSet<string>(StringComparer.Ordinal) { nameof(ProjectTag) };
+
+    /// <summary>Every required FK to Project that the database restricts: Prisma emits RESTRICT for required relations and SET NULL for optional ones, except the cascades above.</summary>
     public static IReadOnlyList<ProjectDependent> RestrictingDependents(IModel model)
         => model.FindEntityType(typeof(Project))!
             .GetReferencingForeignKeys()
-            .Where(foreignKey => foreignKey.IsRequired)
+            .Where(foreignKey => foreignKey.IsRequired && !CascadingDependents.Contains(foreignKey.DeclaringEntityType.ClrType.Name))
             .Select(foreignKey =>
             {
                 var table = foreignKey.DeclaringEntityType.GetTableName()!;

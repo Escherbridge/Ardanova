@@ -77,6 +77,12 @@ They exist only in a migration file; this list is their record. Never drop one b
   with `CREATE INDEX CONCURRENTLY` first and let the migration's `IF NOT EXISTS` skip it. Every existing row has `lastActivityAt` NULL
   (sorts first under DESC) until the backfill sets it.
 
+- `Tag_kind_check` and `Tag_colorToken_check` (migration `20261204120000_tag_metadata_and_industry_categories`): `CHECK` constraints on `"Tag"`.
+  `kind` must be `INDUSTRY`, `SKILL`, `TOPIC` or `IMPACT_AREA`; `colorToken` must be null or one of the ten palette tokens in
+  `src/lib/taxonomy/tag-reference.ts`. `kind` is `VARCHAR(16)` rather than an enum so adding a kind is a one-line `CHECK` change, and so the
+  running backend (which reads every `TaxonomyTerm` into an enum-typed list) can never meet a value it cannot parse. `tag-reference.test.ts`
+  compares both lists with the migration text.
+
 ## Owed
 
 - Partial unique index `("subjectKind", "subjectId") WHERE "subjectKind" <> 'NOTE'` on `Post` (one canonical card per object; raw-SQL-only, add it to the list above when it ships).
@@ -97,6 +103,18 @@ Run in one transaction (`psql -1`), before anything writes the new columns or `F
 
 Dependency order: the table (and its foreign keys) first, then the columns that use the enum, then the enum. Dropping a column drops the
 partial index if it was not already dropped. Roll the backend back first if it already maps these columns.
+
+## Manual rollback of a SUCCESSFUL apply: 20261204120000_tag_metadata_and_industry_categories
+
+Run in one transaction (`psql -1`), then `DELETE FROM _prisma_migrations WHERE migration_name = '20261204120000_tag_metadata_and_industry_categories'`.
+Loses only tag metadata (and the project-to-tag links); no project, post or taxonomy term depends on it:
+
+    DROP TABLE IF EXISTS "ProjectTag";
+    DROP TABLE IF EXISTS "Tag";
+    DELETE FROM "TaxonomyTerm" WHERE "kind" = 'SECTOR' AND "slug" = 'ROBOTICS';
+
+The eleven `ProjectCategory` labels stay: PostgreSQL cannot drop an enum label, and no column uses the enum. Run `npm run seed:pilot:remove`
+first if the pilot scenario was seeded (its `ProjectTag` rows go with the projects either way).
 
 ## Manual rollback of a SUCCESSFUL apply: 20261203000000_cash_out_one_open_per_member
 

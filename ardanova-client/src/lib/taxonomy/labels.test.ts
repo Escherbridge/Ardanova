@@ -76,7 +76,17 @@ describe("the client labels match the seeded TaxonomyTerm rows", () => {
     Object.fromEntries(terms.map(({ slug, label }) => [slug, label]));
 
   it("for sectors, including all ten legacy category codes", () => {
-    const sectors = seededTerms("SECTOR");
+    // Later migrations add sectors one row at a time (20261204120000 adds ROBOTICS).
+    const added = readFileSync(
+      "prisma/migrations/20261204120000_tag_metadata_and_industry_categories/migration.sql",
+      "utf8",
+    )
+      .replace(/^--.*$/gm, "")
+      .matchAll(/'SECTOR'::"TaxonomyKind", '([A-Z0-9_]+)', '([^']*)'/g);
+    const sectors = [
+      ...seededTerms("SECTOR"),
+      ...[...added].map(([, slug, label]) => ({ slug, label, third: "" })),
+    ];
 
     expect(asLabels(sectors)).toEqual(SECTOR_LABELS);
     expect(Object.keys(SECTOR_LABELS)).toEqual(

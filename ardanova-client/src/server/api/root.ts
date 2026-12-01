@@ -14,6 +14,7 @@ import { backlogRouter } from "~/server/api/routers/backlog";
 import { chatRouter } from "~/server/api/routers/chat";
 import { enumRouter } from "~/server/api/routers/enum";
 import { taxonomyRouter } from "~/server/api/routers/taxonomy";
+import { tagRouter } from "~/server/api/routers/tag";
 import { featureRouter } from "~/server/api/routers/feature";
 import { productRouter } from "~/server/api/routers/product";
 import { opportunityBidRouter } from "~/server/api/routers/opportunity-bid";
@@ -66,6 +67,7 @@ export const appRouter = createTRPCRouter({
   chat: chatRouter,
   enum: enumRouter,
   taxonomy: taxonomyRouter,
+  tag: tagRouter,
   feature: featureRouter,
   product: productRouter,
   opportunityBid: opportunityBidRouter,
