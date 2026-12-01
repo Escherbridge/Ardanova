@@ -654,7 +654,7 @@ public sealed class FeedService : IFeedService
     private async Task<IReadOnlyDictionary<string, FeedDetailDto>> DetailsAsync(IReadOnlyList<HydrationRow> rows, CancellationToken ct)
     {
         var requests = rows
-            .Where(row => row.SubjectKind is FeedSubjectKind.PRODUCT or FeedSubjectKind.PROPOSAL or FeedSubjectKind.OPPORTUNITY or FeedSubjectKind.EVENT or FeedSubjectKind.PROJECT
+            .Where(row => row.SubjectKind is FeedSubjectKind.PRODUCT or FeedSubjectKind.PROPOSAL or FeedSubjectKind.OPPORTUNITY or FeedSubjectKind.EVENT or FeedSubjectKind.PROJECT or FeedSubjectKind.GUILD
                           && row.SubjectId is not null)
             .Select(row => new FeedDetailRequest(row.Id, row.SubjectKind!.Value, row.SubjectId!))
             .ToList();

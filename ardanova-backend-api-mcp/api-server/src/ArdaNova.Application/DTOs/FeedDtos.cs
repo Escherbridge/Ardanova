@@ -137,7 +137,8 @@ public sealed record FeedDetailDto(
     FeedOpportunityDetailDto? Opportunity = null,
     FeedEventDetailDto? Event = null,
     FeedMemberDetailDto? Member = null,
-    FeedProjectDetailDto? Project = null);
+    FeedProjectDetailDto? Project = null,
+    FeedGuildDetailDto? Guild = null);
 
 public sealed record FeedProductDetailDto(string PriceLabel, string? Category);
 
@@ -155,3 +156,8 @@ public sealed record FeedMemberDetailDto(string? Headline);
 /// <param name="Problem">The project's problem statement, cut to 200 characters.</param>
 /// <param name="Stage">The project's status (DRAFT, PUBLISHED, FUNDED, ...).</param>
 public sealed record FeedProjectDetailDto(string Problem, string Stage);
+
+/// <param name="Description">First line of the guild's description, cut to 140 characters; null when it has none.</param>
+/// <param name="MemberCount">The guild page's own member count (Guild.membersCount).</param>
+/// <param name="ProjectCount">The guild page's own project count (Guild.projectsCount).</param>
+public sealed record FeedGuildDetailDto(string? Description, int MemberCount, int ProjectCount);

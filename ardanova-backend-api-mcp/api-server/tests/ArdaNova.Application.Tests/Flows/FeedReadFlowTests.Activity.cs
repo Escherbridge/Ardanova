@@ -448,6 +448,45 @@ public sealed partial class FeedReadFlowTests
     }
 
     [PostgresFact]
+    public async Task AGuildsCard_CarriesItsPublicDescriptionLineAndCounts_ForEveryGuildOnThePage_AndNothingPrivate()
+    {
+        var at = DateTime.UtcNow.AddHours(-2);
+        var longFirstLine = new string('w', 150);
+        await using (var context = NewContext())
+        {
+            foreach (var owner in new[] { "owner-timber", "owner-quiet" })
+                context.Users.Add(NewUser(owner));
+            await context.SaveChangesAsync();
+            context.Guilds.AddRange(
+                new Guild
+                {
+                    id = "guild-timber", name = "Timber framers", slug = "timber-framers", ownerId = "owner-timber",
+                    description = $"  {longFirstLine}\nSecond line that is not shown.", email = "private-mail-7c1e@guild.example", phone = "+1-555-0147-private",
+                    address = "17 Private Lane, Hidden Cove", membersCount = 4217, projectsCount = 3319, createdAt = at, updatedAt = at,
+                },
+                new Guild
+                {
+                    id = "guild-quiet", name = "Quiet hands", slug = "quiet-hands", ownerId = "owner-quiet",
+                    description = "", email = "quiet@guild.example", membersCount = 1, projectsCount = 0, createdAt = at, updatedAt = at,
+                });
+            await context.SaveChangesAsync();
+        }
+
+        var timber = await SeedCardAsync("card-guild-timber", Fern, null, at, FeedSubjectKind.GUILD, "guild-timber");
+        var quiet = await SeedCardAsync("card-guild-quiet", Fern, null, at.AddMinutes(1), FeedSubjectKind.GUILD, "guild-quiet");
+
+        var page = await PageAsync(Sol);
+        var timberGuild = page.Items.Single(item => item.Id == timber).Detail!.Guild!;
+        timberGuild.Description.Should().Be(new string('w', 139) + "…", "one trimmed line, clamped to 140 characters");
+        timberGuild.MemberCount.Should().Be(4217);
+        timberGuild.ProjectCount.Should().Be(3319);
+        page.Items.Single(item => item.Id == quiet).Detail!.Guild.Should().Be(new FeedGuildDetailDto(null, 1, 0), "a guild with no description carries none");
+
+        var serialized = System.Text.Json.JsonSerializer.Serialize(page.Items.Single(item => item.Id == timber).Detail);
+        serialized.Should().NotContain("private-mail-7c1e").And.NotContain("Private Lane").And.NotContain("0147-private").And.NotContain("Second line");
+    }
+
+    [PostgresFact]
     public async Task ADraftProjectsCard_IsNotServedToAStranger_ButCarriesDetailForItsOwner_AndEveryProjectKindChecksItsObject()
     {
         var at = DateTime.UtcNow.AddHours(-2);
