@@ -836,7 +836,7 @@ function alignUserCreation(rows: ScenarioRows): void {
 
   const createdAt = new Map<string, number>();
   for (const user of rows.users) {
-    const first = earliest.get(user.id as string);
+    const first = earliest.get(user.id!);
     const created = (user.createdAt as Date).getTime();
     const aligned =
       first !== undefined && first - DAY < created ? first - DAY : created;
@@ -844,7 +844,7 @@ function alignUserCreation(rows: ScenarioRows): void {
     user.updatedAt = new Date(
       Math.min(rows.anchor.getTime(), aligned + 3 * DAY),
     );
-    createdAt.set(user.id as string, aligned);
+    createdAt.set(user.id!, aligned);
   }
 
   const later = (at: Date, ...users: (string | null | undefined)[]): Date => {

@@ -73,7 +73,8 @@ describe("tag.resolve", () => {
     });
     // An unknown hashtag is simply absent from the answer; asking never fails because a tag has no row.
     expect(tags.map((tag) => tag.slug)).not.toContain("my-own-tag");
-    expect(findMany.mock.calls[0][0].where).toMatchObject({
+    const [query] = findMany.mock.calls[0] as [{ where: unknown }];
+    expect(query.where).toMatchObject({
       slug: {
         in: [
           "agriculture-food",

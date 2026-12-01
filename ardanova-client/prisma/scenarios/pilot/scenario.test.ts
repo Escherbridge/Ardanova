@@ -500,10 +500,7 @@ describe("the rows built from it", () => {
 
   it("never has a member act before their account exists", () => {
     const created = new Map(
-      rows.users.map((user) => [
-        user.id as string,
-        (user.createdAt as Date).getTime(),
-      ]),
+      rows.users.map((user) => [user.id!, (user.createdAt as Date).getTime()]),
     );
     const before = (
       id: string | null | undefined,
