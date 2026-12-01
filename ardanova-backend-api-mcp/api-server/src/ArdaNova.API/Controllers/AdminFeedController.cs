@@ -20,17 +20,20 @@ public sealed class AdminFeedController : ControllerBase
     private readonly FeedProjectorCycle _projector;
     private readonly FeedQualityPass _quality;
     private readonly FeedSubjectBackfill _subjects;
+    private readonly IFeedPublishService _publish;
     private readonly ILogger<AdminFeedController> _logger;
 
     public AdminFeedController(
         FeedProjectorCycle projector,
         FeedQualityPass quality,
         FeedSubjectBackfill subjects,
+        IFeedPublishService publish,
         ILogger<AdminFeedController> logger)
     {
         _projector = projector;
         _quality = quality;
         _subjects = subjects;
+        _publish = publish;
         _logger = logger;
     }
 
@@ -51,6 +54,45 @@ public sealed class AdminFeedController : ControllerBase
         return run.Outcome == FeedProjectorOutcome.RunnerBusy
             ? Conflict(new { error = "The feed projector is in the middle of a cycle; try again in a few seconds." })
             : Ok(FeedSubjectBackfillResponse.From(run));
+    }
+
+    /// <summary>Moderation: hides one card from every read. A reason is required; operator and correlation id are logged.</summary>
+    /// <remarks>Recorded on the card as a MODERATED activity, which also stops the author's own re-publish from restoring it.</remarks>
+    [HttpPost("cards/{id}/retract")]
+    public async Task<IActionResult> Retract(string id, [FromBody] RetractCardRequest request, CancellationToken ct = default)
+    {
+        _logger.LogWarning(
+            "Feed card {CardId} retraction requested by operator {OperatorActorId}, correlation {CorrelationId}.",
+            FeedText.IsId(id) ? id : "(malformed)",
+            ActorId,
+            CorrelationIdMiddleware.Current(HttpContext));
+
+        var result = await _publish.RetractAsync(id, ActorId ?? string.Empty, request.Reason ?? string.Empty, ct);
+        return result.Status switch
+        {
+            FeedPublishStatus.Ok => Ok(new { cardId = id, retracted = true, alreadyRetracted = result.AlreadyRetracted }),
+            FeedPublishStatus.NotFound => NotFound(new { error = result.Error }),
+            _ => BadRequest(new { error = result.Error }),
+        };
+    }
+
+    /// <summary>Lifts a moderation: MODERATION_LIFTED is written later than the last MODERATED and the projector restores the card on its next cycle.</summary>
+    [HttpPost("cards/{id}/unretract")]
+    public async Task<IActionResult> Unretract(string id, [FromBody] RetractCardRequest request, CancellationToken ct = default)
+    {
+        _logger.LogWarning(
+            "Feed card {CardId} un-retraction requested by operator {OperatorActorId}, correlation {CorrelationId}.",
+            FeedText.IsId(id) ? id : "(malformed)",
+            ActorId,
+            CorrelationIdMiddleware.Current(HttpContext));
+
+        var result = await _publish.UnretractAsync(id, ActorId ?? string.Empty, request.Reason ?? string.Empty, ct);
+        return result.Status switch
+        {
+            FeedPublishStatus.Ok => Ok(new { cardId = id, lifted = !result.AlreadyRetracted }),
+            FeedPublishStatus.NotFound => NotFound(new { error = result.Error }),
+            _ => BadRequest(new { error = result.Error }),
+        };
     }
 
     /// <summary>Projects every feedable row ever written. A dry run is the default; only dryRun=false writes.</summary>
@@ -93,6 +135,9 @@ public sealed class AdminFeedController : ControllerBase
 
     private string? ActorId => User.FindFirstValue(ClaimTypes.NameIdentifier);
 }
+
+/// <summary>The body of a moderation retraction; the reason is required.</summary>
+public sealed record RetractCardRequest(string? Reason);
 
 /// <summary>A backfill result. For a dry run the counts say what WOULD change and Preview lists the first envelopes.</summary>
 /// <remarks>Non-zero SourceReadsFailed / CardsFailed means the pass skipped part of the work; the logs name what.

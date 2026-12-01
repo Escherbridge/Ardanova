@@ -250,6 +250,7 @@ public class ArdaNovaDbContext : DbContext
         modelBuilder.Entity<Post>().Property(p => p.lastActivityAt).HasColumnType("timestamp(3)").HasConversion(utcTimestamp);
         modelBuilder.Entity<FeedActivity>().Property(f => f.occurredAt).HasColumnType("timestamp(3)").HasConversion(utcTimestamp);
         modelBuilder.Entity<FeedActivity>().Property(f => f.createdAt).HasColumnType("timestamp(3)").HasConversion(utcTimestamp);
+        modelBuilder.Entity<User>().Property(u => u.introDismissedAt).HasColumnType("timestamp(3)").HasConversion(utcTimestamp);
 
         // Money records (Domain/Models/Entities/AGENTS.md, "Money records"): every timestamp is UTC in timestamp(3).
         foreach (var moneyRecord in new[] { typeof(CashOutIntent), typeof(DisclosureVersion), typeof(DisclosureAcknowledgement), typeof(HoldOpenIntent),

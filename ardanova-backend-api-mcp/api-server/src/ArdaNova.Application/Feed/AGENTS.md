@@ -593,3 +593,107 @@ or the `FeedProjectionRules.IsProjectorCard` expression (in SQL) = `sourceType !
   while the project is a draft.
 - **Owner decisions, unchanged:** every task of a non-draft project gets a public card (full visibility was asked for); member cards have no
   opt-out because `User` has no privacy field (owed if a privacy setting is ever added).
+
+## S3 publish (`FeedPublishService`, `FeedItemsController`)
+
+One write path: `POST /api/feed/items {subjectKind, subjectId?, content?, visibility?, ask?, projectId?, guildId?}`
+(tRPC `feed.publish`) answers `200 {cardId, outcome, subjectKind, subjectId, audience}`; `outcome` is `Created`,
+`Restored`, `Updated` or `Unchanged`. The author is the signed actor. Refusals: 400 malformed, 401, 403 (sees it, may not
+share it), 404 (cannot see it - never reveals existence), 422 (no card possible now), 429 + `Retry-After`.
+
+- **NOTE** writes a new post each time through `PostService.CreateAsync` (so `post.create` and `feed.publish` share one
+  writer; both stamp `subjectKind = NOTE` and `lastActivityAt`). Optional `projectId`/`guildId` follow
+  `PostsController.ActorMayPostToAsync` (member only) and `PostVisibilityPolicy.HasCoherentAudience`.
+- **Object kinds** upsert the object's single card under the PROJECTOR's subject lock (`IFeedPublishLock.AcquireSubjectAsync`
+  calls `FeedEnvelopeStore.LockSubjectAsync`, so there is one key and one card; the unique index ships after the backfill). Lookup order:
+  oldest card stamped with the subject, else the projector's legacy envelope for that object (adopted by stamping the
+  subject on it), else create. Duplicates are tolerated, never created. A new card is `type POST`, `sourceType` NULL.
+- **Locks are taken author first, subject second, always**, so two publishers can never wait on each other. The author
+  lock also makes the hourly count (check-then-act) race-free.
+- **The words** are a `FeedActivity` of kind `SHARED` (`INTRODUCED` for a member) with the author's text in
+  `FeedActivity.text` (max 2000 chars, `state` left null). **Read rule for `activity.latest[].text`:
+  `FeedActivityText.Of(kind, text, state)` = `text`, else `state` when the kind is SHARED or INTRODUCED** (rows written
+  before the column kept the words in `state`; every other kind's `state` is a code, never words, so it yields null).
+  A MODERATED activity's reason is in `text` and must be excluded from `latest`.
+  `sourceKey = shared:{kind}:{id}:{author}:{sha256[..16] of the words}:{cooldown window}`; an identical repeat by the same author inside
+  `Feed:BumpCooldown` is a no-op (checked by query under the lock, with the unique key as the multi-instance backstop).
+  Every new activity bumps `activityCount`; `lastActivityAt` moves at most once per cooldown (default 6 h).
+- **Ask** (TASK only) leaves exactly the shape the projector leaves: a real HELP_WANTED post written through
+  `PostService.CreateAsync` (membership, one-per-task and audience rules apply; the words go in it, or a default line),
+  absorbed at once (`retractedAt` set, `activityState = ABSORBED`), a `HELP_REQUESTED` activity keyed
+  `FeedActivityKeys.Child(task, HELP_REQUESTED, askPostId)` carrying the words in `text`, and `snapshot.helpWanted = true`
+  on the task card (its `activityState` is untouched). If the card already has any `HELP_REQUESTED`, or the task already
+  has an ask post, the call is `Unchanged`; the projector's next pass finds everything applied. (A postless flag would be
+  withdrawn by the projector, which keys help state on the ask post.) A COMPLETED task is 422; non-members 403. A manager of
+  the task's project may withdraw an absorbed ask they did not write through `DELETE /api/posts/{id}`
+  (`PostService.LoadAbsorbedAskOfMyProjectAsync`, delete only); the projector then writes `HELP_WITHDRAWN`.
+- **Audience** comes from the object, never the request: new cards use `FeedProjectionRules.Enter`, kept or restored cards
+  `Retain` (PROJECT, OPPORTUNITY, EVENT, GUILD reuse them so they cannot drift), through `Scoped` for a private project. For
+  an object kind the request's `visibility` is IGNORED (a member must not be able to make the object's only card private
+  to themselves); only a NOTE keeps `visibility`. A card found wider than its object allows is narrowed on the next publish.
+- **Limits**: `Feed:PublishPerHour` (20) counts the author's publishes that CHANGED something (created, restored,
+  updated, an introduction edit, a note) in the last hour, from a durable audit row each one writes (`Activity`,
+  entityType `FeedPublish`), so deleting a post or editing an introduction cannot refund or dodge it. `post.create` goes
+  through `FeedPublishService.CreatePostAsync` (author lock + the same limit + the same audit row), so there is one enforcement
+  point for both routes. `Feed:BumpCooldown` (`hh:mm:ss`, 06:00:00). No client idempotency header: `X-Idempotency-Key` is
+  the money-route convention tied to the actor-assertion replay guard, so repeat-safety here is the sourceKey rule above.
+- **Text hygiene**: every text input (note, words, reason, subject id) has NUL and the other C0 control characters (except
+  newline, carriage return, tab) stripped before validation (`FeedText.StripControl`), so Postgres never sees one. A note is
+  capped at `PostService.MaxContentLength` (5000 chars, 400; the composer implies none) on both routes; words on a card at 2000.
+  Ids in routes and logs must match `FeedText.IsId` (else 404, logged as `(malformed)`); logged reasons go through `FeedText.LogSafe`.
+- **Words withdrawal**: `DELETE /api/feed/items/{cardId}/words` clears the signed author's OWN `SHARED` words (`text` null,
+  `state` = `WORDS_WITHDRAWN`; the row stays; `FeedActivityText.Of` returns null for it); 404 when they have none.
+- **Moderation is a state, not `retractedAt`.** `POST /api/admin/feed/cards/{id}/retract {reason}` (same two admin policies as
+  the backfill) decides from `FeedModeration.IsModerated`: when the card is not currently moderated it ALWAYS writes a new
+  `Moderated` activity (reason in `text`) strictly later than the latest `ModerationLifted` (`max(now, lastLifted + 1 ms)`)
+  and ensures `retractedAt` is set; when already moderated it is a no-op. The activity's `state` is `SET_RETRACTED` when
+  that retraction is what set `retractedAt`. `POST .../unretract {reason}` writes `ModerationLifted` strictly later than the
+  last `Moderated`; for a person-written NOTE (which no projector restores) it also clears `retractedAt`, but only when the
+  last `Moderated` carries `SET_RETRACTED` (a note retracted for another reason stays retracted). A projector card stays
+  retracted until the projector re-checks its object. Both actions run under the card's lock (`feed-card:{id}`) and then the
+  subject's lock, in one transaction, so retract/lift/retract in quick succession ends retracted. The service reads time
+  from `TimeProvider`, truncated to the millisecond the database keeps. While moderated, a re-publish is 422, and a
+  retracted note reads as missing to its author, so editing cannot restore it.
+- **One system-card predicate**: `FeedProjectionRules.IsProjectorCard` / `IsProjectorWritten` (sourceType set, or a
+  subject other than NOTE) is the only definition. `PostService.WrittenByAPerson` is its negation, and `UpdateAsync` (so
+  pin, content and visibility changes) and `DeleteAsync` refuse any row it matches; "my posts" and field-note streams list
+  only the rest. An object card's audience therefore changes only through `FeedPublishService`, and only by narrowing.
+- **No public card under a private project**: one rule, the projector's `FeedProjectionRules.Scoped`. Every resolver computes
+  the parent project's publication and a PUBLIC audience becomes PROJECT_MEMBERS until it is published (OPPORTUNITY and
+  EVENT pass it to the projector's own `Enter`/`Retain` through `ProjectPublished`; TASK, PROPOSAL and PRODUCT apply
+  `Scoped` directly). A new card is created team-only; a stored public card is narrowed on the next publish; the read gate
+  (`OnAVisibleProject`) hides it from strangers either way. The earlier 422 for these cases is gone: same audience as the projector.
+- `PostService.UserAuthorablePostTypes` no longer lists PROPOSAL or SHOP_ITEM (object kinds now); stored rows of those
+  types read as before.
+
+### Who may publish what
+
+Seen = the object's own page rule; may share = plan assumption 7 (creator/owner or member of its project or guild).
+Order of answers: 404, then 403, then 422 (no card possible), then 429.
+
+| kind        | seen when (404 otherwise)                                                                                                                                                                                                                                                                     | may share (403 otherwise)                                                       | card possible when (422 otherwise)                                                        | audience                      |
+| ----------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------- | ----------------------------- |
+| PROJECT     | not DRAFT, or creator/member (`ProjectQueryFilters.VisibleTo`, ProjectServices.cs:106)                                                                                                                                                                                                        | creator or member (`IsProjectMemberAsync`, HierarchyAuthorizationService.cs:69) | `publishedAt` set (`Enter`, FeedProjectionRules.cs:219)                                   | PUBLIC                        |
+| TASK        | its project is visible (TasksController.cs:271)                                                                                                                                                                                                                                               | member of its project                                                           | always                                                                                    | PUBLIC (team until published) |
+| OPPORTUNITY | `VisibleOpportunities` (OpportunityServices.cs:131): visible project and (not DRAFT, or poster, or project team)                                                                                                                                                                              | poster, or member of its project, or owner/member of its guild                  | new: OPEN; kept: not DRAFT (`Enter` :284, `Retain` :358)                                  | PUBLIC                        |
+| EVENT       | project visible AND (organizer, or the event's own audience: PUBLIC and not DRAFT; PROJECT_MEMBERS needs project membership; GUILD_MEMBERS guild membership; INVITE_ONLY organizer only). EventServices.cs:41 has no viewer rule; the audience is `EventAudience`, FeedProjectionRules.cs:456 | organizer, or member of its project or guild                                    | SCHEDULED/LIVE with an audience (`Enter` :309); kept: not DRAFT/CANCELLED (`Retain` :359) | the event's own               |
+| GUILD       | everyone (GuildsController.cs:52 has no gate)                                                                                                                                                                                                                                                 | owner or member                                                                 | always                                                                                    | PUBLIC                        |
+| PROPOSAL    | `VisibleProposals` (GovernanceServices.cs:271): visible project and (not DRAFT, or creator, or project manager)                                                                                                                                                                               | creator or member of its project                                                | not DRAFT, not CANCELLED                                                                  | PUBLIC                        |
+| PRODUCT     | its project is visible; an inactive product only to its owner and the team. **No rule exists today** (ProductsController.cs:19 and routers/product.ts are ungated), so this is the stricter fail-closed choice                                                                                | owner or member of its project                                                  | `isActive`                                                                                | PUBLIC                        |
+| MEMBER      | yourself only (anyone else: 403)                                                                                                                                                                                                                                                              | yourself                                                                        | the projector's `IsEligibleMember`: verified email and a name                             | PUBLIC (see below)            |
+| NOTE        | n/a                                                                                                                                                                                                                                                                                           | with `projectId`/`guildId`: member only (PostsController.cs:184)                | non-empty content                                                                         | the request, or PUBLIC        |
+
+Audience derivation per kind: PROJECT, OPPORTUNITY, EVENT, GUILD from the projector's `Enter`/`Retain`; TASK, PROPOSAL,
+PRODUCT from their own rule here (PUBLIC while the project is published); MEMBER from `FeedProjectionRules.Evaluate`; and
+for every kind that hangs off a project, PUBLIC is withdrawn while that project is not published. Guild-scoped objects have
+no extra rule: a guild has no privacy setting (GuildsController.cs:52).
+
+Introduction: the second call edits the one `INTRODUCED` activity (`sourceKey introduced:{userId}`) on the projector's
+MEMBER card (built with `FeedProjectionRules.ToPost` when the projector has not drawn it yet). The card is `PUBLIC`; the
+read gate hides MEMBER cards from anonymous viewers (`PostVisibilityPolicy`).
+
+**Intro prompt** (`FeedIntroService`, `GET /api/feed/intro` returns `{ show }`, `POST /api/feed/intro/dismiss` returns `{ show: false }`): `show` is true only when `User.introDismissedAt` is null AND the member has no row matching `FeedPostOrigin.WrittenByAPerson` (the negated system-card predicate, so a shared object card or projected "joined" card does not count) AND no `INTRODUCED` activity. Dismissal stamps `introDismissedAt` once; a second call changes nothing. Writing a note or an introduction turns it off with no dismissal.
+
+**For the read side (never serve):** `MODERATED` and `MODERATION_LIFTED` activity rows, their `text` (the moderator's reason)
+and the moderator's `actorId` must never appear in `activity.latest` or any other response; `SHARED` rows whose `state` is
+`WORDS_WITHDRAWN` have no words to show.

@@ -49,21 +49,24 @@ namespace ArdaNova.Application.Services.Implementations
     {
         private const int MaximumPageSize = 100;
 
+        /// <summary>The longest note; the composer implies no limit, so the server owns one (see Feed/AGENTS.md §S3 publish).</summary>
+        public const int MaxContentLength = 5000;
+
         /// <summary>
         /// PostType values a person may choose when authoring a post. Every other value -
         /// MILESTONE, TASK_COMPLETED, and every feed-envelope kind added for SR-03 phase 0
         /// (PROJECT_LAUNCHED onward in database-architecture.dbml) - is written only by a system
         /// process (the feed projector, task/milestone completion), never by a person through
         /// this endpoint. See database-architecture.dbml, Enum PostType, for the full list and the
-        /// additive-only ordering it is appended in.
+        /// additive-only ordering it is appended in. PROPOSAL and SHOP_ITEM are no longer written by hand: a proposal
+        /// or a product is a feed subject (FeedSubjectKind) published through FeedPublishService; rows already stored
+        /// with those types still read. See Feed/AGENTS.md §S3 publish.
         /// </summary>
         private static readonly HashSet<PostType> UserAuthorablePostTypes = new()
         {
             PostType.POST,
             PostType.PROJECT_UPDATE,
             PostType.GUILD_ACTIVITY,
-            PostType.PROPOSAL,
-            PostType.SHOP_ITEM,
             // A person's ask for help on one task; its own rules in ResolveAskAsync (Implementations/AGENTS.md §Help wanted).
             PostType.HELP_WANTED
         };
@@ -100,8 +103,7 @@ namespace ArdaNova.Application.Services.Implementations
             => visibility is PostVisibility.PUBLIC or PostVisibility.PROJECT_MEMBERS;
 
         /// <summary>A post a person wrote; feed envelopes (sourceType set) are system rows. See Implementations/AGENTS.md §Posts.</summary>
-        private static readonly Expression<Func<Post, bool>> WrittenByAPerson =
-            p => p.sourceType == null && (p.subjectKind == null || p.subjectKind == FeedSubjectKind.NOTE);
+        private static readonly Expression<Func<Post, bool>> WrittenByAPerson = FeedPostOrigin.WrittenByAPerson;
 
         private const string UniqueViolationSqlState = "23505";
 
@@ -256,6 +258,8 @@ namespace ArdaNova.Application.Services.Implementations
                 return Result<PostDto>.Unauthorized("An author is required");
             if (string.IsNullOrWhiteSpace(dto.Content))
                 return Result<PostDto>.ValidationError("A field note needs something to say");
+            if (dto.Content.Length > MaxContentLength)
+                return Result<PostDto>.ValidationError($"A field note is limited to {MaxContentLength} characters");
             if (!UserAuthorablePostTypes.Contains(dto.Type))
                 return Result<PostDto>.ValidationError(
                     $"{dto.Type} is written by the system, not chosen when a person creates a post");
@@ -296,6 +300,9 @@ namespace ArdaNova.Application.Services.Implementations
                 isPinned = false,
                 isTrending = false,
                 trendingScore = 0,
+                // A written note is the NOTE subject; an ask keeps its task link and is stamped by the backfill.
+                subjectKind = dto.Type == PostType.HELP_WANTED ? null : FeedSubjectKind.NOTE,
+                lastActivityAt = dto.Type == PostType.HELP_WANTED ? null : now,
                 createdAt = now,
                 updatedAt = now
             };
@@ -377,6 +384,8 @@ namespace ArdaNova.Application.Services.Implementations
 
             if (dto.Content is not null && string.IsNullOrWhiteSpace(dto.Content))
                 return Result<PostDto>.ValidationError("A field note needs something to say");
+            if (dto.Content is { Length: > MaxContentLength })
+                return Result<PostDto>.ValidationError($"A field note is limited to {MaxContentLength} characters");
 
             if (dto.Title is not null) post.title = dto.Title;
             if (dto.Content is not null) post.content = dto.Content;
@@ -397,7 +406,7 @@ namespace ArdaNova.Application.Services.Implementations
             if (string.IsNullOrWhiteSpace(actorId))
                 return Result<bool>.Unauthorized("A signed-in author is required");
 
-            var post = await LoadVisibleAsync(id, actorId, ct);
+            var post = await LoadVisibleAsync(id, actorId, ct) ?? await LoadAbsorbedAskOfMyProjectAsync(id, actorId, ct);
             if (post is null)
                 return Result<bool>.NotFound($"Post {id} not found");
             if (!string.Equals(post.authorId, actorId, StringComparison.Ordinal)
@@ -701,8 +710,21 @@ namespace ArdaNova.Application.Services.Implementations
             return await _posts.Query()
                 .Where(p => p.id == postId && p.authorId == viewerId && p.type == PostType.HELP_WANTED
                     && p.retractedAt != null && p.activityState == FeedStates.Absorbed)
+                // A moderator's hold (a MODERATED with no later lift) keeps the author from reading it back into effect.
+                .Where(p => !p.FeedActivities.Any(held => held.kind == FeedActivityKinds.Moderated
+                    && !p.FeedActivities.Any(lift => lift.kind == FeedActivityKinds.ModerationLifted && lift.occurredAt > held.occurredAt)))
                 .Where(OnAVisibleProject(viewerId))
                 .FirstOrDefaultAsync(ct);
+        }
+
+        /// <summary>An absorbed ask is out of the feed and its author's to read; a manager of its project may still withdraw it (delete only).</summary>
+        private async Task<Post?> LoadAbsorbedAskOfMyProjectAsync(string postId, string actorId, CancellationToken ct)
+        {
+            var ask = await _posts.Query()
+                .Where(p => p.id == postId && p.type == PostType.HELP_WANTED
+                    && p.retractedAt != null && p.activityState == FeedStates.Absorbed)
+                .FirstOrDefaultAsync(ct);
+            return ask is not null && await MayRemoveAskAsync(ask, actorId, ct) ? ask : null;
         }
 
         /// <summary>The project half of the read gate; shared with the feed through <see cref="PostReadFilters"/>.</summary>

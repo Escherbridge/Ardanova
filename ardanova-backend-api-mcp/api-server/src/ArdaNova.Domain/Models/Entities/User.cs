@@ -71,6 +71,8 @@ public partial class User
 
     public string? azoaWalletAddress { get; set; }
 
+    public DateTime? introDismissedAt { get; set; }
+
     [Required]
     public DateTime createdAt { get; set; }
 

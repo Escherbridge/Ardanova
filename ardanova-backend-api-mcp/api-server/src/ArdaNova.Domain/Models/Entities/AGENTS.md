@@ -458,3 +458,8 @@ Expand, then use: the EF mappings are in the model and `RequiredMigrationReadine
 - `Post.snapshot` is jsonb, mapped like `Post.metadata`.
 - `FeedActivity`: one row per state change folded into a card. `sourceKey` (`{kind}:{id}:{state}`) is unique, so a repeated projector write is refused; `Post` delete cascades to it, `User` delete sets `actorId` null.
 - `lastActivityAt`, `FeedActivity.occurredAt` and `FeedActivity.createdAt` are UTC in `timestamp(3)` (`ArdaNovaDbContext`, the converters next to `PayoutRequest.sendStartedAt`).
+
+## Feed intro and activity text (migration `20261205000000_feed_intro_and_activity_text`)
+
+- `User.introDismissedAt` (UTC `timestamp(3)`, `ArdaNovaDbContext`) is when the member dismissed the introduce-yourself prompt; null = not dismissed. Written once by `FeedIntroService`.
+- `FeedActivity.text` is the author's own words on a `SHARED` or `INTRODUCED` activity. Rows written before this migration kept the words in `state` for those two kinds; readers fall back to `state` when `text` is null (`FeedActivityText.Of`).
