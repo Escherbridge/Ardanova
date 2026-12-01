@@ -192,3 +192,16 @@ describe("tRPC request context", () => {
     expect(body).toContain("BAD_REQUEST");
   });
 });
+
+describe("tRPC dev latency under Vitest", () => {
+  it("answers a procedure without the random 100-500 ms dev delay", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout"] });
+    try {
+      // With the delay, this never settles: nothing advances the fake clock.
+      const { status } = await callWhoAmI("publicRead");
+      expect(status).toBe(200);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+});
