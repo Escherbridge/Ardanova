@@ -53,7 +53,7 @@ describe("pattern pages", () => {
         <PatternBody slug={pattern.slug} />,
       );
       const text = container.textContent ?? "";
-      expect(text).toContain("ECONOMY: SIMULATED");
+      expect(text).toContain("Practice mode: nothing here has real value.");
       expect(text).toContain("simulated");
       expect(text).toMatch(/do not automatically create legal ownership/i);
       expect(text).toContain("Sources");
@@ -260,7 +260,7 @@ describe("patterns index", () => {
     expect(text).toContain("Shared Value & Agreements");
     expect(text).toContain("Community Memory & Minutes");
     expect(text).toContain("Voice & Membership");
-    expect(text).toContain("ECONOMY: SIMULATED");
+    expect(text).toContain("Practice mode: nothing here has real value.");
     expect(text).toMatch(/do not automatically create legal ownership/i);
     expect(text).toContain("not legal advice");
     expect(text).not.toMatch(/\b(investment|token|tokens|returns?)\b/i);
