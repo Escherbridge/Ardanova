@@ -2,24 +2,21 @@ import { apiPath, query } from "../../path";
 import { type BaseApiClient, type ApiResponse } from "../../base-client";
 import type {
   FeedCard,
+  FeedNewSince,
   FeedPage,
   FeedPostTypeCode,
   FeedScope,
+  FeedSubjectKind,
+  FeedView,
 } from "~/lib/contracts/feed-contract";
 
-export type { FeedCard, FeedPage, FeedPostTypeCode, FeedScope };
-
-/** Mirrors `ArdaNova.Domain.Models.Enums.FeedSubjectKind` JSON values. */
-export type FeedSubjectKind =
-  | "NOTE"
-  | "PROJECT"
-  | "TASK"
-  | "OPPORTUNITY"
-  | "EVENT"
-  | "GUILD"
-  | "PROPOSAL"
-  | "PRODUCT"
-  | "MEMBER";
+export type {
+  FeedCard,
+  FeedPage,
+  FeedPostTypeCode,
+  FeedScope,
+  FeedSubjectKind,
+};
 
 export type FeedPublishAudience =
   | "PUBLIC"
@@ -63,6 +60,17 @@ export interface FeedPageParams {
   cursor?: string | null;
   limit?: number;
   scope?: FeedScope;
+  /** Server-side view; changing it (or `kinds`) means a new cursor. */
+  view?: FeedView;
+  kinds?: readonly FeedSubjectKind[];
+}
+
+export interface FeedNewSinceParams {
+  /** ISO 8601 time the visible page was pinned to. */
+  asOf: string;
+  scope?: FeedScope;
+  view?: FeedView;
+  kinds?: readonly FeedSubjectKind[];
 }
 
 /**
@@ -77,6 +85,8 @@ export class FeedEndpoint {
       cursor: params.cursor ?? undefined,
       limit: params.limit,
       scope: params.scope,
+      view: params.view,
+      kinds: params.kinds?.length ? params.kinds.join(",") : undefined,
     });
     return this.client.get<FeedPage>(apiPath`/api/feed${q}`);
   }
@@ -84,5 +94,16 @@ export class FeedEndpoint {
   /** One mutation for a note, an object's single card or a member's introduction. */
   publish(params: FeedPublishParams): Promise<ApiResponse<FeedPublishResult>> {
     return this.client.post<FeedPublishResult>("/api/feed/items", params);
+  }
+
+  /** Cards that moved since `asOf`, capped at 99 (`capped` = "99+"). Same read gate as `getPage`. */
+  newSince(params: FeedNewSinceParams): Promise<ApiResponse<FeedNewSince>> {
+    const q = query({
+      asOf: params.asOf,
+      scope: params.scope,
+      view: params.view,
+      kinds: params.kinds?.length ? params.kinds.join(",") : undefined,
+    });
+    return this.client.get<FeedNewSince>(apiPath`/api/feed/new-since${q}`);
   }
 }

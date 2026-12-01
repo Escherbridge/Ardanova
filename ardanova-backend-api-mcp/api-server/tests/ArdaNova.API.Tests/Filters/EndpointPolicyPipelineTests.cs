@@ -37,6 +37,9 @@ public sealed class EndpointPolicyPipelineTests : IAsyncLifetime
 
     private readonly ConcurrentBag<AwardXPDto> _awards = new();
     private readonly ConcurrentBag<CreateEventDto> _createdEvents = new();
+    private readonly Mock<ArdaNova.Application.Feed.IFeedEnvelopeStore> _feedStore = new();
+    private readonly Mock<ArdaNova.Application.Common.Interfaces.IRepository<ArdaNova.Domain.Models.Entities.Post>> _feedPosts = new();
+    private readonly Mock<ArdaNova.Application.Feed.IFeedSourceReader> _feedSources = new();
     private WebApplication _app = null!;
     private HttpClient _client = null!;
     private EndpointAuthorizationConvention _convention = null!;
@@ -204,11 +207,22 @@ public sealed class EndpointPolicyPipelineTests : IAsyncLifetime
     [Theory]
     [InlineData("/api/admin/feed/backfill")]
     [InlineData("/api/admin/feed/backfill-subjects")]
-    public async Task FeedBackfills_RequireTheAdminKeyAndASignedAdministrator(string route)
+    public async Task FeedBackfills_RequireTheAdminKeyAndASignedAdministrator_AndRunNothingOtherwise(string route)
     {
-        (await SendAsync(HttpMethod.Post, route)).StatusCode.Should().Be(HttpStatusCode.Unauthorized);
+        (await SendAsync(HttpMethod.Post, route)).StatusCode.Should().Be(HttpStatusCode.Unauthorized, "anonymous");
         (await SendAsync(HttpMethod.Post, route, adminKey: true)).StatusCode.Should().Be(HttpStatusCode.Unauthorized, "a leaked admin key alone must not rewrite the feed");
-        (await SendAsync(HttpMethod.Post, route, actor: Attacker, role: "ADMIN")).StatusCode.Should().Be(HttpStatusCode.Forbidden);
+        (await SendAsync(HttpMethod.Post, route, actor: Attacker, role: "ADMIN")).StatusCode.Should().Be(HttpStatusCode.Forbidden, "an administrator without the key");
+        (await SendAsync(HttpMethod.Post, route, actor: Attacker, adminKey: true)).StatusCode.Should().Be(HttpStatusCode.Forbidden, "a signed non-admin with the key");
+        (await SendAsync(HttpMethod.Post, route + "?dryRun=false", actor: Attacker, adminKey: true)).StatusCode.Should().Be(HttpStatusCode.Forbidden);
+
+        _feedStore.Invocations.Should().BeEmpty("no projector or backfill ran for any refused caller");
+        _feedPosts.Invocations.Should().BeEmpty();
+        _feedSources.Invocations.Should().BeEmpty();
+
+        var served = await SendAsync(HttpMethod.Post, route, actor: Attacker, role: "ADMIN", adminKey: true);
+        served.StatusCode.Should().Be(HttpStatusCode.OK, "an administrator holding the key may run a dry run: " + await served.Content.ReadAsStringAsync());
+        (await served.Content.ReadAsStringAsync()).Should().Contain("\"dryRun\":true");
+        _feedStore.Verify(store => store.TryAcquireRunnerLockAsync(It.IsAny<CancellationToken>()), Times.Never, "a dry run takes no lock and writes nothing");
     }
 
     [Theory]
@@ -330,6 +344,59 @@ public sealed class EndpointPolicyPipelineTests : IAsyncLifetime
             .ReturnsAsync(Result<ReferralDto>.NotFound("Referral not found"));
         services.AddSingleton(referrals.Object);
         services.AddSingleton(new Mock<IUserStreakService>().Object);
+
+        // The admin feed routes: real cycle and backfill over mocks, so a call that is let through is visible as an invocation.
+        _feedSources.Setup(reader => reader.ReadChangedSinceAsync(It.IsAny<ArdaNova.Domain.Models.Enums.FeedSourceType>(), It.IsAny<DateTime?>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync([]);
+        _feedSources.Setup(reader => reader.ReadSubjectsChangedSinceAsync(It.IsAny<ArdaNova.Domain.Models.Enums.FeedSubjectKind>(), It.IsAny<DateTime?>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync([]);
+        _feedPosts.Setup(repository => repository.Query()).Returns(() => new AsyncEmpty<ArdaNova.Domain.Models.Entities.Post>());
+        var feedOptions = new ArdaNova.Application.Feed.FeedProjectorOptions();
+        services.AddSingleton(new ArdaNova.Application.Feed.FeedProjectorCycle(
+            _feedSources.Object, _feedStore.Object, _feedPosts.Object, feedOptions, TimeProvider.System));
+        services.AddSingleton(new ArdaNova.Application.Feed.FeedSubjectBackfill(
+            _feedPosts.Object, _feedStore.Object, feedOptions, TimeProvider.System));
+        services.AddSingleton(new ArdaNova.Application.Feed.FeedQualityPass(
+            new Mock<ArdaNova.Application.Feed.IFeedReadStore>().Object, _feedStore.Object, feedOptions, TimeProvider.System));
+    }
+
+    /// <summary>An empty queryable EF's async operators accept (the standard test double), so a dry run plans without a database.</summary>
+    private sealed class AsyncEmpty<T> : EnumerableQuery<T>, IAsyncEnumerable<T>, IQueryable<T>
+    {
+        public AsyncEmpty() : base(Enumerable.Empty<T>()) { }
+
+        public AsyncEmpty(System.Linq.Expressions.Expression expression) : base(expression) { }
+
+        IQueryProvider IQueryable.Provider => new Provider(this);
+
+        public IAsyncEnumerator<T> GetAsyncEnumerator(CancellationToken cancellationToken = default)
+            => new Enumerator(this.AsEnumerable().GetEnumerator());
+
+        private sealed class Provider(IQueryProvider inner) : Microsoft.EntityFrameworkCore.Query.IAsyncQueryProvider
+        {
+            public IQueryable CreateQuery(System.Linq.Expressions.Expression expression) => new AsyncEmpty<T>(expression);
+
+            public IQueryable<TElement> CreateQuery<TElement>(System.Linq.Expressions.Expression expression) => new AsyncEmpty<TElement>(expression);
+
+            public object? Execute(System.Linq.Expressions.Expression expression) => inner.Execute(expression);
+
+            public TResult Execute<TResult>(System.Linq.Expressions.Expression expression) => inner.Execute<TResult>(expression);
+
+            public TResult ExecuteAsync<TResult>(System.Linq.Expressions.Expression expression, CancellationToken cancellationToken = default)
+            {
+                var resultType = typeof(TResult).GetGenericArguments()[0];
+                var value = typeof(IQueryProvider).GetMethod(nameof(IQueryProvider.Execute), 1, [typeof(System.Linq.Expressions.Expression)])!
+                    .MakeGenericMethod(resultType).Invoke(inner, [expression]);
+                return (TResult)typeof(Task).GetMethod(nameof(Task.FromResult))!.MakeGenericMethod(resultType).Invoke(null, [value])!;
+            }
+        }
+
+        private sealed class Enumerator(IEnumerator<T> inner) : IAsyncEnumerator<T>
+        {
+            public T Current => inner.Current;
+            public ValueTask<bool> MoveNextAsync() => ValueTask.FromResult(inner.MoveNext());
+            public ValueTask DisposeAsync() { inner.Dispose(); return ValueTask.CompletedTask; }
+        }
     }
 
     private async Task<HttpResponseMessage> SendAsync(

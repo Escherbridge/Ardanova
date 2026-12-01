@@ -18,10 +18,30 @@ public interface IFeedService
 {
     /// <summary>One page for this viewer (null = signed out, PUBLIC only), continuing from an issued cursor.</summary>
     Task<Result<FeedPageDto>> GetPageAsync(FeedPageRequest request, CancellationToken ct = default);
+
+    /// <summary>How many cards the viewer may read have moved since <c>asOf</c> (capped), for the "N updated" pill.</summary>
+    Task<Result<FeedNewSinceDto>> CountNewSinceAsync(FeedNewSinceRequest request, CancellationToken ct = default);
 }
 
 /// <param name="Scope">"home" (default), "project:{id}", "guild:{id}" or "tag:{tag}".</param>
-public sealed record FeedPageRequest(string? ViewerId, string? Scope = null, string? Cursor = null, int? Limit = null);
+/// <param name="View">"all" (default), "needs-you", "following" or "mine"; changing it starts a new cursor.</param>
+/// <param name="Kinds">Comma-separated subject kinds (TASK,PROJECT,...); unknown names are ignored; changing it starts a new cursor.</param>
+public sealed record FeedPageRequest(
+    string? ViewerId,
+    string? Scope = null,
+    string? Cursor = null,
+    int? Limit = null,
+    string? View = null,
+    string? Kinds = null);
+
+/// <param name="AsOf">The pinned time of the page being read (the cursor's asOf, or when the first page was fetched).</param>
+/// <param name="Scope">The same scope, view and kinds as the feed on screen, so the count matches what a refetch would show.</param>
+public sealed record FeedNewSinceRequest(
+    string? ViewerId,
+    DateTime AsOf,
+    string? Scope = null,
+    string? View = null,
+    string? Kinds = null);
 
 /// <inheritdoc/>
 /// <remarks>
@@ -51,6 +71,7 @@ public sealed class FeedService : IFeedService
     private readonly IFeedReadStore _reads;
     private readonly TimeProvider _clock;
     private readonly ILogger<FeedService> _logger;
+    private readonly FeedRankingOptions _ranking;
 
     public FeedService(
         IRepository<Post> posts,
@@ -59,8 +80,10 @@ public sealed class FeedService : IFeedService
         IFeedSourceReader sources,
         IFeedReadStore reads,
         TimeProvider clock,
-        ILogger<FeedService>? logger = null)
+        ILogger<FeedService>? logger = null,
+        FeedRankingOptions? ranking = null)
     {
+        _ranking = ranking ?? FeedRankingOptions.Default;
         _posts = posts;
         _projects = projects;
         _guilds = guilds;
@@ -77,12 +100,14 @@ public sealed class FeedService : IFeedService
             return Result<FeedPageDto>.ValidationError(
                 "Unknown feed scope; use home, project:{id}, guild:{id} or tag:{tag}");
 
+        var filter = FeedFilter.Parse(request.View, request.Kinds);
+        var cursorKey = CursorKeyOf(scope, filter);
         FeedCursor? cursor = null;
         if (!string.IsNullOrWhiteSpace(request.Cursor))
         {
             if (!FeedCursor.TryDecode(request.Cursor, out cursor))
                 return Result<FeedPageDto>.ValidationError("This feed cursor was not issued by this feed");
-            if (cursor!.Scope != scope.Key || cursor.Mode != scope.Mode)
+            if (cursor!.Scope != cursorKey || cursor.Mode != scope.Mode)
                 return Result<FeedPageDto>.ValidationError("This feed cursor belongs to a different feed");
         }
 
@@ -90,26 +115,16 @@ public sealed class FeedService : IFeedService
         if (!await ScopeIsVisibleAsync(scope, viewerId, ct))
             return Result<FeedPageDto>.NotFound($"{scope.Kind} {scope.Id} not found");
 
+        // The personal views are about the viewer; a signed-out reader has none, so they get an empty feed, not the public one.
+        if (viewerId is null && filter.View != FeedView.All)
+            return Result<FeedPageDto>.Success(new FeedPageDto([], null));
+
         var limit = Math.Clamp(request.Limit ?? DefaultLimit, 1, MaxLimit);
         var now = _clock.GetUtcNow().UtcDateTime;
         // A cursor can only pin time back, never forward: a tampered asOf in the future reads as now.
         var asOf = cursor is not null && cursor.AsOf < now ? cursor.AsOf : now;
 
-        var terms = await _reads.ReadTaxonomyAsync(ct);
-        var canon = FeedTopicCanon.Build(terms);
-        var viewer = viewerId is null ? FeedViewer.Anonymous : ViewerFrom(viewerId, await _reads.ReadViewerAsync(viewerId, ct), canon);
-        // A tag that names a SECTOR term (#construction) also reaches that sector's untagged cards.
-        var tagSector = scope.Kind == FeedScopeKind.Tag && canon.Resolve(scope.Id!) is { Kind: TaxonomyKind.SECTOR } term
-            ? term.Slug.ToUpperInvariant()
-            : null;
-        var context = new PageContext(scope, viewerId, viewer, canon, asOf, Visible(scope, viewerId, asOf, tagSector))
-        {
-            TagSector = tagSector,
-            SectorLabels = terms
-                .Where(term => term.Kind == TaxonomyKind.SECTOR)
-                .GroupBy(term => term.Slug.ToUpperInvariant())
-                .ToDictionary(group => group.Key, group => group.First().Label, StringComparer.Ordinal),
-        };
+        var context = await BuildContextAsync(scope, filter, cursorKey, viewerId, asOf, ct);
         if (scope.Mode == FeedPagingMode.Recency)
             return Result<FeedPageDto>.Success(await RecencyPageAsync(context, cursor, limit, ct));
 
@@ -142,8 +157,99 @@ public sealed class FeedService : IFeedService
             .ToList();
         var nextCursor = unserved == 0 && window.Exhausted
             ? null
-            : new FeedCursor(asOf, scope.Key, window.Top, window.Floor, window.Served, window.Exhausted).Encode();
+            : new FeedCursor(asOf, cursorKey, window.Top, window.Floor, window.Served, window.Exhausted).Encode();
         return Result<FeedPageDto>.Success(new FeedPageDto(items, nextCursor));
+    }
+
+    /// <inheritdoc/>
+    public async Task<Result<FeedNewSinceDto>> CountNewSinceAsync(FeedNewSinceRequest request, CancellationToken ct = default)
+    {
+        if (!FeedScope.TryParse(request.Scope, out var scope))
+            return Result<FeedNewSinceDto>.ValidationError(
+                "Unknown feed scope; use home, project:{id}, guild:{id} or tag:{tag}");
+
+        var viewerId = string.IsNullOrWhiteSpace(request.ViewerId) ? null : request.ViewerId;
+        if (!await ScopeIsVisibleAsync(scope, viewerId, ct))
+            return Result<FeedNewSinceDto>.NotFound($"{scope.Kind} {scope.Id} not found");
+
+        var filter = FeedFilter.Parse(request.View, request.Kinds);
+        if (viewerId is null && filter.View != FeedView.All)
+            return Result<FeedNewSinceDto>.Success(new FeedNewSinceDto(0, false));
+
+        var now = _clock.GetUtcNow().UtcDateTime;
+        var since = DateTime.SpecifyKind(request.AsOf, DateTimeKind.Utc);
+        var context = await BuildContextAsync(scope, filter, CursorKeyOf(scope, filter), viewerId, now, ct);
+
+        // The same read gate and scope as the feed; only the time bound differs: strictly after the pinned page, up to now.
+        // Bounded: one extra row tells "99+" without counting the table.
+        // SQL says what the gate lets through; the source re-read says what a page would actually serve. Only the latter
+        // counts, so a card whose object just went private never signals (under-counting is fine, over-counting is not).
+        var head = await context.Readable
+            .Where(post => FeedSql.EffectiveAt(post.lastActivityAt, post.createdAt) > since && FeedSql.EffectiveAt(post.lastActivityAt, post.createdAt) <= now)
+            .OrderByDescending(post => FeedSql.EffectiveAt(post.lastActivityAt, post.createdAt)).ThenByDescending(post => post.id)
+            .Take(FeedNewSinceDto.Cap + 1)
+            .Select(post => post.id)
+            .ToListAsync(ct);
+        var servable = 0;
+        if (head.Count > 0)
+        {
+            var rows = await _posts.Query().AsNoTracking()
+                .Where(post => head.Contains(post.id))
+                .ReadableBy(viewerId)
+                .Select(post => new HydrationRow
+                {
+                    Id = post.id,
+                    Type = post.type,
+                    SourceType = post.sourceType,
+                    SourceId = post.sourceId,
+                    AuthorId = post.authorId,
+                    ProjectId = post.projectId,
+                    GuildId = post.guildId,
+                    OpportunityId = post.opportunityId,
+                    EventId = post.eventId,
+                    Visibility = post.visibility,
+                    TaskId = post.taskId,
+                    SubjectKind = post.subjectKind,
+                    SubjectId = post.subjectId,
+                })
+                .ToListAsync(ct);
+            var (_, _, live, _) = await ServableAsync(rows, ct);
+            servable = (await ReadableObjectsAsync(context, live, ct)).Count;
+        }
+
+        return Result<FeedNewSinceDto>.Success(new FeedNewSinceDto(Math.Min(servable, FeedNewSinceDto.Cap), head.Count > FeedNewSinceDto.Cap));
+    }
+
+    private static string CursorKeyOf(FeedScope scope, FeedFilter filter)
+        => filter.IsNone ? scope.Key : scope.Key + "|" + filter.Key;
+
+    /// <summary>The viewer, vocabulary and gate-composed candidate query a page (or a new-since count) reads through.</summary>
+    private async Task<PageContext> BuildContextAsync(
+        FeedScope scope,
+        FeedFilter filter,
+        string cursorKey,
+        string? viewerId,
+        DateTime asOf,
+        CancellationToken ct)
+    {
+        var terms = await _reads.ReadTaxonomyAsync(ct);
+        var canon = FeedTopicCanon.Build(terms);
+        var viewer = viewerId is null ? FeedViewer.Anonymous : ViewerFrom(viewerId, await _reads.ReadViewerAsync(viewerId, ct), canon);
+        // A tag that names a SECTOR term (#construction) also reaches that sector's untagged cards.
+        var tagSector = scope.Kind == FeedScopeKind.Tag && canon.Resolve(scope.Id!) is { Kind: TaxonomyKind.SECTOR } term
+            ? term.Slug.ToUpperInvariant()
+            : null;
+        var readable = Readable(scope, viewerId, tagSector, filter, viewer, asOf);
+        return new PageContext(scope, viewerId, viewer, canon, asOf, readable.Where(post => FeedSql.EffectiveAt(post.lastActivityAt, post.createdAt) <= asOf))
+        {
+            Readable = readable,
+            CursorKey = cursorKey,
+            TagSector = tagSector,
+            SectorLabels = terms
+                .Where(term => term.Kind == TaxonomyKind.SECTOR)
+                .GroupBy(term => term.Slug.ToUpperInvariant())
+                .ToDictionary(group => group.Key, group => group.First().Label, StringComparer.Ordinal),
+        };
     }
 
     /// <summary>
@@ -164,13 +270,14 @@ public sealed class FeedService : IFeedService
             var batch = rows.Take(wanted).ToList();
             if (batch.Count == 0)
                 break;
+            await AttachTransitionsAsync(context, batch, ct);
 
             // The scope's own policy (PolicyFor: uncapped, no discovery) keeps every row, in recency order. A cap here
             // would thin the page AND skip the thinned rows, since the keyset below moves past the whole batch.
             var placements = FeedRanking.SelectPage(
                 batch
                     .Select(row => FeedRanking.Rank(
-                        row.ToCandidate(), context.Viewer, context.AsOf, context.Canon, home: false, ScopeReasonFor(context, row)))
+                        row.ToCandidate(), context.Viewer, context.AsOf, context.Canon, home: false, ScopeReasonFor(context, row), _ranking))
                     .ToList(),
                 PolicyFor(context.Scope, batch.Count));
             var cards = await HydrateAsync(context, placements, ct);
@@ -182,7 +289,7 @@ public sealed class FeedService : IFeedService
 
         var nextCursor = exhausted
             ? null
-            : new FeedCursor(context.AsOf, context.Scope.Key, after, null, new HashSet<ulong>(), false, FeedPagingMode.Recency).Encode();
+            : new FeedCursor(context.AsOf, context.CursorKey, after, null, new HashSet<ulong>(), false, FeedPagingMode.Recency).Encode();
         return new FeedPageDto(items, nextCursor);
     }
 
@@ -206,7 +313,7 @@ public sealed class FeedService : IFeedService
                 .Where(row => !window.Served.Contains(row.Fingerprint) && !vanished.Contains(row.Id))
                 .Select(row => FeedRanking.Rank(
                     row.ToCandidate(), context.Viewer, context.AsOf, context.Canon,
-                    home: context.Scope.Kind == FeedScopeKind.Home, ScopeReasonFor(context, row)));
+                    home: context.Scope.Kind == FeedScopeKind.Home, ScopeReasonFor(context, row), _ranking));
             var canGrow = !window.Exhausted && windowRows.Count < MaxWindow;
             // Caps relax only when nothing further exists to draw from; a full window that is not the end of the feed
             // returns a short page instead (owner rule; see Feed/AGENTS.md §Ranking).
@@ -257,31 +364,123 @@ public sealed class FeedService : IFeedService
     }
 
     /// <summary>Every visible card in [Floor, Top) - re-read each page, so visibility is today's, not the cursor's.</summary>
-    private static async Task<List<CandidateRow>> ReadWindowAsync(PageContext context, Window window, CancellationToken ct)
+    private async Task<List<CandidateRow>> ReadWindowAsync(PageContext context, Window window, CancellationToken ct)
     {
         if (window.Floor is not { } floor)
             return [];
 
-        return await Newest(Below(AtOrAbove(context.Candidates, floor), window.Top))
+        var rows = await Newest(Below(AtOrAbove(context.Candidates, floor), window.Top))
             .Take(MaxWindow + WindowChunk)
             .Select(ToRow)
             .ToListAsync(ct);
+        await AttachTransitionsAsync(context, rows, ct);
+        return rows;
+    }
+
+    /// <summary>Counts each row's significant transitions inside the boost window ending at the page's asOf.</summary>
+    private async Task AttachTransitionsAsync(PageContext context, List<CandidateRow> rows, CancellationToken ct)
+    {
+        if (rows.Count == 0)
+            return;
+
+        var counts = await _reads.ReadTransitionCountsAsync(
+            rows.Select(row => row.Id).ToArray(), context.AsOf - _ranking.StateBoostWindow, context.AsOf, ct);
+        foreach (var row in rows)
+            row.RecentTransitions = counts.GetValueOrDefault(row.Id);
     }
 
     /// <summary>
-    /// The cards this viewer may see right now: the shared post read gate (audience, project draft rule, retraction),
-    /// the pinned asOf, and the scope's filter. A tampered cursor narrows this; nothing widens it.
+    /// The cards this viewer may see right now, before any time bound: the shared post read gate (audience, project
+    /// draft rule, retraction), the scope's filter, then the view and kinds. The gate comes first and the rest only
+    /// narrow it; a tampered cursor narrows this too, nothing widens it.
     /// </summary>
-    private IQueryable<Post> Visible(FeedScope scope, string? viewerId, DateTime asOf, string? tagSector)
+    private IQueryable<Post> Readable(
+        FeedScope scope, string? viewerId, string? tagSector, FeedFilter filter, FeedViewer viewer, DateTime asOf)
     {
-        var posts = _posts.Query().AsNoTracking().ReadableBy(viewerId).Where(post => post.createdAt <= asOf);
-        return scope.Kind switch
+        var posts = OnAReadableSubject(_posts.Query().AsNoTracking().ReadableBy(viewerId), viewerId);
+        posts = scope.Kind switch
         {
             FeedScopeKind.Project => posts.Where(post => post.projectId == scope.Id),
             FeedScopeKind.Guild => posts.Where(post => post.guildId == scope.Id),
             FeedScopeKind.Tag => posts.Where(TaggedWith(scope.Id!, tagSector)),
             _ => posts,
         };
+        return ApplyFilter(posts, filter, viewerId, viewer, asOf);
+    }
+
+    /// <summary>
+    /// A PROJECT or TASK card is a candidate only while its object's project passes the project page rule for this viewer
+    /// (a task with no project row fails closed). In the shared query, so a bump on an object the viewer cannot open never
+    /// moves a rank, a keyset position or the new-since count.
+    /// </summary>
+    private IQueryable<Post> OnAReadableSubject(IQueryable<Post> posts, string? viewerId)
+    {
+        var projects = _projects.Query().Where(ProjectQueryFilters.VisibleTo(new ProjectViewer(viewerId, IsAdmin: false))).Select(project => project.id);
+        var tasks = _reads.TaskIdsOnProjects(projects);
+        return posts.Where(post =>
+            (post.subjectKind != FeedSubjectKind.PROJECT && post.subjectKind != FeedSubjectKind.TASK)
+            || (post.subjectKind == FeedSubjectKind.PROJECT && post.subjectId != null && projects.Contains(post.subjectId))
+            || (post.subjectKind == FeedSubjectKind.TASK && post.subjectId != null && tasks.Contains(post.subjectId)));
+    }
+
+    /// <summary>The view and subject-kind cut. A card with no subject yet reads as a NOTE.</summary>
+    private IQueryable<Post> ApplyFilter(IQueryable<Post> posts, FeedFilter filter, string? viewerId, FeedViewer viewer, DateTime asOf)
+    {
+        if (filter.Kinds.Count > 0)
+        {
+            var kinds = filter.Kinds.ToArray();
+            posts = posts.Where(post => kinds.Contains(post.subjectKind ?? FeedSubjectKind.NOTE));
+        }
+
+        if (filter.View == FeedView.All || viewerId is null)
+            return posts;
+
+        var me = viewerId;
+        switch (filter.View)
+        {
+            case FeedView.Following:
+            {
+                var projects = viewer.FollowedProjects.Concat(viewer.MemberProjects).Distinct().ToArray();
+                var guilds = viewer.FollowedGuilds.Concat(viewer.MemberGuilds).Distinct().ToArray();
+                var people = viewer.FollowedPeople.ToArray();
+                return posts.Where(post =>
+                    (post.projectId != null && projects.Contains(post.projectId))
+                    || (post.guildId != null && guilds.Contains(post.guildId))
+                    || (post.subjectKind == FeedSubjectKind.PROJECT && post.subjectId != null && projects.Contains(post.subjectId))
+                    || (post.subjectKind == FeedSubjectKind.GUILD && post.subjectId != null && guilds.Contains(post.subjectId))
+                    || people.Contains(post.authorId));
+            }
+
+            case FeedView.Mine:
+            {
+                var objects = _reads.ObjectsOf(me);
+                return posts.Where(post =>
+                    post.authorId == me
+                    || (post.projectId != null && objects.OwnedProjectIds.Contains(post.projectId))
+                    || (post.guildId != null && objects.OwnedGuildIds.Contains(post.guildId))
+                    || (post.opportunityId != null && objects.OwnedOpportunityIds.Contains(post.opportunityId))
+                    || (post.eventId != null && objects.OwnedEventIds.Contains(post.eventId))
+                    || (post.subjectKind == FeedSubjectKind.MEMBER && post.subjectId == me)
+                    || (post.subjectKind == FeedSubjectKind.TASK && post.subjectId != null && objects.AssignedTaskIds.Contains(post.subjectId)));
+            }
+
+            case FeedView.NeedsYou:
+            {
+                var objects = _reads.ObjectsOf(me);
+                var raised = _reads.RaisedPostIds(asOf - _ranking.StateBoostWindow, asOf);
+                return posts.Where(post =>
+                    (raised.Contains(post.id) && (
+                        (post.projectId != null && objects.MemberProjectIds.Contains(post.projectId))
+                        || (post.guildId != null && objects.MemberGuildIds.Contains(post.guildId))
+                        || (post.opportunityId != null && objects.OwnedOpportunityIds.Contains(post.opportunityId))
+                        || (post.eventId != null && objects.OwnedEventIds.Contains(post.eventId))
+                        || (post.subjectKind == FeedSubjectKind.TASK && post.subjectId != null && objects.AssignedTaskIds.Contains(post.subjectId))))
+                    || (post.subjectKind == FeedSubjectKind.TASK && post.subjectId != null && objects.ActionableTaskIds.Contains(post.subjectId)));
+            }
+
+            default:
+                return posts;
+        }
     }
 
     /// <summary>
@@ -350,16 +549,16 @@ public sealed class FeedService : IFeedService
                     Shares = post.sharesCount,
                     CreatedAt = post.createdAt,
                     TaskId = post.taskId,
+                    SubjectKind = post.subjectKind,
+                    SubjectId = post.subjectId,
+                    LastActivityAt = post.lastActivityAt,
+                    ActivityState = post.activityState,
+                    ActivityCount = post.activityCount,
                 })
                 .ToListAsync(ct))
             .ToDictionary(row => row.Id, StringComparer.Ordinal);
 
-        var sources = await CurrentSourcesAsync(rows.Values, ct);
-        var helpTasks = await HelpTasksAsync(rows.Values, ct);
-        var live = rows.Values
-            .Where(row => StillEarnsItsCard(row, SourceOf(row, sources)))
-            .Where(row => row.Type != PostType.HELP_WANTED || HelpTaskOf(row, helpTasks) is not null)
-            .ToList();
+        var (sources, helpTasks, live, subjects) = await ServableAsync(rows.Values, ct);
         if (live.Count == 0)
             return cards;
         var liveIds = live.Select(row => row.Id).ToHashSet(StringComparer.Ordinal);
@@ -373,16 +572,236 @@ public sealed class FeedService : IFeedService
             live.Select(row => row.AuthorId).Concat(IdsAbout(reasonIds, FeedReasonSubject.Person)).OfType<string>().ToHashSet()), ct);
         var threadReplies = await ThreadRepliesAsync(live, ct);
         var sectorLabels = context.SectorLabels;
+        var objectReadable = await ReadableObjectsAsync(context, live, ct);
+        var activity = await ActivityAsync(objectReadable, ct);
+        var askedTasks = await AskedTasksAsync(live, objectReadable, activity, ct);
 
         foreach (var placement in placements)
         {
             if (!rows.TryGetValue(placement.Card.Candidate.PostId, out var row) || !liveIds.Contains(row.Id))
                 continue;
-            cards[row.Id] = ToCard(
-                row, SourceOf(row, sources), HelpTaskOf(row, helpTasks), placement, names, threadReplies, sectorLabels, context.Viewer);
+            // A help request is an activity on the TASK card; a legacy HELP_WANTED post still carries its own task.
+            var asked = askedTasks.GetValueOrDefault(row.Id);
+            var card = ToCard(
+                row, SourceOf(row, sources), HelpTaskOf(row, helpTasks) ?? asked?.Task, placement, names, threadReplies, sectorLabels,
+                context.Viewer, asked?.AskerId);
+            if (IsSubjectOnly(row) && row.SubjectId is { } subjectId && subjects.GetValueOrDefault((row.SubjectKind!.Value, subjectId)) is MemberSource member)
+            {
+                // Public profile fields only, from the re-read account: display name, avatar (the author), headline.
+                var headline = FeedProjectionRules.HeadlineOf(member.Bio);
+                card = card with
+                {
+                    Title = member.Name?.Trim(),
+                    Body = headline ?? card.Body,
+                    BodyIsUserWritten = headline is not null,
+                };
+            }
+
+            var readable = objectReadable.Contains(row.Id);
+            card = card with
+            {
+                Subject = new FeedSubjectDto((row.SubjectKind ?? FeedSubjectKind.NOTE).ToString(), row.SubjectId ?? row.Id),
+                State = readable ? StateOf(row, activity.GetValueOrDefault(row.Id), context.ViewerId) : null,
+                Activity = readable
+                    ? ActivityOf(row, activity.GetValueOrDefault(row.Id), context.ViewerId)
+                    : new FeedActivityDto(0, []),
+                Priority = readable && placement.Card.Candidate.RecentTransitions > 0 ? FeedPriority.Raised : FeedPriority.Normal,
+                // A state reason names the object's state, so it goes with it.
+                Reasons = readable
+                    ? card.Reasons
+                    : card.Reasons.Where(reason => reason.Kind != nameof(FeedReasonKind.StateChanged)).ToList(),
+            };
+            cards[row.Id] = card;
         }
 
         return cards;
+    }
+
+    /// <summary>
+    /// The page's rows whose OBJECT the viewer may read, so state and activity are never shown beyond it. The card
+    /// already passed the read gate; a PROJECT or TASK subject is additionally checked against its project's own page
+    /// rule, and an unresolvable one (a deleted task) fails closed. Other kinds inherit the card's audience.
+    /// </summary>
+    private async Task<HashSet<string>> ReadableObjectsAsync(PageContext context, IReadOnlyList<HydrationRow> rows, CancellationToken ct)
+    {
+        var readable = rows.Where(row => row.SubjectKind is not (FeedSubjectKind.PROJECT or FeedSubjectKind.TASK))
+            .Select(row => row.Id)
+            .ToHashSet(StringComparer.Ordinal);
+        var withProject = rows
+            .Where(row => row.SubjectKind is FeedSubjectKind.PROJECT or FeedSubjectKind.TASK && row.SubjectId is not null)
+            .ToList();
+        if (withProject.Count == 0)
+            return readable;
+
+        try
+        {
+            var projectOf = await _reads.ReadSubjectProjectsAsync(
+                withProject.Select(row => (row.SubjectKind!.Value, row.SubjectId!)).Distinct().ToArray(), ct);
+            var projectIds = projectOf.Values.Distinct().ToArray();
+            var visible = (await _projects.Query()
+                    .Where(project => projectIds.Contains(project.id))
+                    .Where(ProjectQueryFilters.VisibleTo(new ProjectViewer(context.ViewerId, IsAdmin: false)))
+                    .Select(project => project.id)
+                    .ToListAsync(ct))
+                .ToHashSet(StringComparer.Ordinal);
+            foreach (var row in withProject)
+            {
+                if (projectOf.TryGetValue((row.SubjectKind!.Value, row.SubjectId!), out var projectId) && visible.Contains(projectId))
+                    readable.Add(row.Id);
+            }
+        }
+        catch (Exception failure) when (!ct.IsCancellationRequested)
+        {
+            _logger.LogWarning(failure, "Feed: checking the objects behind cards failed; their state and activity were left out.");
+        }
+
+        return readable;
+    }
+
+    private async Task<IReadOnlyDictionary<string, FeedPostActivity>> ActivityAsync(IReadOnlySet<string> postIds, CancellationToken ct)
+    {
+        if (postIds.Count == 0)
+            return new Dictionary<string, FeedPostActivity>();
+        try
+        {
+            return await _reads.ReadActivityAsync(postIds.ToArray(), ct);
+        }
+        catch (Exception failure) when (!ct.IsCancellationRequested)
+        {
+            _logger.LogWarning(failure, "Feed: reading card activity failed; cards were drawn without it.");
+            return new Dictionary<string, FeedPostActivity>();
+        }
+    }
+
+    /// <summary>The state chip: the card's own activityState, labelled, dated and attributed from its newest transition.</summary>
+    private static FeedStateDto? StateOf(HydrationRow row, FeedPostActivity? activity, string? viewerId)
+    {
+        if (string.IsNullOrWhiteSpace(row.ActivityState))
+            return null;
+
+        var transition = activity?.LatestTransition is { } latest
+            && string.Equals(latest.State, row.ActivityState, StringComparison.Ordinal)
+                ? latest
+                : null;
+        return new FeedStateDto(
+            row.ActivityState,
+            FeedReasonText.Humanize(row.ActivityState),
+            transition?.OccurredAt ?? Utc(row.LastActivityAt ?? row.CreatedAt),
+            transition is null ? null : ActorNameFor(viewerId, transition));
+    }
+
+    private static FeedActivityDto ActivityOf(HydrationRow row, FeedPostActivity? activity, string? viewerId)
+    {
+        var latest = (activity?.Latest ?? [])
+            .Select(item => new FeedActivityItemDto(item.Kind, item.State, ActorNameFor(viewerId, item), item.OccurredAt, null))
+            .ToList();
+        return new FeedActivityDto(Math.Max(row.ActivityCount, latest.Count), latest);
+    }
+
+    /// <summary>
+    /// An actor's display name, only if their profile is visible to this viewer. No profile-visibility setting exists
+    /// yet, so the rule is the platform's: members see members, a signed-out reader sees no actor names. The one
+    /// place to change when the setting lands (Feed/AGENTS.md §S4).
+    /// </summary>
+    private static string? ActorNameFor(string? viewerId, FeedActivityRow activity)
+        => viewerId is not null && activity.ActorId is not null && !string.IsNullOrWhiteSpace(activity.ActorName)
+            ? activity.ActorName
+            : null;
+
+    private static DateTime Utc(DateTime value) => DateTime.SpecifyKind(value, DateTimeKind.Utc);
+
+    /// <summary>
+    /// The rows that may still be served: the source re-read, its audience and targets unchanged, a help ask's task on its
+    /// own project. Fail closed with no exception: a source that cannot be re-read (error, missing row) drops its card for
+    /// this request. Shared by hydration and the new-since count, so the pill never counts what a page would not serve.
+    /// </summary>
+    private async Task<(Dictionary<FeedSourceKey, FeedSource> Sources, IReadOnlyDictionary<string, FeedHelpTask> HelpTasks, List<HydrationRow> Live, Dictionary<(FeedSubjectKind Kind, string Id), FeedSubjectSource> Subjects)>
+        ServableAsync(IReadOnlyCollection<HydrationRow> rows, CancellationToken ct)
+    {
+        var (sources, _) = await CurrentSourcesAsync(rows, ct);
+        var subjects = await CurrentSubjectsAsync(rows, ct);
+        var helpTasks = await HelpTasksAsync(rows, ct);
+        var live = rows
+            .Where(row => IsSubjectOnly(row) ? StillEarnsItsSubjectCard(row, subjects) : StillEarnsItsCard(row, SourceOf(row, sources)))
+            .Where(row => row.Type != PostType.HELP_WANTED || HelpTaskOf(row, helpTasks) is not null)
+            .ToList();
+        return (sources, helpTasks, live, subjects);
+    }
+
+    /// <summary>MEMBER, PROPOSAL and PRODUCT cards have no source type: they are found, and re-read, by subject alone.</summary>
+    private static bool IsSubjectOnly(HydrationRow row)
+        => row.SourceType is null && row.SubjectKind is FeedSubjectKind.MEMBER or FeedSubjectKind.PROPOSAL or FeedSubjectKind.PRODUCT;
+
+    /// <summary>The current subject rows of the page's subject-only cards; an unreadable kind is absent, so its cards are dropped.</summary>
+    private async Task<Dictionary<(FeedSubjectKind Kind, string Id), FeedSubjectSource>> CurrentSubjectsAsync(
+        IEnumerable<HydrationRow> rows,
+        CancellationToken ct)
+    {
+        var current = new Dictionary<(FeedSubjectKind Kind, string Id), FeedSubjectSource>();
+        foreach (var kind in rows.Where(row => IsSubjectOnly(row) && row.SubjectId is not null).GroupBy(row => row.SubjectKind!.Value))
+        {
+            try
+            {
+                foreach (var source in await _sources.ReadSubjectsByIdsAsync(kind.Key, kind.Select(row => row.SubjectId!).Distinct().ToList(), ct))
+                    current[(kind.Key, source.Id)] = source;
+            }
+            catch (Exception failure) when (!ct.IsCancellationRequested)
+            {
+                _logger.LogWarning(failure, "Feed: reading {SubjectKind} subjects for hydration failed; their cards were left out.", kind.Key);
+            }
+        }
+
+        return current;
+    }
+
+    /// <summary>A subject-only card stays while its subject still exists, still earns the same audience and points at the same rows.</summary>
+    private static bool StillEarnsItsSubjectCard(HydrationRow row, IReadOnlyDictionary<(FeedSubjectKind Kind, string Id), FeedSubjectSource> subjects)
+        => row.SubjectId is { } id
+           && subjects.TryGetValue((row.SubjectKind!.Value, id), out var source)
+           && FeedProjectionRules.Retain(source) == row.Visibility
+           && FeedProjectionRules.TargetsOf(source) == new FeedEnvelopeTargets(row.ProjectId, row.GuildId, row.OpportunityId, row.EventId);
+
+    private sealed record AskedTask(FeedHelpTask Task, string? AskerId);
+
+    /// <summary>
+    /// The tasks of TASK cards that carry a HELP_REQUESTED activity (the viewer may read the object), with who asked. The task
+    /// must sit on the card's own project, as for a legacy ask, so its assignee reaches only who may see that project.
+    /// </summary>
+    private async Task<IReadOnlyDictionary<string, AskedTask>> AskedTasksAsync(
+        IReadOnlyList<HydrationRow> live,
+        IReadOnlySet<string> objectReadable,
+        IReadOnlyDictionary<string, FeedPostActivity> activity,
+        CancellationToken ct)
+    {
+        var asking = live
+            .Where(row => row.Type != PostType.HELP_WANTED && row.SubjectKind == FeedSubjectKind.TASK && row.SubjectId is not null
+                          && objectReadable.Contains(row.Id) && activity.GetValueOrDefault(row.Id)?.HelpRequest is not null)
+            .ToList();
+        var result = new Dictionary<string, AskedTask>(StringComparer.Ordinal);
+        if (asking.Count == 0)
+            return result;
+
+        var tasks = await ReadTasksAsync(asking.Select(row => row.SubjectId!).Distinct(StringComparer.Ordinal).ToList(), ct);
+        foreach (var row in asking)
+        {
+            if (tasks.TryGetValue(row.SubjectId!, out var task) && task.ProjectId == row.ProjectId)
+                result[row.Id] = new AskedTask(task, activity[row.Id].HelpRequest!.ActorId);
+        }
+
+        return result;
+    }
+
+    private async Task<IReadOnlyDictionary<string, FeedHelpTask>> ReadTasksAsync(IReadOnlyCollection<string> taskIds, CancellationToken ct)
+    {
+        try
+        {
+            return await _reads.ReadHelpTasksAsync(taskIds, ct);
+        }
+        catch (Exception failure) when (!ct.IsCancellationRequested)
+        {
+            _logger.LogWarning(failure, "Feed: reading tasks for help requests failed; those cards were drawn without them.");
+            return new Dictionary<string, FeedHelpTask>();
+        }
     }
 
     /// <summary>The tasks this page's HELP_WANTED rows ask for, by task id; a failed read leaves those cards out.</summary>
@@ -429,11 +848,12 @@ public sealed class FeedService : IFeedService
             : null;
 
     /// <summary>The current source row of each envelope, keyed by its (sourceType, row id); unreadable kinds are absent.</summary>
-    private async Task<Dictionary<FeedSourceKey, FeedSource>> CurrentSourcesAsync(
+    private async Task<(Dictionary<FeedSourceKey, FeedSource> Current, HashSet<FeedSourceType> Unreadable)> CurrentSourcesAsync(
         IEnumerable<HydrationRow> rows,
         CancellationToken ct)
     {
         var current = new Dictionary<FeedSourceKey, FeedSource>();
+        var unreadable = new HashSet<FeedSourceType>();
         foreach (var kind in rows.Where(row => row.SourceKey is not null).GroupBy(row => row.SourceKey!.Value.SourceType))
         {
             var rowIds = kind.Select(row => FeedProjectionRules.RowIdOf(row.SourceKey!.Value)).Distinct().ToList();
@@ -446,10 +866,11 @@ public sealed class FeedService : IFeedService
             {
                 // Fail closed: a card whose source cannot be read right now is left out of this page.
                 _logger.LogWarning(failure, "Feed: reading {SourceKind} sources for hydration failed; their cards were left out.", kind.Key);
+                unreadable.Add(kind.Key);
             }
         }
 
-        return current;
+        return (current, unreadable);
     }
 
     private static bool StillEarnsItsCard(HydrationRow row, FeedSource? source)
@@ -488,7 +909,8 @@ public sealed class FeedService : IFeedService
         FeedNames names,
         IReadOnlyDictionary<string, int> threadReplies,
         IReadOnlyDictionary<string, string> sectorLabels,
-        FeedViewer viewer)
+        FeedViewer viewer,
+        string? askerId = null)
     {
         // A person's post IS their words; an envelope shows its source's live words when a person wrote them.
         var (body, userWritten) = row.SourceType is null ? (row.Content, true)
@@ -524,7 +946,7 @@ public sealed class FeedService : IFeedService
             row.Type == PostType.FUNDING_PROGRESS ? FundingOf(row.Metadata) : null,
             row.Type == PostType.DISCUSSION ? ThreadOf(row.Metadata) : null,
             new FeedCountersDto(row.Likes, replies, row.Shares),
-            RelationOf(viewer, row.AuthorId, row.ProjectId, row.GuildId, task),
+            RelationOf(viewer, askerId ?? row.AuthorId, row.ProjectId, row.GuildId, task),
             placement.Card.IsDiscovery,
             placement.Card.Reasons
                 .Select(reason => new FeedReasonDto(
@@ -645,26 +1067,27 @@ public sealed class FeedService : IFeedService
             interests);
     }
 
+    /// <summary>Newest activity first: (COALESCE(lastActivityAt, createdAt) desc, id desc) - a row the projector has not touched sorts by createdAt as before.</summary>
     private static IQueryable<Post> Newest(IQueryable<Post> posts)
-        => posts.OrderByDescending(post => post.createdAt).ThenByDescending(post => post.id);
+        => posts.OrderByDescending(post => FeedSql.EffectiveAt(post.lastActivityAt, post.createdAt)).ThenByDescending(post => post.id);
 
-    /// <summary>Strictly after <paramref name="key"/> in (createdAt desc, id desc) order; null = everything.</summary>
+    /// <summary>Strictly after <paramref name="key"/> in (effective time desc, id desc) order; null = everything.</summary>
     private static IQueryable<Post> Below(IQueryable<Post> posts, FeedKey? key)
     {
         if (key is null)
             return posts;
-        var createdAt = key.CreatedAt;
+        var at = key.CreatedAt;
         var id = key.Id;
-        return posts.Where(post => post.createdAt < createdAt
-            || (post.createdAt == createdAt && string.Compare(post.id, id) < 0));
+        return posts.Where(post => FeedSql.EffectiveAt(post.lastActivityAt, post.createdAt) < at
+            || (FeedSql.EffectiveAt(post.lastActivityAt, post.createdAt) == at && string.Compare(post.id, id) < 0));
     }
 
     private static IQueryable<Post> AtOrAbove(IQueryable<Post> posts, FeedKey key)
     {
-        var createdAt = key.CreatedAt;
+        var at = key.CreatedAt;
         var id = key.Id;
-        return posts.Where(post => post.createdAt > createdAt
-            || (post.createdAt == createdAt && string.Compare(post.id, id) >= 0));
+        return posts.Where(post => FeedSql.EffectiveAt(post.lastActivityAt, post.createdAt) > at
+            || (FeedSql.EffectiveAt(post.lastActivityAt, post.createdAt) == at && string.Compare(post.id, id) >= 0));
     }
 
     private static readonly Expression<Func<Post, CandidateRow>> ToRow = post => new CandidateRow
@@ -676,6 +1099,8 @@ public sealed class FeedService : IFeedService
         OpportunityId = post.opportunityId,
         EventId = post.eventId,
         CreatedAt = post.createdAt,
+        LastActivityAt = post.lastActivityAt,
+        ActivityState = post.activityState,
         Quality = post.trendingScore,
         Hashtags = post.hashtags,
         ProjectPublishedAt = post.Project != null ? post.Project.publishedAt : null,
@@ -690,6 +1115,12 @@ public sealed class FeedService : IFeedService
         DateTime AsOf,
         IQueryable<Post> Candidates)
     {
+        /// <summary>The same candidates before the asOf bound (new-since reads past it).</summary>
+        public IQueryable<Post> Readable { get; init; } = Candidates;
+
+        /// <summary>The scope key plus the view/kinds filter, which is what a cursor is bound to.</summary>
+        public string CursorKey { get; init; } = Scope.Key;
+
         public IReadOnlyDictionary<string, string> SectorLabels { get; init; } = new Dictionary<string, string>();
 
         /// <summary>The sector a tag scope's tag names (via TaxonomyTerm), if it names one.</summary>
@@ -724,6 +1155,12 @@ public sealed class FeedService : IFeedService
         public string? OpportunityId { get; init; }
         public string? EventId { get; init; }
         public DateTime CreatedAt { get; init; }
+        public DateTime? LastActivityAt { get; init; }
+        public string? ActivityState { get; init; }
+
+        /// <summary>Significant transitions inside the boost window; filled after the read (AttachTransitionsAsync).</summary>
+        public int RecentTransitions { get; set; }
+
         public decimal Quality { get; init; }
         public string[] Hashtags { get; init; } = [];
         public DateTime? ProjectPublishedAt { get; init; }
@@ -732,7 +1169,7 @@ public sealed class FeedService : IFeedService
         public ulong Fingerprint => _fingerprint ??= FeedCursor.Fingerprint(Id);
 
         /// <summary>As UTC: Npgsql's legacy mode reads 'timestamp without time zone' as Unspecified; stored values are UTC.</summary>
-        public FeedKey Key => new(DateTime.SpecifyKind(CreatedAt, DateTimeKind.Utc), Id);
+        public FeedKey Key => new(DateTime.SpecifyKind(LastActivityAt ?? CreatedAt, DateTimeKind.Utc), Id);
 
         public FeedCandidate ToCandidate() => new(
             Id,
@@ -745,7 +1182,10 @@ public sealed class FeedService : IFeedService
             (double)Quality,
             ProjectPublishedAt,
             SplitCategories(ProjectCategories),
-            Hashtags);
+            Hashtags,
+            LastActivityAt,
+            ActivityState,
+            RecentTransitions);
     }
 
     private sealed class HydrationRow
@@ -771,6 +1211,12 @@ public sealed class FeedService : IFeedService
 
         /// <summary>The task a HELP_WANTED post asks for; NULL once that task is deleted (FK ON DELETE SET NULL).</summary>
         public string? TaskId { get; init; }
+
+        public FeedSubjectKind? SubjectKind { get; init; }
+        public string? SubjectId { get; init; }
+        public DateTime? LastActivityAt { get; init; }
+        public string? ActivityState { get; init; }
+        public int ActivityCount { get; init; }
 
         public FeedSourceKey? SourceKey => SourceType is { } kind && SourceId is { } id ? new FeedSourceKey(kind, id) : null;
     }

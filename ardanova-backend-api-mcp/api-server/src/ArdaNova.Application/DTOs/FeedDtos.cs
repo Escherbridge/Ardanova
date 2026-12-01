@@ -10,6 +10,10 @@ public sealed record FeedPageDto(IReadOnlyList<FeedCardDto> Items, string? NextC
 /// <param name="SourceType">The table an envelope was projected from; null for a post a person wrote.</param>
 /// <param name="Body">The card's main copy: the person's own words when <paramref name="BodyIsUserWritten"/>, else a system line.</param>
 /// <param name="Task">A HELP_WANTED card's task facts; null on every other card.</param>
+/// <param name="Subject">What the card is about; a card the projector has not touched yet reads as NOTE.</param>
+/// <param name="State">The object's current state, only when the viewer may read the object; else null.</param>
+/// <param name="Activity">Count and latest three events, only when the viewer may read the object; else empty.</param>
+/// <param name="Priority"><see cref="FeedPriority.Raised"/> while a significant transition is inside the boost window.</param>
 public sealed record FeedCardDto(
     string Id,
     string PostType,
@@ -30,7 +34,11 @@ public sealed record FeedCardDto(
     FeedViewerRelationDto Viewer,
     bool IsDiscovery,
     IReadOnlyList<FeedReasonDto> Reasons,
-    FeedTaskDto? Task);
+    FeedTaskDto? Task,
+    FeedSubjectDto? Subject = null,
+    FeedStateDto? State = null,
+    FeedActivityDto? Activity = null,
+    string Priority = FeedPriority.Normal);
 
 /// <summary>
 /// The reader's standing toward the card's subject, computed server-side; clients pick the primary action from
@@ -78,3 +86,32 @@ public sealed record FeedCountersDto(int Likes, int Replies, int Shares);
 /// <param name="Kind">Stable code (FeedReasonKind); <paramref name="Text"/> is the sentence to show.</param>
 /// <param name="About">PROJECT, GUILD, PERSON, SECTOR or TAG when the reason names something.</param>
 public sealed record FeedReasonDto(string Kind, string Text, string? About, string? AboutId);
+
+/// <summary>The card's subject: <paramref name="Kind"/> is a FeedSubjectKind name (clients map an unknown one to a safe fallback).</summary>
+public sealed record FeedSubjectDto(string Kind, string Id);
+
+/// <summary>The object's state: a stable <paramref name="Code"/>, a ready <paramref name="Label"/>, and who moved it when (name only, if visible).</summary>
+public sealed record FeedStateDto(string Code, string Label, DateTime ChangedAt, string? ActorName);
+
+/// <param name="Count">Every recorded event on the card, not only the three in <paramref name="Latest"/>.</param>
+/// <param name="Latest">Newest first, at most three.</param>
+public sealed record FeedActivityDto(int Count, IReadOnlyList<FeedActivityItemDto> Latest);
+
+/// <param name="ActorName">Omitted unless the actor's profile is visible to the viewer.</param>
+/// <param name="Text">Words attached to the event (a share note); null when there are none.</param>
+public sealed record FeedActivityItemDto(string Kind, string? State, string? ActorName, DateTime OccurredAt, string? Text);
+
+/// <summary>Card priority codes.</summary>
+public static class FeedPriority
+{
+    public const string Normal = "normal";
+    public const string Raised = "raised";
+}
+
+/// <summary>How many cards were updated since the viewer's page was pinned; capped, never an exact total.</summary>
+/// <param name="Count">At most <see cref="FeedNewSinceDto.Cap"/>.</param>
+/// <param name="Capped">More than <see cref="FeedNewSinceDto.Cap"/> exist; show "99+".</param>
+public sealed record FeedNewSinceDto(int Count, bool Capped)
+{
+    public const int Cap = 99;
+}

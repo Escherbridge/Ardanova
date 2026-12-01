@@ -21,15 +21,45 @@ public sealed class FeedController : ControllerBase
         _feed = feed;
     }
 
-    /// <summary>One page; pass the previous page's nextCursor to continue. scope: home | project:{id} | guild:{id} | tag:{tag}.</summary>
+    /// <summary>
+    /// One page; pass the previous page's nextCursor to continue. scope: home | project:{id} | guild:{id} | tag:{tag}.
+    /// view: all | needs-you | following | mine; kinds: comma-separated subject kinds (unknown ones are ignored).
+    /// Changing scope, view or kinds needs a new cursor (the old one is refused with 400).
+    /// </summary>
     [HttpGet]
     public async Task<IActionResult> Get(
         [FromQuery] string? cursor = null,
         [FromQuery] int? limit = null,
         [FromQuery] string? scope = null,
+        [FromQuery] string? view = null,
+        [FromQuery] string? kinds = null,
         CancellationToken ct = default)
     {
-        var result = await _feed.GetPageAsync(new FeedPageRequest(ViewerId, scope, cursor, limit), ct);
+        var result = await _feed.GetPageAsync(new FeedPageRequest(ViewerId, scope, cursor, limit, view, kinds), ct);
+        return result.Type switch
+        {
+            ResultType.Success => Ok(result.Value),
+            ResultType.NotFound => NotFound(new { error = result.Error }),
+            _ => BadRequest(new { error = result.Error }),
+        };
+    }
+
+    /// <summary>
+    /// How many cards the viewer may read have moved since <c>asOf</c> (capped at 99, with <c>capped</c> set beyond it).
+    /// Same read gate and the same global per-actor rate limit as the feed read; scope, view and kinds mirror the feed on screen.
+    /// </summary>
+    [HttpGet("new-since")]
+    public async Task<IActionResult> NewSince(
+        [FromQuery] DateTimeOffset? asOf = null,
+        [FromQuery] string? scope = null,
+        [FromQuery] string? view = null,
+        [FromQuery] string? kinds = null,
+        CancellationToken ct = default)
+    {
+        if (asOf is not { } since)
+            return BadRequest(new { error = "asOf is required: the ISO 8601 time the feed page was pinned to" });
+
+        var result = await _feed.CountNewSinceAsync(new FeedNewSinceRequest(ViewerId, since.UtcDateTime, scope, view, kinds), ct);
         return result.Type switch
         {
             ResultType.Success => Ok(result.Value),

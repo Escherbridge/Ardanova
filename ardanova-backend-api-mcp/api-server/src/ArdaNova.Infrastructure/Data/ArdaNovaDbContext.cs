@@ -248,6 +248,8 @@ public class ArdaNovaDbContext : DbContext
         modelBuilder.Entity<PayoutRequest>().Property(p => p.reversedAt).HasColumnType("timestamp(3)").HasConversion(utcTimestamp);
         modelBuilder.Entity<PayoutRequest>().Property(p => p.sendStartedAt).HasColumnType("timestamp(3)").HasConversion(utcTimestamp);
         modelBuilder.Entity<Post>().Property(p => p.lastActivityAt).HasColumnType("timestamp(3)").HasConversion(utcTimestamp);
+        // Feed keyset: COALESCE across Post.lastActivityAt (timestamp(3)) and createdAt; see Application/Feed/AGENTS.md S4.
+        modelBuilder.HasDbFunction(typeof(Application.Feed.FeedSql).GetMethod(nameof(Application.Feed.FeedSql.EffectiveAt))!);
         modelBuilder.Entity<FeedActivity>().Property(f => f.occurredAt).HasColumnType("timestamp(3)").HasConversion(utcTimestamp);
         modelBuilder.Entity<FeedActivity>().Property(f => f.createdAt).HasColumnType("timestamp(3)").HasConversion(utcTimestamp);
 

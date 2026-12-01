@@ -92,6 +92,8 @@ public static class DependencyInjection
         // Viewer-aware post reads: the same scoped instance under its own interface.
         services.AddScoped<IPostFieldNotesService>(sp => (IPostFieldNotesService)sp.GetRequiredService<IPostService>());
         // The ranked feed; its read ports (IFeedSourceReader, IFeedReadStore) are registered by AddFeedProjector.
+        // Feed:StateBoost* knobs; invalid values fall back to the defaults (FeedRankingOptions).
+        services.AddSingleton(sp => ArdaNova.Application.Feed.FeedRankingOptions.FromConfiguration(sp.GetRequiredService<IConfiguration>()));
         services.AddScoped<ArdaNova.Application.Feed.IFeedService, ArdaNova.Application.Feed.FeedService>();
         // The one write path of the feed; needs IFeedPublishLock from Infrastructure. Limits come from Feed:PublishPerHour / Feed:BumpCooldown.
         services.AddSingleton(sp => ArdaNova.Application.Feed.FeedPublishOptions.FromConfiguration(
