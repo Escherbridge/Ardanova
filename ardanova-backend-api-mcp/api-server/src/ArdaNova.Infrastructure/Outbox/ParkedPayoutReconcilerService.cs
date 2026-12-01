@@ -165,13 +165,13 @@ public sealed class ParkedPayoutReconcilerService : BackgroundService
         DateTimeOffset now,
         ILogger logger,
         CancellationToken ct,
-        string? runningFingerprint = null)
+        string runningFingerprint)
     {
         var cutoff = now.UtcDateTime - options.MinimumAge;
         // Rows stamped under another key (or unstamped) stay out of the batch so they cannot starve servable ones; the guard still holds and counts them.
         var parked = await payouts.FindAsync(
             row => row.status == PayoutStatus.PROCESSING && row.requestedAt <= cutoff
-                && (runningFingerprint == null || row.valueKeyFingerprint == runningFingerprint), ct);
+                && row.valueKeyFingerprint == runningFingerprint, ct);
 
         var due = parked
             .OrderBy(row => row.requestedAt)

@@ -793,7 +793,7 @@ public sealed class EfReleaseMandateStore(ArdaNovaDbContext context, IOptions<Az
         if (refusal is not null)
         {
             // A refused request changes nothing else, but its event commits.
-            context.ReleaseMandateRearmEvents.Add(NewRearmEvent(allocationId, windowHoldId, actorKnown ? acknowledgedByUserId : null, reason, ids, RefusedOutcome, ReleaseMandateRearm.CodeFor(refusal), at));
+            context.ReleaseMandateRearmEvents.Add(NewRearmEvent(allocationId, windowHoldId, actorKnown ? acknowledgedByUserId : null, reason, ids, RefusedOutcome, ReleaseMandateRearm.CodeFor(refusal), at, actorKnown ? null : acknowledgedByUserId));
             await context.SaveChangesAsync(ct);
             await transaction.CommitAsync(ct);
             return new(false, refusal);
@@ -829,19 +829,23 @@ public sealed class EfReleaseMandateStore(ArdaNovaDbContext context, IOptions<Az
     {
         var actorKnown = !string.IsNullOrWhiteSpace(actorUserId) && await context.Users.AnyAsync(user => user.id == actorUserId, ct);
         context.ReleaseMandateRearmEvents.Add(NewRearmEvent(allocationId, windowHoldId, actorKnown ? actorUserId : null, reason,
-            mandateIds ?? [], RefusedOutcome, ReleaseMandateRearm.CodeFor(refusal), now.UtcDateTime));
+            mandateIds ?? [], RefusedOutcome, ReleaseMandateRearm.CodeFor(refusal), now.UtcDateTime, actorKnown ? null : actorUserId));
         await context.SaveChangesAsync(ct);
     }
 
     // Append-only audit row; ids and reason are clipped to the request bounds so a refused oversized request cannot store unbounded text.
+    // An asserted actor that is no User row (actorUserId is a foreign key) rides in the reason as "[actor:<id>] ": see Implementations/AGENTS.md §Audit event.
     private static ReleaseMandateRearmEvent NewRearmEvent(string allocationId, string? holdId, string? actorUserId, string? reason,
-        IEnumerable<string> mandateIds, string outcome, string? refusalCode, DateTime at)
+        IEnumerable<string> mandateIds, string outcome, string? refusalCode, DateTime at, string? unknownActorId = null)
     {
         static string Clip(string value, int length) => value.Length <= length ? value : value[..length];
+        var storedReason = reason is null ? null : Clip(reason, ReleaseMandateRearm.MaximumReasonLength);
+        if (!string.IsNullOrWhiteSpace(unknownActorId))
+            storedReason = $"[actor:{Clip(unknownActorId.Trim(), 200)}]" + (storedReason is null ? string.Empty : " " + storedReason);
         return new ReleaseMandateRearmEvent
         {
             id = Guid.NewGuid().ToString("N"), tokenAllocationId = allocationId, holdId = holdId is null ? null : Clip(holdId, 200),
-            actorUserId = actorUserId, reason = reason is null ? null : Clip(reason, ReleaseMandateRearm.MaximumReasonLength),
+            actorUserId = actorUserId, reason = storedReason,
             mandateIdsJson = JsonSerializer.Serialize(mandateIds.Take(ReleaseMandateRearm.MaximumMandateIds).Select(id => Clip(id, ReleaseMandateRearm.MaximumMandateIdLength))),
             outcome = outcome, refusalCode = refusalCode, createdAt = at,
         };

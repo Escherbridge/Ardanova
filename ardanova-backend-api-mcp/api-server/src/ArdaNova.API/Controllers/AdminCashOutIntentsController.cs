@@ -45,33 +45,41 @@ public sealed class AdminCashOutIntentsController(
         if (string.IsNullOrWhiteSpace(reason) || reason.Length > MaximumReasonLength)
             return BadRequest(new { error = $"A reason of 1-{MaximumReasonLength} characters is required." });
 
+        var correlationId = CorrelationIdMiddleware.Current(HttpContext);
         if (!switches.CashOut)
         {
+            LogResolution(intentId, null, actorId, "refused-switch-off", reason, correlationId);
             return StatusCode(StatusCodes.Status403Forbidden, MoneyRefusal.ToErrorBody(MoneyRefusal.For(
                 MoneyRefusalCodes.PaymentsNotConfigured, "Cash-out is not switched on, so nothing can be resolved with the node.")));
         }
 
         var intent = await intents.ReadByIdAsync(intentId, ct);
         if (intent is null)
+        {
+            LogResolution(intentId, null, actorId, "refused-not-found", reason, correlationId);
             return NotFound(new { error = "No such cash-out intent." });
-        if (!CashOutIntentStore.IsUnresolved(intent))
-            return Conflict(new { error = "This cash-out intent is already settled.", state = intent.state.ToString() });
+        }
 
-        var correlationId = CorrelationIdMiddleware.Current(HttpContext);
+        if (!CashOutIntentStore.IsUnresolved(intent))
+        {
+            LogResolution(intentId, intent.userId, actorId, "refused-already-settled", reason, correlationId);
+            return Conflict(new { error = "This cash-out intent is already settled.", state = intent.state.ToString() });
+        }
+
         var result = await cashOut.VoidWithdrawalAsync(intent.userId, intent.requestKey, ct);
         if (result.IsSuccess && result.Value is { Outcome: "voided", CashOut: null })
         {
-            LogResolution(intent, actorId, "voided", reason, correlationId);
+            LogResolution(intent.id, intent.userId, actorId, "voided", reason, correlationId);
             return Ok(new { outcome = "voided", intentId });
         }
 
         if (result.IsSuccess && result.Value is { Outcome: "revealed", CashOut: { } revealed })
         {
-            LogResolution(intent, actorId, "revealed", reason, correlationId);
+            LogResolution(intent.id, intent.userId, actorId, "revealed", reason, correlationId);
             return Ok(new { outcome = "revealed", intentId, cashOut = revealed });
         }
 
-        LogResolution(intent, actorId, "unresolved", reason, correlationId);
+        LogResolution(intent.id, intent.userId, actorId, "unresolved", reason, correlationId);
         var refusalCode = result.Code?.Trim().ToUpperInvariant();
         if (refusalCode == UpstreamFailureCodes.ConsentRequired)
             return Conflict(new { error = ConsentWithdrawnMessage, code = "consent_withdrawn" });
@@ -81,10 +89,11 @@ public sealed class AdminCashOutIntentsController(
             result, MoneyRefusalContext.CashOutGeneral, "The node did not answer; the intent is unchanged.")));
     }
 
-    private void LogResolution(ArdaNova.Domain.Models.Entities.CashOutIntent intent, string actorId, string outcome, string reason, string correlationId)
+    // One audit line for every resolve attempt that reaches the intent check, accepted or refused; userId is null when no intent was found.
+    private void LogResolution(string intentId, string? userId, string actorId, string outcome, string reason, string correlationId)
         => logger.LogWarning(
             "Cash-out intent {IntentId} of user {UserId} resolved by admin {AdminActorId}: outcome {Outcome}, reason {Reason}, correlation {CorrelationId}",
-            intent.id, intent.userId, actorId, outcome, reason, correlationId);
+            intentId, userId, actorId, outcome, reason, correlationId);
 }
 
 /// <summary>Why the operator is resolving the intent. The actor is never read from here.</summary>

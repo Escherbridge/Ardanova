@@ -125,6 +125,86 @@ public sealed partial class CashOutIntentFlowTests
         _node.Posts.Should().BeEmpty("the refused admission never reached the node");
     }
 
+    [PostgresFact]
+    public async Task AnAdmissionWhoseRivalOpenRowIsGoneByTheReread_IsRetriedOnceUnderTheLock_NotRethrown()
+    {
+        await using var context = NewContext();
+        var faulting = new FaultingUnitOfWork(new UnitOfWork(context), new FakeUniqueViolation(CashOutIntentStore.OpenIntentIndexName));
+        var store = new CashOutIntentStore(new Repository<CashOutIntent>(context), faulting, new CashOutIntentLock(context), _clock, Microsoft.Extensions.Logging.Abstractions.NullLogger<CashOutIntentStore>.Instance, _policy);
+
+        var admission = await store.AdmitAsync("user-1", AvatarOf("user-1"), "k1", 500, default);
+
+        admission.Kind.Should().Be(CashOutAdmissionKind.Created);
+        Intents("user-1").Select(row => row.requestKey).Should().Equal("k1");
+    }
+
+    [PostgresFact]
+    public async Task AUniqueViolationOnAnotherIndex_IsNotMistakenForTheOpenIntentConflict_AndSurfaces()
+    {
+        await using var context = NewContext();
+        var faulting = new FaultingUnitOfWork(new UnitOfWork(context), new FakeUniqueViolation("CashOutIntent_userId_requestKey_key"));
+        var store = new CashOutIntentStore(new Repository<CashOutIntent>(context), faulting, new CashOutIntentLock(context), _clock, Microsoft.Extensions.Logging.Abstractions.NullLogger<CashOutIntentStore>.Instance, _policy);
+
+        var act = () => store.AdmitAsync("user-1", AvatarOf("user-1"), "k1", 500, default);
+
+        await act.Should().ThrowAsync<DbUpdateException>();
+        Intents("user-1").Should().BeEmpty();
+    }
+
+    /// <summary>What Npgsql's PostgresException exposes: SQLSTATE 23505 and the violated constraint or index name.</summary>
+    private sealed class FakeUniqueViolation(string constraintName) : System.Data.Common.DbException("duplicate key value violates unique constraint")
+    {
+        public override string SqlState => "23505";
+        public string ConstraintName { get; } = constraintName;
+    }
+
+    /// <summary>The real unit of work, except the first save fails with the given database fault (the process edge).</summary>
+    private sealed class FaultingUnitOfWork(IUnitOfWork inner, System.Data.Common.DbException fault) : IUnitOfWork
+    {
+        private bool _failed;
+        public Task<int> SaveChangesAsync(CancellationToken cancellationToken = default)
+        {
+            if (_failed)
+                return inner.SaveChangesAsync(cancellationToken);
+            _failed = true;
+            throw new DbUpdateException("save failed", fault);
+        }
+
+        public Task BeginTransactionAsync(CancellationToken cancellationToken = default) => inner.BeginTransactionAsync(cancellationToken);
+        public Task CommitTransactionAsync(CancellationToken cancellationToken = default) => inner.CommitTransactionAsync(cancellationToken);
+        public Task RollbackTransactionAsync(CancellationToken cancellationToken = default) => inner.RollbackTransactionAsync(cancellationToken);
+        public void ClearTrackedChanges() => inner.ClearTrackedChanges();
+        public void MarkPersisted(object entity, params string[] writtenProperties) => inner.MarkPersisted(entity, writtenProperties);
+        public void Dispose() => inner.Dispose();
+    }
+
+    [PostgresFact]
+    public async Task EveryResolveAttempt_RefusedOrAccepted_LeavesOneAuditLineWithIntentMemberAdminOutcomeReasonAndCorrelation()
+    {
+        _node.Script.Enqueue(Behaviour.Unavailable503);
+        await Controller("user-1", On).Withdraw(new WithdrawRequestDto { RequestKey = "k1", AmountMinorUnits = 500 }, default);
+        var stuck = Intents("user-1").Single().id;
+        await Controller("user-2", On).Withdraw(new WithdrawRequestDto { RequestKey = "k9", AmountMinorUnits = 500 }, default);
+        var settled = Intents("user-2").Single().id;
+        _node.Rows.Single(row => row.Key == "k9").Status = "Paid";
+        await Controller("user-2", On).GetWithdrawals(default);
+
+        await EnsureAdminHostAsync(On);
+        _node.VoidForbidden = true;
+        await AdminSendAsync(HttpMethod.Post, ResolveRoute(stuck), Admin, AdminRole, true, """{"reason":"node-refused-case"}""", "corr-node");
+        await AdminSendAsync(HttpMethod.Post, ResolveRoute(settled), Admin, AdminRole, true, """{"reason":"settled-case"}""", "corr-settled");
+        await AdminSendAsync(HttpMethod.Post, ResolveRoute("no-such-intent"), Admin, AdminRole, true, """{"reason":"missing-case"}""", "corr-missing");
+        await StopAdminHostAsync();
+        await EnsureAdminHostAsync(On with { CashOut = false });
+        await AdminSendAsync(HttpMethod.Post, ResolveRoute(stuck), Admin, AdminRole, true, """{"reason":"off-case"}""", "corr-off");
+
+        string Line(string reason) => _logs.Lines.Single(entry => entry.Contains("resolved by admin", StringComparison.Ordinal) && entry.Contains(reason, StringComparison.Ordinal));
+        Line("node-refused-case").Should().Contain(stuck).And.Contain("user-1").And.Contain(Admin).And.Contain("unresolved").And.Contain("corr-node");
+        Line("settled-case").Should().Contain(settled).And.Contain("user-2").And.Contain(Admin).And.Contain("refused-already-settled").And.Contain("corr-settled");
+        Line("missing-case").Should().Contain("no-such-intent").And.Contain(Admin).And.Contain("refused-not-found").And.Contain("corr-missing");
+        Line("off-case").Should().Contain(stuck).And.Contain(Admin).And.Contain("refused-switch-off").And.Contain("corr-off");
+    }
+
     private async Task WaitForAnInsertBlockedOnALockAsync()
     {
         await using var probe = await _source!.OpenConnectionAsync();

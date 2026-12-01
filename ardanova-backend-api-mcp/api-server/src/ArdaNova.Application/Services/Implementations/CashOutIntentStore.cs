@@ -102,7 +102,11 @@ public sealed class CashOutIntentStore(
     /// <summary>True when the failure is a unique violation (23505) on the open-intent index; belt and braces behind the member lock.</summary>
     public static bool IsOpenIntentConflict(DbUpdateException failure)
         => failure.InnerException is DbException { SqlState: "23505" } inner
-            && inner.Message.Contains(OpenIntentIndexName, StringComparison.Ordinal);
+            && string.Equals(ConstraintNameOf(inner), OpenIntentIndexName, StringComparison.Ordinal);
+
+    // Provider-reported constraint/index name read by property so the Application layer needs no Npgsql reference (Npgsql's PostgresException.ConstraintName).
+    private static string? ConstraintNameOf(DbException failure)
+        => failure.GetType().GetProperty("ConstraintName")?.GetValue(failure) as string;
 
     public CashOutIntentPolicy Policy { get; } = policy ?? CashOutIntentPolicy.Default;
 
@@ -127,6 +131,12 @@ public sealed class CashOutIntentStore(
     /// <summary>Writes the intent (state PENDING) before any node call, or returns what already stands in its way.</summary>
     public async Task<CashOutAdmission> AdmitAsync(
         string userId, Guid avatarId, string requestKey, long amountMinorUnits, CancellationToken ct)
+        => await AdmitOnceAsync(userId, avatarId, requestKey, amountMinorUnits, retryIfRivalGone: true, ct)
+            ?? throw new InvalidOperationException("Cash-out admission retry returned no result.");
+
+    // Null only when the competing open row vanished before the re-read: the caller admits once more under the lock.
+    private async Task<CashOutAdmission?> AdmitOnceAsync(
+        string userId, Guid avatarId, string requestKey, long amountMinorUnits, bool retryIfRivalGone, CancellationToken ct)
     {
         await unitOfWork.BeginTransactionAsync(ct);
         try
@@ -174,7 +184,12 @@ public sealed class CashOutIntentStore(
             unitOfWork.ClearTrackedChanges();
             var open = await intents.FindOneAsync(UnresolvedFor(userId), ct);
             if (open is null)
+            {
+                if (retryIfRivalGone)
+                    return await AdmitOnceAsync(userId, avatarId, requestKey, amountMinorUnits, retryIfRivalGone: false, ct);
                 throw;
+            }
+
             logger.LogWarning("Cash-out admission for user {UserId} hit the open-intent index; answered as already in progress.", userId);
             return new(CashOutAdmissionKind.AnotherOpen, open);
         }
@@ -300,9 +315,9 @@ public sealed class CashOutIntentStore(
 
     /// <summary>Intents held for review (open ones past a bound, and reopens beside another open intent), oldest first, capped.</summary>
     public async Task<IReadOnlyList<CashOutIntent>> ListNeedingReviewAsync(CancellationToken ct, int limit = ReviewReadLimit)
-        => (await intents.FindAsync(row => row.failureCode == CashOutIntentCodes.NeedsReview
-                && (row.state == CashOutIntentState.PENDING || row.state == CashOutIntentState.SUBMITTED || row.state == CashOutIntentState.FAILED), ct))
-            .OrderBy(row => row.createdAt).Take(limit).ToList();
+        => await intents.Query().Where(row => row.failureCode == CashOutIntentCodes.NeedsReview
+                && (row.state == CashOutIntentState.PENDING || row.state == CashOutIntentState.SUBMITTED || row.state == CashOutIntentState.FAILED))
+            .OrderBy(row => row.createdAt).Take(limit).ToListAsync(ct);
 
     public TimeSpan AgeOf(CashOutIntent intent) => clock.GetUtcNow().UtcDateTime - intent.createdAt;
 
