@@ -213,7 +213,7 @@ public sealed class FeedService : IFeedService
                     SubjectId = post.subjectId,
                 })
                 .ToListAsync(ct);
-            var (_, _, live) = await ServableAsync(rows, ct);
+            var (_, _, live, _) = await ServableAsync(rows, ct);
             servable = (await ReadableObjectsAsync(context, live, ct)).Count;
         }
 
@@ -558,7 +558,7 @@ public sealed class FeedService : IFeedService
                 .ToListAsync(ct))
             .ToDictionary(row => row.Id, StringComparer.Ordinal);
 
-        var (sources, helpTasks, live) = await ServableAsync(rows.Values, ct);
+        var (sources, helpTasks, live, subjects) = await ServableAsync(rows.Values, ct);
         if (live.Count == 0)
             return cards;
         var liveIds = live.Select(row => row.Id).ToHashSet(StringComparer.Ordinal);
@@ -574,13 +574,29 @@ public sealed class FeedService : IFeedService
         var sectorLabels = context.SectorLabels;
         var objectReadable = await ReadableObjectsAsync(context, live, ct);
         var activity = await ActivityAsync(objectReadable, ct);
+        var askedTasks = await AskedTasksAsync(live, objectReadable, activity, ct);
 
         foreach (var placement in placements)
         {
             if (!rows.TryGetValue(placement.Card.Candidate.PostId, out var row) || !liveIds.Contains(row.Id))
                 continue;
+            // A help request is an activity on the TASK card; a legacy HELP_WANTED post still carries its own task.
+            var asked = askedTasks.GetValueOrDefault(row.Id);
             var card = ToCard(
-                row, SourceOf(row, sources), HelpTaskOf(row, helpTasks), placement, names, threadReplies, sectorLabels, context.Viewer);
+                row, SourceOf(row, sources), HelpTaskOf(row, helpTasks) ?? asked?.Task, placement, names, threadReplies, sectorLabels,
+                context.Viewer, asked?.AskerId);
+            if (IsSubjectOnly(row) && row.SubjectId is { } subjectId && subjects.GetValueOrDefault((row.SubjectKind!.Value, subjectId)) is MemberSource member)
+            {
+                // Public profile fields only, from the re-read account: display name, avatar (the author), headline.
+                var headline = FeedProjectionRules.HeadlineOf(member.Bio);
+                card = card with
+                {
+                    Title = member.Name?.Trim(),
+                    Body = headline ?? card.Body,
+                    BodyIsUserWritten = headline is not null,
+                };
+            }
+
             var readable = objectReadable.Contains(row.Id);
             card = card with
             {
@@ -699,16 +715,93 @@ public sealed class FeedService : IFeedService
     /// own project. Fail closed with no exception: a source that cannot be re-read (error, missing row) drops its card for
     /// this request. Shared by hydration and the new-since count, so the pill never counts what a page would not serve.
     /// </summary>
-    private async Task<(Dictionary<FeedSourceKey, FeedSource> Sources, IReadOnlyDictionary<string, FeedHelpTask> HelpTasks, List<HydrationRow> Live)>
+    private async Task<(Dictionary<FeedSourceKey, FeedSource> Sources, IReadOnlyDictionary<string, FeedHelpTask> HelpTasks, List<HydrationRow> Live, Dictionary<(FeedSubjectKind Kind, string Id), FeedSubjectSource> Subjects)>
         ServableAsync(IReadOnlyCollection<HydrationRow> rows, CancellationToken ct)
     {
         var (sources, _) = await CurrentSourcesAsync(rows, ct);
+        var subjects = await CurrentSubjectsAsync(rows, ct);
         var helpTasks = await HelpTasksAsync(rows, ct);
         var live = rows
-            .Where(row => StillEarnsItsCard(row, SourceOf(row, sources)))
+            .Where(row => IsSubjectOnly(row) ? StillEarnsItsSubjectCard(row, subjects) : StillEarnsItsCard(row, SourceOf(row, sources)))
             .Where(row => row.Type != PostType.HELP_WANTED || HelpTaskOf(row, helpTasks) is not null)
             .ToList();
-        return (sources, helpTasks, live);
+        return (sources, helpTasks, live, subjects);
+    }
+
+    /// <summary>MEMBER, PROPOSAL and PRODUCT cards have no source type: they are found, and re-read, by subject alone.</summary>
+    private static bool IsSubjectOnly(HydrationRow row)
+        => row.SourceType is null && row.SubjectKind is FeedSubjectKind.MEMBER or FeedSubjectKind.PROPOSAL or FeedSubjectKind.PRODUCT;
+
+    /// <summary>The current subject rows of the page's subject-only cards; an unreadable kind is absent, so its cards are dropped.</summary>
+    private async Task<Dictionary<(FeedSubjectKind Kind, string Id), FeedSubjectSource>> CurrentSubjectsAsync(
+        IEnumerable<HydrationRow> rows,
+        CancellationToken ct)
+    {
+        var current = new Dictionary<(FeedSubjectKind Kind, string Id), FeedSubjectSource>();
+        foreach (var kind in rows.Where(row => IsSubjectOnly(row) && row.SubjectId is not null).GroupBy(row => row.SubjectKind!.Value))
+        {
+            try
+            {
+                foreach (var source in await _sources.ReadSubjectsByIdsAsync(kind.Key, kind.Select(row => row.SubjectId!).Distinct().ToList(), ct))
+                    current[(kind.Key, source.Id)] = source;
+            }
+            catch (Exception failure) when (!ct.IsCancellationRequested)
+            {
+                _logger.LogWarning(failure, "Feed: reading {SubjectKind} subjects for hydration failed; their cards were left out.", kind.Key);
+            }
+        }
+
+        return current;
+    }
+
+    /// <summary>A subject-only card stays while its subject still exists, still earns the same audience and points at the same rows.</summary>
+    private static bool StillEarnsItsSubjectCard(HydrationRow row, IReadOnlyDictionary<(FeedSubjectKind Kind, string Id), FeedSubjectSource> subjects)
+        => row.SubjectId is { } id
+           && subjects.TryGetValue((row.SubjectKind!.Value, id), out var source)
+           && FeedProjectionRules.Retain(source) == row.Visibility
+           && FeedProjectionRules.TargetsOf(source) == new FeedEnvelopeTargets(row.ProjectId, row.GuildId, row.OpportunityId, row.EventId);
+
+    private sealed record AskedTask(FeedHelpTask Task, string? AskerId);
+
+    /// <summary>
+    /// The tasks of TASK cards that carry a HELP_REQUESTED activity (the viewer may read the object), with who asked. The task
+    /// must sit on the card's own project, as for a legacy ask, so its assignee reaches only who may see that project.
+    /// </summary>
+    private async Task<IReadOnlyDictionary<string, AskedTask>> AskedTasksAsync(
+        IReadOnlyList<HydrationRow> live,
+        IReadOnlySet<string> objectReadable,
+        IReadOnlyDictionary<string, FeedPostActivity> activity,
+        CancellationToken ct)
+    {
+        var asking = live
+            .Where(row => row.Type != PostType.HELP_WANTED && row.SubjectKind == FeedSubjectKind.TASK && row.SubjectId is not null
+                          && objectReadable.Contains(row.Id) && activity.GetValueOrDefault(row.Id)?.HelpRequest is not null)
+            .ToList();
+        var result = new Dictionary<string, AskedTask>(StringComparer.Ordinal);
+        if (asking.Count == 0)
+            return result;
+
+        var tasks = await ReadTasksAsync(asking.Select(row => row.SubjectId!).Distinct(StringComparer.Ordinal).ToList(), ct);
+        foreach (var row in asking)
+        {
+            if (tasks.TryGetValue(row.SubjectId!, out var task) && task.ProjectId == row.ProjectId)
+                result[row.Id] = new AskedTask(task, activity[row.Id].HelpRequest!.ActorId);
+        }
+
+        return result;
+    }
+
+    private async Task<IReadOnlyDictionary<string, FeedHelpTask>> ReadTasksAsync(IReadOnlyCollection<string> taskIds, CancellationToken ct)
+    {
+        try
+        {
+            return await _reads.ReadHelpTasksAsync(taskIds, ct);
+        }
+        catch (Exception failure) when (!ct.IsCancellationRequested)
+        {
+            _logger.LogWarning(failure, "Feed: reading tasks for help requests failed; those cards were drawn without them.");
+            return new Dictionary<string, FeedHelpTask>();
+        }
     }
 
     /// <summary>The tasks this page's HELP_WANTED rows ask for, by task id; a failed read leaves those cards out.</summary>
@@ -816,7 +909,8 @@ public sealed class FeedService : IFeedService
         FeedNames names,
         IReadOnlyDictionary<string, int> threadReplies,
         IReadOnlyDictionary<string, string> sectorLabels,
-        FeedViewer viewer)
+        FeedViewer viewer,
+        string? askerId = null)
     {
         // A person's post IS their words; an envelope shows its source's live words when a person wrote them.
         var (body, userWritten) = row.SourceType is null ? (row.Content, true)
@@ -852,7 +946,7 @@ public sealed class FeedService : IFeedService
             row.Type == PostType.FUNDING_PROGRESS ? FundingOf(row.Metadata) : null,
             row.Type == PostType.DISCUSSION ? ThreadOf(row.Metadata) : null,
             new FeedCountersDto(row.Likes, replies, row.Shares),
-            RelationOf(viewer, row.AuthorId, row.ProjectId, row.GuildId, task),
+            RelationOf(viewer, askerId ?? row.AuthorId, row.ProjectId, row.GuildId, task),
             placement.Card.IsDiscovery,
             placement.Card.Reasons
                 .Select(reason => new FeedReasonDto(

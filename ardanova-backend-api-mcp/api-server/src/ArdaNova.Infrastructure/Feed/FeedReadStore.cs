@@ -162,12 +162,34 @@ public sealed class FeedReadStore : IFeedReadStore
             })
             .ToListAsync(ct);
 
+        var helpRequests = await _context.Posts.AsNoTracking()
+            .Where(post => ids.Contains(post.id))
+            .Select(post => new
+            {
+                post.id,
+                Row = _context.FeedActivities
+                    .Where(activity => activity.postId == post.id && activity.kind == FeedActivityKinds.HelpRequested)
+                    .OrderByDescending(activity => activity.occurredAt).ThenByDescending(activity => activity.id)
+                    .Select(activity => new ActivityShape
+                    {
+                        Kind = activity.kind,
+                        State = activity.state,
+                        ActorId = activity.actorId,
+                        ActorName = activity.Actor != null ? activity.Actor.name : null,
+                        OccurredAt = activity.occurredAt,
+                    })
+                    .FirstOrDefault(),
+            })
+            .ToListAsync(ct);
+
         var transitionById = transitions.ToDictionary(row => row.id, row => row.Row, StringComparer.Ordinal);
+        var helpById = helpRequests.ToDictionary(row => row.id, row => row.Row, StringComparer.Ordinal);
         return latest.ToDictionary(
             row => row.id,
             row => new FeedPostActivity(
                 row.Rows.Select(shape => shape.ToRow()).ToList(),
-                transitionById.GetValueOrDefault(row.id)?.ToRow()),
+                transitionById.GetValueOrDefault(row.id)?.ToRow(),
+                helpById.GetValueOrDefault(row.id)?.ToRow()),
             StringComparer.Ordinal);
     }
 

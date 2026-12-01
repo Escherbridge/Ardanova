@@ -433,16 +433,16 @@ subject lock is what keeps the projector, the publish lane, the backfill and a s
 
 ### States and what moves them
 
-| kind | own state (`activityState`) | events folded onto the card (`FeedActivity.kind`) |
-| --- | --- | --- |
-| PROJECT | `PUBLISHED` (fixed) | `MILESTONE` (`MILESTONE_COMPLETED`), `FUNDING` (`FUNDING_25/50/75/100`, highest mark only), `MEMBER_JOINED` (every member but the founder) |
-| GUILD | `FOUNDED` (fixed) | `MEMBER_JOINED` (not the owner), `PROJECT_ADDED` (a published project with `assignedGuildId`) |
-| TASK | `OPEN`, `CLAIMED` (assignee or IN_PROGRESS), `IN_REVIEW`, `COMPLETED`, `REOPENED` (COMPLETED to OPEN, once; it then counts as open) | `HELP_REQUESTED` (no state change) |
-| OPPORTUNITY | `OPEN` (OPEN/IN_REVIEW), `FILLED`, `CLOSED` (CLOSED/CANCELLED); DRAFT has no card | - |
-| EVENT | `SCHEDULED`, `LIVE`, `ENDED`; DRAFT, CANCELLED, INVITE_ONLY retract | - |
-| PROPOSAL | `OPENED` (ACTIVE), `PASSED`, `REJECTED`, `EXECUTED`, `EXPIRED`; DRAFT/CANCELLED have no card | - |
-| PRODUCT | `LISTED`, `UNLISTED` | `UPDATED` (an edit after the first minute; no state change) |
-| MEMBER | `JOINED` | - |
+| kind        | own state (`activityState`)                                                                                                         | events folded onto the card (`FeedActivity.kind`)                                                                                          |
+| ----------- | ----------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------ |
+| PROJECT     | `PUBLISHED` (fixed)                                                                                                                 | `MILESTONE` (`MILESTONE_COMPLETED`), `FUNDING` (`FUNDING_25/50/75/100`, highest mark only), `MEMBER_JOINED` (every member but the founder) |
+| GUILD       | `FOUNDED` (fixed)                                                                                                                   | `MEMBER_JOINED` (not the owner), `PROJECT_ADDED` (a published project with `assignedGuildId`)                                              |
+| TASK        | `OPEN`, `CLAIMED` (assignee or IN_PROGRESS), `IN_REVIEW`, `COMPLETED`, `REOPENED` (COMPLETED to OPEN, once; it then counts as open) | `HELP_REQUESTED` (no state change)                                                                                                         |
+| OPPORTUNITY | `OPEN` (OPEN/IN_REVIEW), `FILLED`, `CLOSED` (CLOSED/CANCELLED); DRAFT has no card                                                   | -                                                                                                                                          |
+| EVENT       | `SCHEDULED`, `LIVE`, `ENDED`; DRAFT, CANCELLED, INVITE_ONLY retract                                                                 | -                                                                                                                                          |
+| PROPOSAL    | `OPENED` (ACTIVE), `PASSED`, `REJECTED`, `EXECUTED`, `EXPIRED`; DRAFT/CANCELLED have no card                                        | -                                                                                                                                          |
+| PRODUCT     | `LISTED`, `UNLISTED`                                                                                                                | `UPDATED` (an edit after the first minute; no state change)                                                                                |
+| MEMBER      | `JOINED`                                                                                                                            | -                                                                                                                                          |
 
 `TASK` cards keep `PostType.TASK_COMPLETED` (no enum value may be added): read `subjectKind` and `activityState`, never the
 type, to know what a task card says. A project's and a guild's own state never moves, so the cycle does not compare it
@@ -633,6 +633,23 @@ only those that pass the serving checks (`ServableAsync`: source re-read, audien
 and is fingerprinted as served, as before. (4) "A cursor can only skip, never reveal" still holds under the new keyset: the
 cursor carries only keys and fingerprints of rows the viewer's own gate returned, every page re-applies the gate, and a forged
 key just selects a range of what the viewer may already read; the bumped-card skips are the third accepted skip above.
+
+**After the projector's subject folding (S2).**
+
+- **Task cards.** A task has one card from creation and keeps `PostType.TASK_COMPLETED`, so nothing on the read side infers
+  "completed" from the post type: it reads `subjectKind` and `activityState` (the client's `lib/feed/registry.ts` still maps by
+  post type and belongs to the card lane to move onto `subject`/`state`).
+- **Help requests.** A TASK card with a `HELP_REQUESTED` activity is asking for help: `AskedTasksAsync` reads the task
+  (`IFeedReadStore.ReadHelpTasksAsync`), requires it on the card's own project and the object readable, and fills `task` and
+  `viewer.canClaim` (the same `TaskClaimRule`; the asker is the activity's actor, never offered their own ask). A legacy
+  HELP_WANTED post still renders through its own `taskId` until the backfill retracts it. `HELP_REQUESTED` and `UPDATED` carry
+  no state transition (`FeedActivityRules`), so they never raise a card.
+- **MEMBER / PROPOSAL / PRODUCT** cards have no `sourceType`: `ServableAsync` re-reads them with
+  `IFeedSourceReader.ReadSubjectsByIdsAsync` and serves only if the subject exists, `Retain(subject)` equals the stored audience
+  and `TargetsOf(subject)` equals the stored targets; an unreadable kind or missing subject drops the card. A MEMBER card is drawn
+  from the re-read account: display name, avatar (the author) and headline (first line of the bio), never the email or other
+  profile fields. The anonymous exclusion of MEMBER lives in `PostVisibilityPolicy`, so every read, new-since, view and hydration
+  inherits it. Proof: `AMemberCard_...`, `AProposalOrProductCard_...` (a draft project's cards never reach a stranger).
 
 **Deferred.** (1) The viewer's own bump counts in new-since (cheap fix: exclude cards whose newest `FeedActivity.actorId` is the
 viewer, once the projector always writes it). (2) `needs-you` has no per-kind "actionable" table beyond tasks; opportunity

@@ -95,13 +95,14 @@ public sealed record FeedActivityRow(string Kind, string? State, string? ActorId
 
 /// <param name="Latest">Newest first, at most three.</param>
 /// <param name="LatestTransition">The newest row that carries a state (a significant transition), if any.</param>
-public sealed record FeedPostActivity(IReadOnlyList<FeedActivityRow> Latest, FeedActivityRow? LatestTransition);
+/// <param name="HelpRequest">The newest HELP_REQUESTED activity: the task is asking for help (and who asked).</param>
+public sealed record FeedPostActivity(IReadOnlyList<FeedActivityRow> Latest, FeedActivityRow? LatestTransition, FeedActivityRow? HelpRequest = null);
 
 /// <summary>Which FeedActivity rows are state transitions (and so lift a card); one definition for SQL and memory.</summary>
 public static class FeedActivityRules
 {
-    /// <summary>Activity kinds that never count as a transition even if a writer gave them a state.</summary>
-    private static readonly string[] Plain = ["SHARED", "COMMENT", "REPLY", "NOTE"];
+    /// <summary>Activity kinds that never count as a transition even if a writer gave them a state (a share, a help request, an edit).</summary>
+    private static readonly string[] Plain = ["SHARED", "COMMENT", "REPLY", "NOTE", "HELP_REQUESTED", "UPDATED"];
 
     /// <summary>A transition carries a state and is not plain activity.</summary>
     public static System.Linq.Expressions.Expression<Func<ArdaNova.Domain.Models.Entities.FeedActivity, bool>> IsTransition { get; }

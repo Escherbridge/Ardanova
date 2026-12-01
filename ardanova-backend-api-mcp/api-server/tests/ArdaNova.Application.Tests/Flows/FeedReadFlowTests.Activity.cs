@@ -306,6 +306,93 @@ public sealed partial class FeedReadFlowTests
             .Should().Be(0, "the pill counts only what a page would serve");
     }
 
+    [PostgresFact]
+    public async Task AMemberCard_IsHiddenFromTheSignedOut_ShowsOnlyNameAvatarAndHeadline_AndGoesWhenTheAccountStopsEarningIt()
+    {
+        var joined = DateTime.UtcNow.AddHours(-1);
+        await using (var context = NewContext())
+        {
+            context.Users.Add(new User
+            {
+                id = "user-newbie", email = "newbie.private@example.test", name = "newbie", image = "https://img.example.test/n.png",
+                bio = "Welder and tinkerer.\nCall me on 555-0100 after six.", phone = "555-0100", emailVerified = joined,
+                createdAt = joined, updatedAt = joined,
+            });
+            await context.SaveChangesAsync();
+        }
+
+        var card = await SeedCardAsync("member-card", "user-newbie", null, joined, FeedSubjectKind.MEMBER, "user-newbie", type: PostType.MEMBER_JOINED);
+        var since = joined.AddHours(-1);
+
+        var seen = (await PageAsync(Sol)).Items.Single(item => item.Id == card);
+        seen.Title.Should().Be("newbie");
+        seen.Body.Should().Be("Welder and tinkerer.", "the first line of the bio is the headline, the rest is private");
+        seen.Author.Should().Be(new FeedPersonDto("user-newbie", "newbie", "https://img.example.test/n.png"));
+        System.Text.Json.JsonSerializer.Serialize(seen).Should().NotContain("555").And.NotContain("private@");
+
+        (await PageAsync(null!)).Items.Select(item => item.Id).Should().NotContain(card, "a signed-out reader never sees a member card");
+        Succeeded(await Feed().CountNewSinceAsync(new FeedNewSinceRequest(null, since))).Count.Should().Be(0);
+        Succeeded(await Feed().CountNewSinceAsync(new FeedNewSinceRequest(Sol, since))).Count.Should().Be(1);
+        (await ViewAsync(null, kinds: "MEMBER")).Should().BeEmpty();
+
+        await using (var context = NewContext())
+            await context.Database.ExecuteSqlRawAsync("UPDATE \"User\" SET \"emailVerified\" = NULL WHERE id = 'user-newbie'");
+        (await WalkAsync(Sol)).Should().NotContain(card, "an account that no longer earns the card is not served, retracted or not");
+        Succeeded(await Feed().CountNewSinceAsync(new FeedNewSinceRequest(Sol, since))).Count.Should().Be(0);
+    }
+
+    [PostgresFact]
+    public async Task AProposalOrProductCard_OfAnUnpublishedProject_NeverReachesAStranger_ButDoesOfAPublishedOne()
+    {
+        var at = DateTime.UtcNow.AddHours(-2);
+        var since = at.AddHours(-1);
+        var served = new List<string>();
+        var hidden = new List<string>();
+        foreach (var (projectId, bucket) in new[] { (BarnId, served), (DraftId, hidden) })
+        {
+            await using (var context = NewContext())
+            {
+                context.Products.Add(new Product { id = $"product-{projectId}", projectId = projectId, userId = Fern, name = "Oak table", price = 120m, isActive = true, createdAt = at, updatedAt = at });
+                context.Proposals.Add(new Proposal
+                {
+                    id = $"proposal-{projectId}", projectId = projectId, creatorId = Fern, type = ProposalType.GOVERNANCE, title = "Adopt a roof plan",
+                    description = "Details.", options = "[]", quorum = 1, threshold = 51, status = ProposalStatus.ACTIVE, createdAt = at, updatedAt = at,
+                });
+                await context.SaveChangesAsync();
+            }
+
+            bucket.Add(await SeedCardAsync($"card-product-{projectId}", Fern, projectId, at, FeedSubjectKind.PRODUCT, $"product-{projectId}", type: PostType.SHOP_ITEM));
+            bucket.Add(await SeedCardAsync($"card-proposal-{projectId}", Fern, projectId, at, FeedSubjectKind.PROPOSAL, $"proposal-{projectId}", type: PostType.PROPOSAL));
+        }
+
+        (await WalkAsync(Sol)).Should().Contain(served, "the control: the published project's cards are served").And.NotContain(hidden);
+        (await WalkAsync(Ada)).Should().NotContain(hidden);
+        (await PageAsync(null!)).Items.Select(item => item.Id).Should().Contain(served).And.NotContain(hidden);
+        Succeeded(await Feed().CountNewSinceAsync(new FeedNewSinceRequest(Sol, since))).Count.Should().Be(served.Count);
+        (await WalkAsync(Tam)).Should().Contain(hidden, "the draft's own team reads them");
+    }
+
+    [PostgresFact]
+    public async Task ATaskCard_AsksForHelpThroughItsActivity_NotItsPostType_AndOnlyAnotherTeammateMayPickItUp()
+    {
+        var at = DateTime.UtcNow.AddHours(-2);
+        var task = await SeedTaskAsync(BarnId, "Frame the east wall");
+        var plain = await SeedTaskAsync(BarnId, "Order the nails");
+        var asking = await SeedCardAsync("card-task-asking", Fern, BarnId, at, FeedSubjectKind.TASK, task, at, "OPEN", type: PostType.TASK_COMPLETED);
+        await AddActivityAsync(asking, "HELP_REQUESTED", null, Fern, at);
+        await SeedCardAsync("card-task-plain", Fern, BarnId, at.AddMinutes(-5), FeedSubjectKind.TASK, plain, at.AddMinutes(-5), "OPEN", type: PostType.TASK_COMPLETED);
+
+        var teammate = (await PageAsync(Bo)).Items.Single(item => item.Id == asking);
+        teammate.Task.Should().Be(new FeedTaskDto(task, "OPEN", AssigneeName: null, Paid: false));
+        teammate.Viewer.CanClaim.Should().BeTrue();
+        (await PageAsync(Bo)).Items.Single(item => item.Id == "card-task-plain").Task.Should().BeNull("no request, no ask");
+
+        (await PageAsync(Fern)).Items.Single(item => item.Id == asking).Viewer.CanClaim.Should().BeFalse("the asker is not offered their own ask");
+        var outsider = (await PageAsync(Ada)).Items.Single(item => item.Id == asking);
+        outsider.Task!.State.Should().Be("OPEN");
+        outsider.Viewer.CanClaim.Should().BeFalse("Ada is not on the barn's team");
+    }
+
     /// <summary>lastActivityAt is timestamp(3) and rounds; a createdAt it must tie with has to be a whole millisecond too.</summary>
     private static DateTime WholeMilliseconds(DateTime value)
         => new(value.Ticks - value.Ticks % TimeSpan.TicksPerMillisecond, DateTimeKind.Utc);
@@ -329,6 +416,12 @@ public sealed partial class FeedReadFlowTests
             => throw new InvalidOperationException("sources are down");
 
         public Task<IReadOnlyList<FeedSource>> ReadByIdsAsync(FeedSourceType kind, IReadOnlyCollection<string> rowIds, CancellationToken ct = default)
+            => throw new InvalidOperationException("sources are down");
+
+        public Task<IReadOnlyList<FeedSubjectSource>> ReadSubjectsChangedSinceAsync(FeedSubjectKind kind, DateTime? since, CancellationToken ct = default)
+            => throw new InvalidOperationException("sources are down");
+
+        public Task<IReadOnlyList<FeedSubjectSource>> ReadSubjectsByIdsAsync(FeedSubjectKind kind, IReadOnlyCollection<string> ids, CancellationToken ct = default)
             => throw new InvalidOperationException("sources are down");
     }
 
@@ -380,7 +473,8 @@ public sealed partial class FeedReadFlowTests
         string? subjectId = null,
         DateTime? lastActivityAt = null,
         string? activityState = null,
-        int activityCount = 0)
+        int activityCount = 0,
+        PostType type = PostType.POST)
     {
         await using var context = NewContext();
         if (!await context.Users.AnyAsync(user => user.id == authorId))
@@ -394,7 +488,7 @@ public sealed partial class FeedReadFlowTests
             id = id,
             authorId = authorId,
             projectId = projectId,
-            type = PostType.POST,
+            type = type,
             visibility = PostVisibility.PUBLIC,
             content = $"Card {id}.",
             createdAt = createdAt,
