@@ -238,8 +238,9 @@ public sealed class MoneyRecordsMigrationFlowTests : IAsyncLifetime
     public async Task OverAPopulatedPreviousSchema_ExistingRowsAreUntouchedAndNewColumnsAreNull()
     {
         var directories = MigrationDirectories();
-        directories.Last().Name.Should().Be(MoneyRecordsMigration, "this test rehearses the newest migration");
-        await ApplyMigrationsAsync(directories.SkipLast(1));
+        var underTest = directories.FindIndex(d => d.Name == MoneyRecordsMigration);
+        underTest.Should().BeGreaterThanOrEqualTo(0, "the migration under test must exist");
+        await ApplyMigrationsAsync(directories.Take(underTest));
         await SqlAsync($$"""
             INSERT INTO "User"(id, email, "updatedAt") VALUES ('{{UserId}}', 'money@example.test', now());
             INSERT INTO "PayoutRequest"(id, "userId", "sourceTokenAmount", "holderClass", "gateStatusAtRequest", status)
@@ -257,7 +258,7 @@ public sealed class MoneyRecordsMigrationFlowTests : IAsyncLifetime
             SELECT string_agg(id || ':' || status || ':' || coalesce("requestKey", '-'), ',' ORDER BY id) FROM "PayoutRequest"
             """);
 
-        await ApplyMigrationsAsync(directories.TakeLast(1));
+        await ApplyMigrationsAsync(directories.Skip(underTest).Take(1));
 
         (await ScalarAsync("""
             SELECT string_agg(id || ':' || status || ':' || coalesce("requestKey", '-'), ',' ORDER BY id) FROM "PayoutRequest"
@@ -296,7 +297,7 @@ public sealed class MoneyRecordsMigrationFlowTests : IAsyncLifetime
         }
     }
 
-    private static IReadOnlyList<DirectoryInfo> MigrationDirectories()
+    private static List<DirectoryInfo> MigrationDirectories()
     {
         for (var directory = new DirectoryInfo(AppContext.BaseDirectory); directory is not null; directory = directory.Parent)
         {

@@ -57,18 +57,25 @@ transaction), then mark it rolled back and redeploy, for example:
 Applying a migration by hand? Use `psql -1 -f <file>` so it runs as one transaction like Prisma
 runs it: without `-1`, `SET LOCAL lock_timeout` only warns and has no effect.
 
-## Raw-SQL-only objects
+## Owed
 
-Prisma has no model for a partial index, so `schema.prisma` and the DBML cannot name one. `prisma migrate diff`
-(the CI step "Assert migrations match schema.prisma") does not see it either: verified on 20261202000000, where
-`CashOutIntent_userId_open_key` (`UNIQUE (userId) WHERE state NOT IN (PAID, FAILED, VOIDED, REVERSED)`) exists in the
-shadow database and the diff still exits 0. Rules for such an object:
+- `CashOutIntent`: partial unique index for one open cash-out per member. Ships with the backend change that makes the reopen path
+  conflict-safe (reopen into a review state or handle 23505): `CashOutIntentStore` reopens a FAILED intent on a positive node
+  answer, so an index added earlier would 500 that write and lose a cash-out the node proved it sent. Prisma cannot model a
+  partial index; when it ships it is raw SQL in its migration, and `prisma migrate diff` ignores it.
 
-- Write it in the migration SQL with `IF NOT EXISTS`, name it in a comment beside the model it guards, and list it here.
-- Never let a later `prisma migrate dev` "fix" it: its absence from `schema.prisma` is expected, not drift.
-- Only labels that already exist may appear in the predicate (a label added in the same migration cannot be used there).
+## Manual rollback of a SUCCESSFUL apply: 20261202000000_money_records_rearm_terms_stamp
 
-Raw-SQL-only today: `CashOutIntent_userId_open_key`, one open cash-out per member.
+`prisma migrate resolve --rolled-back` is only for a migration that FAILED (the file rolled back as one transaction). To undo one that
+applied, run this in one transaction (`psql -1`), then `DELETE FROM _prisma_migrations WHERE migration_name = '20261202000000_money_records_rearm_terms_stamp'`.
+Safe only while nothing uses the objects (empty tables, unused columns):
+
+    DROP TABLE IF EXISTS "ReleaseTermsAcknowledgement";
+    DROP TABLE IF EXISTS "ReleaseMandateRearmEvent";
+    ALTER TABLE "PayoutRequest" DROP COLUMN IF EXISTS "valueKeyFingerprint", DROP COLUMN IF EXISTS "sendStartedAt";
+    ALTER TABLE "CashOutIntent" DROP COLUMN IF EXISTS "attemptCount";
+
+Dropping a table drops its indexes and foreign keys with it.
 
 Only use `--rolled-back` when the file really did roll back (it runs as one transaction, so a failed
 file leaves nothing behind); never `--applied` a migration that did not finish.

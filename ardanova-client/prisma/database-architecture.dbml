@@ -3143,8 +3143,6 @@ Table CashOutIntent {
   createdAt datetime [not null, default: `now()`]
   updatedAt datetime [not null, note: 'Updated at']
 
-  // Not expressible here or in schema.prisma: one open record per member is the partial unique index
-  // CashOutIntent_userId_open_key (raw SQL in the migration; see prisma/migrations/README.md).
   indexes {
     (userId, requestKey) [unique]
     (userId, state)

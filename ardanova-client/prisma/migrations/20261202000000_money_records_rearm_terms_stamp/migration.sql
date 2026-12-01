@@ -3,13 +3,13 @@
 --   1. ReleaseMandateRearmEvent: append-only audit of every release-mandate re-arm, refused and repeated ones included.
 --   2. ReleaseTermsAcknowledgement: a member's agreement to a hold's release terms, made before any mandate exists.
 --   3. PayoutRequest.valueKeyFingerprint and sendStartedAt: the value-key stamp EconomicSettlement already has.
---   4. CashOutIntent: one open intent per member enforced by a partial unique index, and an attempt counter.
+--   4. CashOutIntent.attemptCount, a retry counter. (The one-open-intent partial unique index is NOT here: see README, Owed.)
 -- Column meanings: ardanova-backend-api-mcp/api-server/src/ArdaNova.Application/Services/Implementations/AGENTS.md
 -- (Release mandates; Cash-out intent) and prisma/migrations/README.md.
 --
 -- Strictly additive. Existing rows: every new column on an existing table is NULL, except
 -- CashOutIntent.attemptCount, which reads 0 through a constant default (metadata-only on PostgreSQL 11+, no rewrite).
--- New tables start empty. No enum label is added: the partial index below is written so it needs none.
+-- New tables start empty. No enum label is added.
 -- Every statement is guarded, so a re-run after a partial manual apply creates nothing twice.
 --
 -- Locks (all brief: the money tables are empty or tiny, and lock_timeout below fails the file instead of waiting):
@@ -17,8 +17,6 @@
 --   CREATE TABLE / new-table indexes  lock only the new, unreferenced table.
 --   ADD CONSTRAINT ... FOREIGN KEY    SHARE ROW EXCLUSIVE on "User" and "DisclosureVersion" (writes wait a moment) and on
 --                                     the new table; validation scans only the empty new table.
---   CREATE UNIQUE INDEX (partial)     SHARE on "CashOutIntent" while it builds (writes wait, reads do not); the build scans
---                                     the table, which is empty in production. Not CONCURRENTLY: Prisma runs this file in one transaction.
 --
 -- Safe beside the running backend: it knows none of these objects, and its inserts into "CashOutIntent"
 -- omit the new column so the default applies.
@@ -71,23 +69,6 @@ CREATE INDEX IF NOT EXISTS "ReleaseMandateRearmEvent_tokenAllocationId_holdId_cr
 CREATE INDEX IF NOT EXISTS "ReleaseTermsAcknowledgement_tokenAllocationId_idx" ON "ReleaseTermsAcknowledgement"("tokenAllocationId");
 CREATE INDEX IF NOT EXISTS "ReleaseTermsAcknowledgement_disclosureVersionId_idx" ON "ReleaseTermsAcknowledgement"("disclosureVersionId");
 CREATE UNIQUE INDEX IF NOT EXISTS "ReleaseTermsAcknowledgement_userId_holdId_definitionHash_key" ON "ReleaseTermsAcknowledgement"("userId", "holdId", "definitionHash");
-
--- RAW SQL ONLY: Prisma has no partial-index model, so schema.prisma and the DBML cannot name this index and
--- `prisma migrate diff` ignores it (proof in prisma/migrations/README.md). One open cash-out per member, enforced by the
--- database. "Open" is written as NOT terminal (not PENDING/SUBMITTED) so a later NEEDS_REVIEW label is open without
--- touching the index, and the predicate never names a label added in this transaction.
-DO $$ BEGIN
-  IF EXISTS (
-    SELECT 1 FROM "CashOutIntent"
-    WHERE "state" NOT IN ('PAID', 'FAILED', 'VOIDED', 'REVERSED')
-    GROUP BY "userId" HAVING count(*) > 1
-  ) THEN
-    RAISE EXCEPTION 'CashOutIntent has a member with more than one open intent; resolve it before this migration';
-  END IF;
-END $$;
-
-CREATE UNIQUE INDEX IF NOT EXISTS "CashOutIntent_userId_open_key" ON "CashOutIntent"("userId")
-  WHERE "state" NOT IN ('PAID', 'FAILED', 'VOIDED', 'REVERSED');
 
 -- Foreign keys -----------------------------------------------------------------------------------
 
