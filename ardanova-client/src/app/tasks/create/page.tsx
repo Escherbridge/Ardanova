@@ -35,6 +35,7 @@ import {
 } from "~/components/feed/post-to-feed";
 import { api } from "~/trpc/react";
 import { toast } from "sonner";
+import { dateOnlyToInstant } from "~/lib/utils";
 
 // Priority color indicators (matches DBML TaskPriority enum)
 const priorityColors: Record<string, string> = {
@@ -229,7 +230,9 @@ export default function CreateTaskPage() {
           estimatedHours: formData.estimatedHours
             ? Number(formData.estimatedHours)
             : undefined,
-          dueDate: formData.dueDate || undefined,
+          dueDate: formData.dueDate
+            ? dateOnlyToInstant(formData.dueDate)
+            : undefined,
           assigneeId: formData.assignee || undefined,
         });
       }

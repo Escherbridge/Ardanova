@@ -32,7 +32,12 @@ import {
   DropdownMenuItem,
   DropdownMenuTrigger,
 } from "~/components/ui/dropdown-menu";
-import { cn } from "~/lib/utils";
+import {
+  cn,
+  daysUntilDateOnly,
+  formatDateOnly,
+  isDateOnlyPast,
+} from "~/lib/utils";
 import { api, type RouterInputs, type RouterOutputs } from "~/trpc/react";
 import { toast } from "sonner";
 
@@ -161,16 +166,14 @@ function normalizePriority(
 }
 
 function formatDueDate(date: Date | null): string {
-  if (!date || Number.isNaN(date.getTime())) return "";
-  const now = new Date();
-  const diffMs = date.getTime() - now.getTime();
-  const diffDays = Math.floor(diffMs / (1000 * 60 * 60 * 24));
+  const diffDays = daysUntilDateOnly(date);
+  if (diffDays === null) return "";
   if (diffDays < -1) return `${Math.abs(diffDays)}d overdue`;
   if (diffDays === -1) return "1d overdue";
   if (diffDays === 0) return "Due today";
   if (diffDays === 1) return "Due tomorrow";
   if (diffDays < 7) return `${diffDays}d left`;
-  return date.toLocaleDateString();
+  return formatDateOnly(date);
 }
 
 // ─── Task Card ───────────────────────────────────────────────────────────────
@@ -190,10 +193,7 @@ function TaskCard({
   const priority = normalizePriority(task.priority);
   const pCfg = priorityConfig[priority];
   const dueStr = formatDueDate(task.dueDate ? new Date(task.dueDate) : null);
-  const isOverdue =
-    task.dueDate &&
-    new Date(task.dueDate) < new Date() &&
-    task.status !== "COMPLETED";
+  const isOverdue = isDateOnlyPast(task.dueDate) && task.status !== "COMPLETED";
   const equity = typeof task.equityReward === "number" ? task.equityReward : 0;
   const hours =
     typeof task.estimatedHours === "number" ? task.estimatedHours : null;

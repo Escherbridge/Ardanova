@@ -408,3 +408,19 @@ describe(
     );
   },
 );
+
+describe("Work-item modal: date-only due date", { timeout: 20_000 }, () => {
+  const originalTimeZone = process.env.TZ;
+  afterEach(() => {
+    if (originalTimeZone === undefined) delete process.env.TZ;
+    else process.env.TZ = originalTimeZone;
+  });
+
+  it("shows the stored calendar day of a due date to a viewer west of UTC", async () => {
+    process.env.TZ = "America/Denver";
+    renderModal(taskDto({ dueDate: "2026-03-10T00:00:00Z" }));
+
+    await screen.findByText("3/10/2026");
+    expect(screen.queryByText("3/9/2026")).toBeNull();
+  });
+});

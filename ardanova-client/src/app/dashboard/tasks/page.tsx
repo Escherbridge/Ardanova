@@ -31,7 +31,12 @@ import {
   SelectTrigger,
   SelectValue,
 } from "~/components/ui/select";
-import { cn } from "~/lib/utils";
+import {
+  cn,
+  daysUntilDateOnly,
+  formatDateOnly,
+  isDateOnlyPast,
+} from "~/lib/utils";
 import { buildSignInHref } from "~/lib/auth-navigation";
 import { handleTabListKeyDown } from "~/lib/accessibility";
 import { api } from "~/trpc/react";
@@ -170,21 +175,18 @@ function mapAllTask(task: AllApiTask): NormalizedTask {
 }
 
 function formatDue(date: Date | null): string {
-  if (!date || Number.isNaN(date.getTime())) return "—";
-  const now = new Date();
-  const diff = Math.floor((date.getTime() - now.getTime()) / 86400000);
+  const diff = daysUntilDateOnly(date);
+  if (diff === null) return "—";
   if (diff < -1) return `${Math.abs(diff)}d overdue`;
   if (diff === -1) return "1d overdue";
   if (diff === 0) return "Today";
   if (diff === 1) return "Tomorrow";
   if (diff < 7) return `${diff}d left`;
-  return date.toLocaleDateString("en-US", { month: "short", day: "numeric" });
+  return formatDateOnly(date, { month: "short", day: "numeric" }, "en-US");
 }
 
 function isOverdue(task: NormalizedTask): boolean {
-  return (
-    !!task.dueDate && task.dueDate < new Date() && task.status !== "COMPLETED"
-  );
+  return isDateOnlyPast(task.dueDate) && task.status !== "COMPLETED";
 }
 
 // ─── Stat card ────────────────────────────────────────────────────────────────
@@ -520,7 +522,10 @@ export default function DashboardTasksPage() {
       inProgress: base.filter((t) => t.status === "IN_PROGRESS").length,
       blocked: base.filter((t) => t.status === "BLOCKED").length,
       completedThisWeek: base.filter(
-        (t) => t.status === "COMPLETED" && t.dueDate && t.dueDate >= weekAgo,
+        (t) =>
+          t.status === "COMPLETED" &&
+          t.dueDate &&
+          !isDateOnlyPast(t.dueDate, weekAgo),
       ).length,
     };
   }, [myTasks]);

@@ -9,7 +9,7 @@ import { toast } from "sonner";
 import { Card, CardContent } from "~/components/ui/card";
 import { Button } from "~/components/ui/button";
 import { Badge } from "~/components/ui/badge";
-import { cn } from "~/lib/utils";
+import { cn, formatDateOnly, dateOnlyToInstant } from "~/lib/utils";
 import {
   ChevronRight,
   ChevronDown,
@@ -844,7 +844,7 @@ function SprintNode({
 
   const dateLabel =
     sprint.startDate && sprint.endDate
-      ? `${new Date(sprint.startDate).toLocaleDateString()} - ${new Date(sprint.endDate).toLocaleDateString()}`
+      ? `${formatDateOnly(sprint.startDate)} - ${formatDateOnly(sprint.endDate)}`
       : undefined;
 
   return (
@@ -1067,7 +1067,7 @@ function MilestoneNode({
         extra={
           milestone.targetDate ? (
             <span className="text-muted-foreground text-[10px]">
-              Target: {new Date(milestone.targetDate).toLocaleDateString()}
+              Target: {formatDateOnly(milestone.targetDate)}
             </span>
           ) : null
         }
@@ -1266,7 +1266,7 @@ function MilestoneAddForm({
       projectId,
       title: title.trim(),
       description: description || undefined,
-      targetDate: new Date(targetDate).toISOString(),
+      targetDate: dateOnlyToInstant(targetDate),
     });
   };
 
@@ -1421,8 +1421,8 @@ function SprintAddForm({
       epicId,
       name: name.trim(),
       goal: goal || undefined,
-      startDate: new Date(startDate).toISOString(),
-      endDate: new Date(endDate).toISOString(),
+      startDate: dateOnlyToInstant(startDate),
+      endDate: dateOnlyToInstant(endDate),
     });
   };
 

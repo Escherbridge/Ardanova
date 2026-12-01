@@ -181,3 +181,53 @@ describe("/tasks: one primary, no invented sprint", () => {
     tasksQuery.pbis = [];
   });
 });
+
+describe("/tasks: due dates are calendar dates", () => {
+  const originalTimeZone = process.env.TZ;
+  afterEach(() => {
+    vi.useRealTimers();
+    if (originalTimeZone === undefined) delete process.env.TZ;
+    else process.env.TZ = originalTimeZone;
+  });
+
+  const dueTask = (dueDate: string) => ({
+    items: [
+      {
+        id: "task-due",
+        projectId: "project-1",
+        title: "Pour the footing",
+        description: "",
+        status: "TODO",
+        priority: "MEDIUM",
+        taskType: "FEATURE",
+        dueDate,
+        createdAt: "2026-02-01T00:00:00Z",
+        updatedAt: "2026-02-02T00:00:00Z",
+      },
+    ],
+    totalCount: 1,
+  });
+
+  it("reads a far-off due date as its stored calendar day for a viewer west of UTC", async () => {
+    process.env.TZ = "America/Denver";
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date("2026-03-01T18:00:00.000Z"));
+    setQuery({ data: dueTask("2026-03-30T00:00:00.000Z") });
+    render(<TasksPage />);
+
+    expect((await screen.findAllByText("3/30/2026")).length).toBeGreaterThan(0);
+    expect(screen.queryByText("3/29/2026")).toBeNull();
+  });
+
+  it("calls a task due today 'Due today' on its due evening, not overdue", async () => {
+    process.env.TZ = "America/Denver";
+    vi.useFakeTimers({ toFake: ["Date"] });
+    // 10 Mar 20:00 in Denver is already 11 Mar 02:00 UTC.
+    vi.setSystemTime(new Date("2026-03-11T02:00:00.000Z"));
+    setQuery({ data: dueTask("2026-03-10T00:00:00.000Z") });
+    render(<TasksPage />);
+
+    expect((await screen.findAllByText("Due today")).length).toBeGreaterThan(0);
+    expect(screen.queryByText(/overdue/)).toBeNull();
+  });
+});

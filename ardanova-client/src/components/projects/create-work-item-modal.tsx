@@ -13,7 +13,7 @@ import {
   DialogTitle,
 } from "~/components/ui/dialog";
 import { Button } from "~/components/ui/button";
-import { cn } from "~/lib/utils";
+import { cn, dateOnlyToInstant } from "~/lib/utils";
 import {
   Flag,
   Target,
@@ -111,7 +111,7 @@ function optionLabel(value: string): string {
 }
 
 function dateInputToIso(value: string): string | undefined {
-  return value ? new Date(`${value}T00:00:00.000Z`).toISOString() : undefined;
+  return value ? dateOnlyToInstant(value) : undefined;
 }
 
 const LEVEL_LABELS: Record<CreateLevel, string> = {
@@ -285,8 +285,8 @@ export default function CreateWorkItemModal({
           title: title.trim(),
           description: description || undefined,
           priority: hierarchyPriority,
-          startDate: startDate ? new Date(startDate).toISOString() : undefined,
-          targetDate: endDate ? new Date(endDate).toISOString() : undefined,
+          startDate: dateInputToIso(startDate),
+          targetDate: dateInputToIso(endDate),
         });
         break;
       case "sprint":
@@ -299,8 +299,8 @@ export default function CreateWorkItemModal({
           epicId: parentId,
           name: title.trim(),
           goal: description || undefined,
-          startDate: startDate ? new Date(startDate).toISOString() : undefined,
-          endDate: endDate ? new Date(endDate).toISOString() : undefined,
+          startDate: dateInputToIso(startDate),
+          endDate: dateInputToIso(endDate),
         });
         break;
       case "feature":

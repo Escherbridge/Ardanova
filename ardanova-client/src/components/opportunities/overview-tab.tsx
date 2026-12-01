@@ -13,6 +13,7 @@ import {
 
 import { Card, CardContent, CardHeader, CardTitle } from "~/components/ui/card";
 import { Badge } from "~/components/ui/badge";
+import { formatDateOnly } from "~/lib/utils";
 
 // Matches the Opportunity type from the API
 interface OpportunityData {
@@ -195,7 +196,7 @@ export default function OverviewTab({ opportunity }: OverviewTabProps) {
             </CardHeader>
             <CardContent>
               <p className="text-foreground">
-                {new Date(opportunity.deadline).toLocaleDateString()}
+                {formatDateOnly(opportunity.deadline)}
               </p>
             </CardContent>
           </Card>

@@ -44,7 +44,12 @@ import {
   SelectTrigger,
   SelectValue,
 } from "~/components/ui/select";
-import { cn } from "~/lib/utils";
+import {
+  cn,
+  daysUntilDateOnly,
+  formatDateOnly,
+  isDateOnlyPast,
+} from "~/lib/utils";
 import { api } from "~/trpc/react";
 import type { RouterOutputs } from "~/trpc/react";
 import { toast } from "sonner";
@@ -245,17 +250,15 @@ function mapPbiToRow(pbi: ApiPbi): TaskRow | null {
 }
 
 function formatDueDate(date: Date | null): string {
-  if (!date || Number.isNaN(date.getTime())) return "—";
-  const now = new Date();
-  const diffMs = date.getTime() - now.getTime();
-  const diffDays = Math.floor(diffMs / (1000 * 60 * 60 * 24));
+  const diffDays = daysUntilDateOnly(date);
+  if (diffDays === null) return "—";
 
   if (diffDays < -1) return `${Math.abs(diffDays)}d overdue`;
   if (diffDays === -1) return "1d overdue";
   if (diffDays === 0) return "Due today";
   if (diffDays === 1) return "Due tomorrow";
   if (diffDays < 7) return `${diffDays}d left`;
-  return date.toLocaleDateString();
+  return formatDateOnly(date);
 }
 
 function TaskCard({
@@ -268,8 +271,7 @@ function TaskCard({
   onMove: (taskId: string, column: TaskColumnId) => void;
 }) {
   const priority = priorityConfig[task.priority];
-  const isOverdue =
-    task.dueDate && task.dueDate < new Date() && task.column !== "done";
+  const isOverdue = isDateOnlyPast(task.dueDate) && task.column !== "done";
 
   return (
     <div
@@ -908,8 +910,7 @@ export default function TasksPage() {
                             );
                             const priority = priorityConfig[task.priority];
                             const isOverdue =
-                              task.dueDate &&
-                              task.dueDate < new Date() &&
+                              isDateOnlyPast(task.dueDate) &&
                               task.column !== "done";
 
                             return (

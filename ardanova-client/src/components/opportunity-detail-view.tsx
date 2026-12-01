@@ -19,6 +19,7 @@ import { Badge } from "~/components/ui/badge";
 import { OpportunityBidsPanel } from "~/components/opportunities/opportunity-bids-panel";
 import { BidForm } from "~/components/opportunities/bid-form";
 import { formatEnumLabel } from "~/hooks/use-enum";
+import { formatDateOnly } from "~/lib/utils";
 
 interface OpportunityData {
   id: string;
@@ -239,7 +240,7 @@ export function OpportunityDetailView({
                   <div>
                     <p className="text-muted-foreground mb-1">Deadline</p>
                     <p className="font-medium">
-                      {new Date(opportunity.deadline).toLocaleDateString()}
+                      {formatDateOnly(opportunity.deadline)}
                     </p>
                   </div>
                 )}
