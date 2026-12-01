@@ -34,7 +34,7 @@ export interface FeedPublishParams {
   subjectId?: string;
   /** A note's text, or the words added to the object's card. */
   content?: string;
-  /** May only narrow what the object itself allows. */
+  /** NOTE only. An object's card always has the object's own audience; the request never picks it. */
   visibility?: FeedPublishAudience;
   /** TASK only: mark the task card as asking for help. */
   ask?: boolean;
@@ -94,6 +94,13 @@ export class FeedEndpoint {
   /** Dismisses the prompt for good (idempotent). */
   dismissIntro(): Promise<ApiResponse<FeedIntro>> {
     return this.client.post<FeedIntro>("/api/feed/intro/dismiss", {});
+  }
+
+  /** Clears your own words from your shares on a card (never anyone else's); 404 when you have none. */
+  withdrawWords(cardId: string): Promise<ApiResponse<{ withdrawn: number }>> {
+    return this.client.delete<{ withdrawn: number }>(
+      apiPath`/api/feed/items/${cardId}/words`,
+    );
   }
 
   /** One mutation for a note, an object's single card or a member's introduction. */

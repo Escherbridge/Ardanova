@@ -49,6 +49,9 @@ namespace ArdaNova.Application.Services.Implementations
     {
         private const int MaximumPageSize = 100;
 
+        /// <summary>The longest note; the composer implies no limit, so the server owns one (see Feed/AGENTS.md §S3 publish).</summary>
+        public const int MaxContentLength = 5000;
+
         /// <summary>
         /// PostType values a person may choose when authoring a post. Every other value -
         /// MILESTONE, TASK_COMPLETED, and every feed-envelope kind added for SR-03 phase 0
@@ -100,8 +103,7 @@ namespace ArdaNova.Application.Services.Implementations
             => visibility is PostVisibility.PUBLIC or PostVisibility.PROJECT_MEMBERS;
 
         /// <summary>A post a person wrote; feed envelopes (sourceType set) are system rows. See Implementations/AGENTS.md §Posts.</summary>
-        private static readonly Expression<Func<Post, bool>> WrittenByAPerson =
-            p => p.sourceType == null && (p.subjectKind == null || p.subjectKind == FeedSubjectKind.NOTE);
+        private static readonly Expression<Func<Post, bool>> WrittenByAPerson = FeedPostOrigin.WrittenByAPerson;
 
         private const string UniqueViolationSqlState = "23505";
 
@@ -256,6 +258,8 @@ namespace ArdaNova.Application.Services.Implementations
                 return Result<PostDto>.Unauthorized("An author is required");
             if (string.IsNullOrWhiteSpace(dto.Content))
                 return Result<PostDto>.ValidationError("A field note needs something to say");
+            if (dto.Content.Length > MaxContentLength)
+                return Result<PostDto>.ValidationError($"A field note is limited to {MaxContentLength} characters");
             if (!UserAuthorablePostTypes.Contains(dto.Type))
                 return Result<PostDto>.ValidationError(
                     $"{dto.Type} is written by the system, not chosen when a person creates a post");
@@ -380,6 +384,8 @@ namespace ArdaNova.Application.Services.Implementations
 
             if (dto.Content is not null && string.IsNullOrWhiteSpace(dto.Content))
                 return Result<PostDto>.ValidationError("A field note needs something to say");
+            if (dto.Content is { Length: > MaxContentLength })
+                return Result<PostDto>.ValidationError($"A field note is limited to {MaxContentLength} characters");
 
             if (dto.Title is not null) post.title = dto.Title;
             if (dto.Content is not null) post.content = dto.Content;
@@ -704,6 +710,9 @@ namespace ArdaNova.Application.Services.Implementations
             return await _posts.Query()
                 .Where(p => p.id == postId && p.authorId == viewerId && p.type == PostType.HELP_WANTED
                     && p.retractedAt != null && p.activityState == FeedStates.Absorbed)
+                // A moderator's hold (a MODERATED with no later lift) keeps the author from reading it back into effect.
+                .Where(p => !p.FeedActivities.Any(held => held.kind == FeedActivityKinds.Moderated
+                    && !p.FeedActivities.Any(lift => lift.kind == FeedActivityKinds.ModerationLifted && lift.occurredAt > held.occurredAt)))
                 .Where(OnAVisibleProject(viewerId))
                 .FirstOrDefaultAsync(ct);
         }

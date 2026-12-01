@@ -7,7 +7,7 @@ using Microsoft.Extensions.Configuration;
 /// <param name="SubjectKind">NOTE writes a new post; MEMBER is the author's own introduction; every other kind is an object.</param>
 /// <param name="SubjectId">The object's id; omitted for a NOTE and for MEMBER (always the author).</param>
 /// <param name="Content">A note's text, or the words the author adds to the object's card.</param>
-/// <param name="Visibility">May only NARROW the audience the object's own visibility allows; never widens it.</param>
+/// <param name="Visibility">NOTE only. An object's card has the audience its object has; the request never picks it.</param>
 /// <param name="Ask">TASK only: mark the task card as asking for help.</param>
 /// <param name="ProjectId">NOTE only: attach the note to a project the author belongs to.</param>
 /// <param name="GuildId">NOTE only: attach the note to a guild the author belongs to.</param>
@@ -85,6 +85,24 @@ public interface IFeedPublishService
 
     /// <summary>Lifts a moderation: writes MODERATION_LIFTED later than the last MODERATED; the card is restored by the projector's next cycle or the author's re-publish.</summary>
     Task<FeedRetractResult> UnretractAsync(string cardId, string operatorId, string reason, CancellationToken ct = default);
+
+    /// <summary>The old post.create route, through the same author lock, hourly limit and audit row as <see cref="PublishAsync"/>.</summary>
+    Task<FeedLegacyPostResult> CreatePostAsync(ArdaNova.Application.DTOs.CreatePostDto dto, CancellationToken ct = default);
+
+    /// <summary>Clears the author's OWN words from their SHARED activities on a card (rows stay, marked WORDS_WITHDRAWN).</summary>
+    Task<FeedWordsResult> WithdrawWordsAsync(string authorId, string cardId, CancellationToken ct = default);
+}
+
+/// <summary>The old post route's answer: either the hourly limit (429) or the ordinary create result.</summary>
+public sealed record FeedLegacyPostResult(
+    int? RetryAfterSeconds,
+    string? LimitMessage,
+    ArdaNova.Application.Common.Results.Result<ArdaNova.Application.DTOs.PostDto>? Created);
+
+/// <summary>The outcome of withdrawing one's own words.</summary>
+public sealed record FeedWordsResult(FeedPublishStatus Status, int Withdrawn = 0, string? Error = null)
+{
+    public bool IsSuccess => Status == FeedPublishStatus.Ok;
 }
 
 /// <summary>A transaction-scoped advisory lock on a text key, so check-then-act on one author or one subject is serial.</summary>
@@ -125,7 +143,8 @@ public static class FeedActivityText
 {
     /// <summary>The words of a SHARED / INTRODUCED / MODERATED activity; null for every other kind (their <c>state</c> is a code, never words).</summary>
     public static string? Of(string kind, string? text, string? state)
-        => text ?? (kind is FeedPublishService.SharedKind or FeedPublishService.IntroducedKind ? state : null);
+        => text ?? (kind is FeedPublishService.SharedKind or FeedPublishService.IntroducedKind
+            && state != FeedPublishService.WordsWithdrawnState ? state : null);
 }
 
 /// <summary>The introduce-yourself prompt: shown until the member writes something or dismisses it.</summary>
@@ -145,4 +164,24 @@ public static class FeedPostOrigin
         System.Linq.Expressions.Expression.Lambda<Func<ArdaNova.Domain.Models.Entities.Post, bool>>(
             System.Linq.Expressions.Expression.Not(FeedProjectionRules.IsProjectorCard.Body),
             FeedProjectionRules.IsProjectorCard.Parameters);
+}
+
+/// <summary>Text hygiene shared by every feed write and log line.</summary>
+public static class FeedText
+{
+    /// <summary>Removes NUL and the other C0 control characters (and DEL) except newline, carriage return and tab.</summary>
+    public static string StripControl(string? value)
+        => value is null ? string.Empty : new string(value.Where(c => !(c < 0x20 && c is not ('\n' or '\r' or '\t')) && c != 0x7f).ToArray());
+
+    /// <summary>The id shape the app uses (cuid, uuid, slug-like seed ids): letters, digits, '-' and '_' only.</summary>
+    public static bool IsId(string? value)
+        => !string.IsNullOrEmpty(value) && value.Length <= 100
+            && value.All(c => char.IsAsciiLetterOrDigit(c) || c is '-' or '_');
+
+    /// <summary>A value safe to write to a log line: control characters gone, one line, bounded.</summary>
+    public static string LogSafe(string? value, int max = 200)
+    {
+        var line = StripControl(value).Replace('\n', ' ').Replace('\r', ' ').Replace('\t', ' ').Trim();
+        return line.Length <= max ? line : line[..max];
+    }
 }

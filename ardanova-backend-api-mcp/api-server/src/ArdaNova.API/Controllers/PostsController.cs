@@ -7,6 +7,7 @@ using ArdaNova.Application.Services.Implementations;
 using ArdaNova.Application.Services.Interfaces;
 using ArdaNova.Domain.Models.Enums;
 using Microsoft.AspNetCore.Authorization;
+using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 
 /// <summary>Field notes: project-scoped posts. Writes need a signed actor; reads are filtered to that reader.</summary>
@@ -21,6 +22,7 @@ public class PostsController : ControllerBase
     private readonly IHierarchyAuthorizationService _hierarchyAuthorization;
     private readonly IGuildService _guildService;
     private readonly IGuildMemberService _guildMemberService;
+    private readonly ArdaNova.Application.Feed.IFeedPublishService _feedPublish;
 
     public PostsController(
         IPostService postService,
@@ -28,7 +30,8 @@ public class PostsController : ControllerBase
         IProjectVisibility projectVisibility,
         IHierarchyAuthorizationService hierarchyAuthorization,
         IGuildService guildService,
-        IGuildMemberService guildMemberService)
+        IGuildMemberService guildMemberService,
+        ArdaNova.Application.Feed.IFeedPublishService feedPublish)
     {
         _postService = postService;
         // The viewer-aware read surface lives on PostService until IPostService can declare
@@ -38,6 +41,7 @@ public class PostsController : ControllerBase
         _hierarchyAuthorization = hierarchyAuthorization;
         _guildService = guildService;
         _guildMemberService = guildMemberService;
+        _feedPublish = feedPublish;
     }
 
     /// <summary>A project field-notes stream: what people wrote, newest first. The ranked feed is FeedController.</summary>
@@ -90,7 +94,8 @@ public class PostsController : ControllerBase
         if (!await ActorMayPostToAsync(request.ProjectId, request.GuildId, ct))
             return Forbid();
 
-        var result = await _postService.CreateAsync(new CreatePostDto
+        // The one write path's lock, hourly limit and audit row also guard this route.
+        var legacy = await _feedPublish.CreatePostAsync(new CreatePostDto
         {
             AuthorId = ActorId,
             ProjectId = request.ProjectId,
@@ -103,6 +108,13 @@ public class PostsController : ControllerBase
             TaskId = request.TaskId
         }, ct);
 
+        if (legacy.Created is null)
+        {
+            Response.Headers.RetryAfter = (legacy.RetryAfterSeconds ?? 60).ToString(System.Globalization.CultureInfo.InvariantCulture);
+            return StatusCode(StatusCodes.Status429TooManyRequests, new { error = legacy.LimitMessage });
+        }
+
+        var result = legacy.Created;
         return result.IsSuccess
             ? CreatedAtAction(nameof(GetById), new { id = result.Value!.Id }, result.Value)
             : ToActionResult(result);

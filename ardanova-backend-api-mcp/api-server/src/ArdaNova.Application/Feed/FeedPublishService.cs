@@ -27,6 +27,12 @@ public sealed class FeedPublishService : IFeedPublishService
     public const string NotEligibleMessage = "That cannot be shared to the feed right now.";
     public const string ModeratedMessage = "A moderator removed this card.";
     public const string DefaultAskText = "Could use a hand on this task.";
+    /// <summary>The state a SHARED activity carries once its author withdrew the words.</summary>
+    public const string WordsWithdrawnState = "WORDS_WITHDRAWN";
+    /// <summary>The audit row each publish that changed something writes; the hourly limit counts these, so deleting a post cannot refund one.</summary>
+    public const string PublishAuditEntity = "FeedPublish";
+    /// <summary>The longest note (the composer implies none, so the server owns the cap; PostService.MaxContentLength).</summary>
+    public const int MaxNoteLength = PostService.MaxContentLength;
     public const string AskOnADoneTask = "This task is done.";
     public const string AskOnlyOnATask = "Only a task can ask for help.";
     public const string NotAMember = "Only its creator or a member of its project or guild can share this.";
@@ -43,12 +49,14 @@ public sealed class FeedPublishService : IFeedPublishService
     private readonly IRepository<Proposal> _proposals;
     private readonly IRepository<Product> _products;
     private readonly IRepository<User> _users;
+    private readonly IRepository<Activity> _audit;
     private readonly IOpportunityService _opportunities;
     private readonly IHierarchyAuthorizationService _authorization;
     private readonly IPostService _postService;
     private readonly IUnitOfWork _unitOfWork;
     private readonly IFeedPublishLock _lock;
     private readonly FeedPublishOptions _options;
+    private readonly TimeProvider _clock;
     private readonly ILogger<FeedPublishService> _logger;
 
     public FeedPublishService(
@@ -61,12 +69,14 @@ public sealed class FeedPublishService : IFeedPublishService
         IRepository<Proposal> proposals,
         IRepository<Product> products,
         IRepository<User> users,
+        IRepository<Activity> audit,
         IOpportunityService opportunities,
         IHierarchyAuthorizationService authorization,
         IPostService postService,
         IUnitOfWork unitOfWork,
         IFeedPublishLock publishLock,
         FeedPublishOptions options,
+        TimeProvider clock,
         ILogger<FeedPublishService> logger)
     {
         _posts = posts;
@@ -78,12 +88,14 @@ public sealed class FeedPublishService : IFeedPublishService
         _proposals = proposals;
         _products = products;
         _users = users;
+        _audit = audit;
         _opportunities = opportunities;
         _authorization = authorization;
         _postService = postService;
         _unitOfWork = unitOfWork;
         _lock = publishLock;
         _options = options;
+        _clock = clock;
         _logger = logger;
     }
 
@@ -106,12 +118,21 @@ public sealed class FeedPublishService : IFeedPublishService
         public static Resolution Hidden() => new(null, FeedPublishResult.Fail(FeedPublishStatus.NotFound, "Not found"));
     }
 
+    /// <summary>The service's one clock (TimeProvider), truncated to the millisecond the database keeps.</summary>
+    private DateTime Now()
+    {
+        var moment = _clock.GetUtcNow().UtcDateTime;
+        return new DateTime(moment.Ticks - moment.Ticks % TimeSpan.TicksPerMillisecond, DateTimeKind.Utc);
+    }
+
     public async Task<FeedPublishResult> PublishAsync(string authorId, FeedPublishRequest request, CancellationToken ct = default)
     {
         if (string.IsNullOrWhiteSpace(authorId))
             return FeedPublishResult.Fail(FeedPublishStatus.Unauthorized, "A signed-in author is required");
 
-        var content = string.IsNullOrWhiteSpace(request.Content) ? null : request.Content.Trim();
+        var content = FeedText.StripControl(request.Content).Trim();
+        content = content.Length == 0 ? null : content;
+        request = request with { SubjectId = request.SubjectId is null ? null : FeedText.StripControl(request.SubjectId).Trim() };
         var invalid = Validate(request, content);
         if (invalid is not null)
             return FeedPublishResult.Fail(FeedPublishStatus.Invalid, invalid);
@@ -148,6 +169,8 @@ public sealed class FeedPublishService : IFeedPublishService
             return "Unknown subject kind";
         if (request.Visibility is { } visibility && !Enum.IsDefined(visibility))
             return "Unknown visibility";
+        if (content is not null && request.SubjectKind == FeedSubjectKind.NOTE && content.Length > MaxNoteLength)
+            return $"A field note is limited to {MaxNoteLength} characters";
         if (content is not null && request.SubjectKind != FeedSubjectKind.NOTE && content.Length > MaxActivityTextLength)
             return $"Words on a shared card are limited to {MaxActivityTextLength} characters";
 
@@ -170,6 +193,8 @@ public sealed class FeedPublishService : IFeedPublishService
             default:
                 if (string.IsNullOrWhiteSpace(request.SubjectId))
                     return "A subject id is required";
+                if (!FeedText.IsId(request.SubjectId))
+                    return "A subject id is malformed";
                 if (request.Ask == true && request.SubjectKind != FeedSubjectKind.TASK)
                     return FeedPublishService.AskOnlyOnATask;
                 if (!string.IsNullOrWhiteSpace(request.ProjectId) || !string.IsNullOrWhiteSpace(request.GuildId))
@@ -208,6 +233,8 @@ public sealed class FeedPublishService : IFeedPublishService
             return FeedPublishResult.Fail(FeedPublishStatus.Invalid, created.Error ?? "The note was refused");
 
         var post = created.Value!;
+        await RecordPublishAsync(authorId, post.Id, "NOTE", Now(), ct);
+        await _unitOfWork.SaveChangesAsync(ct);
         return FeedPublishResult.Success(new FeedPublishResponse(
             post.Id, nameof(FeedPublishOutcome.Created), nameof(FeedSubjectKind.NOTE), null, post.Visibility.ToString()));
     }
@@ -239,7 +266,7 @@ public sealed class FeedPublishService : IFeedPublishService
             return limited;
 
         await _lock.AcquireSubjectAsync(new FeedSubjectRef(FeedSubjectKind.MEMBER, authorId), ct);
-        var now = DateTime.UtcNow;
+        var now = Now();
         var card = await FindCardAsync(FeedSubjectKind.MEMBER, authorId, ct);
         var outcome = FeedPublishOutcome.Updated;
         if (card is null)
@@ -279,6 +306,8 @@ public sealed class FeedPublishService : IFeedPublishService
             outcome = FeedPublishOutcome.Unchanged;
         }
 
+        if (outcome != FeedPublishOutcome.Unchanged)
+            await RecordPublishAsync(authorId, authorId, "MEMBER", now, ct);
         await _unitOfWork.SaveChangesAsync(ct);
         return Respond(card, outcome);
     }
@@ -307,7 +336,7 @@ public sealed class FeedPublishService : IFeedPublishService
 
         // One card per object, held under a lock keyed on the subject (the unique index ships after the backfill).
         await _lock.AcquireSubjectAsync(new FeedSubjectRef(kind, subjectId), ct);
-        var now = DateTime.UtcNow;
+        var now = Now();
         var card = await FindCardAsync(kind, subjectId, ct);
         var outcome = FeedPublishOutcome.Updated;
         if (card is null)
@@ -315,8 +344,8 @@ public sealed class FeedPublishService : IFeedPublishService
             if (subject.ForNewCard is not { } audience)
                 return FeedPublishResult.Fail(FeedPublishStatus.NotEligible, NotEligibleMessage);
 
-            card = NewCard(authorId, kind, subjectId, subject.Title, Narrow(audience, request.Visibility, subject.Targets),
-                subject.Targets, now);
+            // The audience is the object's (Scoped for a private project); the request's visibility is a NOTE's alone.
+            card = NewCard(authorId, kind, subjectId, subject.Title, audience, subject.Targets, now);
             await _posts.AddAsync(card, ct);
             outcome = FeedPublishOutcome.Created;
         }
@@ -330,7 +359,7 @@ public sealed class FeedPublishService : IFeedPublishService
                 if (await IsModeratedAsync(card.id, ct))
                     return FeedPublishResult.Fail(FeedPublishStatus.NotEligible, ModeratedMessage);
                 card.retractedAt = null;
-                card.visibility = Narrow(kept, request.Visibility, subject.Targets);
+                card.visibility = kept;
                 outcome = FeedPublishOutcome.Restored;
             }
             else if (card.visibility == PostVisibility.PUBLIC && kept != PostVisibility.PUBLIC)
@@ -359,6 +388,8 @@ public sealed class FeedPublishService : IFeedPublishService
 
         if (!wrote)
             outcome = FeedPublishOutcome.Unchanged;
+        else
+            await RecordPublishAsync(authorId, subjectId, kind.ToString(), now, ct);
 
         try
         {
@@ -668,30 +699,6 @@ public sealed class FeedPublishService : IFeedPublishService
         updatedAt = now,
     };
 
-    /// <summary>
-    /// The audience a request may ask for: the object's own, or narrower. A request can never widen it
-    /// (PUBLIC &gt; project or guild members &gt; PRIVATE), and a members-only ask needs the scope that names the members.
-    /// </summary>
-    internal static PostVisibility Narrow(PostVisibility derived, PostVisibility? requested, FeedEnvelopeTargets targets)
-    {
-        if (requested is null || requested == derived)
-            return derived;
-
-        return derived switch
-        {
-            PostVisibility.PUBLIC => requested switch
-            {
-                PostVisibility.PROJECT_MEMBERS when !string.IsNullOrWhiteSpace(targets.ProjectId) => PostVisibility.PROJECT_MEMBERS,
-                PostVisibility.GUILD_MEMBERS when !string.IsNullOrWhiteSpace(targets.GuildId) => PostVisibility.GUILD_MEMBERS,
-                PostVisibility.PRIVATE => PostVisibility.PRIVATE,
-                _ => derived,
-            },
-            PostVisibility.PROJECT_MEMBERS or PostVisibility.GUILD_MEMBERS =>
-                requested == PostVisibility.PRIVATE ? PostVisibility.PRIVATE : derived,
-            _ => derived,
-        };
-    }
-
     private static FeedPublishResult Respond(Post card, FeedPublishOutcome outcome)
         => FeedPublishResult.Success(new FeedPublishResponse(
             card.id, outcome.ToString(), (card.subjectKind ?? FeedSubjectKind.NOTE).ToString(), card.subjectId, card.visibility.ToString()));
@@ -817,100 +824,277 @@ public sealed class FeedPublishService : IFeedPublishService
     // ---- Limits -----------------------------------------------------------------------------
 
     /// <summary>
-    /// At most Feed:PublishPerHour publishes per author per hour, counted from the rows themselves (notes written, and
-    /// words attached to cards) so every instance and the old post.create route agree. Held under the author lock.
+    /// At most Feed:PublishPerHour publishes that changed something per author per hour, counted from a durable audit row
+    /// each one writes (an <c>Activity</c> of entityType FeedPublish), so deleting the post or editing an introduction
+    /// cannot refund or dodge it, on every instance and on the old post.create route. Held under the author lock.
     /// </summary>
     private async Task<FeedPublishResult?> RateLimitAsync(string authorId, CancellationToken ct)
     {
-        var since = DateTime.UtcNow - RateWindow;
-        var noteTimes = await _posts.Query()
-            .Where(post => post.authorId == authorId && post.sourceType == null
-                && (post.subjectKind == null || post.subjectKind == FeedSubjectKind.NOTE)
-                && post.createdAt > since)
-            .Select(post => post.createdAt)
+        var since = Now() - RateWindow;
+        var all = await _audit.Query()
+            .Where(row => row.userId == authorId && row.entityType == PublishAuditEntity && row.createdAt > since)
+            .Select(row => row.createdAt)
             .ToListAsync(ct);
-        var wordsTimes = await _activities.Query()
-            .Where(activity => activity.actorId == authorId
-                && (activity.kind == SharedKind || activity.kind == IntroducedKind)
-                && activity.createdAt > since)
-            .Select(activity => activity.createdAt)
-            .ToListAsync(ct);
-
-        var all = noteTimes.Concat(wordsTimes).OrderBy(moment => moment).ToList();
+        all.Sort();
         if (all.Count < _options.PublishPerHour)
             return null;
 
         // The window frees a slot when the (count - limit + 1)th oldest publish ages out.
         var freesAt = all[all.Count - _options.PublishPerHour] + RateWindow;
-        var seconds = (int)Math.Ceiling((freesAt - DateTime.UtcNow).TotalSeconds);
+        var seconds = (int)Math.Ceiling((freesAt - Now()).TotalSeconds);
         return new FeedPublishResult(
             FeedPublishStatus.RateLimited,
             Error: $"You can share {_options.PublishPerHour} times an hour; try again later.",
             RetryAfterSeconds: Math.Max(seconds, 1));
     }
 
-    // ---- Moderation -------------------------------------------------------------------------
+    private async Task RecordPublishAsync(string authorId, string entityId, string action, DateTime now, CancellationToken ct)
+        => await _audit.AddAsync(new Activity
+        {
+            id = Guid.NewGuid().ToString(),
+            userId = authorId,
+            type = ActivityType.CREATED,
+            entityType = PublishAuditEntity,
+            entityId = entityId,
+            action = action,
+            createdAt = now,
+        }, ct);
+
+    /// <summary>The old post.create route through the same lock, limit and audit as a publish: one enforcement point.</summary>
+    public async Task<FeedLegacyPostResult> CreatePostAsync(CreatePostDto dto, CancellationToken ct = default)
+    {
+        var clean = dto with { Content = FeedText.StripControl(dto.Content).Trim(), Title = dto.Title is null ? null : FeedText.StripControl(dto.Title) };
+        await _unitOfWork.BeginTransactionAsync(ct);
+        try
+        {
+            await _lock.AcquireAsync($"feed-publish-author:{clean.AuthorId}", ct);
+            var limited = await RateLimitAsync(clean.AuthorId, ct);
+            if (limited is not null)
+            {
+                await _unitOfWork.RollbackTransactionAsync(CancellationToken.None);
+                return new FeedLegacyPostResult(limited.RetryAfterSeconds, limited.Error, null);
+            }
+
+            var created = await _postService.CreateAsync(clean, ct);
+            if (created.IsSuccess)
+            {
+                await RecordPublishAsync(clean.AuthorId, created.Value!.Id, "POST", Now(), ct);
+                await _unitOfWork.SaveChangesAsync(ct);
+                await _unitOfWork.CommitTransactionAsync(ct);
+            }
+            else
+            {
+                await _unitOfWork.RollbackTransactionAsync(CancellationToken.None);
+            }
+
+            return new FeedLegacyPostResult(null, null, created);
+        }
+        catch
+        {
+            await _unitOfWork.RollbackTransactionAsync(CancellationToken.None);
+            _unitOfWork.ClearTrackedChanges();
+            throw;
+        }
+    }
+
+    /// <summary>Withdraws the author's own words from their SHARED activities on a card; never another member's.</summary>
+    public async Task<FeedWordsResult> WithdrawWordsAsync(string authorId, string cardId, CancellationToken ct = default)
+    {
+        if (string.IsNullOrWhiteSpace(authorId))
+            return new FeedWordsResult(FeedPublishStatus.Unauthorized, Error: "A signed-in author is required");
+        if (!FeedText.IsId(cardId))
+            return new FeedWordsResult(FeedPublishStatus.NotFound, Error: "Not found");
+
+        await _unitOfWork.BeginTransactionAsync(ct);
+        try
+        {
+            await _lock.AcquireAsync($"feed-card:{cardId}", ct);
+            var mine = await _activities.Query()
+                .Where(activity => activity.postId == cardId && activity.kind == SharedKind && activity.actorId == authorId
+                    && (activity.text != null || (activity.state != null && activity.state != WordsWithdrawnState)))
+                .ToListAsync(ct);
+            if (mine.Count == 0)
+            {
+                await _unitOfWork.RollbackTransactionAsync(CancellationToken.None);
+                return new FeedWordsResult(FeedPublishStatus.NotFound, Error: "Not found");
+            }
+
+            foreach (var activity in mine)
+            {
+                activity.text = null;
+                activity.state = WordsWithdrawnState;
+            }
+
+            await _unitOfWork.SaveChangesAsync(ct);
+            await _unitOfWork.CommitTransactionAsync(ct);
+            return new FeedWordsResult(FeedPublishStatus.Ok, mine.Count);
+        }
+        catch
+        {
+            await _unitOfWork.RollbackTransactionAsync(CancellationToken.None);
+            _unitOfWork.ClearTrackedChanges();
+            throw;
+        }
+    }
+
+    // ---- Moderation ----
+
+    /// <summary>The MODERATED state value meaning "this retraction is what set retractedAt" (so a lift may clear it on a note).</summary>
+    public const string SetRetractedMarker = "SET_RETRACTED";
+
+    /// <summary>
+    /// Retract and lift are serial per card: the card's own lock, then the subject's (the order publish uses after its author
+    /// lock, so no cycle). Returns the card or the refusal; the locks end with the open transaction.
+    /// </summary>
+    private async Task<(Post? Card, FeedRetractResult? Refusal)> LockCardAsync(string cardId, string reason, CancellationToken ct)
+    {
+        if (string.IsNullOrWhiteSpace(FeedText.StripControl(reason)))
+            return (null, new FeedRetractResult(FeedPublishStatus.Invalid, "A reason is required"));
+        if (!FeedText.IsId(cardId))
+            return (null, new FeedRetractResult(FeedPublishStatus.NotFound, "Card not found"));
+
+        var subject = await _posts.Query().AsNoTracking().Where(post => post.id == cardId)
+            .Select(post => new { post.subjectKind, post.subjectId }).FirstOrDefaultAsync(ct);
+        if (subject is null)
+            return (null, new FeedRetractResult(FeedPublishStatus.NotFound, "Card not found"));
+
+        await _lock.AcquireAsync($"feed-card:{cardId}", ct);
+        if (subject.subjectKind is { } kind && kind != FeedSubjectKind.NOTE && subject.subjectId is not null)
+            await _lock.AcquireSubjectAsync(new FeedSubjectRef(kind, subject.subjectId), ct);
+
+        // Read under the locks, so the answer reflects whatever the previous holder committed.
+        var card = await _posts.Query().FirstOrDefaultAsync(post => post.id == cardId, ct);
+        return card is null
+            ? (null, new FeedRetractResult(FeedPublishStatus.NotFound, "Card not found"))
+            : (card, null);
+    }
+
+    private async Task<DateTime?> LatestAsync(string cardId, string kind, CancellationToken ct)
+        => await _activities.Query().Where(activity => activity.postId == cardId && activity.kind == kind)
+            .MaxAsync(activity => (DateTime?)activity.occurredAt, ct);
+
+    /// <summary>A moderation timestamp strictly later than <paramref name="after"/> (the rule FeedModeration.IsModerated reads).</summary>
+    private DateTime StrictlyAfter(DateTime? after)
+    {
+        var now = Now();
+        return after is { } earlier && now <= earlier ? earlier.AddMilliseconds(1) : now;
+    }
+
+    private async Task<bool> OperatorExistsAsync(string operatorId, CancellationToken ct)
+        => !string.IsNullOrWhiteSpace(operatorId) && await _users.Query().AnyAsync(user => user.id == operatorId, ct);
 
     public async Task<FeedRetractResult> RetractAsync(string cardId, string operatorId, string reason, CancellationToken ct = default)
     {
-        if (string.IsNullOrWhiteSpace(reason))
-            return new FeedRetractResult(FeedPublishStatus.Invalid, "A reason is required");
-        if (string.IsNullOrWhiteSpace(cardId))
-            return new FeedRetractResult(FeedPublishStatus.Invalid, "A card id is required");
+        await _unitOfWork.BeginTransactionAsync(ct);
+        try
+        {
+            var (card, refusal) = await LockCardAsync(cardId, reason, ct);
+            if (refusal is not null || card is null)
+            {
+                await _unitOfWork.RollbackTransactionAsync(CancellationToken.None);
+                return refusal!;
+            }
 
-        var card = await _posts.Query().FirstOrDefaultAsync(post => post.id == cardId, ct);
-        if (card is null)
-            return new FeedRetractResult(FeedPublishStatus.NotFound, "Card not found");
-        if (card.retractedAt is not null)
-            return new FeedRetractResult(FeedPublishStatus.Ok, AlreadyRetracted: true);
+            // The decision is the moderation state, never retractedAt: a card a lift left retracted is retractable again.
+            var moderated = await LatestAsync(card.id, FeedActivityKinds.Moderated, ct);
+            var lifted = await LatestAsync(card.id, FeedActivityKinds.ModerationLifted, ct);
+            if (FeedModeration.IsModerated(moderated, lifted))
+            {
+                await _unitOfWork.RollbackTransactionAsync(CancellationToken.None);
+                return new FeedRetractResult(FeedPublishStatus.Ok, AlreadyRetracted: true);
+            }
 
-        var now = DateTime.UtcNow;
-        card.retractedAt = now;
-        card.updatedAt = now;
-        var trimmed = reason.Trim();
-        var actorExists = !string.IsNullOrWhiteSpace(operatorId)
-            && await _users.Query().AnyAsync(user => user.id == operatorId, ct);
-        await AddActivityAsync(
-            card, FeedActivityKinds.Moderated, trimmed.Length > 500 ? trimmed[..500] : trimmed,
-            actorExists ? operatorId : null, $"moderated:{card.id}:{now.Ticks}", now, ct);
-        await _unitOfWork.SaveChangesAsync(ct);
-        _logger.LogWarning(
-            "Feed card {CardId} ({SubjectKind} {SubjectId}) retracted by operator {OperatorActorId}: {Reason}",
-            card.id, card.subjectKind, card.subjectId, operatorId, trimmed);
-        return new FeedRetractResult(FeedPublishStatus.Ok);
+            var now = StrictlyAfter(lifted);
+            var setsRetracted = card.retractedAt is null;
+            card.retractedAt ??= now;
+            card.updatedAt = now;
+            var trimmed = FeedText.StripControl(reason).Trim();
+            await _activities.AddAsync(new FeedActivity
+            {
+                id = Guid.NewGuid().ToString(),
+                postId = card.id,
+                kind = FeedActivityKinds.Moderated,
+                // Remembers whether THIS retraction set retractedAt, so a lift never resurrects a card someone else retracted.
+                state = setsRetracted ? SetRetractedMarker : null,
+                text = trimmed.Length > 500 ? trimmed[..500] : trimmed,
+                actorId = await OperatorExistsAsync(operatorId, ct) ? operatorId : null,
+                occurredAt = now,
+                sourceKey = $"moderated:{card.id}:{now.Ticks}",
+                createdAt = now,
+            }, ct);
+            await _unitOfWork.SaveChangesAsync(ct);
+            await _unitOfWork.CommitTransactionAsync(ct);
+            _logger.LogWarning(
+                "Feed card {CardId} ({SubjectKind} {SubjectId}) retracted by operator {OperatorActorId}: {Reason}",
+                card.id, card.subjectKind, card.subjectId, FeedText.LogSafe(operatorId), FeedText.LogSafe(trimmed));
+            return new FeedRetractResult(FeedPublishStatus.Ok);
+        }
+        catch
+        {
+            await _unitOfWork.RollbackTransactionAsync(CancellationToken.None);
+            _unitOfWork.ClearTrackedChanges();
+            throw;
+        }
     }
 
     public async Task<FeedRetractResult> UnretractAsync(string cardId, string operatorId, string reason, CancellationToken ct = default)
     {
-        if (string.IsNullOrWhiteSpace(reason))
-            return new FeedRetractResult(FeedPublishStatus.Invalid, "A reason is required");
-        if (string.IsNullOrWhiteSpace(cardId))
-            return new FeedRetractResult(FeedPublishStatus.Invalid, "A card id is required");
+        await _unitOfWork.BeginTransactionAsync(ct);
+        try
+        {
+            var (card, refusal) = await LockCardAsync(cardId, reason, ct);
+            if (refusal is not null || card is null)
+            {
+                await _unitOfWork.RollbackTransactionAsync(CancellationToken.None);
+                return refusal!;
+            }
 
-        var card = await _posts.Query().FirstOrDefaultAsync(post => post.id == cardId, ct);
-        if (card is null)
-            return new FeedRetractResult(FeedPublishStatus.NotFound, "Card not found");
-        if (!await IsModeratedAsync(card.id, ct))
-            return new FeedRetractResult(FeedPublishStatus.Ok, AlreadyRetracted: true);
+            var moderated = await LatestAsync(card.id, FeedActivityKinds.Moderated, ct);
+            var lifted = await LatestAsync(card.id, FeedActivityKinds.ModerationLifted, ct);
+            if (!FeedModeration.IsModerated(moderated, lifted))
+            {
+                await _unitOfWork.RollbackTransactionAsync(CancellationToken.None);
+                return new FeedRetractResult(FeedPublishStatus.Ok, AlreadyRetracted: true);
+            }
 
-        // Strictly later than the last MODERATED, so FeedModeration.IsModerated reads it as lifted.
-        var lastModerated = await _activities.Query()
-            .Where(activity => activity.postId == card.id && activity.kind == FeedActivityKinds.Moderated)
-            .MaxAsync(activity => activity.occurredAt, ct);
-        var now = DateTime.UtcNow;
-        if (now <= lastModerated)
-            now = lastModerated.AddMilliseconds(1);
-        var trimmed = reason.Trim();
-        var actorExists = !string.IsNullOrWhiteSpace(operatorId)
-            && await _users.Query().AnyAsync(user => user.id == operatorId, ct);
-        await AddActivityAsync(
-            card, FeedActivityKinds.ModerationLifted, trimmed.Length > 500 ? trimmed[..500] : trimmed,
-            actorExists ? operatorId : null, $"moderation-lifted:{card.id}:{now.Ticks}", now, ct);
-        // The projector restores a card whose source still earns one on its next cycle; the author's re-publish also can.
-        await _unitOfWork.SaveChangesAsync(ct);
-        _logger.LogWarning(
-            "Feed card {CardId} ({SubjectKind} {SubjectId}) moderation lifted by operator {OperatorActorId}: {Reason}",
-            card.id, card.subjectKind, card.subjectId, operatorId, trimmed);
-        return new FeedRetractResult(FeedPublishStatus.Ok);
+            var now = StrictlyAfter(moderated);
+            var trimmed = FeedText.StripControl(reason).Trim();
+            var lastModeration = await _activities.Query()
+                .Where(activity => activity.postId == card.id && activity.kind == FeedActivityKinds.Moderated && activity.occurredAt == moderated)
+                .Select(activity => activity.state)
+                .FirstOrDefaultAsync(ct);
+            await _activities.AddAsync(new FeedActivity
+            {
+                id = Guid.NewGuid().ToString(),
+                postId = card.id,
+                kind = FeedActivityKinds.ModerationLifted,
+                text = trimmed.Length > 500 ? trimmed[..500] : trimmed,
+                actorId = await OperatorExistsAsync(operatorId, ct) ? operatorId : null,
+                occurredAt = now,
+                sourceKey = $"moderation-lifted:{card.id}:{now.Ticks}",
+                createdAt = now,
+            }, ct);
+
+            // A person's note has no projector to restore it, so the lift completes here - but only if moderation is what
+            // retracted it. A projector card stays retracted until the projector re-checks its object.
+            if (!FeedProjectionRules.IsProjectorWritten(card) && card.retractedAt is not null && lastModeration == SetRetractedMarker)
+            {
+                card.retractedAt = null;
+                card.updatedAt = now;
+            }
+
+            await _unitOfWork.SaveChangesAsync(ct);
+            await _unitOfWork.CommitTransactionAsync(ct);
+            _logger.LogWarning(
+                "Feed card {CardId} ({SubjectKind} {SubjectId}) moderation lifted by operator {OperatorActorId}: {Reason}",
+                card.id, card.subjectKind, card.subjectId, FeedText.LogSafe(operatorId), FeedText.LogSafe(trimmed));
+            return new FeedRetractResult(FeedPublishStatus.Ok);
+        }
+        catch
+        {
+            await _unitOfWork.RollbackTransactionAsync(CancellationToken.None);
+            _unitOfWork.ClearTrackedChanges();
+            throw;
+        }
     }
 }

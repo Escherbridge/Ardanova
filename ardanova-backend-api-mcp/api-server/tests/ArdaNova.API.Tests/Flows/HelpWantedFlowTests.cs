@@ -103,6 +103,7 @@ public sealed class HelpWantedFlowTests : IAsyncLifetime
         services.AddScoped<IProjectRepository, ProjectRepository>();
         services.AddScoped<IProjectDeletionBlockers, ProjectDeletionBlockers>();
         services.AddScoped<ITaskClaimStore, TaskClaimStore>();
+        services.AddScoped<ArdaNova.Application.Feed.IFeedPublishLock, ArdaNova.Infrastructure.Feed.FeedPublishLock>();
         services.AddSingleton<IAzoaValueEligibilityService>(_readiness);
         _services = services.BuildServiceProvider(new ServiceProviderOptions { ValidateScopes = true });
     }

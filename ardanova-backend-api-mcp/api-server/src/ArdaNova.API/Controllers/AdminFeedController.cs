@@ -63,7 +63,7 @@ public sealed class AdminFeedController : ControllerBase
     {
         _logger.LogWarning(
             "Feed card {CardId} retraction requested by operator {OperatorActorId}, correlation {CorrelationId}.",
-            id,
+            FeedText.IsId(id) ? id : "(malformed)",
             ActorId,
             CorrelationIdMiddleware.Current(HttpContext));
 
@@ -82,7 +82,7 @@ public sealed class AdminFeedController : ControllerBase
     {
         _logger.LogWarning(
             "Feed card {CardId} un-retraction requested by operator {OperatorActorId}, correlation {CorrelationId}.",
-            id,
+            FeedText.IsId(id) ? id : "(malformed)",
             ActorId,
             CorrelationIdMiddleware.Current(HttpContext));
 

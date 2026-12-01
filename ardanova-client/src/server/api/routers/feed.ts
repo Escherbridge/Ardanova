@@ -93,7 +93,8 @@ export const feedRouter = createTRPCRouter({
           "MEMBER",
         ]),
         subjectId: z.string().min(1).optional(),
-        content: z.string().optional(),
+        // A note is capped by the server (PostService.MaxContentLength); mirrored here for a clear client error.
+        content: z.string().max(5000).optional(),
         visibility: z
           .enum(["PUBLIC", "PROJECT_MEMBERS", "GUILD_MEMBERS", "PRIVATE"])
           .optional(),
@@ -109,6 +110,20 @@ export const feedRouter = createTRPCRouter({
           code:
             PUBLISH_STATUS_CODES[response.status] ?? "INTERNAL_SERVER_ERROR",
           message: response.error ?? "Failed to publish to the feed",
+        });
+      }
+      return response.data;
+    }),
+
+  withdrawWords: protectedProcedure
+    .input(z.object({ cardId: z.string().min(1).max(100) }))
+    .mutation(async ({ input }) => {
+      const response = await apiClient.feed.withdrawWords(input.cardId);
+      if (response.error || !response.data) {
+        throw new TRPCError({
+          code:
+            PUBLISH_STATUS_CODES[response.status] ?? "INTERNAL_SERVER_ERROR",
+          message: response.error ?? "Failed to withdraw your words",
         });
       }
       return response.data;

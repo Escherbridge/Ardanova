@@ -96,6 +96,7 @@ public static class DependencyInjection
         // The one write path of the feed; needs IFeedPublishLock from Infrastructure. Limits come from Feed:PublishPerHour / Feed:BumpCooldown.
         services.AddSingleton(sp => ArdaNova.Application.Feed.FeedPublishOptions.FromConfiguration(
             sp.GetService<Microsoft.Extensions.Configuration.IConfiguration>()));
+        Microsoft.Extensions.DependencyInjection.Extensions.ServiceCollectionDescriptorExtensions.TryAddSingleton(services, TimeProvider.System);
         services.AddScoped<ArdaNova.Application.Feed.IFeedPublishService, ArdaNova.Application.Feed.FeedPublishService>();
         services.AddScoped<ArdaNova.Application.Feed.IFeedIntroService, ArdaNova.Application.Feed.FeedIntroService>();
 

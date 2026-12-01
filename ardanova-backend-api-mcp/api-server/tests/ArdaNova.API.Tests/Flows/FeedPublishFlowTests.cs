@@ -50,6 +50,7 @@ public sealed class FeedPublishFlowTests : IAsyncLifetime
     private const string GuildId = "guild-carpenters";
 
     private readonly Readiness _readiness = new();
+    private readonly ManualClock _clock = new();
     private DbContextOptions<ArdaNovaDbContext>? _options;
     private NpgsqlDataSource? _dataSource;
     private ServiceProvider? _services;
@@ -101,6 +102,7 @@ public sealed class FeedPublishFlowTests : IAsyncLifetime
         services.AddScoped<ITaskClaimStore, TaskClaimStore>();
         services.AddScoped<IFeedPublishLock, FeedPublishLock>();
         services.AddSingleton<IAzoaValueEligibilityService>(_readiness);
+        services.AddSingleton<TimeProvider>(_clock);
         _services = services.BuildServiceProvider(new ServiceProviderOptions { ValidateScopes = true });
     }
 
@@ -285,21 +287,25 @@ public sealed class FeedPublishFlowTests : IAsyncLifetime
     // -- Audience --------------------------------------------------------------------------------
 
     [PostgresFact]
-    public async Task TheRequestedAudienceOnlyNarrows_ItNeverWidensWhatTheObjectAllows()
+    public async Task AnObjectsCardHasTheObjectsAudience_TheRequestNeverPicksIt_OnlyANoteKeepsItsVisibility()
     {
-        // A members-only event requested as public stays members-only; the read gate is what proves it.
+        // A member cannot make the object's only card private to themselves (or any other audience) by asking.
+        var project = await PublishOkAsync(Lee, FeedSubjectKind.PROJECT, BarnId, visibility: PostVisibility.PRIVATE);
+        project.Audience.Should().Be(nameof(PostVisibility.PUBLIC));
+        var narrowerAsk = await PublishOkAsync(Fern, FeedSubjectKind.OPPORTUNITY, "opp-open", visibility: PostVisibility.PROJECT_MEMBERS);
+        narrowerAsk.Audience.Should().Be(nameof(PostVisibility.PUBLIC), "the object's audience, whatever the request says");
+        // A members-only event requested as public stays members-only.
         var widened = await PublishOkAsync(Fern, FeedSubjectKind.EVENT, "event-members", visibility: PostVisibility.PUBLIC);
         widened.Audience.Should().Be(nameof(PostVisibility.PROJECT_MEMBERS));
 
-        // A public project may be shared to its members only.
-        var narrowed = await PublishOkAsync(Fern, FeedSubjectKind.PROJECT, BarnId, visibility: PostVisibility.PROJECT_MEMBERS);
-        narrowed.Audience.Should().Be(nameof(PostVisibility.PROJECT_MEMBERS));
+        // A NOTE is the one thing whose visibility the author chooses.
+        var privateNote = await PublishOkAsync(Lee, FeedSubjectKind.NOTE, null, "Just for me", visibility: PostVisibility.PRIVATE);
+        privateNote.Audience.Should().Be(nameof(PostVisibility.PRIVATE));
 
         await using var context = NewContext();
-        var readableByStranger = await context.Posts.ReadableBy(Cy).Select(post => post.id).ToListAsync();
-        var readableByMember = await context.Posts.ReadableBy(Lee).Select(post => post.id).ToListAsync();
-        readableByStranger.Should().NotContain(new[] { widened.CardId, narrowed.CardId });
-        readableByMember.Should().Contain(new[] { widened.CardId, narrowed.CardId });
+        var strangerReads = await context.Posts.ReadableBy(Cy).Select(post => post.id).ToListAsync();
+        strangerReads.Should().Contain(new[] { project.CardId, narrowerAsk.CardId });
+        strangerReads.Should().NotContain(new[] { widened.CardId, privateNote.CardId });
     }
 
     // -- Limits ----------------------------------------------------------------------------------
@@ -317,6 +323,114 @@ public sealed class FeedPublishFlowTests : IAsyncLifetime
         await using var db = NewContext();
         (await db.Posts.CountAsync(post => post.authorId == Cy)).Should().Be(20);
         StatusOf(await PublishAsync(Fern, FeedSubjectKind.NOTE, null, "Someone else is not limited")).Should().Be(200);
+    }
+
+    [PostgresFact]
+    public async Task TheHourlyLimit_IsOneEnforcementPoint_ForBothRoutes_AndDeletingOrEditingCannotRefundIt()
+    {
+        // Twenty changes, alternating the new route and the old post.create route.
+        string? deletable = null;
+        for (var written = 1; written <= 20; written++)
+        {
+            if (written % 2 == 0)
+            {
+                var created = await AsAsync<PostsController>(Cy, posts => posts.Create(
+                    new PostsController.CreatePostRequest($"Old route {written}", null, null, null, null, null, null, null), CancellationToken.None));
+                StatusOf(created).Should().Be(201);
+                deletable = ((PostDto)((ObjectResult)created).Value!).Id;
+            }
+            else
+            {
+                StatusOf(await PublishAsync(Cy, FeedSubjectKind.NOTE, null, $"New route {written}")).Should().Be(200);
+            }
+        }
+
+        // Deleting a post does not hand the slot back.
+        StatusOf(await AsAsync<PostsController>(Cy, posts => posts.Delete(deletable!, CancellationToken.None))).Should().Be(204);
+        StatusOf(await PublishAsync(Cy, FeedSubjectKind.NOTE, null, "One too many")).Should().Be(429);
+        var oldRoute = await AsAsync<PostsController>(Cy, posts => posts.Create(
+            new PostsController.CreatePostRequest("One too many, old route", null, null, null, null, null, null, null), CancellationToken.None));
+        StatusOf(oldRoute).Should().Be(429);
+
+        // Editing an introduction is a publish too: the 21st edit in an hour is refused.
+        for (var edit = 1; edit <= 20; edit++)
+            StatusOf(await PublishAsync(Zed, FeedSubjectKind.MEMBER, null, $"Introduction, take {edit}")).Should().Be(200);
+        StatusOf(await PublishAsync(Zed, FeedSubjectKind.MEMBER, null, "Introduction, take 21")).Should().Be(429);
+    }
+
+    [PostgresFact]
+    public async Task ANoteHasALengthCap_AndControlCharactersNeverReachTheDatabase()
+    {
+        var atTheCap = new string('a', PostService.MaxContentLength);
+        StatusOf(await PublishAsync(Lee, FeedSubjectKind.NOTE, null, atTheCap)).Should().Be(200);
+        StatusOf(await PublishAsync(Lee, FeedSubjectKind.NOTE, null, atTheCap + "a")).Should().Be(400);
+        StatusOf(await AsAsync<PostsController>(Lee, posts => posts.Create(
+            new PostsController.CreatePostRequest(atTheCap + "a", null, null, null, null, null, null, null), CancellationToken.None))).Should().Be(400);
+
+        // NUL and other C0 controls are stripped (newline and tab stay); a NUL-only note is empty, not a 500.
+        var cleaned = await PublishOkAsync(Lee, FeedSubjectKind.NOTE, null, "ab\u0000c\u0007d\ne\tf");
+        (await ReadCardAsync(cleaned.CardId)).content.Should().Be("abcd\ne\tf");
+        StatusOf(await PublishAsync(Lee, FeedSubjectKind.NOTE, null, "\u0000\u0001")).Should().Be(400);
+        var shared = await PublishAsync(Fern, FeedSubjectKind.PROJECT, BarnId, "wo\u0000rds");
+        StatusOf(shared).Should().Be(200);
+        StatusOf(await PublishAsync(Fern, FeedSubjectKind.PROJECT, "bad\u0000id")).Should().Be(404, "stripped to a plain id that names nothing, never a 500");
+        StatusOf(await AsAsync<PostsController>(Lee, posts => posts.Create(
+            new PostsController.CreatePostRequest("old\u0000route", null, null, null, null, null, null, null), CancellationToken.None))).Should().Be(201);
+    }
+
+    [PostgresFact]
+    public async Task AMemberCanWithdrawTheirOwnWords_NeverAnotherMembers()
+    {
+        var card = await PublishOkAsync(Lee, FeedSubjectKind.PROJECT, BarnId, "Lee says hello");
+        await PublishOkAsync(Fern, FeedSubjectKind.PROJECT, BarnId, "Fern says hello");
+
+        StatusOf(await AsAsync<FeedItemsController>(Cy, items => items.WithdrawWords(card.CardId, CancellationToken.None))).Should().Be(404, "Cy wrote nothing here");
+        StatusOf(await AsAsync<FeedItemsController>(Lee, items => items.WithdrawWords(card.CardId, CancellationToken.None))).Should().Be(200);
+        StatusOf(await AsAsync<FeedItemsController>(Lee, items => items.WithdrawWords(card.CardId, CancellationToken.None))).Should().Be(404, "nothing left to withdraw");
+        StatusOf(await AsAsync<FeedItemsController>(Lee, items => items.WithdrawWords("bad\u0000id", CancellationToken.None))).Should().Be(404);
+
+        await using var context = NewContext();
+        var rows = await context.FeedActivities.Where(row => row.postId == card.CardId && row.kind == FeedPublishService.SharedKind).ToListAsync();
+        var lee = rows.Single(row => row.actorId == Lee);
+        (lee.text, lee.state).Should().Be((null, FeedPublishService.WordsWithdrawnState));
+        FeedActivityText.Of(lee.kind, lee.text, lee.state).Should().BeNull("a withdrawn marker is never words");
+        rows.Single(row => row.actorId == Fern).text.Should().Be("Fern says hello");
+    }
+
+    [PostgresFact]
+    public async Task AModeratedAbsorbedAsk_CannotBeReadOrEditedBackIntoEffectByItsAuthor_UntilALift()
+    {
+        await PublishOkAsync(Lee, FeedSubjectKind.TASK, "task-open", "Two hands?", ask: true);
+        string askId;
+        await using (var context = NewContext())
+            askId = (await context.Posts.SingleAsync(post => post.type == PostType.HELP_WANTED)).id;
+
+        StatusOf(await AsAsync<PostsController>(Lee, posts => posts.Update(askId, new UpdatePostDto { Content = "Two hands, please" }, CancellationToken.None))).Should().Be(200, "an absorbed ask is its author's to edit");
+        StatusOf(await AsAdminAsync(Fern, admin => admin.Retract(askId, new RetractCardRequest("Spam"), CancellationToken.None))).Should().Be(200);
+        StatusOf(await AsAsync<PostsController>(Lee, posts => posts.Update(askId, new UpdatePostDto { Content = "Sneaky edit" }, CancellationToken.None))).Should().Be(404);
+        (await ReadCardAsync(askId)).content.Should().Be("Two hands, please");
+
+        StatusOf(await AsAdminAsync(Fern, admin => admin.Unretract(askId, new RetractCardRequest("Mistake"), CancellationToken.None))).Should().Be(200);
+        StatusOf(await AsAsync<PostsController>(Lee, posts => posts.Update(askId, new UpdatePostDto { Content = "Back again" }, CancellationToken.None))).Should().Be(200);
+    }
+
+    [PostgresFact]
+    public async Task AModerationOverACardTheProjectorAlreadyRetracted_StillHoldsIt()
+    {
+        var card = await PublishOkAsync(Fern, FeedSubjectKind.PROJECT, BarnId);
+        await using (var context = NewContext())
+        {
+            var stored = await context.Posts.SingleAsync(post => post.id == card.CardId);
+            stored.retractedAt = DateTime.UtcNow.AddMinutes(-1);
+            await context.SaveChangesAsync();
+        }
+
+        var retract = await AsAdminAsync(Fern, admin => admin.Retract(card.CardId, new RetractCardRequest("Spam"), CancellationToken.None));
+        StatusOf(retract).Should().Be(200);
+        JsonValue(retract, "alreadyRetracted").Should().BeFalse("it was retracted by a rule, not yet moderated");
+        StatusOf(await PublishAsync(Fern, FeedSubjectKind.PROJECT, BarnId)).Should().Be(422, "a member's re-share cannot restore a moderated card");
+        StatusOf(await AsAdminAsync(Fern, admin => admin.Retract("bad\nid", new RetractCardRequest("Spam"), CancellationToken.None))).Should().Be(404);
+        StatusOf(await AsAdminAsync(Fern, admin => admin.Retract(card.CardId, new RetractCardRequest("\u0000"), CancellationToken.None))).Should().Be(400);
     }
 
     // -- Ask -------------------------------------------------------------------------------------
@@ -661,6 +775,96 @@ public sealed class FeedPublishFlowTests : IAsyncLifetime
         (await PublishOkAsync(Fern, FeedSubjectKind.PROJECT, BarnId)).Outcome.Should().Be("Restored");
     }
 
+    // -- Moderation is a state, not retractedAt ---------------------------------------------------
+
+    [PostgresFact]
+    public async Task RetractLiftRetract_BeforeAnyCycle_EndsRetracted_AndStaysRetractedAcrossACycle()
+    {
+        _clock.Freeze(DateTime.UtcNow);
+        var card = await PublishOkAsync(Fern, FeedSubjectKind.PROJECT, BarnId, "Open house");
+
+        StatusOf(await AsAdminAsync(Fern, admin => admin.Retract(card.CardId, new RetractCardRequest("Spam"), CancellationToken.None))).Should().Be(200);
+        StatusOf(await AsAdminAsync(Fern, admin => admin.Unretract(card.CardId, new RetractCardRequest("Mistake"), CancellationToken.None))).Should().Be(200);
+        (await ReadCardAsync(card.CardId)).retractedAt.Should().NotBeNull("the projector has not restored it yet");
+        var again = await AsAdminAsync(Fern, admin => admin.Retract(card.CardId, new RetractCardRequest("Spam again"), CancellationToken.None));
+        StatusOf(again).Should().Be(200);
+        JsonValue(again, "alreadyRetracted").Should().Be(false, "the second retract is a new decision, not a no-op");
+
+        // With the clock frozen every stamp collides; each moderation step must still land strictly after the one before.
+        await using (var context = NewContext())
+        {
+            var steps = await context.FeedActivities
+                .Where(row => row.postId == card.CardId && (row.kind == FeedActivityKinds.Moderated || row.kind == FeedActivityKinds.ModerationLifted))
+                .OrderBy(row => row.occurredAt).Select(row => row.kind).ToListAsync();
+            steps.Should().Equal(FeedActivityKinds.Moderated, FeedActivityKinds.ModerationLifted, FeedActivityKinds.Moderated);
+            var stamps = await context.FeedActivities.Where(row => row.postId == card.CardId && row.kind != FeedActivityKinds.Updated)
+                .Select(row => row.occurredAt).Distinct().CountAsync();
+            stamps.Should().BeGreaterThanOrEqualTo(3);
+        }
+
+        await RunProjectorCycleAsync();
+        (await ReadCardAsync(card.CardId)).retractedAt.Should().NotBeNull("the last word was an operator's retraction");
+        StatusOf(await PublishAsync(Fern, FeedSubjectKind.PROJECT, BarnId)).Should().Be(422);
+
+        // Control: after a lift the same cycle does bring it back.
+        StatusOf(await AsAdminAsync(Fern, admin => admin.Unretract(card.CardId, new RetractCardRequest("Mistake"), CancellationToken.None))).Should().Be(200);
+        await RunProjectorCycleAsync();
+        (await ReadCardAsync(card.CardId)).retractedAt.Should().BeNull();
+    }
+
+    [PostgresFact]
+    public async Task AModeratedNote_ComesBackAfterALift_WithoutTheProjector_AndItsAuthorCannotRestoreItThemselves()
+    {
+        var note = await PublishOkAsync(Lee, FeedSubjectKind.NOTE, null, "Spammy words");
+        StatusOf(await AsAdminAsync(Fern, admin => admin.Retract(note.CardId, new RetractCardRequest("Spam"), CancellationToken.None))).Should().Be(200);
+
+        await using (var context = NewContext())
+            (await context.Posts.ReadableBy(Lee).AnyAsync(post => post.id == note.CardId)).Should().BeFalse();
+        // Editing or re-saving is the author's only lever; a retracted note reads as missing to them too.
+        StatusOf(await AsAsync<PostsController>(Lee, posts => posts.Update(
+            note.CardId, new UpdatePostDto { Content = "Reworded", IsPinned = false }, CancellationToken.None))).Should().Be(404);
+        (await ReadCardAsync(note.CardId)).retractedAt.Should().NotBeNull();
+        (await ReadCardAsync(note.CardId)).content.Should().Be("Spammy words");
+
+        StatusOf(await AsAdminAsync(Fern, admin => admin.Unretract(note.CardId, new RetractCardRequest("Mistake"), CancellationToken.None))).Should().Be(200);
+        await using var check = NewContext();
+        (await ReadCardAsync(note.CardId)).retractedAt.Should().BeNull();
+        (await check.Posts.ReadableBy(Cy).AnyAsync(post => post.id == note.CardId)).Should().BeTrue("no projector cycle ran");
+    }
+
+    [PostgresFact]
+    public async Task ANoteRetractedForAnotherReason_IsNotResurrectedByALift()
+    {
+        var note = await PublishOkAsync(Lee, FeedSubjectKind.NOTE, null, "Taken down by its own rule");
+        await using (var context = NewContext())
+        {
+            var stored = await context.Posts.SingleAsync(post => post.id == note.CardId);
+            stored.retractedAt = DateTime.UtcNow.AddMinutes(-5);
+            await context.SaveChangesAsync();
+        }
+
+        StatusOf(await AsAdminAsync(Fern, admin => admin.Retract(note.CardId, new RetractCardRequest("Also spam"), CancellationToken.None))).Should().Be(200);
+        StatusOf(await AsAdminAsync(Fern, admin => admin.Unretract(note.CardId, new RetractCardRequest("Mistake"), CancellationToken.None))).Should().Be(200);
+
+        (await ReadCardAsync(note.CardId)).retractedAt.Should().NotBeNull("moderation did not set it, so a lift does not clear it");
+    }
+
+    [PostgresFact]
+    public async Task TheModerationClockIsTheServicesOwn_SoALiftIsStrictlyAfterItsRetractionEvenWhenTimeStandsStill()
+    {
+        _clock.Freeze(new DateTime(2026, 12, 2, 12, 0, 0, DateTimeKind.Utc));
+        var note = await PublishOkAsync(Lee, FeedSubjectKind.NOTE, null, "Words");
+        await AsAdminAsync(Fern, admin => admin.Retract(note.CardId, new RetractCardRequest("Spam"), CancellationToken.None));
+        await AsAdminAsync(Fern, admin => admin.Unretract(note.CardId, new RetractCardRequest("Mistake"), CancellationToken.None));
+
+        await using var context = NewContext();
+        var moderated = await context.FeedActivities.SingleAsync(row => row.kind == FeedActivityKinds.Moderated);
+        var lifted = await context.FeedActivities.SingleAsync(row => row.kind == FeedActivityKinds.ModerationLifted);
+        moderated.occurredAt.Should().Be(new DateTime(2026, 12, 2, 12, 0, 0, DateTimeKind.Utc));
+        lifted.occurredAt.Should().Be(moderated.occurredAt.AddMilliseconds(1));
+        FeedModeration.IsModerated(moderated.occurredAt, lifted.occurredAt).Should().BeFalse();
+    }
+
     // -- Seams -----------------------------------------------------------------------------------
 
     private Task<IActionResult> PublishAsync(
@@ -717,6 +921,21 @@ public sealed class FeedPublishFlowTests : IAsyncLifetime
 
     private Task<IActionResult> AsAdminAsync(string actor, Func<AdminFeedController, Task<IActionResult>> request)
         => AsAsync<AdminFeedController>(actor, request);
+
+    private async Task RunProjectorCycleAsync()
+    {
+        await using var context = NewContext();
+        var cycle = new FeedProjectorCycle(
+            new FeedSourceReader(context), new FeedEnvelopeStore(context), new Repository<Post>(context),
+            new FeedProjectorOptions(), TimeProvider.System);
+        await cycle.RunAsync(sweep: true, new FeedProjectorWatermark());
+    }
+
+    private static bool JsonValue(IActionResult result, string property)
+    {
+        var body = System.Text.Json.JsonSerializer.SerializeToElement(((ObjectResult)result).Value);
+        return body.GetProperty(property).GetBoolean();
+    }
 
     private async Task<Post> ReadCardAsync(string cardId)
     {
@@ -927,6 +1146,16 @@ public sealed class FeedPublishFlowTests : IAsyncLifetime
     };
 
     private ArdaNovaDbContext NewContext() => new(_options!);
+
+    /// <summary>Real time until frozen; a frozen clock lets a test make every moderation stamp collide.</summary>
+    private sealed class ManualClock : TimeProvider
+    {
+        private DateTime? _frozenAt;
+
+        public void Freeze(DateTime at) => _frozenAt = at;
+
+        public override DateTimeOffset GetUtcNow() => _frozenAt is { } at ? new DateTimeOffset(at) : base.GetUtcNow();
+    }
 
     /// <summary>The AZOA account read: always ready; the publish path never reaches it.</summary>
     private sealed class Readiness : IAzoaValueEligibilityService

@@ -50,4 +50,23 @@ public sealed class FeedItemsController : ControllerBase
                 return BadRequest(body);
         }
     }
+
+    /// <summary>
+    /// 200 <c>{ withdrawn }</c>: clears the signed author's OWN words from their SHARED activities on the card (the rows stay,
+    /// marked WORDS_WITHDRAWN). 404 when they have none; never touches another member's words.
+    /// </summary>
+    [HttpDelete("{cardId}/words")]
+    public async Task<IActionResult> WithdrawWords(string cardId, CancellationToken ct)
+    {
+        if (!ActorAssertionMiddleware.TryGetActorId(User, out var actorId))
+            return Unauthorized(new { error = "A signed-in author is required" });
+
+        var result = await _publish.WithdrawWordsAsync(actorId, cardId, ct);
+        return result.Status switch
+        {
+            FeedPublishStatus.Ok => Ok(new { withdrawn = result.Withdrawn }),
+            FeedPublishStatus.NotFound => NotFound(new { error = result.Error }),
+            _ => BadRequest(new { error = result.Error }),
+        };
+    }
 }
