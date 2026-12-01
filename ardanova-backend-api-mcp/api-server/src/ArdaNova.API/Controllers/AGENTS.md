@@ -281,3 +281,11 @@ The legacy unquoted POST refuses. New sale amounts use decimal strings and froze
 Handoff create/resend take no email or return URL from the browser; the server derives both.
 Metadata reads remain actor-scoped. No BFF route impersonates the person to open a bank
 destination. Consent withdrawal reads ownership before selecting the appropriate node route.
+
+## Token market
+
+`GET /api/market/projects` (`MarketController`) is the platform-wide token read behind Home's Market view. Like the feed it is
+behind the service key but not ActorAssertion: signed out reads as anonymous, signed in reads as the verified actor. Visibility is
+the projects list's own `ProjectQueryFilters.VisibleTo`, evaluated in the query; the response carries no user identity and a
+holder count only. Bad sort, stage, search length or cursor answer 400. Field sources, paging and cost:
+`ArdaNova.Application/Market/AGENTS.md`. No new rate-limit policy: it rides the global per-actor limiter like the other reads.

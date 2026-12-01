@@ -94,6 +94,9 @@ public static class DependencyInjection
         // The ranked feed; its read ports (IFeedSourceReader, IFeedReadStore) are registered by AddFeedProjector.
         services.AddScoped<ArdaNova.Application.Feed.IFeedService, ArdaNova.Application.Feed.FeedService>();
 
+        // The platform-wide token market read
+        services.AddScoped<ArdaNova.Application.Market.IMarketService, ArdaNova.Application.Market.MarketService>();
+
         // Task services
         services.AddScoped<ITaskService, TaskService>();
 
