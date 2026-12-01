@@ -132,7 +132,8 @@ namespace ArdaNova.Application.Tests.Flows
                 _mapper,
                 _tokenBalanceService,
                 _exchangeService,
-                new Mock<IAzoaValueEligibilityService>().Object);
+                new Mock<IAzoaValueEligibilityService>().Object,
+                Mock.Of<IPayoutValueKeyGuard>());
         }
 
         private void SetupRepositoryMocks()

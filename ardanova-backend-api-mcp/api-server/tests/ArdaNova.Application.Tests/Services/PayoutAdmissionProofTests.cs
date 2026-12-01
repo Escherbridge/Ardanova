@@ -161,7 +161,7 @@ public sealed class PayoutAdmissionProofTests
             Node.Setup(n => n.GetReceiptAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()))
                 .ReturnsAsync(Result<ArdaNovaExchangeReceipt>.NotFound("absent"));
             Service = new(rows.Object, Mock.Of<IRepository<ProjectTokenConfig>>(), Mock.Of<IUnitOfWork>(), mapper.Object,
-                Balance.Object, Mock.Of<IExchangeService>(), Mock.Of<IAzoaValueEligibilityService>(), Node.Object,
+                Balance.Object, Mock.Of<IExchangeService>(), Mock.Of<IAzoaValueEligibilityService>(), Mock.Of<IPayoutValueKeyGuard>(), Node.Object,
                 timeProvider: Clock, saleStore: Store.Object, admission: new() { NodeEnforcesAdmitBefore = attested });
         }
     }

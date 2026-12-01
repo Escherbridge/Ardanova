@@ -162,6 +162,7 @@ public static class AzoaExchangeProofRegistration
         var identity = new AzoaValueKeyIdentity(valueApiKey);
         services.AddSingleton<IAzoaValueKeyIdentity>(identity);
         services.AddScoped<ISettlementValueKeyGuard, SettlementValueKeyGuard>();
+        services.AddScoped<IPayoutValueKeyGuard, PayoutValueKeyGuard>();
 
         if (!string.IsNullOrWhiteSpace(valueApiKey))
         {

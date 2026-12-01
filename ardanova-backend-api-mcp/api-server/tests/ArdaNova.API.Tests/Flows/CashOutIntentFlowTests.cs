@@ -521,6 +521,7 @@ public sealed partial class CashOutIntentFlowTests : IAsyncLifetime
             new Repository<PayoutRequest>(context), new Repository<ProjectTokenConfig>(context), unitOfWork,
             new Mock<IMapper>().Object, new Mock<ITokenBalanceService>().Object, new Mock<IExchangeService>().Object,
             eligibility.Object,
+            valueKeyGuard: Mock.Of<IPayoutValueKeyGuard>(),
             cashOutNode: new AzoaCashOutClient(new HttpClient(_node) { BaseAddress = new Uri("https://azoa.example") }, NullLogger<AzoaCashOutClient>.Instance),
             userRepository: new Repository<User>(context), timeProvider: _clock, cashOutIntents: store);
     }
@@ -570,6 +571,8 @@ public sealed partial class CashOutIntentFlowTests : IAsyncLifetime
         public List<(string Avatar, string Key)> Voids { get; } = [];
         public bool VoidDown { get; set; }
         public bool VoidForbidden { get; set; }
+
+        public bool VoidConsentRequired { get; set; }
         public List<Row> Rows { get; } = [];
         public Queue<Behaviour> Script { get; } = new();
         public Behaviour Always { get; set; } = Behaviour.Normal;
@@ -602,6 +605,8 @@ public sealed partial class CashOutIntentFlowTests : IAsyncLifetime
                         return Error(HttpStatusCode.ServiceUnavailable, null);
                     if (VoidForbidden)
                         return Error(HttpStatusCode.Forbidden, "FORBIDDEN");
+                    if (VoidConsentRequired)
+                        return Error(HttpStatusCode.Forbidden, "CONSENT_REQUIRED");
                     var found = Rows.FirstOrDefault(row => row.Avatar == avatar && row.Key == voidKey);
                     if (found is not null)
                         return Envelope(HttpStatusCode.OK, $$"""{"outcome":"revealed","cashOut":{{View(found)}}}""");

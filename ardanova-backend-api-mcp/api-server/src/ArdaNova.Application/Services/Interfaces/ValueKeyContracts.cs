@@ -1,5 +1,7 @@
 namespace ArdaNova.Application.Services.Interfaces;
 
+using ArdaNova.Domain.Models.Entities;
+
 /// <summary>The non-reversible fingerprint of the AZOA value key this process runs with; empty when none is configured.</summary>
 public interface IAzoaValueKeyIdentity
 {
@@ -31,8 +33,21 @@ public interface ISettlementValueKeyGuard
     /// <summary>Compares the settlement's stored stamp with the running key; an absent row is Unproven.</summary>
     Task<ValueKeyVerdict> CheckAsync(string settlementId, CancellationToken ct = default);
 
-    /// <summary>Open settlements (PENDING_DISPATCH, SUBMITTED, AWAITING_RECONCILIATION) the guard refuses right now.</summary>
+    /// <summary>Open settlements (PENDING_DISPATCH, SUBMITTED, AWAITING_RECONCILIATION) and open sale-back payouts (PENDING, PROCESSING) the guards refuse right now.</summary>
     Task<ValueKeyBlockedRows> CountBlockedAsync(CancellationToken ct = default);
+}
+
+/// <summary>The per-row value-key check every sale-back send and receipt read passes through. See Implementations/AGENTS.md §Sale-back value key.</summary>
+public interface IPayoutValueKeyGuard
+{
+    /// <summary>
+    /// Stamps a never-attempted row with the running key and records the send start, then compares; refreshes both fields on
+    /// <paramref name="payout"/> so a later full-row update cannot erase them. Call immediately before the outbound send.
+    /// </summary>
+    Task<ValueKeyVerdict> PrepareSendAsync(PayoutRequest payout, CancellationToken ct = default);
+
+    /// <summary>Read-only comparison for a receipt read or cancel; a never-attempted unstamped row holds nothing at the node, so it matches.</summary>
+    Task<ValueKeyVerdict> CheckAsync(PayoutRequest payout, CancellationToken ct = default);
 }
 
 /// <summary>The one comparison, shared by the guard's per-row check and its count so they cannot disagree.</summary>

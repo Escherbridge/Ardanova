@@ -163,8 +163,8 @@ prepared under, and a row stamped under another key is **not sent and not read**
 
 1. Stop new money (`Azoa__EnableFundingCheckout`, `Azoa__OnRamp__Enabled`, `Azoa__EnableSaleBack`, `Azoa__EnableCashOut` to
    `false`, redeploy; see "Switch money off"). Leave `Azoa__EnableSettlementOutboxWorker` on so open rows drain.
-2. **Hard precondition: both queries must return no rows before you touch the key.** The second one covers sale-back, which the
-   value-key guard does NOT protect (see "Unguarded").
+2. **Preferred precondition: these queries return no rows before you touch the key.** Sale-back is now guarded per row (below), so an
+   open payout is held rather than lost, but draining first keeps the rotation clean.
 
    ```sql
    SELECT status, count(*) FROM "EconomicSettlement"
@@ -187,7 +187,7 @@ rows with no stamp), the affected rows sit in `PENDING_DISPATCH` or `AWAITING_RE
 `failureCode = 'AZOA_VALUE_KEY_MISMATCH'`, and a Critical `AZOA_VALUE_KEY_BLOCKED` alert repeats hourly. Nothing was sent or
 refunded. What to do: **restore the previous `Azoa__ValueApiKey` and redeploy**; the blocked rows resume by themselves within
 the hour and complete under their own key; watch `blockedRows` reach 0, then rotate (steps 1-3). Never re-send, refund or
-resolve a blocked row by hand.
+resolve a blocked row by hand. `blockedRows` counts open sale-back payouts as well as settlements.
 
 **Rows with no stamp (`AZOA_VALUE_KEY_UNPROVEN`).** Only rows already in flight before stamping shipped. They stay blocked under
 any key. Never overwrite a stamp that is already set: a row stamped under another key and blocked as MISMATCH is recovered only
@@ -219,14 +219,18 @@ by hand-stamping.
 
 A row that was stamped and claimed but never actually sent also stays blocked after a rotation until the old key is restored.
 
-**Unguarded (the value-key guard does not cover these; owed work below).**
+**Sale-back payouts are guarded too.** Each `PayoutRequest` records the key it was sent under (`valueKeyFingerprint`, `sendStartedAt`). A
+payout stamped under another key is not sent, not read and not cancelled, no units are returned, and it stays `PENDING`/`PROCESSING` with
+`AZOA_VALUE_KEY_MISMATCH` (`AZOA_VALUE_KEY_UNPROVEN` for an attempted payout with no stamp). Blocked payouts add to the same
+`checks.valueKey.blockedRows` count and the guard logs Critical on each refusal. A blocked payout is recovered only by restoring the key that
+sent it; there is no hand-stamp procedure for payouts. Two limits: (a) a `PENDING` payout sent by pre-stamp code that left no stored trace
+(no `processedAt`, no receipt) reads as never attempted and takes the running key, so the step-2 drain (no `PENDING`/`PROCESSING` payouts before a
+rotation) is what covers it; (b) never deploy a code change and rotate the key in the same window, because an old-code instance still running
+sends without a stamp. The `/ready` count loads the open payout rows, which is fine at current volume.
 
-- Sale-back: `PayoutService.ProcessPayoutAsync`, `PayoutService.CancelPayoutAsync` and the background parked-sale worker
-  (`ParkedPayoutReconcilerService`) read the exchange by key and can believe a NOT_FOUND under a new key, returning units for a
-  sale the node paid. `PayoutRequest` has no stamp column. The only protection is step 2: no `PENDING`/`PROCESSING` payout rows
-  before any rotation.
+**Unguarded (the value-key guard does not cover these; owed work).**
+
 - NOT_FOUND handling on hold, fiat checkout and cash-out reads, and fungible creation keys.
-- Owed: the same gateway-level refusal. The `PayoutRequest` stamp columns exist since migration `20261202000000_money_records_rearm_terms_stamp`; nothing writes them yet, so this stays unguarded.
 
 Other keys: the hold-command door is not key-scoped (`Helpers/HoldCommandIdentity.cs:11`). Fiat checkout / payout request keys and
 fungible creation (`Helpers/FungibleCreationIdentity.cs`) are not verified; treat them with the same caution.
@@ -238,8 +242,9 @@ fungible creation (`Helpers/FungibleCreationIdentity.cs`) are not verified; trea
   backoff with a 15 s minimum). During a node outage that can park an intent after roughly 16-30 minutes of continuous polling. A reopened intent
   that collides with another open one is also parked (`FAILED` + `NEEDS_REVIEW`, node status shown).
 - Resolve: `POST /api/admin/cash-out-intents/{intentId}/resolve` with `{"reason":"..."}`. The node decides: `revealed` adopts its cash-out, `voided`
-  ends the intent and tombstones the key. Needs `Azoa__EnableCashOut` on. If the member's consent is withdrawn it answers 409 "cannot be resolved while
-  the member's consent is withdrawn": no operator exit yet (owed to AZOA).
+  ends the intent and tombstones the key. Needs `Azoa__EnableCashOut` on. A refused resolve answers 409: `consent_withdrawn` only when the node says
+  `CONSENT_REQUIRED` (no operator exit yet, owed to AZOA), `node_refused` for a plain `FORBIDDEN` (check the member's consent, verification
+  and access before retrying).
 - Audit: one structured warning per resolution ("resolved by admin": intent, member, admin, outcome, reason, correlation id). An audit table is owed.
 
 ## Current state (2026-11-27) - read this first

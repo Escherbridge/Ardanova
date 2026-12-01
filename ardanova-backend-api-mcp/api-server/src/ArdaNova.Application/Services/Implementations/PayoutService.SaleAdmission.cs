@@ -127,6 +127,13 @@ public partial class PayoutService
                 _unitOfWork.ClearTrackedChanges();
                 return Result<PayoutRequestDto>.Conflict("The quote expired before admission. Resolve this saved request before starting another.");
             }
+            // Stamped in the admitting transaction, before it commits and long before the send.
+            if (await RefuseUnlessValueKeyMatchesAsync(payout, send: true, ct) is { } held)
+            {
+                await _unitOfWork.RollbackTransactionAsync(ct);
+                _unitOfWork.ClearTrackedChanges();
+                return held;
+            }
             await _unitOfWork.SaveChangesAsync(ct);
             await _unitOfWork.CommitTransactionAsync(ct);
             avatar = ready.AvatarId;
@@ -138,10 +145,8 @@ public partial class PayoutService
             throw;
         }
         var command = JsonSerializer.Deserialize<ArdaNovaExchangeCommand>(payout.exchangeCommandJson!)!;
-        var result = await _exchangeNode.ExchangeAsync(avatar,
-            command with { AdmitBefore = new DateTimeOffset(DateTime.SpecifyKind(payout.exchangeAdmitBefore!.Value, DateTimeKind.Utc)) },
-            payout.ExchangeIdempotencyKey, ct);
-        return await ApplyExchangeOutcomeAsync(payout, result, ct);
+        return await SendSaleAsync(payout, avatar,
+            command with { AdmitBefore = new DateTimeOffset(DateTime.SpecifyKind(payout.exchangeAdmitBefore!.Value, DateTimeKind.Utc)) }, ct);
     }
 
     public async Task<Result<SaleRequestResolution>> VoidSaleRequestAsync(string userId, AcceptUnitSaleQuote request, CancellationToken ct = default)

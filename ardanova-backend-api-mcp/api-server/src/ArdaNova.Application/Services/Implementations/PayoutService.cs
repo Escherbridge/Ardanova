@@ -239,6 +239,7 @@ namespace ArdaNova.Application.Services.Implementations
         private readonly IAzoaExchangeNode? _exchangeNode;
         private readonly IProjectUnitRateSource? _rateSource;
         private readonly IAzoaValueEligibilityService _valueEligibility;
+        private readonly IPayoutValueKeyGuard _valueKeyGuard;
         private readonly IAzoaCashOutNode? _cashOutNode;
         private readonly IRepository<User>? _userRepository;
         private readonly IRepository<TokenBalance>? _tokenBalanceRepository;
@@ -269,6 +270,7 @@ namespace ArdaNova.Application.Services.Implementations
             ITokenBalanceService tokenBalanceService,
             IExchangeService exchangeService,
             IAzoaValueEligibilityService valueEligibility,
+            IPayoutValueKeyGuard valueKeyGuard,
             IAzoaExchangeNode? exchangeNode = null,
             IProjectUnitRateSource? rateSource = null,
             IAzoaCashOutNode? cashOutNode = null,
@@ -291,6 +293,7 @@ namespace ArdaNova.Application.Services.Implementations
             _rateSource = rateSource;
             _valueEligibility = valueEligibility
                 ?? throw new ArgumentNullException(nameof(valueEligibility));
+            _valueKeyGuard = valueKeyGuard ?? throw new ArgumentNullException(nameof(valueKeyGuard));
             _cashOutNode = cashOutNode;
             _userRepository = userRepository;
             _tokenBalanceRepository = tokenBalanceRepository;
@@ -415,11 +418,50 @@ namespace ArdaNova.Application.Services.Implementations
                 AdmitBefore: payoutRequest.exchangeAdmitBefore is { } deadline
                     ? new DateTimeOffset(DateTime.SpecifyKind(deadline, DateTimeKind.Utc)) : null);
 
+            return await SendSaleAsync(payoutRequest, avatarId, command, ct);
+        }
+
+        /// <summary>The one door every outbound sale send passes through: stamp, compare, then send. See AGENTS.md §Sale-back value key.</summary>
+        private async Task<Result<PayoutRequestDto>> SendSaleAsync(
+            PayoutRequest payoutRequest, Guid avatarId, ArdaNovaExchangeCommand command, CancellationToken ct)
+        {
+            if (await RefuseUnlessValueKeyMatchesAsync(payoutRequest, send: true, ct) is { } refusal)
+                return refusal;
+
             var receipt = await _exchangeNode!.ExchangeAsync(
                 avatarId, command, payoutRequest.ExchangeIdempotencyKey, ct);
-
             return await ApplyExchangeOutcomeAsync(payoutRequest, receipt, ct);
         }
+
+        /// <summary>The one door every receipt read passes through; a refusal holds the row where it is and returns no units.</summary>
+        private async Task<(Result<ArdaNovaExchangeReceipt>? Receipt, Result<PayoutRequestDto>? Refusal)> ReadSaleReceiptAsync(
+            PayoutRequest payoutRequest, CancellationToken ct)
+        {
+            if (await RefuseUnlessValueKeyMatchesAsync(payoutRequest, send: false, ct) is { } refusal)
+                return (null, refusal);
+
+            return (await _exchangeNode!.GetReceiptAsync(payoutRequest.ExchangeIdempotencyKey, ct), null);
+        }
+
+        /// <summary>Null when the row's stamp is the running key; otherwise a held-row Conflict carrying the guard's code.</summary>
+        private async Task<Result<PayoutRequestDto>?> RefuseUnlessValueKeyMatchesAsync(
+            PayoutRequest payoutRequest, bool send, CancellationToken ct)
+        {
+            var verdict = send
+                ? await _valueKeyGuard.PrepareSendAsync(payoutRequest, ct)
+                : await _valueKeyGuard.CheckAsync(payoutRequest, ct);
+            return verdict switch
+            {
+                ValueKeyVerdict.Matches => null,
+                ValueKeyVerdict.Mismatch => Result<PayoutRequestDto>.Conflict(SaleOnHoldMessage)
+                    .WithCode(EconomicSettlementFailureCodes.ValueKeyMismatch),
+                _ => Result<PayoutRequestDto>.Conflict(SaleOnHoldMessage)
+                    .WithCode(EconomicSettlementFailureCodes.ValueKeyUnproven),
+            };
+        }
+
+        private const string SaleOnHoldMessage =
+            "This sale is on hold while support confirms how it was sent. Your units stay set aside.";
 
         /// <summary>
         /// The open sale this request is a RETRY of, or null when it is a new one. Matched on the
@@ -474,8 +516,10 @@ namespace ArdaNova.Application.Services.Implementations
                 return Result<PayoutRequestDto>.Failure(NoExchangeConfigured);
 
             var readStartedAt = _timeProvider.GetUtcNow().UtcDateTime;
-            var receipt = await _exchangeNode.GetReceiptAsync(payoutRequest.ExchangeIdempotencyKey, ct);
-            return await ApplyExchangeOutcomeAsync(payoutRequest, receipt, ct,
+            var (receipt, refusal) = await ReadSaleReceiptAsync(payoutRequest, ct);
+            if (refusal is not null)
+                return refusal;
+            return await ApplyExchangeOutcomeAsync(payoutRequest, receipt!, ct,
                 readStartedAt);
         }
 
@@ -492,7 +536,10 @@ namespace ArdaNova.Application.Services.Implementations
                 return Result<PayoutRequestDto>.Conflict("This sale cannot be called off. Check its recorded result.");
 
             var readStartedAt = _timeProvider.GetUtcNow().UtcDateTime;
-            var receipt = await _exchangeNode.GetReceiptAsync(payoutRequest.ExchangeIdempotencyKey, ct);
+            var (read, refusal) = await ReadSaleReceiptAsync(payoutRequest, ct);
+            if (refusal is not null)
+                return refusal;
+            var receipt = read!;
             if (receipt.Type == ResultType.NotFound && SaleAbsenceIsProof(payoutRequest, readStartedAt))
                 return await FailSaleAsync(payoutRequest, "This sale was called off. Your units are available again.",
                     _timeProvider.GetUtcNow().UtcDateTime, ct, cancelled: true, absenceReadStartedAt: readStartedAt);

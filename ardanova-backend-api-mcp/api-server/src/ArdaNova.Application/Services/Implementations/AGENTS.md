@@ -330,6 +330,30 @@ through `TryConfirmOpenAsync` - a compare-and-set from PENDING_DISPATCH/SUBMITTE
 CONFIRMED only, the open states `EconomicSettlementStateMachine` lets reach CONFIRMED. A node acceptance
 for a closed settlement is logged Critical and answered with an uncoded 409 (the key stays).
 
+# Sale-back value key
+
+Why: the value key scopes receipts on the node, so a sale sent under key A reads NOT_FOUND under key B; believing that returned the member's
+units (`FailSaleAsync`) for a sale the node paid, and the parked-sale worker could do it with no operator action. Mirrors the settlement guard
+(`Infrastructure/Outbox/AGENTS.md` §Value-key guard); `ValueKeyRule.Evaluate` is the one comparison.
+
+- **Stamp, intent-first.** `IPayoutValueKeyGuard.PrepareSendAsync` writes the running key's fingerprint on a never-attempted row and
+  `sendStartedAt` on a row the running key owns, immediately before the outbound call; `AcceptSaleQuoteAsync` also calls it inside the
+  admitting transaction. A stamp is never rewritten. It refreshes both fields on the in-memory row, because `Repository.UpdateAsync` writes
+  every column and a stale entity would erase the stamp.
+- **Enforce at two doors.** Every payout node call in `PayoutService` goes through `SendSaleAsync` (stamp, compare, send) or
+  `ReadSaleReceiptAsync` (compare, read). Mismatch or Unproven returns a Conflict carrying `AZOA_VALUE_KEY_MISMATCH` /
+  `AZOA_VALUE_KEY_UNPROVEN` and touches nothing: no request, no `ApplyExchangeOutcomeAsync`, so no NOT_FOUND is read and no units move.
+  Callers: `RequestPayoutAsync` and `AcceptSaleQuoteAsync` (send); `ProcessPayoutAsync` (also reached by `ReadSaleAsync`, the accept replay,
+  the admin `/process` route and `ParkedPayoutReconcilerService`) and `CancelPayoutAsync` (member and admin cancel) (read).
+- **Held, visibly.** The row stays PENDING/PROCESSING with its units locked. The guard logs Critical on every refusal (the worker re-reads each
+  cycle, so it repeats); the count joins `/ready` `checks.valueKey` (Outbox AGENTS §Value-key guard). A payout has no attempt ceiling to
+  spend. Recovery is restoring the key that sent it; there is no hand-stamp procedure for payouts.
+- **Legacy.** An attempted payout with no stamp is Unproven under any key; an unattempted one takes the running key at its first send. A read
+  of a never-attempted unstamped row is allowed: nothing was sent, so no key holds anything.
+- **Worker batch.** `ReconcileOnceAsync` takes the running fingerprint and selects only rows stamped with it, so blocked rows take no batch slot.
+  `_saleStore` is registered unconditionally (`Infrastructure/DependencyInjection.cs`) and a container test asserts it is composed: every full-row
+  write reloads the row under `LockPayoutAsync`, which is what keeps a stale entity from writing NULL over the stamp.
+
 # Node proof
 
 A local label is not proof. "CANCELLED, `azoaOperationId` null" means nothing landed only if no send

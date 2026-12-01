@@ -76,6 +76,7 @@ public sealed partial class CashOutIntentFlowTests
         shownHeld.GetProperty("statusMessage").GetString().Should().Be(CashOutIntentStore.ConflictReviewMessage);
         var review = await ReviewRows();
         review.EnumerateArray().Select(row => row.GetProperty("requestKey").GetString()).Should().Equal("k1");
+        review.EnumerateArray().Single().TryGetProperty("resolveNote", out _).Should().BeFalse("a review row carries no consent claim; a note follows only a refused resolve");
 
         // The other intent ends before any read re-evaluates k1: the held one still blocks a new cash-out.
         Read(await Controller("user-1", On).VoidWithdrawal("k2", default)).Body.GetProperty("outcome").GetString().Should().Be("voided");
@@ -224,18 +225,24 @@ public sealed partial class CashOutIntentFlowTests
     }
 
     [PostgresFact]
-    public async Task AnAdminResolveTheNodeRefusesForWithdrawnConsent_SaysSoPlainly_AndLeavesTheIntentUnchanged()
+    public async Task AnAdminResolveRefusedForWithdrawnConsent_SaysConsent_ButAPlainForbiddenDoesNot_AndTheReviewRowCarriesNoNote()
     {
         await EnsureAdminHostAsync(On);
         _node.Script.Enqueue(Behaviour.Unavailable503);
         await Controller("user-1", On).Withdraw(new WithdrawRequestDto { RequestKey = "k1", AmountMinorUnits = 500 }, default);
         var intentId = Intents("user-1").Single().id;
+
+        _node.VoidConsentRequired = true;
+        var consent = await AdminSendAsync(HttpMethod.Post, ResolveRoute(intentId), Admin, AdminRole, true, """{"reason":"Support ticket 9"}""");
+        _node.VoidConsentRequired = false;
         _node.VoidForbidden = true;
+        var forbidden = await AdminSendAsync(HttpMethod.Post, ResolveRoute(intentId), Admin, AdminRole, true, """{"reason":"Support ticket 9"}""");
 
-        var reply = await AdminSendAsync(HttpMethod.Post, ResolveRoute(intentId), Admin, AdminRole, true, """{"reason":"Support ticket 9"}""");
-
-        reply.Status.Should().Be(HttpStatusCode.Conflict);
-        reply.Json.GetProperty("error").GetString().Should().Be(AdminCashOutIntentsController.ConsentWithdrawnMessage);
+        consent.Status.Should().Be(HttpStatusCode.Conflict);
+        consent.Json.GetProperty("error").GetString().Should().Be(AdminCashOutIntentsController.ConsentWithdrawnMessage);
+        forbidden.Status.Should().Be(HttpStatusCode.Conflict);
+        forbidden.Json.GetProperty("error").GetString().Should().Be(AdminCashOutIntentsController.NodeRefusedMessage)
+            .And.NotContain("consent is withdrawn");
         Intents("user-1").Single().state.Should().Be(CashOutIntentState.PENDING);
     }
 

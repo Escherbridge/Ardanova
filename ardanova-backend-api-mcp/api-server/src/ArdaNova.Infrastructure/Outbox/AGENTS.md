@@ -139,15 +139,21 @@ configured pin: an operator-editable pin was the earlier design's flaw (editing 
   it, so neither a rotation nor a restart can adopt it. A row nothing ever tried takes the running key at its first
   claim. An operator who can prove which key sent a legacy row stamps it by hand (RUNBOOK). Production held no
   settlement rows when this shipped, so nothing is blocked on deploy.
-- **Unguarded.** Sale-back (`PayoutService.ProcessPayoutAsync`, `CancelPayoutAsync`, and the background
-  `ParkedPayoutReconcilerService` via `ApplyExchangeOutcomeAsync`) reads the exchange without this guard and can believe a NOT_FOUND
-  under a new key; `PayoutRequest` has no stamp column. Operator rule: no PENDING/PROCESSING payouts before a rotation (RUNBOOK
-  step 2). Also unguarded: NOT_FOUND handling on hold, fiat and cash-out reads, and fungible creation keys. Owed: the same gateway-level refusal.
-  The stamp columns (`PayoutRequest.valueKeyFingerprint`, `sendStartedAt`) exist since migration `20261202000000_money_records_rearm_terms_stamp` and nothing writes them yet.
+- **Sale-back is guarded too.** `PayoutValueKeyGuard` (`IPayoutValueKeyGuard`) applies the same rule to `PayoutRequest.valueKeyFingerprint` /
+  `sendStartedAt` (columns from migration `20261202000000_money_records_rearm_terms_stamp`); enforcement points and held-row behaviour are in
+  `Application/Services/Implementations/AGENTS.md` §Sale-back value key. A payout has no outbox row, so the stamp lives on the payout alone;
+  "never attempted" comes from durable fields (no stamp, no `sendStartedAt`, no `processedAt`, no receipt hashes, status PENDING). Legacy: an
+  attempted unstamped payout is Unproven under any key (production held no payout rows when this shipped); an unattempted one takes the running
+  key at its first send.
+  Limits: a PENDING payout sent by pre-stamp code that left no stored trace reads as never attempted, so the RUNBOOK drain precondition covers
+  it; never deploy a code change and rotate the key in one window (an old-code instance sends without a stamp). The parked-sale worker batch
+  query takes only rows stamped with the running key, so blocked rows cannot starve servable ones; they stay held and counted, and rejoin the
+  batch when their key is restored. The `/ready` count loads open payout rows (fine at current volume).
+- **Still unguarded.** NOT_FOUND handling on hold, fiat and cash-out reads, and fungible creation keys.
 - **Outbox stamp follows the settlement's.** The claim copies the settlement's stamp onto the outbox row in SQL and never writes
   the running key there, so a claim that lost a stamping race cannot leave the two rows disagreeing. The guard evaluates every
   outbox stamp on the settlement (the unique `settlementId` index means one today).
-- **Count.** `CountBlockedAsync` evaluates every open row (PENDING_DISPATCH, SUBMITTED, AWAITING_RECONCILIATION) through the
+- **Count.** `CountBlockedAsync` evaluates every open settlement row (PENDING_DISPATCH, SUBMITTED, AWAITING_RECONCILIATION) and every open sale-back payout (PENDING, PROCESSING) through the
   same `ValueKeyRule.Evaluate` the gateway uses, so the count and the refusal cannot disagree. It is logged Critical at boot
   and shown as `checks.valueKey` on `/ready` (informational: it never fails readiness, or a restart to restore the old key
   could not deploy). The open-row scan is unindexed on status; fine at current volumes. New work under a new key proceeds: its rows are stamped with the new key and use distinct idempotency keys.
