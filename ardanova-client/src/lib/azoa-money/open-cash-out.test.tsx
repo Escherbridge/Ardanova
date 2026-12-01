@@ -75,10 +75,9 @@ describe("OpenCashOutCheck", () => {
     edge.fetching = true;
     render(<OpenCashOutCheck />);
 
-    expect(
-      (screen.getByRole("button", { name: "Check again" }) as HTMLButtonElement)
-        .disabled,
-    ).toBe(true);
+    expect(screen.getByRole("button", { name: "Check again" }).disabled).toBe(
+      true,
+    );
   });
 
   it.each([
