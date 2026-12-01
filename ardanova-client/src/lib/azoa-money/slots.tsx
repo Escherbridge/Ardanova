@@ -24,6 +24,13 @@ function MoneyCard({ title, description, children, className }: CardSlotProps) {
   );
 }
 
+const alertTone = {
+  error: "border-destructive bg-destructive/10 border-2",
+  warning: "border-warning bg-warning/10 border-2",
+  success: "border-success bg-success/10 border-2",
+  info: "border-border bg-secondary border",
+} as const;
+
 export const ardaMoneySlots: MoneySlots = {
   Button: ({ variant, ...props }) => (
     <Button
@@ -37,7 +44,7 @@ export const ardaMoneySlots: MoneySlots = {
   Alert: ({ tone, children, className }) => (
     <div
       role={tone === "error" || tone === "warning" ? "alert" : "status"}
-      className={`border-border border-l-2 p-3 text-sm ${className ?? ""}`}
+      className={`${alertTone[tone]} p-3 text-sm ${className ?? ""}`}
     >
       {children}
     </div>

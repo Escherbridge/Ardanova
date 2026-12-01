@@ -15,17 +15,22 @@ const sections = [
 export function SettingsNav() {
   const pathname = usePathname();
   return (
-    <nav aria-label="Settings sections" className="container mx-auto max-w-3xl pt-6">
-      <ul className="flex gap-2 overflow-x-auto border-b-2 border-white/10">
+    <nav
+      aria-label="Settings sections"
+      className="container mx-auto max-w-3xl pt-6"
+    >
+      <ul className="border-border flex gap-2 overflow-x-auto border-b-2">
         {sections.map((section) => {
-          const current = pathname === section.href || pathname.startsWith(`${section.href}/`);
+          const current =
+            pathname === section.href ||
+            pathname.startsWith(`${section.href}/`);
           return (
             <li key={section.href}>
               <Link
                 href={section.href}
                 aria-current={current ? "page" : undefined}
                 className={cn(
-                  "inline-flex min-h-11 items-center border-b-2 px-3 font-mono text-sm uppercase -mb-[2px]",
+                  "-mb-[2px] inline-flex min-h-11 items-center border-b-2 px-3 font-mono text-sm uppercase",
                   current
                     ? "border-primary text-foreground"
                     : "text-muted-foreground hover:text-foreground border-transparent",
