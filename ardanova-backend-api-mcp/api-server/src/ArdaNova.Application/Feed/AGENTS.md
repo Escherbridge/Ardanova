@@ -697,3 +697,129 @@ read gate hides MEMBER cards from anonymous viewers (`PostVisibilityPolicy`).
 **For the read side (never serve):** `MODERATED` and `MODERATION_LIFTED` activity rows, their `text` (the moderator's reason)
 and the moderator's `actorId` must never appear in `activity.latest` or any other response; `SHARED` rows whose `state` is
 `WORDS_WITHDRAWN` have no words to show.
+
+## S4: activity-aware ranking, paging and the read contract (unified feed)
+
+Everything here is read-side. A row the projector has not touched (NULL `lastActivityAt`, `subjectKind`, `activityState`,
+`snapshot`, no `FeedActivity`) behaves exactly as before: time is `COALESCE(lastActivityAt, createdAt)`, subject is NOTE
+(`subject: {kind: "NOTE", id: <post id>}`), no state, empty activity, priority `normal`.
+
+**Ranking.** `score = max(Q,1) x decay x affinity x novelty x stateBoost`. Decay is measured from
+`FeedCandidate.EffectiveAt` (`LastActivityAt ?? CreatedAt`). `stateBoost = 1 + Feed:StateBoostPerTransition x
+min(transitions, Feed:StateBoostCap)` where transitions are significant `FeedActivity` rows with `occurredAt` in
+`(asOf - Feed:StateBoostWindow, asOf]` (`IFeedReadStore.ReadTransitionCountsAsync`, one grouped read per window read). Defaults
+0.25 / 7 days / 3; an invalid or out-of-range value falls back to its default (`FeedRankingOptions.FromConfiguration`, never
+throws). Ties: score, then effective time, then `id DESC`. The 6 h bump cooldown is the projector's (it decides when
+`lastActivityAt` moves), not the ranker's.
+
+**Significant transition** = a `FeedActivity` row with a non-empty `state` whose `kind` is not SHARED / COMMENT / REPLY / NOTE
+(`FeedActivityRules.IsTransition`, one expression used in SQL). Contract for the projector lane: write `state` only for real
+state transitions; write plain activity (a share, a member joining that is not "first member") with `state` NULL.
+
+**Keyset.** Every order and range is `(COALESCE(lastActivityAt, createdAt) DESC, id DESC)` (`Newest`, `Below`, `AtOrAbove`); the
+read gate and the `<= asOf` bound use the same expression. `FeedKey.CreatedAt` carries that effective time (wire format
+unchanged). The plain partial index `(lastActivityAt DESC, id DESC)` cannot serve a COALESCE order; once the backfill makes
+`lastActivityAt` NOT NULL, drop the COALESCE (or index the expression). Trigger: the home read shows in the slow-query log.
+
+`FeedSql.EffectiveAt` is that COALESCE as an EF built-in function (registered in `ArdaNovaDbContext`): a plain `??` throws "cannot apply binary operation on timestamp with time zone and timestamp without time zone" whenever Npgsql legacy timestamp behaviour is off (the test host), because `lastActivityAt` is mapped `timestamp(3)` and `createdAt` is not. Production has both columns as `timestamp`, so SQL sees one type there. `FeedReadFlowTests` sets `Timezone=UTC` on its connection so the mixed-type COALESCE of the EnsureCreated schema is exact on a server in another zone.
+
+**Why a bump never repeats a card.** The cursor pins `asOf`, and the candidate query is `effective <= asOf`:
+
+1. _Served, then bumped_: its effective time jumps above `asOf`, so no later page of this scroll reads it again. Never twice.
+2. _Not yet served, then bumped_: it also jumps above `asOf`, so this scroll never reaches it. **Third accepted skip** (beside the
+   two under §Paging): a visible card skipped for the rest of one scroll. A fresh scroll shows it first, and
+   `GET /api/feed/new-since` counts it so the client can offer "N updated" (refetch from the top). Proofs:
+   `ABumpedCard_AlreadyServed_...`, `ABumpedCard_NotYetServed_...`.
+
+**new-since** (`FeedService.CountNewSinceAsync`, `GET /api/feed/new-since?asOf=&scope=&view=&kinds=`): the same gate, scope, view
+and kinds as the page, counting `asOf < effective <= now` among cards a page would serve, at most 99 (`{count, capped}`; it reads
+the newest 100 rows, never the table).
+Rate limit: the global per-actor limiter that covers `GET /api/feed`. Own bumps are counted (the client refetches anyway).
+
+**Views and kinds** (`ApplyFilter`, composed after the gate so they only narrow). `needs-you`: raised cards (a transition in the
+boost window) on projects/guilds the viewer created, owns or belongs to, opportunities/events they own, or tasks assigned to
+them, plus cards of their assigned tasks that are not COMPLETED. `following`: project/guild follow or membership, the subject being
+a followed project/guild, or a followed author. `mine`: authored by the viewer, on a project/guild/opportunity/event they own,
+their MEMBER card, or their assigned tasks. Personal views for a signed-out reader are an empty page, never the public feed.
+`kinds`: a NULL `subjectKind` counts as NOTE; unknown names are ignored and a list naming every kind filters nothing. The cursor
+binds `scope|view;kinds` (`FeedFilter.Key`), so changing view or kinds with an old cursor is a 400, like changing scope. The
+viewer's objects come from `IFeedReadStore.ObjectsOf` as deferred subqueries on the same context, so they run inside the page SQL,
+unbounded by the viewer's history.
+
+**Card read contract.** `subject`, `state`, `activity` (count + newest 3), `priority`, reason `StateChanged` (about = state code,
+text "Now in review"); additive, so old clients ignore them. Rules, all fail-closed:
+
+- `state` / `activity` / `priority: raised` / the `StateChanged` reason are emitted only when the viewer may read the OBJECT:
+  the card passed the gate and, for a PROJECT or TASK subject, the object's project passes `ProjectQueryFilters.VisibleTo`
+  (an unresolvable task fails closed). Otherwise `state` is null, `activity` is `{count: 0, latest: []}`, priority `normal`.
+  `ReadableObjectsAsync`; proof `StateAndActivity_NameAnActorOnlyToSomeoneWhoMaySeeThem_...`.
+- An actor's name is included only when the actor's profile is visible to the viewer. No profile-visibility setting exists, so the
+  one rule (`ActorNameFor`) is "signed-in members see members; signed-out sees no actor names". Change it there when the setting lands.
+- `state.changedAt` / `actorName` come from the newest significant transition whose state equals `activityState`, else
+  `lastActivityAt ?? createdAt` and no actor. `activity.latest[].text` is always null for now (`FeedActivity` has no text column).
+- **Snapshot rule: hydration is fail-closed with no exception.** If an envelope's source cannot be re-read (unreadable kind,
+  read error, missing row) its card is skipped for that request, snapshot or not. `Post.snapshot` is never a substitute for the
+  re-read, and no read path serves a card from it. It may only supply presentation fields of a card whose source WAS re-read and
+  passed the visibility checks in this request (nothing uses it that way yet). Proofs: `ACardWhoseSourceCannotBeRead_...`
+  (unreadable source with a snapshot; object went private after the snapshot), `ACardWhoseSourceIsGone_...`.
+
+**Activity never moves what a viewer cannot be served.** (1) A PROJECT or TASK card is a candidate only while its object's
+project passes the project page rule for that viewer (`OnAReadableSubject`, in the shared query, so rank, keyset position and
+new-since all start from the same set); a bump on an object that just went private moves nothing, before the projector
+retracts the card (`AnObjectThatGoesPrivateAfterAStateChange_...`). (2) new-since reads the newest 100 candidates and counts
+only those that pass the serving checks (`ServableAsync`: source re-read, audience and targets unchanged, then
+`ReadableObjectsAsync`), so it may under-count but never counts a card a page would drop. (3) Ranking is per card
+(`score` has no cross-card term), so a card hydration drops cannot change the order of the others; it only costs a refill round
+and is fingerprinted as served, as before. (4) "A cursor can only skip, never reveal" still holds under the new keyset: the
+cursor carries only keys and fingerprints of rows the viewer's own gate returned, every page re-applies the gate, and a forged
+key just selects a range of what the viewer may already read; the bumped-card skips are the third accepted skip above.
+
+**After the projector's subject folding (S2).**
+
+- **Task cards.** A task has one card from creation and keeps `PostType.TASK_COMPLETED`, so nothing on the read side infers
+  "completed" from the post type: it reads `subjectKind` and `activityState` (the client's `lib/feed/registry.ts` still maps by
+  post type and belongs to the card lane to move onto `subject`/`state`).
+- **Help requests.** A TASK card with a `HELP_REQUESTED` activity is asking for help: `AskedTasksAsync` reads the task
+  (`IFeedReadStore.ReadHelpTasksAsync`), requires it on the card's own project and the object readable, and fills `task` and
+  `viewer.canClaim` (the same `TaskClaimRule`; the asker is the activity's actor, never offered their own ask). A legacy
+  HELP_WANTED post still renders through its own `taskId` until the backfill retracts it. `HELP_REQUESTED` and `UPDATED` carry
+  no state transition (`FeedActivityRules`), so they never raise a card.
+- **MEMBER / PROPOSAL / PRODUCT** cards have no `sourceType`: `ServableAsync` re-reads them with
+  `IFeedSourceReader.ReadSubjectsByIdsAsync` and serves only if the subject exists, `Retain(subject)` equals the stored audience
+  and `TargetsOf(subject)` equals the stored targets; an unreadable kind or missing subject drops the card. A MEMBER card is drawn
+  from the re-read account: display name, avatar (the author) and headline (first line of the bio), never the email or other
+  profile fields. The anonymous exclusion of MEMBER lives in `PostVisibilityPolicy`, so every read, new-since, view and hydration
+  inherits it. Proof: `AMemberCard_...`, `AProposalOrProductCard_...` (a draft project's cards never reach a stranger).
+
+**Review round (new-since, counts, names).**
+
+- **One names rule** (`NameVisibleTo`). A signed-out reader gets the card's `author.name` only (the person who wrote or owns the
+  card) and no other person's name: `state.actorName`, `activity.latest[*].actorName`, `task.askedBy` and `task.assigneeName` are
+  null or omitted. A signed-in reader gets those names where the person's profile is visible to them (today: any signed-in member).
+  One function decides all four; it is the single place to change when a profile-visibility setting exists. The public project and
+  task pages have their own reads and are unaffected. MEMBER cards (hidden from the signed-out) show only name, avatar, headline.
+  Proof: `EveryNameOnACard_ButItsAuthors_FollowsOneRule_...`.
+- **new-since is a signed-in feature.** A signed-out call answers `{count: 0, capped: false}` without a query. Signed-in calls sit
+  under the global per-actor limiter (the same one as `GET /api/feed`) and a 12 s per-viewer cache keyed by viewer, scope,
+  view/kinds and a 10 s `asOf` bucket (`IMemoryCache`, optional on the constructor), so polling cannot multiply the gated read.
+  `capped` is `servable >= 99`, the count of cards a page would serve, not the size of the candidate head.
+- **Activity count = visible rows.** `activity.count` is counted in the same read as `latest`, excluding MODERATED,
+  MODERATION_LIFTED and HELP_WITHDRAWN (`FeedActivityRules.Hidden`); the stored `activityCount` is never served, so it cannot
+  reveal moderation.
+- **Object check for every project-bound kind.** `state`, `activity`, `detail` and the state reason need the viewer to open the
+  object's project for PROJECT, TASK, OPPORTUNITY, EVENT, PROPOSAL and PRODUCT cards (`ReadSubjectProjectsAsync`; "" = no project,
+  e.g. a guild event; a missing object fails closed).
+- **`asOf` on the page.** `FeedPageDto.AsOf` is the instant the scroll is pinned to (the cursor's, else now); the client passes it to
+  new-since.
+- **Guild activity follows the draft rule.** `PROJECT_ADDED` on a guild card is written only while the project is not a DRAFT (a
+  cancelled project can go back to DRAFT with `publishedAt` still set).
+- **Activity words** (`ActivityItemOf`). `activity.latest[*].text` is `FeedActivityText.Of(kind, text, state)` for SHARED and INTRODUCED
+  rows only (the `state` of those kinds may hold older words, so it is never served as `state`); withdrawn words
+  (`WORDS_WITHDRAWN`) give null. MODERATED / MODERATION*LIFTED rows, their reason text and their moderator are excluded in the read
+  (`FeedActivityRules.Hidden`), and activity is read only for cards the viewer is served and whose object they may open, so words
+  never show on a card they are not served. An introduction's words show on the MEMBER card. Proof:
+  `SharedWords_ShowForWhoeverIsServedTheCard*...`, `AnIntroductionsWords\_...`.
+
+**Deferred.** (1) The viewer's own bump counts in new-since (cheap fix: exclude cards whose newest `FeedActivity.actorId` is the
+viewer, once the projector always writes it). (2) `needs-you` has no per-kind "actionable" table beyond tasks; opportunity
+applicants and proposal votes join when S8 lands.

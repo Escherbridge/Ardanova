@@ -1,5 +1,6 @@
 namespace ArdaNova.Infrastructure.Feed;
 
+using ArdaNova.Application.DTOs;
 using ArdaNova.Application.Feed;
 using ArdaNova.Domain.Models.Enums;
 using ArdaNova.Infrastructure.Data;
@@ -88,6 +89,272 @@ public sealed class FeedReadStore : IFeedReadStore
             categories.SelectMany(SplitCategories).Distinct(StringComparer.Ordinal).ToList(),
             engaged.SelectMany(tags => tags).Distinct(StringComparer.Ordinal).ToList(),
             skills);
+    }
+
+    /// <inheritdoc/>
+    public FeedViewerObjects ObjectsOf(string viewerId)
+    {
+        var assigned = _context.ProjectTasks.AsNoTracking().Where(task => task.assignedToId == viewerId);
+        return new FeedViewerObjects(
+            MemberProjectIds: _context.ProjectMembers.AsNoTracking().Where(member => member.userId == viewerId).Select(member => member.projectId)
+                .Union(_context.Projects.AsNoTracking().Where(project => project.createdById == viewerId).Select(project => project.id)),
+            MemberGuildIds: _context.GuildMembers.AsNoTracking().Where(member => member.userId == viewerId).Select(member => member.guildId)
+                .Union(_context.Guilds.AsNoTracking().Where(guild => guild.ownerId == viewerId).Select(guild => guild.id)),
+            OwnedProjectIds: _context.Projects.AsNoTracking().Where(project => project.createdById == viewerId).Select(project => project.id),
+            OwnedGuildIds: _context.Guilds.AsNoTracking().Where(guild => guild.ownerId == viewerId).Select(guild => guild.id),
+            OwnedOpportunityIds: _context.Opportunities.AsNoTracking().Where(opportunity => opportunity.posterId == viewerId).Select(opportunity => opportunity.id),
+            OwnedEventIds: _context.Events.AsNoTracking().Where(evt => evt.organizerId == viewerId).Select(evt => evt.id),
+            AssignedTaskIds: assigned.Select(task => task.id),
+            ActionableTaskIds: assigned.Where(task => task.status != Domain.Models.Enums.TaskStatus.COMPLETED).Select(task => task.id));
+    }
+
+    /// <inheritdoc/>
+    public async Task<IReadOnlyDictionary<string, FeedDetailDto>> ReadDetailsAsync(
+        IReadOnlyCollection<FeedDetailRequest> requests,
+        CancellationToken ct = default)
+    {
+        var details = new Dictionary<string, FeedDetailDto>(StringComparer.Ordinal);
+        string[] IdsOf(FeedSubjectKind kind) => requests.Where(request => request.Kind == kind).Select(request => request.ObjectId).Distinct().ToArray();
+        IEnumerable<string> PostsOf(FeedSubjectKind kind, string id) => requests.Where(request => request.Kind == kind && request.ObjectId == id).Select(request => request.PostId);
+
+        var products = IdsOf(FeedSubjectKind.PRODUCT);
+        if (products.Length > 0)
+        {
+            foreach (var product in await _context.Products.AsNoTracking().Where(row => products.Contains(row.id)).Select(row => new { row.id, row.price, row.category }).ToListAsync(ct))
+                foreach (var post in PostsOf(FeedSubjectKind.PRODUCT, product.id))
+                    details[post] = new FeedDetailDto(Product: new FeedProductDetailDto(PriceLabel(product.price), product.category));
+        }
+
+        var proposals = IdsOf(FeedSubjectKind.PROPOSAL);
+        if (proposals.Length > 0)
+        {
+            foreach (var proposal in await _context.Proposals.AsNoTracking().Where(row => proposals.Contains(row.id)).Select(row => new { row.id, row.votingEnd, row.status }).ToListAsync(ct))
+                foreach (var post in PostsOf(FeedSubjectKind.PROPOSAL, proposal.id))
+                    details[post] = new FeedDetailDto(Proposal: new FeedProposalDetailDto(
+                        proposal.votingEnd is { } end ? DateTime.SpecifyKind(end, DateTimeKind.Utc) : null,
+                        proposal.status is ProposalStatus.PASSED or ProposalStatus.REJECTED or ProposalStatus.EXECUTED or ProposalStatus.EXPIRED
+                            ? proposal.status.ToString()
+                            : null));
+        }
+
+        var opportunities = IdsOf(FeedSubjectKind.OPPORTUNITY);
+        if (opportunities.Length > 0)
+        {
+            foreach (var opportunity in await _context.Opportunities.AsNoTracking().Where(row => opportunities.Contains(row.id)).Select(row => new { row.id, row.projectRole, row.requirements, row.status }).ToListAsync(ct))
+                foreach (var post in PostsOf(FeedSubjectKind.OPPORTUNITY, opportunity.id))
+                    details[post] = new FeedDetailDto(Opportunity: new FeedOpportunityDetailDto(
+                        opportunity.projectRole?.ToString(), FirstLine(opportunity.requirements, 120), opportunity.status.ToString()));
+        }
+
+        var events = IdsOf(FeedSubjectKind.EVENT);
+        if (events.Length > 0)
+        {
+            foreach (var evt in await _context.Events.AsNoTracking().Where(row => events.Contains(row.id)).Select(row => new { row.id, row.startDate, row.endDate, row.location, row.isOnline }).ToListAsync(ct))
+                foreach (var post in PostsOf(FeedSubjectKind.EVENT, evt.id))
+                    details[post] = new FeedDetailDto(Event: new FeedEventDetailDto(
+                        DateTime.SpecifyKind(evt.startDate, DateTimeKind.Utc), DateTime.SpecifyKind(evt.endDate, DateTimeKind.Utc),
+                        evt.isOnline ? null : evt.location));
+        }
+
+        var projects = IdsOf(FeedSubjectKind.PROJECT);
+        if (projects.Length > 0)
+        {
+            foreach (var project in await _context.Projects.AsNoTracking().Where(row => projects.Contains(row.id)).Select(row => new { row.id, row.problemStatement, row.status }).ToListAsync(ct))
+                foreach (var post in PostsOf(FeedSubjectKind.PROJECT, project.id))
+                    details[post] = new FeedDetailDto(Project: new FeedProjectDetailDto(Cut(project.problemStatement, 200), project.status.ToString()));
+        }
+
+        return details;
+    }
+
+    /// <summary>"$120" or "$12.50": the shop lists no currency column, so the card shows the listed number with a dollar sign.</summary>
+    private static string PriceLabel(decimal price)
+        => "$" + (price % 1 == 0 ? price.ToString("0", System.Globalization.CultureInfo.InvariantCulture) : price.ToString("0.00", System.Globalization.CultureInfo.InvariantCulture));
+
+    private static string? FirstLine(string? text, int length)
+        => text?.Split('\n', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries).FirstOrDefault() is { Length: > 0 } line ? Cut(line, length) : null;
+
+    private static string Cut(string text, int length)
+    {
+        var trimmed = text.Trim();
+        return trimmed.Length <= length ? trimmed : trimmed[..(length - 1)].TrimEnd() + "\u2026";
+    }
+
+    /// <inheritdoc/>
+    public async Task<IReadOnlyDictionary<string, FeedTagDto>> ReadTagsAsync(IReadOnlyCollection<string> slugs, CancellationToken ct = default)
+    {
+        var wanted = slugs.Distinct(StringComparer.Ordinal).ToArray();
+        if (wanted.Length == 0)
+            return new Dictionary<string, FeedTagDto>(StringComparer.Ordinal);
+
+        return await _context.Tags.AsNoTracking()
+            .Where(tag => tag.isActive && wanted.Contains(tag.slug))
+            .Select(tag => new FeedTagDto(tag.slug, tag.label, tag.kind))
+            .ToDictionaryAsync(tag => tag.Slug, StringComparer.Ordinal, ct);
+    }
+
+    /// <inheritdoc/>
+    public IQueryable<string> TaskIdsOnProjects(IQueryable<string> projectIds)
+        => _context.ProjectTasks.AsNoTracking().Where(task => projectIds.Contains(task.projectId)).Select(task => task.id);
+
+    /// <inheritdoc/>
+    public async Task<IReadOnlyDictionary<string, FeedPostActivity>> ReadActivityAsync(
+        IReadOnlyCollection<string> postIds,
+        CancellationToken ct = default)
+    {
+        var ids = postIds.ToArray();
+        if (ids.Length == 0)
+            return new Dictionary<string, FeedPostActivity>(StringComparer.Ordinal);
+
+        // Per post: the newest three rows, and the newest state transition (which may be older than those three).
+        var latest = await _context.Posts.AsNoTracking()
+            .Where(post => ids.Contains(post.id))
+            .Select(post => new
+            {
+                post.id,
+                Rows = _context.FeedActivities
+                    .Where(activity => activity.postId == post.id && !FeedActivityRules.Hidden.Contains(activity.kind))
+                    .OrderByDescending(activity => activity.occurredAt).ThenByDescending(activity => activity.id)
+                    .Take(3)
+                    .Select(activity => new ActivityShape
+                    {
+                        Kind = activity.kind,
+                        State = activity.state,
+                        ActorId = activity.actorId,
+                        ActorName = activity.Actor != null ? activity.Actor.name : null,
+                        OccurredAt = activity.occurredAt,
+                        Text = activity.text,
+                    })
+                    .ToList(),
+            })
+            .ToListAsync(ct);
+        var transitions = await _context.Posts.AsNoTracking()
+            .Where(post => ids.Contains(post.id))
+            .Select(post => new
+            {
+                post.id,
+                Row = _context.FeedActivities
+                    .Where(activity => activity.postId == post.id)
+                    .Where(FeedActivityRules.IsTransition)
+                    .OrderByDescending(activity => activity.occurredAt).ThenByDescending(activity => activity.id)
+                    .Select(activity => new ActivityShape
+                    {
+                        Kind = activity.kind,
+                        State = activity.state,
+                        ActorId = activity.actorId,
+                        ActorName = activity.Actor != null ? activity.Actor.name : null,
+                        OccurredAt = activity.occurredAt,
+                        Text = activity.text,
+                    })
+                    .FirstOrDefault(),
+            })
+            .ToListAsync(ct);
+
+        var helpRequests = await _context.Posts.AsNoTracking()
+            .Where(post => ids.Contains(post.id))
+            .Select(post => new
+            {
+                post.id,
+                Row = _context.FeedActivities
+                    .Where(activity => activity.postId == post.id
+                        && (activity.kind == FeedActivityKinds.HelpRequested || activity.kind == FeedActivityKinds.HelpWithdrawn))
+                    .OrderByDescending(activity => activity.occurredAt).ThenByDescending(activity => activity.id)
+                    .Select(activity => new ActivityShape
+                    {
+                        Kind = activity.kind,
+                        State = activity.state,
+                        ActorId = activity.actorId,
+                        ActorName = activity.Actor != null ? activity.Actor.name : null,
+                        OccurredAt = activity.occurredAt,
+                        Text = activity.text,
+                    })
+                    .FirstOrDefault(),
+            })
+            .ToListAsync(ct);
+
+        var counts = await _context.FeedActivities.AsNoTracking()
+            .Where(activity => ids.Contains(activity.postId) && !FeedActivityRules.Hidden.Contains(activity.kind))
+            .GroupBy(activity => activity.postId)
+            .Select(group => new { PostId = group.Key, Count = group.Count() })
+            .ToDictionaryAsync(row => row.PostId, row => row.Count, StringComparer.Ordinal, ct);
+
+        var transitionById = transitions.ToDictionary(row => row.id, row => row.Row, StringComparer.Ordinal);
+        var helpById = helpRequests.ToDictionary(row => row.id, row => row.Row, StringComparer.Ordinal);
+        return latest.ToDictionary(
+            row => row.id,
+            row => new FeedPostActivity(
+                row.Rows.Select(shape => shape.ToRow()).ToList(),
+                transitionById.GetValueOrDefault(row.id)?.ToRow(),
+                helpById.GetValueOrDefault(row.id) is { Kind: FeedActivityKinds.HelpRequested } ask ? ask.ToRow() : null,
+                counts.GetValueOrDefault(row.id)),
+            StringComparer.Ordinal);
+    }
+
+    /// <inheritdoc/>
+    public async Task<IReadOnlyDictionary<string, int>> ReadTransitionCountsAsync(
+        IReadOnlyCollection<string> postIds,
+        DateTime from,
+        DateTime to,
+        CancellationToken ct = default)
+    {
+        var ids = postIds.ToArray();
+        if (ids.Length == 0)
+            return new Dictionary<string, int>(StringComparer.Ordinal);
+
+        return await _context.FeedActivities.AsNoTracking()
+            .Where(activity => ids.Contains(activity.postId) && activity.occurredAt > from && activity.occurredAt <= to)
+            .Where(FeedActivityRules.IsTransition)
+            .GroupBy(activity => activity.postId)
+            .Select(group => new { PostId = group.Key, Count = group.Count() })
+            .ToDictionaryAsync(row => row.PostId, row => row.Count, StringComparer.Ordinal, ct);
+    }
+
+    /// <inheritdoc/>
+    public IQueryable<string> RaisedPostIds(DateTime from, DateTime to)
+        => _context.FeedActivities.AsNoTracking()
+            .Where(activity => activity.occurredAt > from && activity.occurredAt <= to)
+            .Where(FeedActivityRules.IsTransition)
+            .Select(activity => activity.postId);
+
+    /// <inheritdoc/>
+    public async Task<IReadOnlyDictionary<(FeedSubjectKind Kind, string Id), string>> ReadSubjectProjectsAsync(
+        IReadOnlyCollection<(FeedSubjectKind Kind, string Id)> subjects,
+        CancellationToken ct = default)
+    {
+        var projects = subjects.Where(subject => subject.Kind == FeedSubjectKind.PROJECT).Select(subject => subject.Id).Distinct().ToArray();
+        var tasks = subjects.Where(subject => subject.Kind == FeedSubjectKind.TASK).Select(subject => subject.Id).Distinct().ToArray();
+        var found = new Dictionary<(FeedSubjectKind Kind, string Id), string>();
+        foreach (var id in projects)
+            found[(FeedSubjectKind.PROJECT, id)] = id;
+        async Task AddAsync<TRow>(FeedSubjectKind kind, IQueryable<TRow> query, Func<TRow, string> idOf, Func<TRow, string?> projectOf)
+        {
+            foreach (var row in await query.ToListAsync(ct))
+                found[(kind, idOf(row))] = projectOf(row) ?? string.Empty;
+        }
+
+        var opportunities = subjects.Where(subject => subject.Kind == FeedSubjectKind.OPPORTUNITY).Select(subject => subject.Id).Distinct().ToArray();
+        if (opportunities.Length > 0)
+            await AddAsync(FeedSubjectKind.OPPORTUNITY, _context.Opportunities.AsNoTracking().Where(row => opportunities.Contains(row.id)).Select(row => new { row.id, row.projectId }), row => row.id, row => row.projectId);
+        var events = subjects.Where(subject => subject.Kind == FeedSubjectKind.EVENT).Select(subject => subject.Id).Distinct().ToArray();
+        if (events.Length > 0)
+            await AddAsync(FeedSubjectKind.EVENT, _context.Events.AsNoTracking().Where(row => events.Contains(row.id)).Select(row => new { row.id, row.projectId }), row => row.id, row => row.projectId);
+        var proposals = subjects.Where(subject => subject.Kind == FeedSubjectKind.PROPOSAL).Select(subject => subject.Id).Distinct().ToArray();
+        if (proposals.Length > 0)
+            await AddAsync(FeedSubjectKind.PROPOSAL, _context.Proposals.AsNoTracking().Where(row => proposals.Contains(row.id)).Select(row => new { row.id, row.projectId }), row => row.id, row => row.projectId);
+        var products = subjects.Where(subject => subject.Kind == FeedSubjectKind.PRODUCT).Select(subject => subject.Id).Distinct().ToArray();
+        if (products.Length > 0)
+            await AddAsync(FeedSubjectKind.PRODUCT, _context.Products.AsNoTracking().Where(row => products.Contains(row.id)).Select(row => new { row.id, row.projectId }), row => row.id, row => row.projectId);
+
+        if (tasks.Length > 0)
+        {
+            foreach (var task in await _context.ProjectTasks.AsNoTracking()
+                         .Where(task => tasks.Contains(task.id))
+                         .Select(task => new { task.id, task.projectId })
+                         .ToListAsync(ct))
+                found[(FeedSubjectKind.TASK, task.id)] = task.projectId;
+        }
+
+        return found;
     }
 
     /// <inheritdoc/>
@@ -293,6 +560,18 @@ public sealed class FeedReadStore : IFeedReadStore
             _ => [],
         };
         return pairs.Select(pair => (pair.Root, pair.userId)).ToList();
+    }
+
+    private sealed class ActivityShape
+    {
+        public string Kind { get; init; } = string.Empty;
+        public string? State { get; init; }
+        public string? ActorId { get; init; }
+        public string? ActorName { get; init; }
+        public DateTime OccurredAt { get; init; }
+        public string? Text { get; init; }
+
+        public FeedActivityRow ToRow() => new(Kind, State, ActorId, ActorName, DateTime.SpecifyKind(OccurredAt, DateTimeKind.Utc), Text);
     }
 
     /// <summary>One account's engagement with one post.</summary>

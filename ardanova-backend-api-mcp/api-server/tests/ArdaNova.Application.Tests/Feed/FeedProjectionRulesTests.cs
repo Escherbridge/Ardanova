@@ -179,4 +179,15 @@ public class FeedProjectionRulesTests
         string? projectId = null,
         string? guildId = null)
         => new("e", "t", "organizer", status, visibility, projectId, guildId, At, At);
+    [Theory]
+    [InlineData(ProjectStatus.PUBLISHED, 1)]
+    [InlineData(ProjectStatus.DRAFT, 0)]
+    public void AProjectAssignedToAGuild_WritesGuildActivityOnlyWhileItIsNotADraft(ProjectStatus status, int expected)
+    {
+        // A cancelled project can go back to DRAFT with publishedAt still set; it must not announce itself on the public guild card.
+        var project = new ProjectLaunchSource("p", "Barn", "owner", At, AssignedGuildId: "guild-1", UpdatedAt: At, Status: status);
+
+        FeedProjectionRules.ActivitiesOf(project).Should().HaveCount(expected);
+    }
+
 }

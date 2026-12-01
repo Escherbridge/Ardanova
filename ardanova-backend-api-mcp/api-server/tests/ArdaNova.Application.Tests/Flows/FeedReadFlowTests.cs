@@ -50,6 +50,9 @@ public sealed partial class FeedReadFlowTests : IAsyncLifetime
         var connection = new NpgsqlConnectionStringBuilder(PostgresTestServer.ConnectionString!)
         {
             Database = "ardanova_feedread_" + Guid.NewGuid().ToString("N")[..12],
+            // EnsureCreated types createdAt timestamptz and lastActivityAt timestamp(3); production has both as timestamp.
+            // UTC keeps the COALESCE between them exact whatever zone the server is in (the dev server is America/Denver).
+            Timezone = "UTC",
         };
         var translator = new NpgsqlNullNameTranslator();
         var enumTypes = typeof(PostType).Assembly.GetTypes()

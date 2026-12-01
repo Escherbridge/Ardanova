@@ -18,6 +18,8 @@ export interface ApiResponse<T> {
   code?: string;
   /** The `intentId` a money refusal names (a payment held for review), verbatim; absent otherwise. */
   intentId?: string;
+  /** The `Retry-After` header of a refusal (a 429), in whole seconds; absent when the API sent none. */
+  retryAfterSeconds?: number;
   /** The `conflictId` a 409 body names (e.g. the existing HELP_WANTED post a duplicate ask collided with), verbatim; absent otherwise. */
   conflictId?: string;
 }
@@ -96,7 +98,13 @@ export class BaseApiClient {
 
       if (!response.ok) {
         logApiFailure(options.method ?? "GET", response.status, correlationId);
-        return failed(response.status, await response.text());
+        const refusal = failed<T>(response.status, await response.text());
+        const retryAfter = Math.ceil(
+          Number(response.headers.get("Retry-After")),
+        );
+        return Number.isFinite(retryAfter) && retryAfter > 0
+          ? { ...refusal, retryAfterSeconds: retryAfter }
+          : refusal;
       }
 
       // Handle empty responses
