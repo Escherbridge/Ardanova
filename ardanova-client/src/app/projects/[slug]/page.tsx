@@ -27,6 +27,8 @@ import {
   Zap,
 } from "lucide-react";
 
+import { ShareToFeedButton } from "~/components/feed/post-to-feed";
+import { feedRoutes } from "~/lib/feed/routes";
 import { api } from "~/trpc/react";
 import { Avatar, AvatarFallback, AvatarImage } from "~/components/ui/avatar";
 import { Badge } from "~/components/ui/badge";
@@ -54,7 +56,6 @@ import {
   useProjectFollow,
   type ProjectTab,
 } from "~/components/projects";
-import type { FeedCard } from "~/lib/contracts/feed-contract";
 import type {
   ProjectDuration,
   ProjectStatus,
@@ -75,8 +76,6 @@ const tabIcons: Record<ProjectTab, ReactNode> = {
   sprints: <Zap />,
   comments: <MessageCircle />,
 };
-
-const NO_CARDS: readonly FeedCard[] = [];
 
 /** Writes the open tab into `?tab=` without a navigation; Next syncs it into `useSearchParams`. */
 function replaceTabInUrl(tab: ProjectTab) {
@@ -147,11 +146,6 @@ export default function ProjectDetailPage() {
     setPickedTab({ tab, onSearch: search });
     replaceTabInUrl(tab);
   };
-  // Held above the tabs, so a just-published post survives a tab switch; keyed by project for in-app navigation.
-  const [published, setPublished] = useState<{
-    projectId: string;
-    cards: readonly FeedCard[];
-  }>({ projectId: "", cards: NO_CARDS });
   const { data: session } = useSession();
   const utils = api.useUtils();
 
@@ -243,20 +237,6 @@ export default function ProjectDetailPage() {
       : null;
   const lede = projectLedeOf(project);
   const projectTags = projectTagsOf(project);
-  const leadingCards =
-    published.projectId === project.id ? published.cards : NO_CARDS;
-  const projectId = project.id;
-  // A saved ask comes back with the same id: it moves to the top rather than appearing twice.
-  const insertPublished = (card: FeedCard) =>
-    setPublished((current) => ({
-      projectId,
-      cards: [
-        card,
-        ...(current.projectId === projectId ? current.cards : []).filter(
-          (earlier) => earlier.id !== card.id,
-        ),
-      ],
-    }));
 
   return (
     <div className="bg-background min-h-screen">
@@ -358,6 +338,20 @@ export default function ProjectDetailPage() {
                   follow={follow}
                   projectTitle={project.title}
                 />
+                <ShareToFeedButton
+                  subjectKind="PROJECT"
+                  subjectId={project.id}
+                  canShare={
+                    Boolean(currentUserId) && (!membershipKnown || isMember)
+                  }
+                />
+                {isOwner ? (
+                  <Button asChild variant="outline">
+                    <Link href={feedRoutes.newProduct(canonicalRouteId)}>
+                      Add shop item
+                    </Link>
+                  </Button>
+                ) : null}
               </div>
             </div>
 
@@ -474,8 +468,6 @@ export default function ProjectDetailPage() {
             projectStatus={project.status}
             author={author}
             canPost={isMember}
-            leadingCards={leadingCards}
-            onPublished={insertPublished}
             follow={follow}
           />
         )}

@@ -36,6 +36,8 @@ export interface DotNetCall {
 export interface DotNetAnswer {
   status?: number;
   body?: unknown;
+  /** Extra response headers, e.g. `Retry-After` on a 429. */
+  headers?: Record<string, string>;
 }
 
 /** Keyed by "METHOD /path" (no query string). An unmodelled route answers 503, as an unready API would. */
@@ -70,7 +72,10 @@ export function fakeDotNetApi(routes: DotNetRoutes) {
       answer.body === undefined ? null : JSON.stringify(answer.body),
       {
         status: answer.status ?? 200,
-        headers: { "Content-Type": "application/json" },
+        headers: {
+          "Content-Type": "application/json",
+          ...answer.headers,
+        },
       },
     );
   };

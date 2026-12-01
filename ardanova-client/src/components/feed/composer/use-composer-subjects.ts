@@ -5,26 +5,16 @@ import { useMemo } from "react";
 import type { ProjectStatus } from "~/lib/contracts/project-contract";
 import { api } from "~/trpc/react";
 
-import {
-  cardGuildOf,
-  cardProjectOf,
-  type CardGuild,
-  type CardProject,
-} from "./published-card";
-
 export interface AttachableProject {
   id: string;
   name: string;
   /** A DRAFT's cards stay hidden from outsiders until publish; the audience line says so. */
   status: ProjectStatus;
-  card: CardProject;
 }
 
 export interface AttachableGuild {
   id: string;
   name: string;
-  /** Null when the guild has no slug, so a card cannot link it. */
-  card: CardGuild | null;
 }
 
 const listOptions = { staleTime: 60_000, refetchOnWindowFocus: false } as const;
@@ -49,14 +39,12 @@ export function useAttachableSubjects(enabled: boolean) {
           id: project.id,
           name: project.title,
           status: project.status,
-          card: cardProjectOf(project),
         }),
       ),
       guilds: (guildRows ?? []).map(
         (guild): AttachableGuild => ({
           id: guild.id,
           name: guild.name,
-          card: cardGuildOf(guild),
         }),
       ),
     }),

@@ -1,0 +1,229 @@
+// @vitest-environment jsdom
+import { cleanup, fireEvent, screen, waitFor } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+import { renderWithTrpcEdge } from "~/components/feed/trpc-test-edge";
+
+import EventDetailPage from "./page";
+
+const session = vi.hoisted(() => ({
+  user: { id: "user-ada" } as { id: string } | null,
+}));
+
+vi.mock("next/navigation", () => ({
+  useParams: () => ({ id: "event-raising" }),
+  usePathname: () => "/events/event-raising",
+}));
+vi.mock("next-auth/react", () => ({
+  useSession: () => ({
+    status: session.user ? "authenticated" : "unauthenticated",
+    data: session.user ? { user: session.user } : null,
+  }),
+}));
+
+const raisingDay = {
+  id: "event-raising",
+  title: "Raising day",
+  description: "Bring gloves and a lunch.",
+  type: "WORKSHOP",
+  startDate: "2099-01-10T18:00:00Z",
+  endDate: "2099-01-10T20:00:00Z",
+  timezone: "UTC",
+  location: "Workshop Hall",
+  isOnline: false,
+  meetingUrl: "https://meet.example/raising",
+  maxAttendees: 3,
+  organizerId: "user-host",
+  organizer: { name: "Hana Host" },
+};
+
+const attendee = (userId: string, status = "REGISTERED") => ({
+  id: `att-${userId}`,
+  userId,
+  eventId: "event-raising",
+  status,
+});
+
+/** The reads and writes the page makes; `registered` is what the member's registrations say. */
+function edge(
+  options: {
+    event?: () => unknown;
+    attendees?: unknown[];
+    registered?: unknown[];
+  } = {},
+) {
+  let registered = options.registered ?? [];
+  let attendees = options.attendees ?? [attendee("user-x")];
+  return {
+    "event.getById": options.event ?? (() => raisingDay),
+    "event.getAttendees": () => attendees,
+    "event.getRegisteredEvents": () => registered,
+    "event.register": () => {
+      registered = [raisingDay];
+      attendees = [...attendees, attendee("user-ada")];
+      return { success: true, eventId: "event-raising" };
+    },
+    "event.unregister": () => {
+      registered = [];
+      attendees = attendees.filter(
+        (entry) => (entry as { userId: string }).userId !== "user-ada",
+      );
+      return { success: true };
+    },
+    "feed.publish": () => ({
+      cardId: "card-1",
+      outcome: "Created",
+      subjectKind: "EVENT",
+      subjectId: "event-raising",
+      audience: "PUBLIC",
+    }),
+  };
+}
+
+beforeEach(() => {
+  session.user = { id: "user-ada" };
+});
+afterEach(cleanup);
+
+describe("Event page", () => {
+  it("shows the title, when, where, host, attendee count and description", async () => {
+    renderWithTrpcEdge(<EventDetailPage />, edge());
+
+    await screen.findByRole("heading", { level: 1, name: "Raising day" });
+    screen.getByText("Workshop Hall");
+    screen.getByText("Bring gloves and a lunch.");
+    expect(
+      screen.getByRole("link", { name: "Hana Host" }).getAttribute("href"),
+    ).toBe("/dashboard/profile/user-host");
+    await screen.findByText("1 of 3");
+    screen.getByText(/UTC$/);
+    screen.getByText("Scheduled");
+  });
+
+  it("counts only the people still coming", async () => {
+    renderWithTrpcEdge(
+      <EventDetailPage />,
+      edge({
+        attendees: [
+          attendee("user-x"),
+          attendee("user-y", "CANCELLED"),
+          attendee("user-z", "cancelled"),
+        ],
+      }),
+    );
+    await screen.findByText("1 of 3");
+  });
+
+  it("registers the member, then offers Unregister and the join link", async () => {
+    const { calls } = renderWithTrpcEdge(<EventDetailPage />, edge());
+    const register = await screen.findByRole("button", { name: "Register" });
+    expect(screen.queryByText("https://meet.example/raising")).toBeNull();
+
+    fireEvent.click(register);
+
+    await screen.findByRole("button", { name: "Unregister" });
+    expect(
+      calls
+        .filter((call) => call.path === "event.register")
+        .map((c) => c.input),
+    ).toEqual([{ eventId: "event-raising" }]);
+    await screen.findByText("2 of 3");
+    // The join link is for people who are coming.
+    screen.getByText("https://meet.example/raising");
+  });
+
+  it("is full for everyone who has not registered", async () => {
+    renderWithTrpcEdge(
+      <EventDetailPage />,
+      edge({
+        attendees: [attendee("a"), attendee("b"), attendee("c")],
+      }),
+    );
+    const full = await screen.findByRole<HTMLButtonElement>("button", {
+      name: "Event is full",
+    });
+    expect(full.disabled).toBe(true);
+  });
+
+  it("offers no RSVP once the event is over", async () => {
+    renderWithTrpcEdge(
+      <EventDetailPage />,
+      edge({
+        event: () => ({
+          ...raisingDay,
+          startDate: "2020-01-10T18:00:00Z",
+          endDate: "2020-01-10T20:00:00Z",
+        }),
+      }),
+    );
+    await screen.findByRole("heading", { level: 1, name: "Raising day" });
+    screen.getByText("Ended");
+    expect(screen.queryByRole("button", { name: "Register" })).toBeNull();
+  });
+
+  it("sends a signed-out reader to sign in, back to this event", async () => {
+    session.user = null;
+    renderWithTrpcEdge(<EventDetailPage />, edge());
+    const link = await screen.findByRole("link", {
+      name: "Sign in to register",
+    });
+    expect(link.getAttribute("href")).toBe(
+      "/auth/signin?callbackUrl=%2Fevents%2Fevent-raising",
+    );
+  });
+
+  it("lets only the organizer share it to the feed, and says who can see it", async () => {
+    session.user = { id: "user-host" };
+    const { calls } = renderWithTrpcEdge(<EventDetailPage />, edge());
+
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Share to feed" }),
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Share" }));
+
+    await waitFor(() =>
+      expect(
+        calls
+          .filter((call) => call.path === "feed.publish")
+          .map((c) => c.input),
+      ).toEqual([{ subjectKind: "EVENT", subjectId: "event-raising" }]),
+    );
+    await screen.findByText(/^Posted\. Visible to /);
+    // The organizer is not asked to RSVP to their own event.
+    expect(screen.queryByRole("button", { name: "Register" })).toBeNull();
+  });
+
+  it("does not offer Share to feed to a guest of the event", async () => {
+    renderWithTrpcEdge(<EventDetailPage />, edge());
+    await screen.findByRole("heading", { level: 1, name: "Raising day" });
+    expect(screen.queryByRole("button", { name: "Share to feed" })).toBeNull();
+  });
+
+  it("says so, with a retry, when the event does not load", async () => {
+    let attempts = 0;
+    renderWithTrpcEdge(
+      <EventDetailPage />,
+      edge({
+        event: () => {
+          attempts += 1;
+          if (attempts === 1) throw new Error("Event not found");
+          return raisingDay;
+        },
+      }),
+    );
+    const alert = await screen.findByRole("alert");
+    expect(alert.textContent).toContain("Event didn't load");
+    expect(alert.textContent).not.toContain("Event not found");
+
+    fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+    await screen.findByRole("heading", { level: 1, name: "Raising day" });
+  });
+
+  it("shows a loading state while the event is read", async () => {
+    renderWithTrpcEdge(<EventDetailPage />, {
+      ...edge(),
+      "event.getById": () => new Promise(() => undefined),
+    });
+    await screen.findByText("Loading event");
+  });
+});

@@ -30,29 +30,21 @@ export function feedSubjectOf(card: FeedKitCard): FeedSubject | null {
 }
 
 /**
- * Leading (locally inserted) cards first, then every page in order, each id once. A leading card the stream also
- * carries keeps its place but shows the stream's copy, the server's word on state and counters. The API never repeats
- * a card in one scroll; the id check is the defensive second check. See components/feed/AGENTS.md §FeedStream.
+ * Every page in order, each id once (first copy wins). The API never repeats a card in one scroll; the id check is the
+ * defensive second check. See components/feed/AGENTS.md §FeedStream.
  */
 export function mergeFeedPages<TCard extends { id: string }>(
-  leading: readonly TCard[],
   pages: readonly { items: readonly TCard[] }[] | undefined,
 ): TCard[] {
-  const streamCopies = new Map<string, TCard>();
-  pages?.forEach((page) =>
-    page.items.forEach((card) => {
-      if (!streamCopies.has(card.id)) streamCopies.set(card.id, card);
-    }),
-  );
   const seen = new Set<string>();
   const merged: TCard[] = [];
-  const take = (card: TCard) => {
-    if (seen.has(card.id)) return;
-    seen.add(card.id);
-    merged.push(streamCopies.get(card.id) ?? card);
-  };
-  leading.forEach(take);
-  pages?.forEach((page) => page.items.forEach(take));
+  pages?.forEach((page) =>
+    page.items.forEach((card) => {
+      if (seen.has(card.id)) return;
+      seen.add(card.id);
+      merged.push(card);
+    }),
+  );
   return merged;
 }
 

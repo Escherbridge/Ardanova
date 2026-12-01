@@ -1,5 +1,11 @@
 // @vitest-environment jsdom
-import { fireEvent, screen, waitFor, within } from "@testing-library/react";
+import {
+  cleanup,
+  fireEvent,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react";
 import {
   afterAll,
   afterEach,
@@ -123,9 +129,12 @@ const roofVote = discovered({
 function feedPages(
   pages: Record<string, { items: FeedKitCard[]; nextCursor: string | null }>,
 ) {
-  return (call: DotNetCall) => ({
-    body: pages[new URLSearchParams(call.search).get("cursor") ?? ""],
-  });
+  return (call: DotNetCall) => {
+    const query = new URLSearchParams(call.search);
+    // The rail's Needs-you read has nothing in these stories.
+    if (query.get("view")) return { body: { items: [], nextCursor: null } };
+    return { body: pages[query.get("cursor") ?? ""] };
+  };
 }
 
 /** Every route Home reads for a person on no team and with no tasks; custody status is left unmodelled (503). */
@@ -134,6 +143,7 @@ function zeroFollowApi(overrides: DotNetRoutes): DotNetRoutes {
     "GET /api/projects/mine": () => ({ body: [] }),
     "GET /api/guilds/mine": () => ({ body: [] }),
     "GET /api/tasks/me": () => ({ body: [] }),
+    "GET /api/feed/new-since": () => ({ body: { count: 0, capped: false } }),
     ...overrides,
   };
 }
@@ -147,8 +157,23 @@ const renderedBodies = () =>
           ?.textContent,
     );
 
+/** The fake API whose test is running; its requests are allowed to finish before the next test stubs `fetch`. */
+let inUse: { calls: unknown[] } | null = null;
+async function settleRequests() {
+  // An unmounted page can still have procedures on their way to `fetch`; wait until no new call has appeared.
+  for (let seen = -1; inUse && inUse.calls.length !== seen; ) {
+    seen = inUse.calls.length;
+    await new Promise<void>((resolve) => setTimeout(resolve, 20));
+  }
+  inUse = null;
+}
+
 beforeEach(() => vi.stubGlobal("IntersectionObserver", undefined));
-afterEach(() => vi.unstubAllGlobals());
+afterEach(async () => {
+  cleanup();
+  await settleRequests();
+  vi.unstubAllGlobals();
+});
 afterAll(() => vi.unstubAllEnvs());
 
 describe("Home is the feed (SR-03 plan §1)", () => {
@@ -170,6 +195,7 @@ describe("Home is the feed (SR-03 plan §1)", () => {
       }),
     );
     vi.stubGlobal("fetch", dotNet.fetch);
+    inUse = dotNet;
     renderOverRouter(<HomePage />, router, createTRPCContext);
 
     await screen.findByText("Saving seeds this spring");
@@ -194,7 +220,7 @@ describe("Home is the feed (SR-03 plan §1)", () => {
         .getAttribute("href"),
     ).toBe("/projects/create");
     // A proposal is on screen, so its record notes are too (verbatim guard copy). Below lg the rail would follow an
-    // endless stream, so the narrow layout's copy sits above the stream; the lg rail keeps its own.
+    // endless stream, so the narrow layout's copy closes the stream; the lg rail keeps its own.
     const feed = screen.getByRole("feed");
     for (const note of [
       "Proposals remain proposals until the recorded process resolves them. Events are shown as scheduled, not as attendance or consent.",
@@ -203,8 +229,8 @@ describe("Home is the feed (SR-03 plan §1)", () => {
       const [narrow, rail] = screen.getAllByText(note);
       expect(narrow.closest(".lg\\:hidden")).not.toBeNull();
       expect(
-        narrow.compareDocumentPosition(feed) & Node.DOCUMENT_POSITION_FOLLOWING,
-      ).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
+        narrow.compareDocumentPosition(feed) & Node.DOCUMENT_POSITION_PRECEDING,
+      ).toBe(Node.DOCUMENT_POSITION_PRECEDING);
       expect(rail.closest("aside")).not.toBeNull();
     }
 
@@ -228,7 +254,11 @@ describe("Home is the feed (SR-03 plan §1)", () => {
     );
     expect(
       dotNet.calls
-        .filter((call) => call.path === "/api/feed")
+        .filter(
+          (call) =>
+            call.path === "/api/feed" &&
+            !new URLSearchParams(call.search).has("view"),
+        )
         .map((call) => new URLSearchParams(call.search).get("scope")),
     ).toEqual(["home", "home"]);
   });
@@ -238,84 +268,108 @@ describe("Home is the feed (SR-03 plan §1)", () => {
       subject: "a project she joined",
       attach: "project:project-barn",
       name: "Barn raising",
-      sent: { type: "PROJECT_UPDATE", projectId: "project-barn" },
+      sent: { projectId: "project-barn" },
+      card: { project: barnRaising },
     },
     {
       subject: "a guild she is in",
       attach: "guild:guild-framers",
       name: "Timber framers",
-      sent: { type: "GUILD_ACTIVITY", guildId: "guild-framers" },
+      sent: { guildId: "guild-framers" },
+      card: {
+        project: null,
+        guild: { id: "guild-framers", name: "Timber framers", slug: "framers" },
+      },
     },
   ])(
-    "posts to $subject from the bare composer, and the update goes first, naming it",
-    async ({ attach, name, sent }) => {
+    "posts to $subject from the bare composer; the page refetches the first page and the server's card is what shows, first",
+    async ({ attach, name, sent, card }) => {
+      let published = false;
+      const serverCard = discovered({
+        id: "post-trusses",
+        author: { id: "user-ada", name: "Ada Lovelace", image: null },
+        body: "Roof trusses are up.",
+        isDiscovery: false,
+        viewer: { isMember: true, isFollowing: false, canClaim: false },
+        ...card,
+      });
       const dotNet = fakeDotNetApi(
         zeroFollowApi({
           "GET /api/projects/mine": () => ({ body: [adaProjectDto] }),
           "GET /api/guilds/mine": () => ({ body: [framersGuildDto] }),
-          "GET /api/feed": feedPages({
-            "": { items: [seeds], nextCursor: null },
+          "GET /api/feed": (call) => ({
+            body: {
+              items: new URLSearchParams(call.search).get("view")
+                ? []
+                : published
+                  ? [serverCard, seeds]
+                  : [seeds],
+              nextCursor: null,
+            },
           }),
-          "POST /api/posts": (call) => {
-            const request = call.body as Record<string, string | undefined>;
+          "POST /api/feed/items": () => {
+            published = true;
             return {
-              status: 201,
               body: {
-                id: "post-trusses",
-                authorId: "user-ada",
-                projectId: request.projectId ?? null,
-                guildId: request.guildId ?? null,
-                type: request.type,
-                visibility: request.visibility,
-                title: null,
-                content: request.content,
-                metadata: null,
-                hashtags: [],
-                taskId: null,
-                likesCount: 0,
-                commentsCount: 0,
-                sharesCount: 0,
-                viewsCount: 0,
-                isPinned: false,
-                createdAt: "2026-11-01T10:00:00Z",
-                updatedAt: "2026-11-01T10:00:00Z",
+                cardId: "post-trusses",
+                outcome: "Created",
+                subjectKind: "NOTE",
+                subjectId: null,
+                audience: "PUBLIC",
               },
             };
           },
         }),
       );
       vi.stubGlobal("fetch", dotNet.fetch);
+      inUse = dotNet;
       renderOverRouter(<HomePage />, router, createTRPCContext);
 
       await screen.findByText("Saving seeds this spring");
-      const composer = await screen.findByRole("region", {
-        name: "Post an update",
-      });
+      const composer = screen.getByRole("region", { name: "Post an update" });
       // The composer's own picker: no Home-side "Post to".
-      expect(composer.textContent).not.toContain("Post to");
+      fireEvent.click(
+        within(composer).getByRole("button", { name: "Post an update" }),
+      );
       await within(composer).findByRole("option", { name });
       fireEvent.change(within(composer).getByLabelText("Attach"), {
         target: { value: attach },
       });
-      const words = composer.querySelector("textarea")!;
-      fireEvent.change(words, { target: { value: "Roof trusses are up." } });
-      fireEvent.submit(words.closest("form")!);
+      fireEvent.change(
+        within(composer).getByRole("textbox", { name: "Your update" }),
+        { target: { value: "Roof trusses are up." } },
+      );
+      fireEvent.click(
+        within(composer).getByRole("button", { name: "Post update" }),
+      );
 
-      // The textarea echoes the draft as text, so wait on the stream itself.
       await waitFor(() =>
         expect(renderedBodies()).toEqual([
           "Roof trusses are up.",
           "Saving seeds this spring",
         ]),
       );
-      const published = dotNet.calls.find((call) => call.path === "/api/posts");
-      expect(published?.body).toEqual({
+      const sentToApi = dotNet.calls.find(
+        (call) => call.path === "/api/feed/items",
+      );
+      expect(sentToApi?.body).toEqual({
+        subjectKind: "NOTE",
         content: "Roof trusses are up.",
         visibility: "PUBLIC",
         ...sent,
       });
-      // Her own team's card: the subject chip names it, and there is no Follow toggle.
+      // Server cards only: the page asked the server for the first page again instead of building a card itself.
+      expect(
+        dotNet.calls.filter(
+          (call) =>
+            call.path === "/api/feed" &&
+            !new URLSearchParams(call.search).has("view"),
+        ),
+      ).toHaveLength(2);
+      // The new card was scrolled to and holds keyboard focus.
       const first = screen.getAllByRole("article")[0];
+      await waitFor(() => expect(document.activeElement).toBe(first));
+      // Her own team's card: the subject chip names it, and there is no Follow toggle.
       within(first).getByRole("link", { name });
       expect(
         within(first).queryByRole("button", { name: /^Follow/ }),

@@ -29,12 +29,14 @@ export function HashtagTextarea({
   value,
   onChange,
   labelledBy,
+  placeholder,
   disabled = false,
 }: {
   id: string;
   value: string;
   onChange: (value: string) => void;
   labelledBy: string;
+  placeholder?: string;
   disabled?: boolean;
 }) {
   const fieldRef = useRef<HTMLTextAreaElement>(null);
@@ -118,6 +120,7 @@ export function HashtagTextarea({
         ref={fieldRef}
         value={value}
         disabled={disabled}
+        placeholder={placeholder}
         rows={3}
         aria-labelledby={labelledBy}
         aria-autocomplete="list"

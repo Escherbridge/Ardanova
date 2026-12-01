@@ -23,6 +23,7 @@ export function TagFeed({ tag }: { tag: string }) {
         scope={`tag:${tag}`}
         label={`#${tag}`}
         viewerId={session?.user?.id ?? null}
+        viewerName={session?.user?.name ?? null}
         onToggleFollow={onToggleFollow}
       />
     </div>

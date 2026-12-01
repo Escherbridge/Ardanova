@@ -13,6 +13,11 @@ import { Progress } from "~/components/ui/progress";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "~/components/ui/tabs";
 import { Textarea } from "~/components/ui/textarea";
 import {
+  PostToFeedControls,
+  ShareToFeedButton,
+  usePostToFeed,
+} from "~/components/feed/post-to-feed";
+import {
   Vote,
   Plus,
   Check,
@@ -77,6 +82,15 @@ interface ProposalVoteSnapshot {
   isLoading: boolean;
   errorMessage: string | null;
 }
+
+/** A draft is never offered (the server refuses it), nor a withdrawn proposal; every published one may be shared. */
+const SHAREABLE_STATUSES: ReadonlySet<string> = new Set([
+  "ACTIVE",
+  "PASSED",
+  "REJECTED",
+  "EXECUTED",
+  "EXPIRED",
+]);
 
 function isProposalType(value: string): value is ProposalType {
   return proposalTypes.some((type) => type === value);
@@ -414,11 +428,19 @@ export default function ProposalsTab({
     },
   });
 
+  // Ticked by default: publishing a draft then also puts it in the feed. The list refreshes once that step is settled,
+  // so a failed post keeps the draft's row (and its Try again) on screen.
+  const postToFeed = usePostToFeed("PROPOSAL");
   const publishMutation = api.project.publishProposal.useMutation({
-    onSuccess: () => {
-      void utils.project.getProposals.invalidate({ projectId });
+    onSuccess: (_proposal, variables) => {
+      void postToFeed.afterCreate(variables.proposalId, () => {
+        void utils.project.getProposals.invalidate({ projectId });
+      });
     },
   });
+  const stalledProposalId = postToFeed.stalled
+    ? publishMutation.variables?.proposalId
+    : undefined;
 
   const updateMutation = api.project.updateProposal.useMutation({
     onSuccess: () => {
@@ -1012,43 +1034,65 @@ export default function ProposalsTab({
                           {proposal.status === "DRAFT" &&
                             userId &&
                             proposal.creatorId === userId && (
-                              <div className="ml-2 flex gap-1">
-                                <Button
-                                  onClick={() => handleStartEdit(proposal)}
-                                  variant="outline"
-                                  size="sm"
-                                >
-                                  <Pencil className="mr-1 h-3.5 w-3.5" />
-                                  Edit
-                                </Button>
-                                <Button
-                                  onClick={() =>
-                                    handlePublishProposal(proposal.id)
-                                  }
-                                  disabled={publishMutation.isPending}
-                                  size="sm"
-                                >
-                                  {publishMutation.isPending ? (
-                                    <Loader2 className="mr-1 h-3.5 w-3.5 animate-spin" />
-                                  ) : null}
-                                  Publish
-                                </Button>
-                                <Button
-                                  onClick={() =>
-                                    handleWithdrawProposal(proposal.id)
-                                  }
-                                  disabled={withdrawMutation.isPending}
-                                  variant="outline"
-                                  size="sm"
-                                  aria-label="Withdraw proposal"
-                                >
-                                  {withdrawMutation.isPending ? (
-                                    <Loader2 className="mr-1 h-3.5 w-3.5 animate-spin" />
-                                  ) : null}
-                                  Withdraw
-                                </Button>
+                              <div className="ml-2 flex flex-col items-end gap-2">
+                                <div className="flex gap-1">
+                                  <Button
+                                    onClick={() => handleStartEdit(proposal)}
+                                    variant="outline"
+                                    size="sm"
+                                  >
+                                    <Pencil className="mr-1 h-3.5 w-3.5" />
+                                    Edit
+                                  </Button>
+                                  <Button
+                                    onClick={() =>
+                                      handlePublishProposal(proposal.id)
+                                    }
+                                    disabled={
+                                      publishMutation.isPending ||
+                                      postToFeed.publishing ||
+                                      postToFeed.stalled
+                                    }
+                                    size="sm"
+                                  >
+                                    {publishMutation.isPending ? (
+                                      <Loader2 className="mr-1 h-3.5 w-3.5 animate-spin" />
+                                    ) : null}
+                                    Publish
+                                  </Button>
+                                  <Button
+                                    onClick={() =>
+                                      handleWithdrawProposal(proposal.id)
+                                    }
+                                    disabled={withdrawMutation.isPending}
+                                    variant="outline"
+                                    size="sm"
+                                    aria-label="Withdraw proposal"
+                                  >
+                                    {withdrawMutation.isPending ? (
+                                      <Loader2 className="mr-1 h-3.5 w-3.5 animate-spin" />
+                                    ) : null}
+                                    Withdraw
+                                  </Button>
+                                </div>
+                                {!postToFeed.stalled ||
+                                stalledProposalId === proposal.id ? (
+                                  <PostToFeedControls
+                                    state={postToFeed}
+                                    audienceLine="Visible to whoever can see the proposal."
+                                    doneVerb="Published"
+                                  />
+                                ) : null}
                               </div>
                             )}
+                          {isMember &&
+                          SHAREABLE_STATUSES.has(proposal.status) ? (
+                            <ShareToFeedButton
+                              subjectKind="PROPOSAL"
+                              subjectId={proposal.id}
+                              className="ml-2"
+                            />
+                          ) : null}
                           {isOwner && proposal.status === "ACTIVE" && (
                             <Button
                               onClick={() => handleCloseProposal(proposal.id)}
