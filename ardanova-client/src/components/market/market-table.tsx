@@ -51,7 +51,7 @@ export function MarketTable({
       aria-busy={busy || undefined}
       className="block w-full border-collapse text-sm md:table"
     >
-      <caption className="sr-only">Project tokens</caption>
+      <caption className="sr-only">Project units</caption>
       <thead className="hidden md:table-header-group">
         <tr>
           <th scope="col" className={cn(headerCell, "text-left")}>

@@ -44,7 +44,7 @@ export function MarketView() {
 
   return (
     <section aria-label="Market" className="space-y-4">
-      <h2 className="sr-only">Project tokens</h2>
+      <h2 className="sr-only">Project units</h2>
       <EconomyNote />
       <MarketFilters
         query={query}
@@ -80,7 +80,7 @@ export function MarketView() {
               }
             : {
                 title: "No market data yet",
-                description: "No project has a token you can see yet.",
+                description: "No project has units you can see yet.",
                 action: (
                   <Button asChild variant="outline" size="sm">
                     <Link href="/projects">Browse projects</Link>

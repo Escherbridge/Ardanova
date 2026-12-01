@@ -80,7 +80,7 @@ const seeds = marketRowFixture({
 });
 
 function market(
-  answer: (call: DotNetCall) => { status?: number; body?: unknown },
+  answer: DotNetRoutes[string],
   economy: unknown = "simulated",
 ): DotNetRoutes {
   return {

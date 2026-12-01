@@ -15,7 +15,7 @@ export function MarkSparkline({
   const first = Math.min(...times);
   const span = Math.max(...times) - first;
   const points = history.map((point, index) => {
-    const x = span > 0 ? ((times[index]! - first) / span) * WIDTH : index;
+    const x = span > 0 ? ((times[index] - first) / span) * WIDTH : index;
     const y = HEIGHT - (point.mark / 100) * HEIGHT;
     return [x, y] as const;
   });

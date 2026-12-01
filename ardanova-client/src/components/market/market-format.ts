@@ -42,7 +42,7 @@ const EVENT_LABELS: Readonly<Record<string, string>> = {
 
 export function describeEvent(type: string): string {
   return Object.hasOwn(EVENT_LABELS, type)
-    ? EVENT_LABELS[type]!
+    ? EVENT_LABELS[type]
     : humanizeCode(type);
 }
 
