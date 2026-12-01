@@ -139,3 +139,36 @@ describe("/projects list states", () => {
     ).toHaveLength(1);
   });
 });
+
+/** Every control drawn with the primary fill, however it is built (button, link or tab). */
+const filledPrimaries = (root: HTMLElement) =>
+  Array.from(
+    root.querySelectorAll<HTMLElement>("a, button, [role=tab]"),
+  ).filter((element) => /(^|\s)bg-primary(\s|$)/.test(element.className));
+
+describe("/projects: one filled primary", () => {
+  it("draws only Define a project in the primary fill; the selected ordering tab is ink", () => {
+    setQuery({
+      data: { items: [projectFixture()], totalCount: 1, totalPages: 1 },
+    });
+    const { container } = render(<ProjectsBrowser />);
+
+    expect(
+      filledPrimaries(container).map((element) => element.textContent),
+    ).toEqual(["Define a project"]);
+    const selected = screen
+      .getAllByRole("tab")
+      .find((tab) => tab.getAttribute("aria-selected") === "true");
+    expect(selected?.className).toContain("bg-foreground");
+  });
+
+  it("with no projects, the empty state's Define a project is secondary to the header's", () => {
+    setQuery({ data: emptyPage });
+    const { container } = render(<ProjectsBrowser />);
+
+    expect(filledPrimaries(container)).toHaveLength(1);
+    expect(
+      screen.getAllByRole("link", { name: "Define a project" }),
+    ).toHaveLength(2);
+  });
+});

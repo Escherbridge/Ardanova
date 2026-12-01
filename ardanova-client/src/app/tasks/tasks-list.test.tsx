@@ -10,6 +10,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 
 const tasksQuery = vi.hoisted(() => ({
   current: {} as Record<string, unknown>,
+  pbis: [] as unknown[],
 }));
 
 vi.mock("next-auth/react", () => ({
@@ -31,7 +32,11 @@ vi.mock("~/trpc/react", () => {
       backlog: { updatePbiStatus: { useMutation: mutation } },
       useUtils: () => ({
         task: { getMyTasks: { invalidate: vi.fn() } },
-        backlog: { getPbisByProjectId: { fetch: vi.fn() } },
+        backlog: {
+          getPbisByProjectId: {
+            fetch: () => Promise.resolve(tasksQuery.pbis),
+          },
+        },
       }),
     },
   };
@@ -111,5 +116,68 @@ describe("/tasks list states", () => {
         name: "New Item",
       }).textContent,
     ).toContain("New Item");
+  });
+});
+
+const filledPrimaries = (root: HTMLElement) =>
+  Array.from(
+    root.querySelectorAll<HTMLElement>("a, button, [role=tab]"),
+  ).filter((element) => /(^|\s)bg-primary(\s|$)/.test(element.className));
+
+describe("/tasks: one primary, no invented sprint", () => {
+  it("an empty page has New Item as its one filled primary and shows no sprint progress", () => {
+    setQuery({ data: emptyTasks });
+    const { container } = render(<TasksPage />);
+
+    expect(
+      filledPrimaries(container).map((element) => element.textContent),
+    ).toEqual(["New Item"]);
+    expect(screen.getByRole("link", { name: "New task" })).toBeTruthy();
+    expect(screen.queryByText(/Sprint Progress/)).toBeNull();
+    expect(screen.queryByRole("progressbar")).toBeNull();
+    expect(container.textContent).not.toMatch(/\d+\/\d+ SP/);
+  });
+
+  it("shows sprint progress with the real denominator once backlog items carry story points", async () => {
+    tasksQuery.pbis = [
+      {
+        id: "pbi-1",
+        projectId: "project-1",
+        title: "Roof frame",
+        status: "DONE",
+        priority: "MEDIUM",
+        storyPoints: 3,
+      },
+      {
+        id: "pbi-2",
+        projectId: "project-1",
+        title: "Gutters",
+        status: "NEW",
+        priority: "MEDIUM",
+        storyPoints: 2,
+      },
+    ];
+    setQuery({
+      data: {
+        items: [
+          {
+            id: "task-1",
+            projectId: "project-1",
+            title: "Frame the roof",
+            description: "",
+            status: "IN_PROGRESS",
+            priority: "MEDIUM",
+            taskType: "FEATURE",
+            createdAt: "2026-11-01T00:00:00Z",
+            updatedAt: "2026-11-02T00:00:00Z",
+          },
+        ],
+        totalCount: 1,
+      },
+    });
+    render(<TasksPage />);
+
+    expect(await screen.findByText("3/5 SP")).toBeTruthy();
+    tasksQuery.pbis = [];
   });
 });
