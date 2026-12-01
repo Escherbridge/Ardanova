@@ -39,4 +39,6 @@ public partial class DisclosureVersion
 
     public virtual ICollection<DisclosureAcknowledgement> DisclosureAcknowledgements { get; set; } = new List<DisclosureAcknowledgement>();
 
+    public virtual ICollection<ReleaseTermsAcknowledgement> ReleaseTermsAcknowledgements { get; set; } = new List<ReleaseTermsAcknowledgement>();
+
 }

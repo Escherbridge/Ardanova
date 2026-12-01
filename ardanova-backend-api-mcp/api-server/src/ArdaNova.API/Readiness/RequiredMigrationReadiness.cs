@@ -21,7 +21,7 @@ public enum RequiredMigrationState
 public static class RequiredMigrationReadiness
 {
     /// <summary>The newest Prisma migration whose columns this build's EF model selects.</summary>
-    public const string RequiredMigration = "20261201000000_production_readiness_money_records";
+    public const string RequiredMigration = "20261202000000_money_records_rearm_terms_stamp";
 
     /// <summary>Environments that never run the startup gate (test hosts).</summary>
     public static readonly IReadOnlySet<string> SkippedEnvironments =

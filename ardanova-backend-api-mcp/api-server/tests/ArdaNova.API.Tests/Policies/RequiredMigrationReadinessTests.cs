@@ -46,6 +46,16 @@ public sealed class RequiredMigrationReadinessTests : IAsyncLifetime
     }
 
     [PostgresFact]
+    public async Task Startup_OnlyThePreviousRoundApplied_RefusesToStartAndNamesRoundTwo()
+    {
+        await CreateLedgerAsync();
+        await SqlAsync("INSERT INTO _prisma_migrations (id, checksum, finished_at, migration_name) VALUES ('1', 'x', now(), '20261201000000_production_readiness_money_records')");
+
+        (await StartAsync(_connectionString!)).Should().BeFalse();
+        _logger.Critical.Should().ContainSingle().Which.Should().Contain("20261202000000_money_records_rearm_terms_stamp");
+    }
+
+    [PostgresFact]
     public async Task Startup_NoLedgerTable_RefusesToStart()
     {
         (await StartAsync(_connectionString!)).Should().BeFalse("a database Prisma never migrated has no ledger");

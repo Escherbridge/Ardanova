@@ -442,7 +442,7 @@ claim (outbox) and the node send are separate transactions. Written by `Economic
 
 ## Money records, round 2 (migration `20261202000000_money_records_rearm_terms_stamp`)
 
-Expand only: the EF entities for these ship later, so nothing reads or writes them yet.
+Expand, then use: the EF entities, DbSets and mappings are in the model and `RequiredMigrationReadiness.RequiredMigration` points here, but no service reads or writes the new tables or columns yet (follow-ups: re-arm events, terms acknowledgements, payout stamp, attempt counting). `CashOutIntent.attemptCount` is a plain `int`, so EF inserts 0 explicitly.
 
 - `ReleaseMandateRearmEvent`: append-only, no unique key. One row per re-arm request, refused and repeated ones included. `outcome` is `REARMED` or `REFUSED`; `refusalCode` is null when it re-armed. `actorUserId` and `holdId` are null when the request had no known user or named no window. `mandateIdsJson` is a JSON array of the ids named. The index serves the per-window 24 h count.
 - `ReleaseTermsAcknowledgement`: a member agreed to a hold's terms before any mandate exists. Unique per user + hold + `definitionHash`, so a changed hash needs a new row. `disclosureVersionId` is the `DisclosureVersion` text shown (scope `release-terms`).

@@ -219,6 +219,10 @@ public partial class User
 
     public virtual ICollection<ReleaseMandateAcknowledgement> ReleaseMandateAcknowledgements { get; set; } = new List<ReleaseMandateAcknowledgement>();
 
+    public virtual ICollection<ReleaseMandateRearmEvent> ReleaseMandateRearmEvents { get; set; } = new List<ReleaseMandateRearmEvent>();
+
+    public virtual ICollection<ReleaseTermsAcknowledgement> ReleaseTermsAcknowledgements { get; set; } = new List<ReleaseTermsAcknowledgement>();
+
     public virtual ICollection<AccountHandoffAttempt> AccountHandoffAttempts { get; set; } = new List<AccountHandoffAttempt>();
 
     public virtual ICollection<Referral> ReferralsAsReferrer { get; set; } = new List<Referral>();

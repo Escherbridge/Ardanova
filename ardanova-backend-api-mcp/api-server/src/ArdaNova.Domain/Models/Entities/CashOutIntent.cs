@@ -55,6 +55,9 @@ public partial class CashOutIntent
     public DateTime? resolvedAt { get; set; }
 
     [Required]
+    public int attemptCount { get; set; }
+
+    [Required]
     public DateTime createdAt { get; set; }
 
     [Required]

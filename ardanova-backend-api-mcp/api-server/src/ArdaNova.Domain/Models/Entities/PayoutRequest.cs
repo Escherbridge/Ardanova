@@ -81,6 +81,11 @@ public partial class PayoutRequest
 
     public long? reversalShortfallMinorUnits { get; set; }
 
+    [MaxLength(12)]
+    public string? valueKeyFingerprint { get; set; }
+
+    public DateTime? sendStartedAt { get; set; }
+
     [ForeignKey("userId")]
     public virtual User? User { get; set; }
 
