@@ -49,6 +49,7 @@ public static class FeedSubjectBackfillPrecheck
 }
 
 /// <summary>What one subject backfill did (or, for a dry run, would do).</summary>
+/// <param name="Kept">Legacy cards NOT folded because their audience is narrower than the canonical card's (a team-only or retracted help request): they stay their own cards, marked NOTE.</param>
 /// <param name="Unresolved">Further cards of an object that has no canonical card yet; left untouched (the projector retracts them).</param>
 public sealed record FeedSubjectBackfillRun(
     FeedProjectorOutcome Outcome,
@@ -60,7 +61,8 @@ public sealed record FeedSubjectBackfillRun(
     int Activities,
     int Unresolved,
     int Conflicts,
-    int Batches)
+    int Batches,
+    int Kept = 0)
 {
     public static FeedSubjectBackfillRun RunnerBusy { get; } = new(FeedProjectorOutcome.RunnerBusy, false, 0, 0, 0, 0, 0, 0, 0, 0);
 
@@ -130,6 +132,8 @@ public sealed class FeedSubjectBackfill
             _logger.LogWarning(
                 "Feed subject backfill: {Subjects} cards given a subject, {Notes} notes, {Folded} folded and retracted, {Activities} activities, {Unresolved} unresolved, {Conflicts} conflicts, in {Batches} batches.",
                 writes.Subjects, writes.Notes, writes.Folded, writes.Activities, plan.Unresolved, writes.Conflicts, batches);
+            if (plan.Kept > 0)
+                _logger.LogWarning("Feed subject backfill: {Kept} legacy cards were not folded because their audience is narrower than their object's card.", plan.Kept);
         }
 
         return dryRun
@@ -139,10 +143,10 @@ public sealed class FeedSubjectBackfill
                 plan.Items.Count(item => item.Kind == FeedBackfillKind.Note),
                 plan.Items.Count(item => item.Kind == FeedBackfillKind.Folded),
                 plan.Items.Count(item => item.Kind == FeedBackfillKind.Folded),
-                plan.Unresolved, 0, (int)Math.Ceiling(plan.Items.Count / (double)BatchSize))
+                plan.Unresolved, 0, (int)Math.Ceiling(plan.Items.Count / (double)BatchSize), plan.Kept)
             : new FeedSubjectBackfillRun(
                 FeedProjectorOutcome.Completed, false, plan.Examined, writes.Subjects, writes.Notes, writes.Folded,
-                writes.Activities, plan.Unresolved, writes.Conflicts, batches);
+                writes.Activities, plan.Unresolved, writes.Conflicts, batches, plan.Kept);
     }
 
     /// <summary>Plans from the posts that have no subject yet; pure over what it read, so a dry run is the same code.</summary>
@@ -152,7 +156,7 @@ public sealed class FeedSubjectBackfill
             .Where(post => post.subjectKind == null)
             .Select(post => new LegacyCard(
                 post.id, post.type, post.sourceType, post.sourceId, post.projectId, post.guildId, post.taskId,
-                post.authorId, post.title, post.createdAt))
+                post.authorId, post.title, post.createdAt, post.visibility, post.retractedAt))
             .ToListAsync(ct);
 
         // Objects whose card already has its subject (an earlier run, or the projector): children fold onto those too.
@@ -181,6 +185,17 @@ public sealed class FeedSubjectBackfill
     };
 
     private static Classified Classify(LegacyCard row)
+    {
+        var classified = ClassifyByKind(row);
+        // Folding must never widen who can read a card's text: every canonical card here is PUBLIC, so a card with a
+        // narrower audience stays its own card, and a help request already withdrawn is not resurrected onto a card.
+        return classified.Role == Role.Child && (row.Visibility != PostVisibility.PUBLIC
+            || (row.SourceType is null && row.RetractedAt is not null))
+            ? new Classified(Role.Note, default, null, null, Withheld: true)
+            : classified;
+    }
+
+    private static Classified ClassifyByKind(LegacyCard row)
     {
         switch (row.SourceType)
         {
@@ -243,13 +258,13 @@ public sealed class FeedSubjectBackfill
 
     private enum Role { Note, Canonical, Child }
 
-    private sealed record Classified(Role Role, FeedSubjectRef Subject, string? State, FeedActivityWrite? Activity);
+    private sealed record Classified(Role Role, FeedSubjectRef Subject, string? State, FeedActivityWrite? Activity, bool Withheld = false);
 
     private sealed record LegacyCard(
         string Id, PostType Type, FeedSourceType? SourceType, string? SourceId, string? ProjectId, string? GuildId,
-        string? TaskId, string AuthorId, string? Title, DateTime CreatedAt);
+        string? TaskId, string AuthorId, string? Title, DateTime CreatedAt, PostVisibility Visibility, DateTime? RetractedAt);
 
-    private sealed record Plan(IReadOnlyList<FeedBackfillItem> Items, int Examined, int Unresolved)
+    private sealed record Plan(IReadOnlyList<FeedBackfillItem> Items, int Examined, int Unresolved, int Kept)
     {
         public static Plan From(IReadOnlyList<LegacyCard> rows, IReadOnlySet<FeedSubjectRef> held)
         {
@@ -257,6 +272,7 @@ public sealed class FeedSubjectBackfill
             var duplicates = new List<(LegacyCard Row, FeedSubjectRef Subject)>();
             var children = new List<(LegacyCard Row, FeedSubjectRef Subject, FeedActivityWrite Write)>();
             var notes = new List<LegacyCard>();
+            var kept = 0;
             foreach (var row in rows.OrderBy(row => row.CreatedAt).ThenBy(row => row.Id, StringComparer.Ordinal))
             {
                 var classified = Classify(row);
@@ -273,6 +289,8 @@ public sealed class FeedSubjectBackfill
                         break;
                     default:
                         notes.Add(row);
+                        if (classified.Withheld)
+                            kept++;
                         break;
                 }
             }
@@ -302,7 +320,7 @@ public sealed class FeedSubjectBackfill
             }
 
             items.AddRange(notes.Select(row => new FeedBackfillItem(row.Id, FeedBackfillKind.Note)));
-            return new Plan(items, rows.Count, unresolved);
+            return new Plan(items, rows.Count, unresolved, kept);
         }
     }
 }

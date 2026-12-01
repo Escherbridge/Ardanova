@@ -170,11 +170,12 @@ public sealed record FeedSubjectBackfillResponse(
     int Unresolved,
     int Conflicts,
     int Batches,
-    int Writes)
+    int Writes,
+    int Kept)
 {
     public static FeedSubjectBackfillResponse From(FeedSubjectBackfillRun run) => new(
         run.DryRun, run.Examined, run.Subjects, run.Notes, run.Folded, run.Activities, run.Unresolved, run.Conflicts,
-        run.Batches, run.Writes);
+        run.Batches, run.Writes, run.Kept);
 }
 
 /// <summary>One envelope a dry run would write.</summary>
