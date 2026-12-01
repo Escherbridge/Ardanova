@@ -4,6 +4,7 @@ import { Prisma } from '@prisma/client'
 import { PostTypeSchema } from '../inputTypeSchemas/PostTypeSchema'
 import { PostVisibilitySchema } from '../inputTypeSchemas/PostVisibilitySchema'
 import { FeedSourceTypeSchema } from '../inputTypeSchemas/FeedSourceTypeSchema'
+import { FeedSubjectKindSchema } from '../inputTypeSchemas/FeedSubjectKindSchema'
 
 /////////////////////////////////////////
 // POST SCHEMA
@@ -13,6 +14,7 @@ export const PostSchema = z.object({
   type: PostTypeSchema,
   visibility: PostVisibilitySchema,
   sourceType: FeedSourceTypeSchema.nullable(),
+  subjectKind: FeedSubjectKindSchema.nullable(),
   id: z.cuid(),
   authorId: z.string(),
   projectId: z.string().nullable(),
@@ -37,6 +39,11 @@ export const PostSchema = z.object({
   retractedAt: z.coerce.date().nullable(),
   hashtags: z.string().array(),
   taskId: z.string().nullable(),
+  subjectId: z.string().nullable(),
+  lastActivityAt: z.coerce.date().nullable(),
+  activityState: z.string().nullable(),
+  activityCount: z.number().int(),
+  snapshot: JsonValueSchema.nullable(),
 })
 
 export type Post = z.infer<typeof PostSchema>

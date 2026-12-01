@@ -1639,6 +1639,19 @@ Enum PostVisibility {
   PRIVATE
 }
 
+// The kind of object a feed card is about (Post.subjectKind); (subjectKind, subjectId) names it. NOTE = a post a person wrote.
+Enum FeedSubjectKind {
+  NOTE
+  PROJECT
+  TASK
+  OPPORTUNITY
+  EVENT
+  GUILD
+  PROPOSAL
+  PRODUCT
+  MEMBER
+}
+
 Table Post {
   id varchar [not null, pk, default: `cuid()`]
   authorId varchar [not null]
@@ -1667,6 +1680,12 @@ Table Post {
   retractedAt datetime [note: 'Projected envelope withdrawn while its source still exists (opportunity re-drafted, event cancelled). NULL = live; re-entry clears it on the SAME row']
   hashtags "text[]" [not null, default: '{}', note: 'Lowercased NFKC #tags from the post copy (envelopes: the source copy), deduped, max 10, first-seen order']
   taskId varchar [unique, note: 'The ProjectTask this HELP_WANTED ask is for. NULL on every other type. One HELP_WANTED per task: paired with a CHECK (taskId IS NULL OR type=HELP_WANTED) hand-written in migration 20261101000000_feed_help_wanted, not expressible in schema.prisma']
+  subjectKind FeedSubjectKind [note: 'Object this card is about. NULL until the feed backfill runs. Unique-per-object index is owed (migrations README, Owed)']
+  subjectId varchar [note: 'Id of the subject row (same id type as the referenced table). NULL when subjectKind is NULL or NOTE']
+  lastActivityAt datetime [note: 'Last significant state change; ranking decays from it. NULL = fall back to createdAt']
+  activityState varchar [note: 'Latest state label shown on the card, e.g. CLAIMED']
+  activityCount int [not null, default: 0, note: 'Number of FeedActivity rows folded into this card. Rows written before it existed read 0']
+  snapshot json [note: 'Card as last drawn; used only when hydration from the source is degraded']
 
   indexes {
     createdAt
@@ -1680,6 +1699,25 @@ Table Post {
     hashtags [note: 'gin: serves the feed tag scope (hashtags @> ARRAY[tag])']
   }
 }
+
+// One state change folded into a feed card. sourceKey = {kind}:{id}:{state} makes projector writes idempotent.
+Table FeedActivity {
+  id varchar [not null, pk, default: `cuid()`]
+  postId varchar [not null]
+  kind varchar [not null, note: 'What changed, e.g. TASK']
+  state varchar [note: 'State reached, e.g. CLAIMED']
+  actorId varchar [note: 'Member who caused it; NULL when unknown or the member was deleted']
+  occurredAt datetime [not null]
+  sourceKey varchar [not null, unique, note: '{kind}:{id}:{state}; one row per transition']
+  createdAt datetime [not null, default: `now()`]
+
+  indexes {
+    (postId, occurredAt)
+  }
+}
+Ref: FeedActivity.postId > Post.id [delete: cascade]
+Ref: FeedActivity.actorId > User.id [delete: set null]
+
 Ref: Post.authorId > User.id
 Ref: Post.projectId > Project.id
 Ref: Post.guildId > Guild.id

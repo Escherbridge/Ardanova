@@ -63,6 +63,7 @@ export { ShareSwapScalarFieldEnumSchema } from './ShareSwapScalarFieldEnumSchema
 export { LiquidityPoolScalarFieldEnumSchema } from './LiquidityPoolScalarFieldEnumSchema';
 export { LiquidityProviderScalarFieldEnumSchema } from './LiquidityProviderScalarFieldEnumSchema';
 export { PostScalarFieldEnumSchema } from './PostScalarFieldEnumSchema';
+export { FeedActivityScalarFieldEnumSchema } from './FeedActivityScalarFieldEnumSchema';
 export { PostMediaScalarFieldEnumSchema } from './PostMediaScalarFieldEnumSchema';
 export { PostLikeScalarFieldEnumSchema } from './PostLikeScalarFieldEnumSchema';
 export { PostCommentScalarFieldEnumSchema } from './PostCommentScalarFieldEnumSchema';
@@ -180,6 +181,7 @@ export { MembershipGrantTypeSchema } from './MembershipGrantTypeSchema';
 export { PostTypeSchema } from './PostTypeSchema';
 export { FeedSourceTypeSchema } from './FeedSourceTypeSchema';
 export { PostVisibilitySchema } from './PostVisibilitySchema';
+export { FeedSubjectKindSchema } from './FeedSubjectKindSchema';
 export { MessageStatusSchema } from './MessageStatusSchema';
 export { ConversationTypeSchema } from './ConversationTypeSchema';
 export { ConversationRoleSchema } from './ConversationRoleSchema';

@@ -71,10 +71,32 @@ They exist only in a migration file; this list is their record. Never drop one b
   writes to `CashOutIntent` while it builds. That is instant while the table is empty (it is in production); at larger sizes it would
   block cash-out writes for the build, so build it by hand with `CREATE UNIQUE INDEX CONCURRENTLY` first and let the migration's
   `IF NOT EXISTS` skip it.
+- `Post_lastActivityAt_id_live_idx` (migration `20261204000000_feed_subjects_activity_expand`): `CREATE INDEX ... ON "Post" ("lastActivityAt" DESC, "id" DESC) WHERE "retractedAt" IS NULL`.
+  Serves the unified feed's keyset scan over live cards. Not `CONCURRENTLY` (cannot run inside Prisma's transaction): it takes a SHARE lock
+  that blocks writes to `Post` while it builds. `Post` holds about 21 rows in production, so that is instant; at larger sizes build it by hand
+  with `CREATE INDEX CONCURRENTLY` first and let the migration's `IF NOT EXISTS` skip it. Every existing row has `lastActivityAt` NULL
+  (sorts first under DESC) until the backfill sets it.
 
 ## Owed
 
-Nothing is owed at present.
+- Partial unique index `("subjectKind", "subjectId") WHERE "subjectKind" <> 'NOTE'` on `Post` (one canonical card per object; raw-SQL-only, add it to the list above when it ships).
+  Deliberately NOT in `20261204000000_feed_subjects_activity_expand`: existing rows hold several cards per object and the backfill that
+  picks one canonical card has not run, so running code could violate it. Ships only after the backfill and the projector change, with a
+  guard that raises a readable error when a duplicate remains.
+
+## Manual rollback of a SUCCESSFUL apply: 20261204000000_feed_subjects_activity_expand
+
+Run in one transaction (`psql -1`), before anything writes the new columns or `FeedActivity` (the backfill and the EF mapping do; dropping loses what they wrote):
+
+    DROP TABLE IF EXISTS "FeedActivity";
+    DROP INDEX IF EXISTS "Post_lastActivityAt_id_live_idx";
+    ALTER TABLE "Post" DROP COLUMN IF EXISTS "subjectKind", DROP COLUMN IF EXISTS "subjectId", DROP COLUMN IF EXISTS "lastActivityAt",
+      DROP COLUMN IF EXISTS "activityState", DROP COLUMN IF EXISTS "activityCount", DROP COLUMN IF EXISTS "snapshot";
+    DROP TYPE IF EXISTS "FeedSubjectKind";
+    DELETE FROM _prisma_migrations WHERE migration_name = '20261204000000_feed_subjects_activity_expand';
+
+Dependency order: the table (and its foreign keys) first, then the columns that use the enum, then the enum. Dropping a column drops the
+partial index if it was not already dropped. Roll the backend back first if it already maps these columns.
 
 ## Manual rollback of a SUCCESSFUL apply: 20261203000000_cash_out_one_open_per_member
 

@@ -538,6 +538,18 @@ enum PostVisibility {
   PRIVATE
 }
 
+enum FeedSubjectKind {
+  NOTE
+  PROJECT
+  TASK
+  OPPORTUNITY
+  EVENT
+  GUILD
+  PROPOSAL
+  PRODUCT
+  MEMBER
+}
+
 enum MessageStatus {
   SENT
   DELIVERED
@@ -935,6 +947,7 @@ model User {
   taskEscrows                    TaskEscrow[]                    @relation("TaskEscrow_funderId")
   shareSwaps                     ShareSwap[]                     @relation("ShareSwap_userId")
   liquidityProviders             LiquidityProvider[]             @relation("LiquidityProvider_userId")
+  feedActivities                 FeedActivity[]                  @relation("FeedActivity_actorId")
   posts                          Post[]                          @relation("Post_authorId")
   postLikes                      PostLike[]                      @relation("PostLike_userId")
   postComments                   PostComment[]                   @relation("PostComment_authorId")
@@ -2066,45 +2079,52 @@ model LiquidityProvider {
 }
 
 model Post {
-  id            String          @id @default(cuid())
-  authorId      String
-  projectId     String?
-  guildId       String?
-  type          PostType        @default(POST)
-  visibility    PostVisibility  @default(PUBLIC)
-  title         String?
-  content       String          @db.Text
-  metadata      Json?
-  likesCount    Int             @default(0)
-  commentsCount Int             @default(0)
-  sharesCount   Int             @default(0)
-  viewsCount    Int             @default(0)
-  isPinned      Boolean         @default(false)
-  isTrending    Boolean         @default(false)
-  trendingScore Decimal         @default(0) @db.Decimal(18, 8)
-  trendingRank  Int?
-  trendingAt    DateTime?
-  createdAt     DateTime        @default(now())
-  updatedAt     DateTime        @updatedAt
-  sourceType    FeedSourceType?
-  sourceId      String?
-  opportunityId String?
-  eventId       String?
-  retractedAt   DateTime?
-  hashtags      String[]        @default([])
-  taskId        String?         @unique
-  notifications Notification[]  @relation("Notification_postId")
-  author        User            @relation("Post_authorId", fields: [authorId], references: [id])
-  project       Project?        @relation("Post_projectId", fields: [projectId], references: [id])
-  guild         Guild?          @relation("Post_guildId", fields: [guildId], references: [id])
-  opportunity   Opportunity?    @relation("Post_opportunityId", fields: [opportunityId], references: [id])
-  event         Event?          @relation("Post_eventId", fields: [eventId], references: [id])
-  task          ProjectTask?    @relation("Post_taskId", fields: [taskId], references: [id], onDelete: SetNull)
-  postMedias    PostMedia[]     @relation("PostMedia_postId")
-  postLikes     PostLike[]      @relation("PostLike_postId")
-  postComments  PostComment[]   @relation("PostComment_postId")
-  postBookmarks PostBookmark[]  @relation("PostBookmark_postId")
-  postShares    PostShare[]     @relation("PostShare_postId")
+  id             String           @id @default(cuid())
+  authorId       String
+  projectId      String?
+  guildId        String?
+  type           PostType         @default(POST)
+  visibility     PostVisibility   @default(PUBLIC)
+  title          String?
+  content        String           @db.Text
+  metadata       Json?
+  likesCount     Int              @default(0)
+  commentsCount  Int              @default(0)
+  sharesCount    Int              @default(0)
+  viewsCount     Int              @default(0)
+  isPinned       Boolean          @default(false)
+  isTrending     Boolean          @default(false)
+  trendingScore  Decimal          @default(0) @db.Decimal(18, 8)
+  trendingRank   Int?
+  trendingAt     DateTime?
+  createdAt      DateTime         @default(now())
+  updatedAt      DateTime         @updatedAt
+  sourceType     FeedSourceType?
+  sourceId       String?
+  opportunityId  String?
+  eventId        String?
+  retractedAt    DateTime?
+  hashtags       String[]         @default([])
+  taskId         String?          @unique
+  subjectKind    FeedSubjectKind?
+  subjectId      String?
+  lastActivityAt DateTime?
+  activityState  String?
+  activityCount  Int              @default(0)
+  snapshot       Json?
+  notifications  Notification[]   @relation("Notification_postId")
+  feedActivities FeedActivity[]   @relation("FeedActivity_postId")
+  author         User             @relation("Post_authorId", fields: [authorId], references: [id])
+  project        Project?         @relation("Post_projectId", fields: [projectId], references: [id])
+  guild          Guild?           @relation("Post_guildId", fields: [guildId], references: [id])
+  opportunity    Opportunity?     @relation("Post_opportunityId", fields: [opportunityId], references: [id])
+  event          Event?           @relation("Post_eventId", fields: [eventId], references: [id])
+  task           ProjectTask?     @relation("Post_taskId", fields: [taskId], references: [id], onDelete: SetNull)
+  postMedias     PostMedia[]      @relation("PostMedia_postId")
+  postLikes      PostLike[]       @relation("PostLike_postId")
+  postComments   PostComment[]    @relation("PostComment_postId")
+  postBookmarks  PostBookmark[]   @relation("PostBookmark_postId")
+  postShares     PostShare[]      @relation("PostShare_postId")
 
   @@unique([sourceType, sourceId])
   @@index([createdAt])
@@ -2115,6 +2135,21 @@ model Post {
   @@index([opportunityId])
   @@index([eventId])
   @@index([hashtags], type: Gin)
+}
+
+model FeedActivity {
+  id         String   @id @default(cuid())
+  postId     String
+  kind       String
+  state      String?
+  actorId    String?
+  occurredAt DateTime
+  sourceKey  String   @unique
+  createdAt  DateTime @default(now())
+  post       Post     @relation("FeedActivity_postId", fields: [postId], references: [id], onDelete: Cascade)
+  actor      User?    @relation("FeedActivity_actorId", fields: [actorId], references: [id], onDelete: SetNull)
+
+  @@index([postId, occurredAt])
 }
 
 model PostMedia {
