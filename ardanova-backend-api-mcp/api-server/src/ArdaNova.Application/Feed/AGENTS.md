@@ -557,3 +557,39 @@ means "a row the system wrote" and tests `sourceType is not null` misses them: a
 card) could edit or delete it and would see it under "my posts". Use `FeedProjectionRules.IsProjectorWritten(post)` (in memory)
 or the `FeedProjectionRules.IsProjectorCard` expression (in SQL) = `sourceType != null OR subjectKind NOT IN (NULL, NOTE)` in
 `PostService`: `WrittenByAPerson`, `UpdateAsync`, `DeleteAsync`, the comment-as-owner guard and `GetByUserIdAsync`.
+
+### Review round 2 (what changed and why)
+
+- **Help requests stay their author's.** The projector does not delete or hand the ask to the card: it writes `HELP_REQUESTED`
+  and marks the person's HELP_WANTED post `retractedAt = now` + `activityState = 'ABSORBED'`. Retraction keeps the feed to ONE card
+  with no change to the shared read gate; the marker is what `TaskService` (the task DTO's `HelpWanted`) and `PostService.LoadVisibleAsync`
+  (the author's own read, edit, withdraw) honour. The ask does not take the task's subject, so the future unique index never sees it.
+  **The help state the ranker reads** is on the task card: `snapshot.helpWanted` (true while a public ask exists and the task is not
+  COMPLETED) and the `HELP_REQUESTED` / `HELP_WITHDRAWN` activity rows (kind, actorId = the asker, sourceKey ends in the ask's post id).
+  Withdrawing (deleting) the ask is noticed by the next cycle that reads the task (its window, or the hourly sweep): it writes
+  `HELP_WITHDRAWN` (no bump) and the snapshot's `helpWanted` becomes false. Narrowing the ask's audience does the same. A manager can no
+  longer remove an absorbed ask they did not write (the author path only); trigger to revisit: a stuck absorbed ask.
+- **System-card guards** now use `FeedProjectionRules.IsProjectorWritten` in `PostService` (update, delete, discussion-reply) and
+  `WrittenByAPerson` excludes every projector subject kind; the legacy `GetByUserIdAsync` goes through `VisibleTo` (so no retracted rows).
+- **Ordered state.** A folded event moves `activityState` only if it is not older than the latest state-setting activity (and a lower
+  FUNDING mark never replaces a higher one); the object's own state change always applies. `lastActivityAt` never moves back; a
+  `HELP_WITHDRAWN` never bumps.
+- **Subject sweep.** Cards with no source type (member, proposal, product) are re-checked against their source every
+  `Feed:Projector:SubjectSweepIntervalMinutes` (default 5), without the full-table sweep. The reader's contract for the ranker: a deleted
+  subject is an ABSENT row from `ReadSubjectsByIdsAsync`, an unreadable source THROWS; `MemberSource` carries `EmailVerified` + `Name`
+  (eligibility), `ProposalSource` carries `Status` + `ProjectStatus` + `ProjectPublished`, `ProductSource` carries `IsActive` +
+  `ProjectStatus` + `ProjectPublished`.
+- **Backfill never replays a retracted legacy card** (a withdrawn milestone, a removed member): it gets its subject, stays retracted, is
+  counted `Kept`.
+- **Moderation sticks.** `FeedActivityKinds.Moderated` / `ModerationLifted`, rule `FeedModeration.IsModerated` (the latest MODERATED has no
+  later MODERATION_LIFTED). `FeedEnvelopeStore.RestoreAsync` refuses a held card, so neither the cycle nor the sweep nor a backfill restores
+  it, and the subject backfill folds nothing into it (counted as a conflict). The un-retract route belongs to the publish lane: it should
+  write a `MODERATION_LIFTED` activity (occurredAt later than the MODERATED) and then clear `retractedAt`, or leave the clearing to the next
+  cycle, which restores a card whose source still earns one.
+- **No PUBLIC card while the parent project is unpublished or DRAFT** (the publish lane's rule): `FeedProjectionRules.Scoped` narrows a
+  PUBLIC task, opportunity (with a project), event, proposal or product card to `PROJECT_MEMBERS`, and a project that is DRAFT has no card
+  of its own (retracted); the cards widen again when the project publishes. The readers include the project's `updatedAt` in each window so
+  the change is seen within a cycle. Milestone, funding and member activity are folded as before but land on a card the team alone can read
+  while the project is a draft.
+- **Owner decisions, unchanged:** every task of a non-draft project gets a public card (full visibility was asked for); member cards have no
+  opt-out because `User` has no privacy field (owed if a privacy setting is ever added).
