@@ -46,7 +46,9 @@ describe("home economy banner", () => {
   });
 
   it("shows the test network notice when the backend reports testnet", async () => {
-    backendHealth(() => Response.json({ economy: "testnet", network: "algorand-testnet" }));
+    backendHealth(() =>
+      Response.json({ economy: "testnet", network: "algorand-testnet" }),
+    );
     const html = await renderHome();
     expect(html).toContain("Test network: tokens here have no real value.");
     expect(html).not.toContain("Practice mode");
@@ -55,7 +57,9 @@ describe("home economy banner", () => {
   it("omits the economy status when the backend reports a live economy", async () => {
     backendHealth(() => Response.json({ economy: "live" }));
     const html = await renderHome();
-    expect(html).not.toMatch(/Practice mode|Test network|not a payment|Sandbox/);
+    expect(html).not.toMatch(
+      /Practice mode|Test network|not a payment|Sandbox/,
+    );
     expect(html).toContain("Legal boundary");
   });
 
@@ -64,7 +68,10 @@ describe("home economy banner", () => {
     ["network failure", () => Promise.reject(new TypeError("fetch failed"))],
     ["malformed body", () => new Response("<html>")],
     ["disabled economy", () => Response.json({ economy: "disabled" })],
-    ["live with a mismatch", () => Response.json({ economy: "live", mismatch: true })],
+    [
+      "live with a mismatch",
+      () => Response.json({ economy: "live", mismatch: true }),
+    ],
   ])("keeps the practice-mode banner on %s", async (_name, answer) => {
     backendHealth(answer);
     const html = await renderHome();
@@ -85,7 +92,9 @@ describe("home economy banner", () => {
       );
       const pending = renderHome();
       await vi.advanceTimersByTimeAsync(2_000);
-      expect(await pending).toContain("Practice mode: nothing here has real value.");
+      expect(await pending).toContain(
+        "Practice mode: nothing here has real value.",
+      );
     } finally {
       vi.useRealTimers();
     }

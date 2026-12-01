@@ -32,9 +32,7 @@ describe("sandbox notice on /news, /notes and /patterns", () => {
   it("says practice mode when the backend reports a simulated economy", async () => {
     backendHealth(() => Response.json({ economy: "simulated" }));
     const html = await renderNotice();
-    expect(html).toContain(
-      '<p role="status"',
-    );
+    expect(html).toContain('<p role="status"');
     expect(html).toContain("Practice mode: nothing here has real value.");
     expect(html).toContain("simulated workflow payloads");
     expect(html).toContain("do not automatically create legal ownership");
@@ -54,7 +52,9 @@ describe("sandbox notice on /news, /notes and /patterns", () => {
   it("shows no economy status when the economy is live", async () => {
     backendHealth(() => Response.json({ economy: "live" }));
     const html = await renderNotice();
-    expect(html).not.toMatch(/role="status"|practice mode|test network|simulated|sandbox|demo/i);
+    expect(html).not.toMatch(
+      /role="status"|practice mode|test network|simulated|sandbox|demo/i,
+    );
     expect(html).toContain("do not automatically create legal ownership");
     expect(html).toContain("not legal advice");
   });
@@ -64,8 +64,14 @@ describe("sandbox notice on /news, /notes and /patterns", () => {
     ["network failure", () => Promise.reject(new TypeError("fetch failed"))],
     ["malformed body", () => new Response("<html>")],
     ["disabled economy", () => Response.json({ economy: "disabled" })],
-    ["live with a mismatch", () => Response.json({ economy: "live", mismatch: true })],
-    ["testnet with a mismatch", () => Response.json({ economy: "testnet", mismatch: true })],
+    [
+      "live with a mismatch",
+      () => Response.json({ economy: "live", mismatch: true }),
+    ],
+    [
+      "testnet with a mismatch",
+      () => Response.json({ economy: "testnet", mismatch: true }),
+    ],
   ])("never drops the banner on %s", async (_name, answer) => {
     backendHealth(answer);
     const html = await renderNotice();
