@@ -51,6 +51,33 @@ export const feedReasonKindCodeSchema: z.ZodType<FeedReasonKindCode> = z
   .string()
   .min(1);
 
+/**
+ * What a card is about (.NET FeedSubjectKind). A card the API has not given a subject yet reads as NOTE, and a kind a
+ * newer API adds reads as NOTE too (the generic card), never as a parse failure.
+ */
+export const FEED_SUBJECT_KINDS = [
+  "NOTE",
+  "PROJECT",
+  "TASK",
+  "OPPORTUNITY",
+  "EVENT",
+  "GUILD",
+  "PROPOSAL",
+  "PRODUCT",
+  "MEMBER",
+] as const;
+export type FeedSubjectKind = (typeof FEED_SUBJECT_KINDS)[number];
+export const feedSubjectKindSchema = z.enum(FEED_SUBJECT_KINDS).catch("NOTE");
+
+/** Server-side feed views (`view` on the read); an unknown one reads as "all" server-side. */
+export const FEED_VIEWS = ["all", "needs-you", "following", "mine"] as const;
+export type FeedView = (typeof FEED_VIEWS)[number];
+export const feedViewSchema = z.enum(FEED_VIEWS);
+
+/** `priority` of a card: raised while a significant state change is inside the boost window. */
+export const FEED_PRIORITIES = ["normal", "raised"] as const;
+export type FeedPriority = (typeof FEED_PRIORITIES)[number];
+
 /** A HELP_WANTED card's task states (.NET FeedTaskState); unknown ones read as neither open nor done. */
 export const FEED_TASK_STATES = ["OPEN", "PICKED_UP", "DONE"] as const;
 export type FeedTaskState = (typeof FEED_TASK_STATES)[number];
@@ -156,6 +183,40 @@ export const feedCardSchema = z.object({
   reasons: z.array(feedReasonSchema),
   /** HELP_WANTED cards only; null or absent on every other card. */
   task: feedTaskSchema.nullish(),
+  /**
+   * Unified-feed fields (all optional on read: an older API omits them, and a reader treats absence as
+   * "a note, no state, no activity, normal priority").
+   */
+  /** What the card is about; an unknown kind reads as NOTE. */
+  subject: z
+    .object({ kind: feedSubjectKindSchema, id: z.string().min(1) })
+    .nullish(),
+  /** The object's state, sent only when this reader may read the object. `actorName` only if their profile is visible. */
+  state: z
+    .object({
+      code: z.string().min(1),
+      label: z.string(),
+      changedAt: dotNetDateTimeSchema,
+      actorName: z.string().nullish(),
+    })
+    .nullish(),
+  /** Event count and the latest three, newest first; empty when this reader may not read the object. */
+  activity: z
+    .object({
+      count: z.number().int().min(0),
+      latest: z.array(
+        z.object({
+          kind: z.string(),
+          state: z.string().nullish(),
+          actorName: z.string().nullish(),
+          occurredAt: dotNetDateTimeSchema,
+          text: z.string().nullish(),
+        }),
+      ),
+    })
+    .nullish(),
+  /** "raised" while a significant transition is inside the boost window; anything else reads as "normal". */
+  priority: z.enum(FEED_PRIORITIES).catch("normal").optional(),
 });
 
 export const feedPageSchema = z.object({
@@ -163,6 +224,13 @@ export const feedPageSchema = z.object({
   nextCursor: z.string().nullable(),
 });
 
+/** GET /api/feed/new-since: cards that moved since the page was pinned; `capped` means "99+". */
+export const feedNewSinceSchema = z.object({
+  count: z.number().int().min(0),
+  capped: z.boolean(),
+});
+
+export type FeedNewSince = z.infer<typeof feedNewSinceSchema>;
 export type FeedReason = z.infer<typeof feedReasonSchema>;
 export type FeedTask = z.infer<typeof feedTaskSchema>;
 export type FeedCard = z.infer<typeof feedCardSchema>;

@@ -1,0 +1,434 @@
+namespace ArdaNova.Application.Tests.Flows;
+
+using ArdaNova.Application.Common.Results;
+using ArdaNova.Application.DTOs;
+using ArdaNova.Application.Feed;
+using ArdaNova.Application.Tests.Support;
+using ArdaNova.Domain.Models.Entities;
+using ArdaNova.Domain.Models.Enums;
+using ArdaNova.Infrastructure.Data;
+using ArdaNova.Infrastructure.Feed;
+using ArdaNova.Infrastructure.Repositories;
+using FluentAssertions;
+using Microsoft.EntityFrameworkCore;
+using TaskStatus = ArdaNova.Domain.Models.Enums.TaskStatus;
+
+/// <summary>
+/// Feed S4 (ranker, paging, read contract) on the shared throwaway database: activity-aware ranking, the
+/// (lastActivityAt, id) keyset, new-since, state/activity on the card, views and kinds. Cards are written straight to
+/// Post and FeedActivity because the projector lane that writes them lands separately; the read side is under test.
+/// See Application/Feed/AGENTS.md §S4.
+/// </summary>
+public sealed partial class FeedReadFlowTests
+{
+    [PostgresFact]
+    public async Task RowsWithNullActivityColumns_RankAndPageExactlyAsBefore_NewestFirst_AsNotesWithNoStateOrActivity()
+    {
+        var now = DateTime.UtcNow;
+        var ids = new List<string>();
+        for (var hours = 1; hours <= 6; hours++)
+            ids.Add(await SeedCardAsync($"legacy-{hours}", $"user-legacy-{hours}", $"project-legacy-{hours}", now.AddHours(-hours)));
+
+        var walked = new List<FeedCardDto>();
+        string? cursor = null;
+        do
+        {
+            var page = Succeeded(await Feed().GetPageAsync(new FeedPageRequest(Sol, Cursor: cursor, Limit: 2)));
+            walked.AddRange(page.Items);
+            cursor = page.NextCursor;
+        }
+        while (cursor is not null);
+
+        walked.Select(card => card.Id).Should().Equal(ids, "a row the projector has not touched decays from createdAt, as before");
+        walked.Should().OnlyContain(card =>
+            card.Subject!.Kind == "NOTE" && card.Subject.Id == card.Id
+            && card.State == null && card.Activity!.Count == 0 && card.Activity.Latest.Count == 0
+            && card.Priority == FeedPriority.Normal
+            && card.Reasons.All(reason => reason.Kind != nameof(FeedReasonKind.StateChanged)));
+    }
+
+    [PostgresFact]
+    public async Task ABumpedCard_AlreadyServed_LandsAboveAsOf_AndIsNeverServedTwiceInOneScroll()
+    {
+        var ids = await SeedSixAgedCardsAsync();
+        var pinned = DateTime.UtcNow;
+        var first = Succeeded(await Feed().GetPageAsync(new FeedPageRequest(Sol, Limit: 3)));
+        first.Items.Select(card => card.Id).Should().Equal(ids.Take(3));
+
+        await Task.Delay(30);
+        await BumpAsync(ids[1], DateTime.UtcNow);
+        var rest = await ContinueAsync(Sol, first.NextCursor);
+        rest.Should().Equal(ids.Skip(3), "the bump moved the served card above asOf, so this scroll never meets it again");
+        rest.Should().NotIntersectWith(first.Items.Select(card => card.Id));
+
+        Succeeded(await Feed().CountNewSinceAsync(new FeedNewSinceRequest(Sol, pinned))).Count.Should().Be(1);
+        (await PageAsync(Sol)).Items[0].Id.Should().Be(ids[1], "a fresh scroll shows the bumped card first");
+    }
+
+    [PostgresFact]
+    public async Task ABumpedCard_NotYetServed_IsSkippedForThatScroll_CountedByNewSince_AndFirstOnTheNextScroll()
+    {
+        var ids = await SeedSixAgedCardsAsync();
+        var pinned = DateTime.UtcNow;
+        var first = Succeeded(await Feed().GetPageAsync(new FeedPageRequest(Sol, Limit: 3)));
+
+        await Task.Delay(30);
+        await BumpAsync(ids[5], DateTime.UtcNow);
+
+        (await ContinueAsync(Sol, first.NextCursor)).Should().Equal(ids.Skip(3).Take(2), "an accepted skip: the pill, not this scroll, shows it");
+        Succeeded(await Feed().CountNewSinceAsync(new FeedNewSinceRequest(Sol, pinned))).Should().Be(new FeedNewSinceDto(1, false));
+        (await PageAsync(Sol)).Items[0].Id.Should().Be(ids[5]);
+    }
+
+    [PostgresFact]
+    public async Task ABumpOnAPrivateObject_StaysInvisibleToAStranger_AndIsNotCountedForThem_ButIsForTheTeam()
+    {
+        var since = DateTime.UtcNow.AddMinutes(-5);
+        var secret = await SeedCardAsync("secret-card", Fern, DraftId, DateTime.UtcNow.AddHours(-2));
+        await SeedCardAsync("public-card", "user-quiet", "project-quiet", DateTime.UtcNow.AddHours(-3));
+        await BumpAsync(secret, DateTime.UtcNow);
+
+        Succeeded(await Feed().CountNewSinceAsync(new FeedNewSinceRequest(Sol, since))).Count
+            .Should().Be(0, "the draft's bump is not news to someone who cannot open the draft");
+        (await WalkAsync(Sol)).Should().NotContain(secret);
+        Succeeded(await Feed().CountNewSinceAsync(new FeedNewSinceRequest(null, since))).Count.Should().Be(0);
+
+        Succeeded(await Feed().CountNewSinceAsync(new FeedNewSinceRequest(Tam, since))).Count.Should().Be(1);
+        (await PageAsync(Tam)).Items[0].Id.Should().Be(secret);
+
+        (await Feed().CountNewSinceAsync(new FeedNewSinceRequest(Sol, since, Scope: $"project:{DraftId}"))).Type
+            .Should().Be(ResultType.NotFound, "a scoped count answers a draft exactly as the feed does");
+    }
+
+    [PostgresFact]
+    public async Task NewSince_IsCappedAtNinetyNine_WithoutCountingTheRest()
+    {
+        var since = DateTime.UtcNow.AddHours(-1);
+        await SeedNotesAsync(Enumerable.Range(0, 105)
+            .Select(index => ($"project-burst-{index % 5}", $"user-burst-{index}", DateTime.UtcNow.AddMinutes(-10)))
+            .ToList());
+
+        Succeeded(await Feed().CountNewSinceAsync(new FeedNewSinceRequest(Sol, since))).Should().Be(new FeedNewSinceDto(99, true));
+    }
+
+    [PostgresFact]
+    public async Task TheStateBoost_RaisesACardAboveAnOtherwiseEqualOne_AndStopsCountingAtThreeTransitions()
+    {
+        var at = WholeMilliseconds(DateTime.UtcNow).AddHours(-3);
+        // Ties fall to id descending, so "boost-b" would lead "boost-a" and "boost-z" would lead "boost-y" on id alone.
+        foreach (var (id, transitions) in new[] { ("boost-a", 1), ("boost-b", 0), ("boost-y", 6), ("boost-z", 3) })
+        {
+            var card = await SeedCardAsync(id, $"user-{id}", $"project-{id}", at, FeedSubjectKind.PROJECT, $"project-{id}", at, "FUNDED");
+            for (var index = 0; index < transitions; index++)
+                await AddActivityAsync(card, "FUNDING", $"MARK_{index}", Bo, DateTime.UtcNow.AddHours(-2).AddMinutes(index));
+        }
+
+        var page = await PageAsync(Sol);
+
+        page.Items.Select(card => card.Id).Should().Equal("boost-z", "boost-y", "boost-a", "boost-b");
+        page.Items.Where(card => card.Priority == FeedPriority.Raised).Select(card => card.Id)
+            .Should().BeEquivalentTo("boost-z", "boost-y", "boost-a");
+        page.Items[0].Reasons[0].Should().Match<FeedReasonDto>(reason => reason.Kind == nameof(FeedReasonKind.StateChanged) && reason.Text == "Now funded");
+    }
+
+    [PostgresFact]
+    public async Task ATransitionOlderThanTheBoostWindow_NeitherRaisesNorBoostsACard()
+    {
+        var at = WholeMilliseconds(DateTime.UtcNow).AddHours(-3);
+        var stale = await SeedCardAsync("stale-a", "user-stale-a", "project-stale-a", at, FeedSubjectKind.PROJECT, "project-stale-a", at, "FUNDED");
+        await SeedCardAsync("stale-b", "user-stale-b", "project-stale-b", at);
+        await AddActivityAsync(stale, "FUNDING", "MARK_1", Bo, DateTime.UtcNow.AddDays(-9));
+
+        var page = await PageAsync(Sol);
+
+        page.Items.Select(card => card.Id).Should().Equal("stale-b", "stale-a");
+        page.Items.Should().OnlyContain(card => card.Priority == FeedPriority.Normal);
+    }
+
+    [PostgresFact]
+    public async Task ViewsAndKinds_ReturnOnlyWhatTheyShould_AndNeverAnythingTheGateHides()
+    {
+        var recent = DateTime.UtcNow.AddHours(-4);
+        await EnsureProjectAsync("p-own", Ada);
+        await EnsureProjectAsync("p-mem", Sol, members: [Ada]);
+        await EnsureProjectAsync("p-fol", Sol);
+        await EnsureProjectAsync("p-str", Sol);
+        await FollowProjectAsync(Ada, "p-fol");
+        await FollowPersonAsync(Ada, Bo);
+        var openTask = await SeedTaskAsync("p-str", "Hang the door", assignedToId: Ada, status: TaskStatus.IN_PROGRESS);
+        var doneTask = await SeedTaskAsync("p-str", "Sand the door", assignedToId: Ada, status: TaskStatus.COMPLETED);
+        var hiddenTask = await SeedTaskAsync(DraftId, "Test the prototype", assignedToId: Ada, status: TaskStatus.IN_PROGRESS);
+
+        var own = await SeedRaisedAsync("v-own", Sol, "p-own", recent);
+        var member = await SeedRaisedAsync("v-member", Sol, "p-mem", recent);
+        var follow = await SeedRaisedAsync("v-follow", Sol, "p-fol", recent);
+        var stranger = await SeedRaisedAsync("v-stranger", Sol, "p-str", recent);
+        var taskOpen = await SeedCardAsync("v-task-open", Sol, "p-str", recent, FeedSubjectKind.TASK, openTask);
+        var taskDone = await SeedCardAsync("v-task-done", Sol, "p-str", recent, FeedSubjectKind.TASK, doneTask);
+        var authored = await SeedCardAsync("v-authored", Ada, "p-str", recent);
+        var person = await SeedCardAsync("v-person", Bo, "p-str", recent);
+        var hidden = await SeedCardAsync("v-hidden", Fern, DraftId, recent, FeedSubjectKind.TASK, hiddenTask);
+        await AddActivityAsync(hidden, "TASK", "CLAIMED", Fern, DateTime.UtcNow.AddHours(-1));
+
+        (await ViewAsync(Ada, "needs-you")).Should().BeEquivalentTo(
+            new[] { own, member, taskOpen }, "raised on what she owns or belongs to, plus her unfinished task - not the followed or stranger's, not her finished task");
+        (await ViewAsync(Ada, "following")).Should().BeEquivalentTo(new[] { own, member, follow, person });
+        (await ViewAsync(Ada, "mine")).Should().BeEquivalentTo(new[] { own, taskOpen, taskDone, authored });
+        (await ViewAsync(Ada, kinds: "TASK")).Should().BeEquivalentTo(new[] { taskOpen, taskDone });
+        (await ViewAsync(Ada, kinds: "task,HOLOGRAM")).Should().BeEquivalentTo(new[] { taskOpen, taskDone }, "an unknown kind is ignored, not an error");
+        (await ViewAsync(Ada, "needs-you", "TASK")).Should().BeEquivalentTo(new[] { taskOpen });
+        (await ViewAsync(Ada, kinds: "NOTE")).Should().Contain(new[] { authored, person }).And.NotContain(new[] { own, taskOpen });
+        (await ViewAsync(Ada, kinds: "HOLOGRAM")).Should().Contain(new[] { stranger, own }, "only unknown kinds filter nothing");
+
+        foreach (var view in new[] { "all", "needs-you", "following", "mine" })
+            (await ViewAsync(Ada, view)).Should().NotContain(hidden, $"Ada is not on the draft's team, so no view may show it ({view})");
+        (await ViewAsync(Tam, "needs-you")).Should().Equal(new[] { hidden }, "the draft's own team does see its raised card");
+
+        (await ViewAsync(null, "mine")).Should().BeEmpty("a signed-out reader has no personal view");
+
+        var firstMine = Succeeded(await Feed().GetPageAsync(new FeedPageRequest(Ada, Limit: 1, View: "mine")));
+        firstMine.NextCursor.Should().NotBeNull();
+        (await Feed().GetPageAsync(new FeedPageRequest(Ada, Cursor: firstMine.NextCursor, View: "following"))).Type
+            .Should().Be(ResultType.ValidationError, "changing the view starts a new cursor");
+        (await Feed().GetPageAsync(new FeedPageRequest(Ada, Cursor: firstMine.NextCursor, View: "mine", Kinds: "TASK"))).Type
+            .Should().Be(ResultType.ValidationError, "so does changing the kinds");
+        Succeeded(await Feed().GetPageAsync(new FeedPageRequest(Ada, Cursor: firstMine.NextCursor, Limit: 1, View: "mine"))).Items
+            .Should().ContainSingle();
+
+        Succeeded(await Feed().CountNewSinceAsync(new FeedNewSinceRequest(Ada, DateTime.UtcNow.AddHours(-2), View: "mine"))).Count
+            .Should().Be(0, "nothing mine moved in the last two hours");
+    }
+
+    [PostgresFact]
+    public async Task StateAndActivity_NameAnActorOnlyToSomeoneWhoMaySeeThem_AndOnlyOnAnObjectTheViewerMayRead()
+    {
+        var at = WholeMilliseconds(DateTime.UtcNow).AddHours(-1);
+        var funded = await SeedCardAsync(
+            "card-funded", Fern, BarnId, at.AddHours(-5), FeedSubjectKind.PROJECT, BarnId, at, "FUNDED", activityCount: 5);
+        await AddActivityAsync(funded, "FUNDING", "FUNDED", Bo, at);
+        await AddActivityAsync(funded, "SHARED", null, Bo, at.AddMinutes(-10));
+        await AddActivityAsync(funded, "MEMBER_JOINED", null, Ada, at.AddMinutes(-20));
+        await AddActivityAsync(funded, "FUNDING", "MARK_50", Bo, at.AddMinutes(-30));
+
+        var signedIn = (await PageAsync(Ada)).Items.Single(card => card.Id == funded);
+        signedIn.State.Should().Be(new FeedStateDto("FUNDED", "Funded", at, "bo"));
+        signedIn.Activity!.Count.Should().Be(5);
+        signedIn.Activity.Latest.Select(item => (item.Kind, item.ActorName)).Should().Equal(
+            ("FUNDING", "bo"), ("SHARED", "bo"), ("MEMBER_JOINED", "ada"));
+        signedIn.Priority.Should().Be(FeedPriority.Raised);
+
+        var signedOut = (await PageAsync(null!)).Items.Single(card => card.Id == funded);
+        signedOut.State!.Code.Should().Be("FUNDED", "the project is public, so its state is");
+        signedOut.State.ActorName.Should().BeNull("a signed-out reader may not see member profiles");
+        signedOut.Activity!.Latest.Should().OnlyContain(item => item.ActorName == null);
+
+        // A card that passes the post gate but whose object is a private task: no state, no activity, no state reason.
+        var draftTask = await SeedTaskAsync(DraftId, "Test the prototype", status: TaskStatus.REVIEW);
+        var legacy = await SeedCardAsync("card-private-task", Fern, null, at, FeedSubjectKind.TASK, draftTask, at, "IN_REVIEW", activityCount: 2);
+        await AddActivityAsync(legacy, "TASK", "IN_REVIEW", Fern, at);
+
+        var stranger = (await PageAsync(Sol)).Items.Single(card => card.Id == legacy);
+        stranger.State.Should().BeNull();
+        stranger.Activity.Should().Be(new FeedActivityDto(0, []));
+        stranger.Priority.Should().Be(FeedPriority.Normal);
+        stranger.Reasons.Should().NotContain(reason => reason.Kind == nameof(FeedReasonKind.StateChanged));
+
+        var team = (await PageAsync(Tam)).Items.Single(card => card.Id == legacy);
+        team.State!.Code.Should().Be("IN_REVIEW");
+        team.Activity!.Count.Should().Be(2);
+        team.Priority.Should().Be(FeedPriority.Raised);
+    }
+
+    [PostgresFact]
+    public async Task WhenASourceCannotBeRead_TheSnapshotDrawsTheCard_ButNeverForSomeoneTheGateRefuses()
+    {
+        string barnUpdate;
+        string draftUpdate;
+        await using (var context = NewContext())
+        {
+            Succeeded(await Updates(context).CreateAsync(new CreateProjectUpdateDto { ProjectId = BarnId, UserId = Bo, Title = "Wall framed", Content = "South wall is up." }));
+            Succeeded(await Updates(context).CreateAsync(new CreateProjectUpdateDto { ProjectId = DraftId, UserId = Fern, Title = "Prototype runs", Content = "Secret numbers." }));
+        }
+
+        await RunCycleAsync();
+        await using (var context = NewContext())
+        {
+            barnUpdate = await context.Posts.Where(post => post.projectId == BarnId && post.sourceType == FeedSourceType.PROJECT_UPDATE).Select(post => post.id).SingleAsync();
+            draftUpdate = await context.Posts.Where(post => post.projectId == DraftId && post.sourceType == FeedSourceType.PROJECT_UPDATE).Select(post => post.id).SingleAsync();
+            const string snapshot = """{"title":"Wall framed (stored)","body":"Stored copy of the update."}""";
+            await context.Database.ExecuteSqlRawAsync(
+                "UPDATE \"Post\" SET \"snapshot\" = {0}::jsonb WHERE id IN ({1}, {2})", snapshot, barnUpdate, draftUpdate);
+        }
+
+        var degraded = FeedWithUnreadableSources();
+        var drawn = Succeeded(await degraded.GetPageAsync(new FeedPageRequest(Ada, Limit: 50))).Items.Single(card => card.Id == barnUpdate);
+        drawn.Title.Should().Be("Wall framed (stored)");
+        drawn.Body.Should().Be("Stored copy of the update.");
+        drawn.State.Should().BeNull("state and activity are never drawn from a snapshot");
+
+        Succeeded(await degraded.GetPageAsync(new FeedPageRequest(Sol, Limit: 50))).Items.Select(card => card.Id)
+            .Should().NotContain(draftUpdate, "the snapshot never widens what the read gate allows");
+        Succeeded(await degraded.GetPageAsync(new FeedPageRequest(Tam, Limit: 50))).Items.Select(card => card.Id).Should().Contain(draftUpdate);
+
+        await using (var context = NewContext())
+            await context.Database.ExecuteSqlRawAsync("UPDATE \"Post\" SET \"snapshot\" = NULL WHERE id = {0}", barnUpdate);
+        Succeeded(await FeedWithUnreadableSources().GetPageAsync(new FeedPageRequest(Ada, Limit: 50))).Items.Select(card => card.Id)
+            .Should().NotContain(barnUpdate, "with nothing stored to draw from, an unreadable source still fails closed");
+    }
+
+    /// <summary>lastActivityAt is timestamp(3) and rounds; a createdAt it must tie with has to be a whole millisecond too.</summary>
+    private static DateTime WholeMilliseconds(DateTime value)
+        => new(value.Ticks - value.Ticks % TimeSpan.TicksPerMillisecond, DateTimeKind.Utc);
+
+    private FeedService FeedWithUnreadableSources()
+    {
+        var context = new ArdaNovaDbContext(_options!);
+        return new FeedService(
+            new Repository<Post>(context),
+            new Repository<Project>(context),
+            new Repository<Guild>(context),
+            new UnreadableSources(),
+            new FeedReadStore(context),
+            _clock);
+    }
+
+    /// <summary>A source reader whose reads all fail: hydration is degraded for every envelope.</summary>
+    private sealed class UnreadableSources : IFeedSourceReader
+    {
+        public Task<IReadOnlyList<FeedSource>> ReadChangedSinceAsync(FeedSourceType kind, DateTime? since, CancellationToken ct = default)
+            => throw new InvalidOperationException("sources are down");
+
+        public Task<IReadOnlyList<FeedSource>> ReadByIdsAsync(FeedSourceType kind, IReadOnlyCollection<string> rowIds, CancellationToken ct = default)
+            => throw new InvalidOperationException("sources are down");
+    }
+
+    /// <summary>Six cards on six projects by six authors, 1 to 6 hours old, newest first: ranking is plain recency.</summary>
+    private async Task<List<string>> SeedSixAgedCardsAsync()
+    {
+        var ids = new List<string>();
+        for (var hours = 1; hours <= 6; hours++)
+            ids.Add(await SeedCardAsync($"aged-{hours}", $"user-aged-{hours}", $"project-aged-{hours}", DateTime.UtcNow.AddHours(-hours)));
+        return ids;
+    }
+
+    private async Task<List<string>> ContinueAsync(string? viewerId, string? cursor)
+    {
+        var ids = new List<string>();
+        for (var pages = 0; pages < 30 && cursor is not null; pages++)
+        {
+            var page = Succeeded(await Feed().GetPageAsync(new FeedPageRequest(viewerId, Cursor: cursor, Limit: 3)));
+            ids.AddRange(page.Items.Select(card => card.Id));
+            cursor = page.NextCursor;
+        }
+
+        return ids;
+    }
+
+    private async Task<List<string>> ViewAsync(string? viewerId, string? view = null, string? kinds = null)
+    {
+        var ids = new List<string>();
+        string? cursor = null;
+        for (var pages = 0; pages < 30; pages++)
+        {
+            var page = Succeeded(await Feed().GetPageAsync(new FeedPageRequest(viewerId, Cursor: cursor, Limit: 50, View: view, Kinds: kinds)));
+            ids.AddRange(page.Items.Select(card => card.Id));
+            cursor = page.NextCursor;
+            if (cursor is null)
+                break;
+        }
+
+        return ids;
+    }
+
+    /// <summary>A person's card, written straight to Post (any missing author or published project is created).</summary>
+    private async Task<string> SeedCardAsync(
+        string id,
+        string authorId,
+        string? projectId,
+        DateTime createdAt,
+        FeedSubjectKind? subjectKind = null,
+        string? subjectId = null,
+        DateTime? lastActivityAt = null,
+        string? activityState = null,
+        int activityCount = 0)
+    {
+        await using var context = NewContext();
+        if (!await context.Users.AnyAsync(user => user.id == authorId))
+            context.Users.Add(NewUser(authorId));
+        if (projectId is not null && !await context.Projects.AnyAsync(project => project.id == projectId))
+            context.Projects.Add(NewProject(projectId, projectId, authorId, ProjectStatus.PUBLISHED, "MANUFACTURING"));
+        await context.SaveChangesAsync();
+
+        context.Posts.Add(new Post
+        {
+            id = id,
+            authorId = authorId,
+            projectId = projectId,
+            type = PostType.POST,
+            visibility = PostVisibility.PUBLIC,
+            content = $"Card {id}.",
+            createdAt = createdAt,
+            updatedAt = createdAt,
+            subjectKind = subjectKind,
+            subjectId = subjectId,
+            lastActivityAt = lastActivityAt,
+            activityState = activityState,
+            activityCount = activityCount,
+        });
+        await context.SaveChangesAsync();
+        return id;
+    }
+
+    /// <summary>A PROJECT card with one significant transition three hours ago, inside the boost window.</summary>
+    private async Task<string> SeedRaisedAsync(string id, string authorId, string projectId, DateTime createdAt)
+    {
+        await SeedCardAsync(id, authorId, projectId, createdAt, FeedSubjectKind.PROJECT, projectId, createdAt, "PUBLISHED");
+        await AddActivityAsync(id, "PROJECT", "PUBLISHED", authorId, DateTime.UtcNow.AddHours(-3));
+        return id;
+    }
+
+    private async Task AddActivityAsync(string postId, string kind, string? state, string? actorId, DateTime occurredAt)
+    {
+        await using var context = NewContext();
+        context.FeedActivities.Add(new FeedActivity
+        {
+            id = Guid.NewGuid().ToString(),
+            postId = postId,
+            kind = kind,
+            state = state,
+            actorId = actorId,
+            occurredAt = occurredAt,
+            sourceKey = $"{kind}:{postId}:{state}:{Guid.NewGuid():N}",
+            createdAt = occurredAt,
+        });
+        await context.SaveChangesAsync();
+    }
+
+    private async Task BumpAsync(string postId, DateTime at)
+    {
+        await using var context = NewContext();
+        await context.Database.ExecuteSqlRawAsync("UPDATE \"Post\" SET \"lastActivityAt\" = {0} WHERE id = {1}", at, postId);
+    }
+
+    private async Task EnsureProjectAsync(string id, string founder, IReadOnlyList<string>? members = null)
+    {
+        await using var context = NewContext();
+        context.Projects.Add(NewProject(id, id, founder, ProjectStatus.PUBLISHED, "MANUFACTURING"));
+        foreach (var member in members ?? [])
+            context.ProjectMembers.Add(Member($"member-{id}-{member}", id, member));
+        await context.SaveChangesAsync();
+    }
+
+    private async Task FollowPersonAsync(string followerId, string followingId)
+    {
+        await using var context = NewContext();
+        context.UserFollows.Add(new UserFollow
+        {
+            id = Guid.NewGuid().ToString(),
+            followerId = followerId,
+            followingId = followingId,
+            createdAt = DateTime.UtcNow,
+        });
+        await context.SaveChangesAsync();
+    }
+}

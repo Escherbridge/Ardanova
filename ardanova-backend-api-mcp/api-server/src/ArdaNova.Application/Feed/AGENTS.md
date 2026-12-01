@@ -557,3 +557,68 @@ means "a row the system wrote" and tests `sourceType is not null` misses them: a
 card) could edit or delete it and would see it under "my posts". Use `FeedProjectionRules.IsProjectorWritten(post)` (in memory)
 or the `FeedProjectionRules.IsProjectorCard` expression (in SQL) = `sourceType != null OR subjectKind NOT IN (NULL, NOTE)` in
 `PostService`: `WrittenByAPerson`, `UpdateAsync`, `DeleteAsync`, the comment-as-owner guard and `GetByUserIdAsync`.
+
+## S4: activity-aware ranking, paging and the read contract (unified feed)
+
+Everything here is read-side. A row the projector has not touched (NULL `lastActivityAt`, `subjectKind`, `activityState`,
+`snapshot`, no `FeedActivity`) behaves exactly as before: time is `COALESCE(lastActivityAt, createdAt)`, subject is NOTE
+(`subject: {kind: "NOTE", id: <post id>}`), no state, empty activity, priority `normal`.
+
+**Ranking.** `score = max(Q,1) x decay x affinity x novelty x stateBoost`. Decay is measured from
+`FeedCandidate.EffectiveAt` (`LastActivityAt ?? CreatedAt`). `stateBoost = 1 + Feed:StateBoostPerTransition x
+min(transitions, Feed:StateBoostCap)` where transitions are significant `FeedActivity` rows with `occurredAt` in
+`(asOf - Feed:StateBoostWindow, asOf]` (`IFeedReadStore.ReadTransitionCountsAsync`, one grouped read per window read). Defaults
+0.25 / 7 days / 3; an invalid or out-of-range value falls back to its default (`FeedRankingOptions.FromConfiguration`, never
+throws). Ties: score, then effective time, then `id DESC`. The 6 h bump cooldown is the projector's (it decides when
+`lastActivityAt` moves), not the ranker's.
+
+**Significant transition** = a `FeedActivity` row with a non-empty `state` whose `kind` is not SHARED / COMMENT / REPLY / NOTE
+(`FeedActivityRules.IsTransition`, one expression used in SQL). Contract for the projector lane: write `state` only for real
+state transitions; write plain activity (a share, a member joining that is not "first member") with `state` NULL.
+
+**Keyset.** Every order and range is `(COALESCE(lastActivityAt, createdAt) DESC, id DESC)` (`Newest`, `Below`, `AtOrAbove`); the
+read gate and the `<= asOf` bound use the same expression. `FeedKey.CreatedAt` carries that effective time (wire format
+unchanged). The plain partial index `(lastActivityAt DESC, id DESC)` cannot serve a COALESCE order; once the backfill makes
+`lastActivityAt` NOT NULL, drop the COALESCE (or index the expression). Trigger: the home read shows in the slow-query log.
+
+`FeedSql.EffectiveAt` is that COALESCE as an EF built-in function (registered in `ArdaNovaDbContext`): a plain `??` throws "cannot apply binary operation on timestamp with time zone and timestamp without time zone" whenever Npgsql legacy timestamp behaviour is off (the test host), because `lastActivityAt` is mapped `timestamp(3)` and `createdAt` is not. Production has both columns as `timestamp`, so SQL sees one type there. `FeedReadFlowTests` sets `Timezone=UTC` on its connection so the mixed-type COALESCE of the EnsureCreated schema is exact on a server in another zone.
+
+**Why a bump never repeats a card.** The cursor pins `asOf`, and the candidate query is `effective <= asOf`:
+1. *Served, then bumped*: its effective time jumps above `asOf`, so no later page of this scroll reads it again. Never twice.
+2. *Not yet served, then bumped*: it also jumps above `asOf`, so this scroll never reaches it. **Third accepted skip** (beside the
+   two under §Paging): a visible card skipped for the rest of one scroll. A fresh scroll shows it first, and
+   `GET /api/feed/new-since` counts it so the client can offer "N updated" (refetch from the top). Proofs:
+   `ABumpedCard_AlreadyServed_...`, `ABumpedCard_NotYetServed_...`.
+
+**new-since** (`FeedService.CountNewSinceAsync`, `GET /api/feed/new-since?asOf=&scope=&view=&kinds=`): the same gate, scope, view
+and kinds as the page, counting `asOf < effective <= now`, at most 99 (`{count, capped}`; it reads 100 rows, never the table).
+Rate limit: the global per-actor limiter that covers `GET /api/feed`. Own bumps are counted (the client refetches anyway).
+
+**Views and kinds** (`ApplyFilter`, composed after the gate so they only narrow). `needs-you`: raised cards (a transition in the
+boost window) on projects/guilds the viewer created, owns or belongs to, opportunities/events they own, or tasks assigned to
+them, plus cards of their assigned tasks that are not COMPLETED. `following`: project/guild follow or membership, the subject being
+a followed project/guild, or a followed author. `mine`: authored by the viewer, on a project/guild/opportunity/event they own,
+their MEMBER card, or their assigned tasks. Personal views for a signed-out reader are an empty page, never the public feed.
+`kinds`: a NULL `subjectKind` counts as NOTE; unknown names are ignored and a list naming every kind filters nothing. The cursor
+binds `scope|view;kinds` (`FeedFilter.Key`), so changing view or kinds with an old cursor is a 400, like changing scope. The
+viewer's objects come from `IFeedReadStore.ObjectsOf` as deferred subqueries on the same context, so they run inside the page SQL,
+unbounded by the viewer's history.
+
+**Card read contract.** `subject`, `state`, `activity` (count + newest 3), `priority`, reason `StateChanged` (about = state code,
+text "Now in review"); additive, so old clients ignore them. Rules, all fail-closed:
+- `state` / `activity` / `priority: raised` / the `StateChanged` reason are emitted only when the viewer may read the OBJECT:
+  the card passed the gate and, for a PROJECT or TASK subject, the object's project passes `ProjectQueryFilters.VisibleTo`
+  (an unresolvable task fails closed). Otherwise `state` is null, `activity` is `{count: 0, latest: []}`, priority `normal`.
+  `ReadableObjectsAsync`; proof `StateAndActivity_NameAnActorOnlyToSomeoneWhoMaySeeThem_...`.
+- An actor's name is included only when the actor's profile is visible to the viewer. No profile-visibility setting exists, so the
+  one rule (`ActorNameFor`) is "signed-in members see members; signed-out sees no actor names". Change it there when the setting lands.
+- `state.changedAt` / `actorName` come from the newest significant transition whose state equals `activityState`, else
+  `lastActivityAt ?? createdAt` and no actor. `activity.latest[].text` is always null for now (`FeedActivity` has no text column).
+- **Snapshot** (`Post.snapshot`, tolerant `{"title":..,"body":..}`): used ONLY when an envelope's source kind cannot be read for the
+  page (`CurrentSourcesAsync` reports it unreadable) and a usable snapshot exists. The card is drawn with the snapshot's title and
+  body; state and activity are never taken from it. The read gate still runs first, so the snapshot cannot show a card the gate
+  hides; a source that is merely gone (or no snapshot) still drops the card. Proof `WhenASourceCannotBeRead_...`.
+
+**Deferred.** (1) The viewer's own bump counts in new-since (cheap fix: exclude cards whose newest `FeedActivity.actorId` is the
+viewer, once the projector always writes it). (2) `needs-you` has no per-kind "actionable" table beyond tasks; opportunity
+applicants and proposal votes join when S8 lands.

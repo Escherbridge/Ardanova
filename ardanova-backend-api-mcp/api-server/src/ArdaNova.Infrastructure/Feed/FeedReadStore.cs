@@ -91,6 +91,131 @@ public sealed class FeedReadStore : IFeedReadStore
     }
 
     /// <inheritdoc/>
+    public FeedViewerObjects ObjectsOf(string viewerId)
+    {
+        var assigned = _context.ProjectTasks.AsNoTracking().Where(task => task.assignedToId == viewerId);
+        return new FeedViewerObjects(
+            MemberProjectIds: _context.ProjectMembers.AsNoTracking().Where(member => member.userId == viewerId).Select(member => member.projectId)
+                .Union(_context.Projects.AsNoTracking().Where(project => project.createdById == viewerId).Select(project => project.id)),
+            MemberGuildIds: _context.GuildMembers.AsNoTracking().Where(member => member.userId == viewerId).Select(member => member.guildId)
+                .Union(_context.Guilds.AsNoTracking().Where(guild => guild.ownerId == viewerId).Select(guild => guild.id)),
+            OwnedProjectIds: _context.Projects.AsNoTracking().Where(project => project.createdById == viewerId).Select(project => project.id),
+            OwnedGuildIds: _context.Guilds.AsNoTracking().Where(guild => guild.ownerId == viewerId).Select(guild => guild.id),
+            OwnedOpportunityIds: _context.Opportunities.AsNoTracking().Where(opportunity => opportunity.posterId == viewerId).Select(opportunity => opportunity.id),
+            OwnedEventIds: _context.Events.AsNoTracking().Where(evt => evt.organizerId == viewerId).Select(evt => evt.id),
+            AssignedTaskIds: assigned.Select(task => task.id),
+            ActionableTaskIds: assigned.Where(task => task.status != Domain.Models.Enums.TaskStatus.COMPLETED).Select(task => task.id));
+    }
+
+    /// <inheritdoc/>
+    public async Task<IReadOnlyDictionary<string, FeedPostActivity>> ReadActivityAsync(
+        IReadOnlyCollection<string> postIds,
+        CancellationToken ct = default)
+    {
+        var ids = postIds.ToArray();
+        if (ids.Length == 0)
+            return new Dictionary<string, FeedPostActivity>(StringComparer.Ordinal);
+
+        // Per post: the newest three rows, and the newest state transition (which may be older than those three).
+        var latest = await _context.Posts.AsNoTracking()
+            .Where(post => ids.Contains(post.id))
+            .Select(post => new
+            {
+                post.id,
+                Rows = _context.FeedActivities
+                    .Where(activity => activity.postId == post.id)
+                    .OrderByDescending(activity => activity.occurredAt).ThenByDescending(activity => activity.id)
+                    .Take(3)
+                    .Select(activity => new ActivityShape
+                    {
+                        Kind = activity.kind,
+                        State = activity.state,
+                        ActorId = activity.actorId,
+                        ActorName = activity.Actor != null ? activity.Actor.name : null,
+                        OccurredAt = activity.occurredAt,
+                    })
+                    .ToList(),
+            })
+            .ToListAsync(ct);
+        var transitions = await _context.Posts.AsNoTracking()
+            .Where(post => ids.Contains(post.id))
+            .Select(post => new
+            {
+                post.id,
+                Row = _context.FeedActivities
+                    .Where(activity => activity.postId == post.id)
+                    .Where(FeedActivityRules.IsTransition)
+                    .OrderByDescending(activity => activity.occurredAt).ThenByDescending(activity => activity.id)
+                    .Select(activity => new ActivityShape
+                    {
+                        Kind = activity.kind,
+                        State = activity.state,
+                        ActorId = activity.actorId,
+                        ActorName = activity.Actor != null ? activity.Actor.name : null,
+                        OccurredAt = activity.occurredAt,
+                    })
+                    .FirstOrDefault(),
+            })
+            .ToListAsync(ct);
+
+        var transitionById = transitions.ToDictionary(row => row.id, row => row.Row, StringComparer.Ordinal);
+        return latest.ToDictionary(
+            row => row.id,
+            row => new FeedPostActivity(
+                row.Rows.Select(shape => shape.ToRow()).ToList(),
+                transitionById.GetValueOrDefault(row.id)?.ToRow()),
+            StringComparer.Ordinal);
+    }
+
+    /// <inheritdoc/>
+    public async Task<IReadOnlyDictionary<string, int>> ReadTransitionCountsAsync(
+        IReadOnlyCollection<string> postIds,
+        DateTime from,
+        DateTime to,
+        CancellationToken ct = default)
+    {
+        var ids = postIds.ToArray();
+        if (ids.Length == 0)
+            return new Dictionary<string, int>(StringComparer.Ordinal);
+
+        return await _context.FeedActivities.AsNoTracking()
+            .Where(activity => ids.Contains(activity.postId) && activity.occurredAt > from && activity.occurredAt <= to)
+            .Where(FeedActivityRules.IsTransition)
+            .GroupBy(activity => activity.postId)
+            .Select(group => new { PostId = group.Key, Count = group.Count() })
+            .ToDictionaryAsync(row => row.PostId, row => row.Count, StringComparer.Ordinal, ct);
+    }
+
+    /// <inheritdoc/>
+    public IQueryable<string> RaisedPostIds(DateTime from, DateTime to)
+        => _context.FeedActivities.AsNoTracking()
+            .Where(activity => activity.occurredAt > from && activity.occurredAt <= to)
+            .Where(FeedActivityRules.IsTransition)
+            .Select(activity => activity.postId);
+
+    /// <inheritdoc/>
+    public async Task<IReadOnlyDictionary<(FeedSubjectKind Kind, string Id), string>> ReadSubjectProjectsAsync(
+        IReadOnlyCollection<(FeedSubjectKind Kind, string Id)> subjects,
+        CancellationToken ct = default)
+    {
+        var projects = subjects.Where(subject => subject.Kind == FeedSubjectKind.PROJECT).Select(subject => subject.Id).Distinct().ToArray();
+        var tasks = subjects.Where(subject => subject.Kind == FeedSubjectKind.TASK).Select(subject => subject.Id).Distinct().ToArray();
+        var found = new Dictionary<(FeedSubjectKind Kind, string Id), string>();
+        foreach (var id in projects)
+            found[(FeedSubjectKind.PROJECT, id)] = id;
+        if (tasks.Length > 0)
+        {
+            foreach (var task in await _context.ProjectTasks.AsNoTracking()
+                         .Where(task => tasks.Contains(task.id))
+                         .Select(task => new { task.id, task.projectId })
+                         .ToListAsync(ct))
+                found[(FeedSubjectKind.TASK, task.id)] = task.projectId;
+        }
+
+        return found;
+    }
+
+    /// <inheritdoc/>
     public async Task<IReadOnlyList<FeedTaxonomyTerm>> ReadTaxonomyAsync(CancellationToken ct = default)
         => await _context.TaxonomyTerms.AsNoTracking()
             .Where(term => term.isActive)
@@ -293,6 +418,17 @@ public sealed class FeedReadStore : IFeedReadStore
             _ => [],
         };
         return pairs.Select(pair => (pair.Root, pair.userId)).ToList();
+    }
+
+    private sealed class ActivityShape
+    {
+        public string Kind { get; init; } = string.Empty;
+        public string? State { get; init; }
+        public string? ActorId { get; init; }
+        public string? ActorName { get; init; }
+        public DateTime OccurredAt { get; init; }
+
+        public FeedActivityRow ToRow() => new(Kind, State, ActorId, ActorName, DateTime.SpecifyKind(OccurredAt, DateTimeKind.Utc));
     }
 
     /// <summary>One account's engagement with one post.</summary>
