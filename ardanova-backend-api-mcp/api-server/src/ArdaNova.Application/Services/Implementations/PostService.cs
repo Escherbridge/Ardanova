@@ -100,8 +100,7 @@ namespace ArdaNova.Application.Services.Implementations
             => visibility is PostVisibility.PUBLIC or PostVisibility.PROJECT_MEMBERS;
 
         /// <summary>A post a person wrote; feed envelopes (sourceType set) are system rows. See Implementations/AGENTS.md §Posts.</summary>
-        private static readonly Expression<Func<Post, bool>> WrittenByAPerson = p =>
-            p.sourceType == null && (p.subjectKind == null || p.subjectKind == FeedSubjectKind.NOTE);
+        private static readonly Expression<Func<Post, bool>> WrittenByAPerson = PostAuthorship.WrittenByAPerson;
 
         private const string UniqueViolationSqlState = "23505";
 
@@ -365,7 +364,7 @@ namespace ArdaNova.Application.Services.Implementations
                 return Result<PostDto>.NotFound($"Post {id} not found");
             if (!string.Equals(post.authorId, authorId, StringComparison.Ordinal))
                 return Result<PostDto>.Forbidden("Only the author can update this post");
-            if (post.sourceType is not null)
+            if (PostAuthorship.IsSystemCard(post))
                 return Result<PostDto>.Forbidden(MirroredActivityRefusal);
 
             var nextVisibility = dto.Visibility ?? post.visibility;
@@ -403,7 +402,7 @@ namespace ArdaNova.Application.Services.Implementations
             if (!string.Equals(post.authorId, actorId, StringComparison.Ordinal)
                 && !await MayRemoveAskAsync(post, actorId, ct))
                 return Result<bool>.Forbidden("Only the author can delete this post");
-            if (post.sourceType is not null)
+            if (PostAuthorship.IsSystemCard(post))
                 return Result<bool>.Forbidden(MirroredActivityRefusal);
 
             var likes = await _likes.FindAsync(l => l.postId == id, ct);

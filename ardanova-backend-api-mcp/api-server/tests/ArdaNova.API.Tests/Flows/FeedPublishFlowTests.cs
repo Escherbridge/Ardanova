@@ -406,6 +406,72 @@ public sealed class FeedPublishFlowTests : IAsyncLifetime
         (await check.Posts.CountAsync(post => post.subjectKind == FeedSubjectKind.NOTE)).Should().Be(2);
     }
 
+    // -- Cards are not field notes -------------------------------------------------------------
+
+    [PostgresFact]
+    public async Task TheAuthorOfAnObjectCard_CannotWidenEditOrDeleteItThroughTheLegacyPostRoutes()
+    {
+        var card = await PublishOkAsync(Lee, FeedSubjectKind.EVENT, "event-members", "See you there");
+        card.Audience.Should().Be(nameof(PostVisibility.PROJECT_MEMBERS));
+        var before = await ReadCardAsync(card.CardId);
+
+        StatusOf(await AsAsync<PostsController>(Lee, posts => posts.Update(
+            card.CardId, new UpdatePostDto { Visibility = PostVisibility.PUBLIC }, CancellationToken.None))).Should().Be(403);
+        StatusOf(await AsAsync<PostsController>(Lee, posts => posts.Update(
+            card.CardId, new UpdatePostDto { Content = "Rewritten", IsPinned = true }, CancellationToken.None))).Should().Be(403);
+        StatusOf(await AsAsync<PostsController>(Lee, posts => posts.Delete(card.CardId, CancellationToken.None))).Should().Be(403);
+
+        var after = await ReadCardAsync(card.CardId);
+        (after.visibility, after.content, after.isPinned).Should().Be((before.visibility, before.content, before.isPinned));
+
+        // A note is still its author to edit, and it is the only thing "my posts" lists.
+        var note = await PublishOkAsync(Lee, FeedSubjectKind.NOTE, null, "A plain note");
+        StatusOf(await AsAsync<PostsController>(Lee, posts => posts.Update(
+            note.CardId, new UpdatePostDto { Content = "A plain note, edited" }, CancellationToken.None))).Should().Be(200);
+        var mine = await AsAsync<PostsController>(Lee, posts => posts.GetByUserId(Lee, CancellationToken.None));
+        var listed = ((IEnumerable<PostDto>)((ObjectResult)mine).Value!).Select(post => post.Id).ToList();
+        listed.Should().Contain(note.CardId).And.NotContain(card.CardId);
+    }
+
+    // -- Whatever hangs off a private project has no public card ---------------------------------
+
+    [PostgresFact]
+    public async Task AProposalOrProductUnderADraftProject_HasNoPublicCard_AndAStrangerReadsNone()
+    {
+        foreach (var (kind, id) in new[] { (FeedSubjectKind.PROPOSAL, "prop-on-draft-project"), (FeedSubjectKind.PRODUCT, "product-on-draft-project") })
+        {
+            StatusOf(await PublishAsync(Fern, kind, id, "Not yet")).Should().Be(422, $"{kind}: its owner, whose project is a draft");
+            StatusOf(await PublishAsync(Cy, kind, id)).Should().Be(404, $"{kind}: a stranger cannot see it at all");
+        }
+
+        await using var context = NewContext();
+        (await context.Posts.CountAsync(post => post.subjectId == "prop-on-draft-project" || post.subjectId == "product-on-draft-project"))
+            .Should().Be(0);
+        (await context.Posts.ReadableBy(Cy).CountAsync()).Should().Be(0);
+    }
+
+    [PostgresFact]
+    public async Task ACardWhoseProjectWentBackToPrivate_IsNarrowedToItsTeam_NotLeftPublic()
+    {
+        var card = await PublishOkAsync(Fern, FeedSubjectKind.PROPOSAL, "prop-goes-private");
+        card.Audience.Should().Be(nameof(PostVisibility.PUBLIC));
+        await using (var context = NewContext())
+        {
+            (await context.Posts.ReadableBy(Cy).AnyAsync(post => post.id == card.CardId)).Should().BeTrue();
+            var project = await context.Projects.SingleAsync(row => row.id == BarnId);
+            project.status = ProjectStatus.DRAFT;
+            project.publishedAt = null;
+            await context.SaveChangesAsync();
+        }
+
+        StatusOf(await PublishAsync(Fern, FeedSubjectKind.PROPOSAL, "prop-goes-private", "Again")).Should().Be(422);
+
+        await using var check = NewContext();
+        (await ReadCardAsync(card.CardId)).visibility.Should().Be(PostVisibility.PROJECT_MEMBERS);
+        (await check.Posts.ReadableBy(Cy).AnyAsync(post => post.id == card.CardId)).Should().BeFalse();
+        (await check.Posts.ReadableBy(Lee).AnyAsync(post => post.id == card.CardId)).Should().BeTrue();
+    }
+
     // -- Moderation ------------------------------------------------------------------------------
 
     [PostgresFact]
@@ -553,10 +619,13 @@ public sealed class FeedPublishFlowTests : IAsyncLifetime
         context.Opportunities.Add(NewOpportunity("opp-draft", OpportunityStatus.DRAFT, monthAgo));
         context.Proposals.Add(NewProposal("prop-active", ProposalStatus.ACTIVE, monthAgo));
         context.Proposals.Add(NewProposal("prop-draft", ProposalStatus.DRAFT, monthAgo));
+        context.Proposals.Add(NewProposal("prop-on-draft-project", ProposalStatus.ACTIVE, monthAgo, DraftId));
+        context.Proposals.Add(NewProposal("prop-goes-private", ProposalStatus.ACTIVE, monthAgo));
         context.Events.Add(NewEvent("event-public", EventVisibility.PUBLIC, monthAgo));
         context.Events.Add(NewEvent("event-members", EventVisibility.PROJECT_MEMBERS, monthAgo));
         context.Products.Add(NewProduct("product-live", true, monthAgo));
         context.Products.Add(NewProduct("product-off", false, monthAgo));
+        context.Products.Add(NewProduct("product-on-draft-project", true, monthAgo, DraftId));
         context.Guilds.Add(new Guild
         {
             id = GuildId,
@@ -625,10 +694,10 @@ public sealed class FeedPublishFlowTests : IAsyncLifetime
         updatedAt = at,
     };
 
-    private static Proposal NewProposal(string id, ProposalStatus status, DateTime at) => new()
+    private static Proposal NewProposal(string id, ProposalStatus status, DateTime at, string projectId = BarnId) => new()
     {
         id = id,
-        projectId = BarnId,
+        projectId = projectId,
         creatorId = Fern,
         type = ProposalType.GOVERNANCE,
         title = id,
@@ -659,10 +728,10 @@ public sealed class FeedPublishFlowTests : IAsyncLifetime
         updatedAt = at,
     };
 
-    private static Product NewProduct(string id, bool isActive, DateTime at) => new()
+    private static Product NewProduct(string id, bool isActive, DateTime at, string projectId = BarnId) => new()
     {
         id = id,
-        projectId = BarnId,
+        projectId = projectId,
         name = id,
         price = 10m,
         isActive = isActive,
