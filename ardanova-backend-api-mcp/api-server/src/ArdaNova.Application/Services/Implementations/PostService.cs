@@ -55,15 +55,15 @@ namespace ArdaNova.Application.Services.Implementations
         /// (PROJECT_LAUNCHED onward in database-architecture.dbml) - is written only by a system
         /// process (the feed projector, task/milestone completion), never by a person through
         /// this endpoint. See database-architecture.dbml, Enum PostType, for the full list and the
-        /// additive-only ordering it is appended in.
+        /// additive-only ordering it is appended in. PROPOSAL and SHOP_ITEM are no longer written by hand: a proposal
+        /// or a product is a feed subject (FeedSubjectKind) published through FeedPublishService; rows already stored
+        /// with those types still read. See Feed/AGENTS.md §S3 publish.
         /// </summary>
         private static readonly HashSet<PostType> UserAuthorablePostTypes = new()
         {
             PostType.POST,
             PostType.PROJECT_UPDATE,
             PostType.GUILD_ACTIVITY,
-            PostType.PROPOSAL,
-            PostType.SHOP_ITEM,
             // A person's ask for help on one task; its own rules in ResolveAskAsync (Implementations/AGENTS.md §Help wanted).
             PostType.HELP_WANTED
         };
@@ -296,6 +296,9 @@ namespace ArdaNova.Application.Services.Implementations
                 isPinned = false,
                 isTrending = false,
                 trendingScore = 0,
+                // A written note is the NOTE subject; an ask keeps its task link and is stamped by the backfill.
+                subjectKind = dto.Type == PostType.HELP_WANTED ? null : FeedSubjectKind.NOTE,
+                lastActivityAt = dto.Type == PostType.HELP_WANTED ? null : now,
                 createdAt = now,
                 updatedAt = now
             };

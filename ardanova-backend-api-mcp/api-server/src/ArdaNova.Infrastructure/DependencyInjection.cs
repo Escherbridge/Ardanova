@@ -91,6 +91,8 @@ public static class DependencyInjection
         services.AddScoped<IPayoutSaleStore, PayoutSaleStore>();
         services.AddScoped<ArdaNova.Application.Services.Implementations.ICashOutIntentLock, CashOutIntentLock>();
         services.AddSingleton<ArdaNova.Application.Services.Interfaces.IAzoaDeferralLedger, Azoa.AzoaDeferralLedger>();
+        // The publish path's per-author and per-subject locks; see Application/Feed/AGENTS.md §S3 publish.
+        services.AddScoped<ArdaNova.Application.Feed.IFeedPublishLock, FeedPublishLock>();
 
         // Unit of Work
         services.AddScoped<IUnitOfWork, UnitOfWork.UnitOfWork>();
