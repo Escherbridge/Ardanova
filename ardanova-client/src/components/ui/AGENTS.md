@@ -154,3 +154,7 @@ Compose them in this order: `PageFrame` > `PageHeader` > `FilterBar` >
   (colour never carries meaning alone). Tones: `signal` needs you, `system` in
   progress, `success`, `warning`, `danger`, `neutral`. Exports `StateTone`;
   merge with `Badge`'s `tone` prop once that lands.
+
+## select.tsx
+
+`SelectItem` renders nothing when its `value` is empty: Radix throws on `value=""` and crashes the whole page ("This page didn't load"). Placeholders go on `SelectValue`, not on an empty item.
