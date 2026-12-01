@@ -515,7 +515,7 @@ one edit outside the owned files and needs the visibility check.
 
 ### S1: subject backfill (`FeedSubjectBackfill`, `POST /api/admin/feed/backfill-subjects?dryRun=`)
 
-Same two admin policies as the other admin feed actions; a dry run is the default; the runner lock guards an executed run (409
+Policies `AdminApiKey` + `ActorAdministrator` (class-level, so every admin feed action; a signed non-admin holding the key is 403); a dry run is the default; the runner lock guards an executed run (409
 while a cycle is in flight). It plans in memory over every post with no subject and writes in 200-item batches, one transaction each:
 
 1. An object's oldest legacy card becomes canonical: it gets the subject, a state by its type (launch = PUBLISHED, task = COMPLETED,

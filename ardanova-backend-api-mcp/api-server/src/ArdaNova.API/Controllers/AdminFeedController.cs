@@ -10,8 +10,8 @@ using Microsoft.Extensions.Logging;
 /// <summary>Operator-only feed backfill: the projector's own pass with no time window; see Application/Feed/AGENTS.md.</summary>
 [ApiController]
 [Route("api/admin/feed")]
-[Authorize(Policy = AuthorizationPolicies.ActorAssertion)]
 [Authorize(Policy = AuthorizationPolicies.AdminApiKey)]
+[Authorize(Policy = AuthorizationPolicies.ActorAdministrator)]
 public sealed class AdminFeedController : ControllerBase
 {
     /// <summary>The most would-be envelopes a dry run lists; the counts are always complete.</summary>
