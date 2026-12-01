@@ -140,7 +140,7 @@ public static partial class FeedProjectionRules
                     member.UserId, member.JoinedAt, member.Id)];
             }
 
-            case ProjectLaunchSource { PublishedAt: { } publishedAt, AssignedGuildId: { } guildId } project:
+            case ProjectLaunchSource { PublishedAt: { } publishedAt, AssignedGuildId: { } guildId, Status: not ProjectStatus.DRAFT } project:
             {
                 var guild = new FeedSubjectRef(FeedSubjectKind.GUILD, guildId);
                 var addedAt = project.UpdatedAt == default ? publishedAt : project.UpdatedAt;

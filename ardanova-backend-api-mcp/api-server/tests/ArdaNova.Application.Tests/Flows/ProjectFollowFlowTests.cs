@@ -49,6 +49,7 @@ public sealed class ProjectFollowFlowTests : IAsyncLifetime
         var connection = new NpgsqlConnectionStringBuilder(PostgresTestServer.ConnectionString!)
         {
             Database = "ardanova_follow_" + Guid.NewGuid().ToString("N")[..12],
+            Timezone = "UTC", // the feed keyset COALESCEs timestamp and timestamptz columns of an EnsureCreated schema
         };
         var translator = new NpgsqlNullNameTranslator();
         var enumTypes = typeof(ProjectType).Assembly.GetTypes()

@@ -65,6 +65,9 @@ function knownFragment(
       if (reason.about === "SECTOR") return `In ${sectorName(reason)}`;
       if (reason.about === "TAG") return tagFragment(reason);
       return "New to you";
+    case "StateChanged":
+      // The API words it from the state code ("Now in review"); the card lane may reword it from `card.state`.
+      return reason.text.trim() || null;
     case "InScope":
       if (reason.about === "PROJECT")
         return `From ${projectName(reason, card)}`;

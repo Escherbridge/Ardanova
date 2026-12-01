@@ -3,6 +3,9 @@ namespace ArdaNova.Application.Feed;
 /// <summary>A card the ranker may place: the viewer-independent facts it scores, explains and caps by.</summary>
 /// <param name="Quality">Post.trendingScore; an unscored row (0) ranks at <see cref="FeedQualityScore.Baseline"/>.</param>
 /// <param name="ProjectSectors">The card's project's sector codes (Project.categories).</param>
+/// <param name="LastActivityAt">Post.lastActivityAt; null (a row the projector has not touched) reads as <paramref name="CreatedAt"/>.</param>
+/// <param name="ActivityState">Post.activityState, the state code the card shows; null = no state.</param>
+/// <param name="RecentTransitions">Significant FeedActivity transitions inside the boost window ending at the page's asOf.</param>
 public sealed record FeedCandidate(
     string PostId,
     string AuthorId,
@@ -14,8 +17,14 @@ public sealed record FeedCandidate(
     double Quality,
     DateTime? ProjectPublishedAt = null,
     IReadOnlyList<string>? ProjectSectors = null,
-    IReadOnlyList<string>? Hashtags = null)
+    IReadOnlyList<string>? Hashtags = null,
+    DateTime? LastActivityAt = null,
+    string? ActivityState = null,
+    int RecentTransitions = 0)
 {
+    /// <summary>When the card last moved: decay and keyset position are measured from here (COALESCE(lastActivityAt, createdAt)).</summary>
+    public DateTime EffectiveAt => LastActivityAt ?? CreatedAt;
+
     /// <summary>What the card is about, for the per-page subject cap: its project, else guild, opportunity, event, else author.</summary>
     public string SubjectKey => ProjectId is { } project ? "project:" + project
         : GuildId is { } guild ? "guild:" + guild
@@ -61,6 +70,9 @@ public enum FeedReasonKind
     NewProject,
     Discovery,
     InScope,
+
+    /// <summary>The card's object changed state inside the boost window; AboutId carries the state code.</summary>
+    StateChanged,
 }
 
 /// <summary>What a reason names, so the sentence can be rendered with a live title.</summary>
@@ -138,7 +150,7 @@ public static class FeedRanking
         return age >= NoveltyWindow ? 0 : 1 - age / NoveltyWindow;
     }
 
-    /// <summary>quality x recency decay x affinity x novelty, with the reasons that produced it.</summary>
+    /// <summary>quality x recency decay (from the last activity) x affinity x novelty x state boost, with the reasons that produced it.</summary>
     /// <param name="home">The home feed: non-followed, non-interest cards are discovery.</param>
     /// <param name="scopeReason">The reason a card in a scoped feed carries when nothing more specific applies.</param>
     public static RankedFeedCandidate Rank(
@@ -147,8 +159,10 @@ public static class FeedRanking
         DateTime asOf,
         FeedTopicCanon canon,
         bool home,
-        FeedReason? scopeReason = null)
+        FeedReason? scopeReason = null,
+        FeedRankingOptions? options = null)
     {
+        options ??= FeedRankingOptions.Default;
         var reasons = new List<FeedReason>(3);
         var affinity = 1.0;
         var linkedSubject = false;
@@ -217,16 +231,20 @@ public static class FeedRanking
         if (reasons.Count == 0 && scopeReason is not null)
             reasons.Add(scopeReason);
 
+        // A state change is what the card is about right now; it leads the reasons.
+        if (card.RecentTransitions > 0 && !string.IsNullOrEmpty(card.ActivityState))
+            reasons.Insert(0, new(FeedReasonKind.StateChanged, null, card.ActivityState));
+
         var quality = Math.Max(FeedQualityScore.Baseline, card.Quality);
-        var score = quality * Decay(card.CreatedAt, asOf) * affinity * novelty;
+        var score = quality * Decay(card.EffectiveAt, asOf) * affinity * novelty * options.StateBoost(card.RecentTransitions);
         return new RankedFeedCandidate(card, score, followed, discovery, reasons);
     }
 
-    /// <summary>Highest score first; ties by newest, then id, so the order is total and repeatable.</summary>
+    /// <summary>Highest score first; ties by latest activity, then id descending, so the order is total and repeatable.</summary>
     public static IReadOnlyList<RankedFeedCandidate> Order(IEnumerable<RankedFeedCandidate> ranked)
         => ranked
             .OrderByDescending(card => card.Score)
-            .ThenByDescending(card => card.Candidate.CreatedAt)
+            .ThenByDescending(card => card.Candidate.EffectiveAt)
             .ThenByDescending(card => card.Candidate.PostId, StringComparer.Ordinal)
             .ToList();
 

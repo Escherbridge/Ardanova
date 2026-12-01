@@ -6,7 +6,7 @@ using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 
-/// <summary>A keyset position in the feed's (createdAt desc, id desc) order.</summary>
+/// <summary>A keyset position in the feed's (COALESCE(lastActivityAt, createdAt) desc, id desc) order; <c>CreatedAt</c> is that effective time.</summary>
 public sealed record FeedKey(DateTime CreatedAt, string Id);
 
 /// <summary>How a scope orders its cards: ranked windows (home, tag) or plain recency (one project, one guild).</summary>
@@ -25,6 +25,7 @@ public enum FeedPagingMode
 /// Recency: the last card served; the next page starts strictly below it.</param>
 /// <param name="Floor">Ranked: inclusive lower bound of the open window; null = no window open yet. Recency: unused.</param>
 /// <param name="Exhausted">Nothing visible was left below <see cref="Floor"/> when it was last looked for.</param>
+/// <param name="Scope">The scope key plus the view/kinds filter (<see cref="FeedFilter.Key"/>): changing either starts a new cursor.</param>
 /// <param name="Mode">Bound to the scope's mode, so a cursor from one scope is refused on another.</param>
 public sealed record FeedCursor(
     DateTime AsOf,
@@ -42,7 +43,7 @@ public sealed record FeedCursor(
 
     private const int FingerprintBytes = 6;
     private const int MaxIdLength = 64;
-    private const int MaxScopeLength = 128;
+    private const int MaxScopeLength = 256;
 
     /// <summary>A 48-bit SHA-256 prefix of a post id: 6 bytes in the cursor instead of 36, collision odds ~1e-10 per window.</summary>
     /// <remarks>A collision can only make a card look served, i.e. skip it; it can never reveal one.</remarks>
