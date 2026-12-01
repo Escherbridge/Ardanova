@@ -1,39 +1,13 @@
 "use client";
 
-import { Menu, Radio } from "lucide-react";
+import { Radio } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useState } from "react";
 
-import {
-  WorkspaceNavigation,
-  type WorkspaceUser,
-} from "~/components/app-sidebar";
+import { type WorkspaceUser } from "~/components/app-sidebar";
 import { NovaAssistant } from "~/components/ai/nova-assistant";
 import { NotificationBell } from "~/components/notifications";
 import { ArdaNovaWordmark } from "~/components/brand/wordmark";
-import { Button } from "~/components/ui/button";
-import {
-  Sheet,
-  SheetContent,
-  SheetDescription,
-  SheetHeader,
-  SheetTitle,
-  SheetTrigger,
-} from "~/components/ui/sheet";
-
-/** Radix skips links when auto-focusing, which lands on Sign out; start on the first primary nav link instead. */
-function focusFirstNavigationLink(event: Event) {
-  const container = event.currentTarget;
-  if (!(container instanceof HTMLElement)) return;
-  const target =
-    container.querySelector<HTMLElement>(
-      'nav[aria-label="Primary workspace navigation"] a[href]',
-    ) ?? container.querySelector<HTMLElement>("nav a[href]");
-  if (!target) return;
-  event.preventDefault();
-  target.focus({ preventScroll: true });
-}
 
 export function AppTopbar({
   user,
@@ -43,7 +17,6 @@ export function AppTopbar({
   authPreview?: boolean;
 }) {
   const pathname = usePathname();
-  const [mobileOpen, setMobileOpen] = useState(false);
 
   return (
     <header className="bg-background sticky top-0 z-30 border-b-2">
@@ -59,45 +32,6 @@ export function AppTopbar({
       )}
 
       <div className="flex min-h-16 items-center gap-3 px-3 sm:px-5">
-        <Sheet open={mobileOpen} onOpenChange={setMobileOpen}>
-          <SheetTrigger asChild>
-            <Button
-              variant="outline"
-              size="icon"
-              className="lg:hidden"
-              aria-label="Open workspace navigation"
-            >
-              <Menu className="size-5" aria-hidden="true" />
-            </Button>
-          </SheetTrigger>
-          <SheetContent
-            side="left"
-            onOpenAutoFocus={focusFirstNavigationLink}
-            className="bg-sidebar text-sidebar-foreground w-[min(90vw,20rem)] gap-0 border-r-2 p-0 shadow-none sm:max-w-none"
-          >
-            <SheetHeader className="border-sidebar-border min-h-16 justify-center border-b-2 px-5 py-3 text-left">
-              <SheetTitle asChild>
-                <Link
-                  href="/dashboard"
-                  onClick={() => setMobileOpen(false)}
-                  className="inline-flex min-h-11 items-center"
-                  aria-label="ArdaNova home"
-                >
-                  <ArdaNovaWordmark />
-                </Link>
-              </SheetTitle>
-              <SheetDescription className="sr-only">
-                ArdaNova workspace navigation
-              </SheetDescription>
-            </SheetHeader>
-            <WorkspaceNavigation
-              user={user}
-              authPreview={authPreview}
-              onNavigate={() => setMobileOpen(false)}
-            />
-          </SheetContent>
-        </Sheet>
-
         <Link
           href="/dashboard"
           className="inline-flex min-h-11 items-center lg:hidden"
@@ -107,9 +41,6 @@ export function AppTopbar({
         </Link>
 
         <div className="ml-auto flex items-center gap-3">
-          <p className="hidden text-sm font-semibold xl:block">
-            {user?.name ?? "Member"}
-          </p>
           {user ? <NotificationBell /> : null}
           <NovaAssistant pathname={pathname} />
         </div>
