@@ -267,9 +267,10 @@ public sealed class FeedPublishService : IFeedPublishService
             await AddActivityAsync(card, IntroducedKind, content, authorId, key, now, ct);
             Advance(card, now);
         }
-        else if (!string.Equals(introduction.state, content, StringComparison.Ordinal))
+        else if (!string.Equals(FeedActivityText.Of(introduction.kind, introduction.text, introduction.state), content, StringComparison.Ordinal))
         {
-            introduction.state = content;
+            introduction.text = content;
+            introduction.state = null;
             introduction.occurredAt = now;
             card.updatedAt = now;
             BumpWhenCooledDown(card, now);
@@ -730,18 +731,18 @@ public sealed class FeedPublishService : IFeedPublishService
         return await _activities.Query().AnyAsync(activity => activity.postId == card.id
             && activity.kind == SharedKind
             && activity.actorId == authorId
-            && activity.state == content
+            && (activity.text == content || (activity.text == null && activity.state == content))
             && activity.occurredAt > since, ct);
     }
 
     private async Task AddActivityAsync(
-        Post card, string kind, string? state, string? actorId, string sourceKey, DateTime now, CancellationToken ct)
+        Post card, string kind, string? text, string? actorId, string sourceKey, DateTime now, CancellationToken ct)
         => await _activities.AddAsync(new FeedActivity
         {
             id = Guid.NewGuid().ToString(),
             postId = card.id,
             kind = kind,
-            state = state,
+            text = text,
             actorId = actorId,
             occurredAt = now,
             sourceKey = sourceKey,

@@ -25,6 +25,9 @@ public partial class FeedActivity
 
     public string? state { get; set; }
 
+    [Column(TypeName = "text")]
+    public string? text { get; set; }
+
     public string? actorId { get; set; }
 
     [Required]

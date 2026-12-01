@@ -49,6 +49,11 @@ export type FeedPublishOutcome =
   | "Updated"
   | "Unchanged";
 
+/** `GET /api/feed/intro`: true only for a member with no post, no introduction and no dismissal. */
+export interface FeedIntro {
+  show: boolean;
+}
+
 export interface FeedPublishResult {
   cardId: string;
   outcome: FeedPublishOutcome;
@@ -79,6 +84,16 @@ export class FeedEndpoint {
       scope: params.scope,
     });
     return this.client.get<FeedPage>(apiPath`/api/feed${q}`);
+  }
+
+  /** Whether Home should offer "Introduce yourself" to the signed member. */
+  intro(): Promise<ApiResponse<FeedIntro>> {
+    return this.client.get<FeedIntro>("/api/feed/intro");
+  }
+
+  /** Dismisses the prompt for good (idempotent). */
+  dismissIntro(): Promise<ApiResponse<FeedIntro>> {
+    return this.client.post<FeedIntro>("/api/feed/intro/dismiss", {});
   }
 
   /** One mutation for a note, an object's single card or a member's introduction. */

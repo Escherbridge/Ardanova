@@ -611,9 +611,11 @@ share it), 404 (cannot see it - never reveals existence), 422 (no card possible 
   subject on it), else create. Duplicates are tolerated, never created. A new card is `type POST`, `sourceType` NULL.
 - **Locks are taken author first, subject second, always**, so two publishers can never wait on each other. The author
   lock also makes the hourly count (check-then-act) race-free.
-- **The words** are a `FeedActivity` of kind `SHARED` (`INTRODUCED` for a member). `FeedActivity` has no text column, so
-  the words live in `state` (max 2000 chars). **S4 must read `latest[].text` from `state` for kinds SHARED and INTRODUCED**
-  until a nullable `text` column exists (that is the migration to ask for).
+- **The words** are a `FeedActivity` of kind `SHARED` (`INTRODUCED` for a member) with the author's text in
+  `FeedActivity.text` (max 2000 chars, `state` left null). **Read rule for `activity.latest[].text`:
+  `FeedActivityText.Of(kind, text, state)` = `text`, else `state` when the kind is SHARED or INTRODUCED** (rows written
+  before the column kept the words in `state`; every other kind's `state` is a code, never words, so it yields null).
+  A MODERATED activity's reason is in `text` and must be excluded from `latest`.
   `sourceKey = shared:{kind}:{id}:{author}:{sha256[..16] of the words}:{cooldown window}`; an identical repeat by the same author inside
   `Feed:BumpCooldown` is a no-op (checked by query under the lock, with the unique key as the multi-instance backstop).
   Every new activity bumps `activityCount`; `lastActivityAt` moves at most once per cooldown (default 6 h).
@@ -669,5 +671,6 @@ no extra rule: a guild has no privacy setting (GuildsController.cs:52).
 
 Introduction: the second call edits the one `INTRODUCED` activity (`sourceKey introduced:{userId}`) on the projector's
 MEMBER card (built with `FeedProjectionRules.ToPost` when the projector has not drawn it yet). The card is `PUBLIC`; the
-read gate hides MEMBER cards from anonymous viewers (`PostVisibilityPolicy`). `intro` / `dismissIntro` are NOT built: no per-user
-preferences or onboarding store exists, and the lane forbids a migration.
+read gate hides MEMBER cards from anonymous viewers (`PostVisibilityPolicy`).
+
+**Intro prompt** (`FeedIntroService`, `GET /api/feed/intro` returns `{ show }`, `POST /api/feed/intro/dismiss` returns `{ show: false }`): `show` is true only when `User.introDismissedAt` is null AND the member has no row matching `FeedPostOrigin.WrittenByAPerson` (the negated system-card predicate, so a shared object card or projected "joined" card does not count) AND no `INTRODUCED` activity. Dismissal stamps `introDismissedAt` once; a second call changes nothing. Writing a note or an introduction turns it off with no dismissal.

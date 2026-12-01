@@ -116,3 +116,30 @@ public sealed record FeedPublishOptions(int PublishPerHour, TimeSpan BumpCooldow
         return new(perHour, cooldown);
     }
 }
+
+/// <summary>Where an activity's words live: <c>FeedActivity.text</c>, or <c>state</c> on rows written before that column existed.</summary>
+public static class FeedActivityText
+{
+    /// <summary>The words of a SHARED / INTRODUCED / MODERATED activity; null for every other kind (their <c>state</c> is a code, never words).</summary>
+    public static string? Of(string kind, string? text, string? state)
+        => text ?? (kind is FeedPublishService.SharedKind or FeedPublishService.IntroducedKind ? state : null);
+}
+
+/// <summary>The introduce-yourself prompt: shown until the member writes something or dismisses it.</summary>
+public interface IFeedIntroService
+{
+    /// <summary>True only when the member has no written post, no introduction, and has not dismissed the prompt.</summary>
+    Task<bool> ShowAsync(string userId, CancellationToken ct = default);
+
+    /// <summary>Records the dismissal once; a second call changes nothing.</summary>
+    Task DismissAsync(string userId, CancellationToken ct = default);
+}
+
+/// <summary>"A person wrote this row": the negation of the one system-card predicate, so the two can never drift.</summary>
+public static class FeedPostOrigin
+{
+    public static readonly System.Linq.Expressions.Expression<Func<ArdaNova.Domain.Models.Entities.Post, bool>> WrittenByAPerson =
+        System.Linq.Expressions.Expression.Lambda<Func<ArdaNova.Domain.Models.Entities.Post, bool>>(
+            System.Linq.Expressions.Expression.Not(FeedProjectionRules.IsProjectorCard.Body),
+            FeedProjectionRules.IsProjectorCard.Parameters);
+}

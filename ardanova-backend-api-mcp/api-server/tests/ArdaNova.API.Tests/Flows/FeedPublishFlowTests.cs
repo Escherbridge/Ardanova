@@ -182,7 +182,8 @@ public sealed class FeedPublishFlowTests : IAsyncLifetime
         var activity = await context.FeedActivities.Where(row => row.postId == first.CardId).SingleAsync();
         activity.kind.Should().Be(FeedPublishService.SharedKind);
         activity.actorId.Should().Be(Fern);
-        activity.state.Should().Be("We need a roofer, see the post.");
+        activity.text.Should().Be("We need a roofer, see the post.");
+        activity.state.Should().BeNull("the words are in text, not state");
         (await context.Posts.SingleAsync(post => post.id == first.CardId)).activityCount.Should().Be(1);
     }
 
@@ -393,7 +394,7 @@ public sealed class FeedPublishFlowTests : IAsyncLifetime
         var introduction = await context.FeedActivities.SingleAsync(row => row.postId == first.CardId);
         introduction.kind.Should().Be(FeedPublishService.IntroducedKind);
         introduction.actorId.Should().Be(Zed);
-        introduction.state.Should().Be("Hi, I build timber frames and teach it.");
+        introduction.text.Should().Be("Hi, I build timber frames and teach it.");
         (await context.Posts.SingleAsync(post => post.id == first.CardId)).authorId.Should().Be(Zed);
     }
 
@@ -410,6 +411,82 @@ public sealed class FeedPublishFlowTests : IAsyncLifetime
         stored.activityState.Should().Be(FeedStates.Joined);
         (await context.Posts.ReadableBy(null).AnyAsync(post => post.id == card.CardId)).Should().BeFalse("anonymous viewers never see member cards");
         (await context.Posts.ReadableBy(Cy).AnyAsync(post => post.id == card.CardId)).Should().BeTrue();
+    }
+
+    // -- The introduce-yourself prompt -----------------------------------------------------------
+
+    [PostgresFact]
+    public async Task TheIntroPrompt_ShowsForANewMember_AndTurnsOffAfterAnIntroductionANoteOrADismissal()
+    {
+        // Fern only shares her barn: an object's card is not a post she wrote, so the prompt stays.
+        await PublishOkAsync(Fern, FeedSubjectKind.PROJECT, BarnId);
+
+        var table = new (string Member, Func<string, Task> Act, string Why)[]
+        {
+            (Zed, member => PublishOkAsync(member, FeedSubjectKind.MEMBER, null, "Hi, I build timber frames."), "an introduction"),
+            (Cy, member => PublishOkAsync(member, FeedSubjectKind.NOTE, null, "First note"), "any note"),
+            (Lee, member => DismissIntroAsync(member), "a dismissal"),
+        };
+        foreach (var row in table)
+            (await ShowIntroAsync(row.Member)).Should().BeTrue($"{row.Member} before {row.Why}");
+        (await ShowIntroAsync(Fern)).Should().BeTrue("a shared object card is not a written post");
+
+        foreach (var row in table)
+        {
+            await row.Act(row.Member);
+            (await ShowIntroAsync(row.Member)).Should().BeFalse($"after {row.Why}");
+        }
+
+        var firstDismissal = (await ReadUserAsync(Lee)).introDismissedAt;
+        await DismissIntroAsync(Lee);
+        (await ReadUserAsync(Lee)).introDismissedAt.Should().Be(firstDismissal, "the dismissal is stamped once");
+        await using var context = NewContext();
+        var stamped = await context.Users.AsNoTracking().Where(user => user.introDismissedAt != null).Select(user => user.id).ToListAsync();
+        stamped.Should().Equal(new[] { Lee }, "another member's dismissal changes nobody else, and a second call is a no-op");
+        (await ShowIntroAsync(Bea)).Should().BeTrue();
+        (await ShowIntroAsync(Lee)).Should().BeFalse("still off");
+    }
+
+    [PostgresFact]
+    public async Task TheWordsLiveInText_AndRowsWrittenBeforeTheColumnStillReadFromState()
+    {
+        var shared = await PublishOkAsync(Fern, FeedSubjectKind.OPPORTUNITY, "opp-open", "New words");
+        await using (var context = NewContext())
+        {
+            var row = await context.FeedActivities.SingleAsync(activity => activity.postId == shared.CardId);
+            (row.text, row.state).Should().Be(("New words", null));
+            FeedActivityText.Of(row.kind, row.text, row.state).Should().Be("New words");
+
+            // Old shape: the words in state, no text. Another card, an introduction and a share.
+            var oldShare = new FeedActivity
+            {
+                id = "old-share", postId = shared.CardId, kind = FeedPublishService.SharedKind, state = "Old words",
+                actorId = Lee, occurredAt = DateTime.UtcNow, sourceKey = "shared:old", createdAt = DateTime.UtcNow,
+            };
+            context.FeedActivities.Add(oldShare);
+            await context.SaveChangesAsync();
+            FeedActivityText.Of(oldShare.kind, oldShare.text, oldShare.state).Should().Be("Old words");
+            FeedActivityText.Of("STATE", null, "OPEN").Should().BeNull("a state code is never words");
+        }
+
+        // The same old words again inside the cooldown are recognised, not stacked.
+        (await PublishOkAsync(Lee, FeedSubjectKind.OPPORTUNITY, "opp-open", "Old words")).Outcome.Should().Be("Unchanged");
+
+        // An old-shape introduction: same words are a no-op, new words move to text and clear state.
+        await using (var context = NewContext())
+        {
+            var card = await PublishOkAsync(Zed, FeedSubjectKind.MEMBER, null, "Placeholder");
+            var intro = await context.FeedActivities.SingleAsync(activity => activity.postId == card.CardId);
+            intro.text = null;
+            intro.state = "Old introduction";
+            await context.SaveChangesAsync();
+        }
+
+        (await PublishOkAsync(Zed, FeedSubjectKind.MEMBER, null, "Old introduction")).Outcome.Should().Be("Unchanged");
+        (await PublishOkAsync(Zed, FeedSubjectKind.MEMBER, null, "New introduction")).Outcome.Should().Be("Updated");
+        await using var check = NewContext();
+        var migrated = await check.FeedActivities.SingleAsync(activity => activity.kind == FeedPublishService.IntroducedKind);
+        (migrated.text, migrated.state).Should().Be(("New introduction", null));
     }
 
     // -- The old route ---------------------------------------------------------------------------
@@ -530,7 +607,7 @@ public sealed class FeedPublishFlowTests : IAsyncLifetime
         await using var context = NewContext();
         (await context.Posts.ReadableBy(Lee).AnyAsync(post => post.id == card.CardId)).Should().BeFalse();
         (await context.Posts.ReadableBy(Fern).AnyAsync(post => post.id == card.CardId)).Should().BeFalse("not even its author");
-        (await context.FeedActivities.SingleAsync(row => row.kind == FeedPublishService.ModeratedKind)).state.Should().Be("Spam");
+        (await context.FeedActivities.SingleAsync(row => row.kind == FeedPublishService.ModeratedKind)).text.Should().Be("Spam");
     }
 
     // -- Seams -----------------------------------------------------------------------------------
@@ -570,6 +647,22 @@ public sealed class FeedPublishFlowTests : IAsyncLifetime
         StatusOf(result).Should().Be(200, $"{actor} publishing {kind} {subjectId}");
         return ((OkObjectResult)result).Value.Should().BeOfType<FeedPublishResponse>().Subject;
     }
+
+    private async Task<User> ReadUserAsync(string id)
+    {
+        await using var context = NewContext();
+        return await context.Users.AsNoTracking().SingleAsync(user => user.id == id);
+    }
+
+    private async Task<bool> ShowIntroAsync(string member)
+    {
+        var result = await AsAsync<FeedIntroController>(member, intro => intro.Get(CancellationToken.None));
+        StatusOf(result).Should().Be(200);
+        return ((FeedIntroResponse)((OkObjectResult)result).Value!).Show;
+    }
+
+    private async Task DismissIntroAsync(string member)
+        => StatusOf(await AsAsync<FeedIntroController>(member, intro => intro.Dismiss(CancellationToken.None))).Should().Be(200);
 
     private Task<IActionResult> AsAdminAsync(string actor, Func<AdminFeedController, Task<IActionResult>> request)
         => AsAsync<AdminFeedController>(actor, request);

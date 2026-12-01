@@ -52,7 +52,7 @@ public sealed class RequiredMigrationReadinessTests : IAsyncLifetime
         await SqlAsync("INSERT INTO _prisma_migrations (id, checksum, finished_at, migration_name) VALUES ('1', 'x', now(), '20261203000000_cash_out_one_open_per_member')");
 
         (await StartAsync(_connectionString!)).Should().BeFalse();
-        _logger.Critical.Should().ContainSingle().Which.Should().Contain("20261204000000_feed_subjects_activity_expand");
+        _logger.Critical.Should().ContainSingle().Which.Should().Contain("20261205000000_feed_intro_and_activity_text");
     }
 
     [PostgresFact]

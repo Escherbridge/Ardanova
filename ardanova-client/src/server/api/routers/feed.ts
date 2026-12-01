@@ -113,4 +113,28 @@ export const feedRouter = createTRPCRouter({
       }
       return response.data;
     }),
+
+  // ---- intro prompt (S3): whether Home offers "Introduce yourself" ----
+
+  intro: protectedProcedure.query(async () => {
+    const response = await apiClient.feed.intro();
+    if (response.error || !response.data) {
+      throw new TRPCError({
+        code: PUBLISH_STATUS_CODES[response.status] ?? "INTERNAL_SERVER_ERROR",
+        message: response.error ?? "Failed to read the intro prompt",
+      });
+    }
+    return response.data;
+  }),
+
+  dismissIntro: protectedProcedure.mutation(async () => {
+    const response = await apiClient.feed.dismissIntro();
+    if (response.error || !response.data) {
+      throw new TRPCError({
+        code: PUBLISH_STATUS_CODES[response.status] ?? "INTERNAL_SERVER_ERROR",
+        message: response.error ?? "Failed to dismiss the intro prompt",
+      });
+    }
+    return response.data;
+  }),
 });

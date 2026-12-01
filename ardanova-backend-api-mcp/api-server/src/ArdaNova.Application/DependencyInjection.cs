@@ -97,6 +97,7 @@ public static class DependencyInjection
         services.AddSingleton(sp => ArdaNova.Application.Feed.FeedPublishOptions.FromConfiguration(
             sp.GetService<Microsoft.Extensions.Configuration.IConfiguration>()));
         services.AddScoped<ArdaNova.Application.Feed.IFeedPublishService, ArdaNova.Application.Feed.FeedPublishService>();
+        services.AddScoped<ArdaNova.Application.Feed.IFeedIntroService, ArdaNova.Application.Feed.FeedIntroService>();
 
         // The platform-wide token market read
         services.AddScoped<ArdaNova.Application.Market.IMarketService, ArdaNova.Application.Market.MarketService>();
