@@ -155,6 +155,26 @@ describe("identity verification on /settings/verification", () => {
     );
   });
 
+  it("shows Test verification for an Approved test account even when the vendor session is unavailable", async () => {
+    edge.kycStatus = "Approved";
+    edge.provenance = {
+      isTestVerification: true,
+      unavailableReason: "WALLET_NOT_READY",
+    };
+    edge.session = {
+      provider: "Identomat",
+      status: "PendingVendorCredentials",
+      deferralLogged: true,
+    };
+    render(<VerificationScreen />);
+
+    await screen.findByText("Test verification");
+    expect(screen.queryByText("Couldn't confirm right now")).toBeNull();
+    expect(
+      screen.queryByRole("button", { name: "Verify with AZOA" }),
+    ).toBeNull();
+  });
+
   it.each([
     ["Unknown", /Verify with AZOA to add funds/, "Verify with AZOA"],
     ["Pending", /Your verification has started/, "Verify with AZOA"],
@@ -278,8 +298,8 @@ describe("the verification card's provenance and freshness", () => {
     }
   });
 
-  it("says it could not confirm when the node gave a reason, instead of a stale verdict", async () => {
-    edge.kycStatus = "Approved";
+  it("says it could not confirm when the node names no status and gave a reason", async () => {
+    edge.kycStatus = "Unknown";
     edge.provenance = { unavailableReason: "NODE_DOWN" };
     render(<VerificationScreen />);
     const card = await verificationCard();

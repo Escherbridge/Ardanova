@@ -27,7 +27,11 @@ import { ArdaMoneyGate } from "./money-gate";
 import { IdentityVerification } from "./identity-verification";
 import { OpenCashOutCheck } from "./open-cash-out";
 import { ardaMoneySlots } from "./slots";
-import { describeMemberVerification } from "./verification-status";
+import {
+  describeMemberVerification,
+  resolveMemberVerificationInput,
+} from "./verification-status";
+import { readCashOutState } from "~/components/ui/query-error-copy";
 import type { MoneyHolding } from "./contracts";
 
 function PageFrame({
@@ -247,30 +251,34 @@ function VerificationSteps({ onHandoffSaved }: { onHandoffSaved: () => void }) {
       onHandoffSaved();
     },
   });
-  // The provider is not connected when either the account or the session says so; no start action can work.
-  const providerNotConnected =
-    account.account?.kycStatus === "PendingVendorCredentials" ||
-    identomat.data?.status === "PendingVendorCredentials";
   const read = verificationRead.data;
-  const sessionStatus = identomat.data?.status;
-  const verification = describeMemberVerification({
-    kycStatus: providerNotConnected
-      ? "PendingVendorCredentials"
-      : read && read.kycStatus !== "Unknown"
-        ? read.kycStatus
-        : // The session alone never claims Verified; only the read confirms it.
-          sessionStatus === "Approved"
-          ? "Pending"
-          : (sessionStatus ?? read?.kycStatus),
-    isTestVerification: read?.isTestVerification,
-    verificationSource: read?.verificationSource,
-    unconfirmed: !read || Boolean(read.unavailableReason),
+  const { input, providerNotConnected } = resolveMemberVerificationInput({
+    read,
+    sessionStatus: identomat.data?.status,
+    accountKycStatus: account.account?.kycStatus,
+  });
+  const verification = describeMemberVerification(input);
+  const cashOut = api.money.cashOutAvailability.useQuery(
+    { expectedSubject },
+    {
+      enabled: Boolean(expectedSubject) && account.gate === "ready",
+      retry: false,
+    },
+  );
+  const cashOutState = readCashOutState({
+    isLoading: cashOut.isLoading,
+    error: cashOut.error,
+    available: cashOut.data?.available,
   });
   return (
     <>
       {account.gate === "ready" ? (
         <ardaMoneySlots.Alert tone="success">
-          Your account is ready.
+          {cashOutState === "available"
+            ? "Your account is ready."
+            : cashOutState === "unavailable"
+              ? "Your account is set up. Cashing out isn't available on this node yet."
+              : "Your account is set up."}
         </ardaMoneySlots.Alert>
       ) : account.gate === "revoked" || providerNotConnected ? null : (
         <KycStep />

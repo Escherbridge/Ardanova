@@ -1,3 +1,4 @@
+import { PLATFORM_UNIT_MISSING_MESSAGE } from "~/lib/platform-unit";
 import { z } from "zod";
 import { TRPCError } from "@trpc/server";
 import { createTRPCRouter, protectedProcedure } from "~/server/api/trpc";
@@ -69,6 +70,14 @@ export const tokenBalancesRouter = createTRPCRouter({
     // No custodial account yet is setup-needed, not a fault: null reads as "nothing to show".
     if (response.status === 409 && response.code === "setup_required") {
       return null;
+    }
+
+    // The platform unit does not exist yet: a known, non-fault cause the page words differently.
+    if (response.code === "platform_unit_missing") {
+      throw new TRPCError({
+        code: "PRECONDITION_FAILED",
+        message: PLATFORM_UNIT_MISSING_MESSAGE,
+      });
     }
 
     if (response.error || !response.data) {
