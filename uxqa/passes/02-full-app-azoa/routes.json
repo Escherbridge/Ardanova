@@ -1,0 +1,774 @@
+{
+ "generatedFrom": "origin/main 25fbdc82 ardanova-client/src/app; open PRs 107-111 diffed",
+ "authNote": "member = AuthenticatedLayout redirects to /auth/signin; admin = admin/layout.tsx; /projects is public only as the signed-out explainer",
+ "summary": {
+  "total": 80,
+  "pages": 64,
+  "routeHandlers": 16,
+  "azoaDirect": 19,
+  "azoaIndirect": 15,
+  "azoaTouching": 34,
+  "pendingPrRoutes": 7,
+  "byAuth": {
+   "public": 19,
+   "alias": 3,
+   "member": 54,
+   "admin": 3,
+   "mixed": 1
+  }
+ },
+ "routes": [
+  {
+   "path": "/",
+   "kind": "page",
+   "auth": "public",
+   "azoa": "indirect",
+   "note": "home feed + economy banner; signed-in Feed|Market switch",
+   "pendingPr": null,
+   "existsNow": true
+  },
+  {
+   "path": "/auth/signin",
+   "kind": "page",
+   "auth": "public",
+   "azoa": "no",
+   "note": "sign-in; names return destination",
+   "pendingPr": null,
+   "existsNow": true
+  },
+  {
+   "path": "/auth/signup",
+   "kind": "page",
+   "auth": "public",
+   "azoa": "no",
+   "note": "sign-up",
+   "pendingPr": null,
+   "existsNow": true
+  },
+  {
+   "path": "/auth/error",
+   "kind": "page",
+   "auth": "public",
+   "azoa": "no",
+   "note": "auth error",
+   "pendingPr": null,
+   "existsNow": true
+  },
+  {
+   "path": "/login",
+   "kind": "page",
+   "auth": "alias",
+   "azoa": "no",
+   "note": "alias to sign-in",
+   "pendingPr": null,
+   "existsNow": true
+  },
+  {
+   "path": "/sign-up",
+   "kind": "page",
+   "auth": "alias",
+   "azoa": "no",
+   "note": "alias to sign-up",
+   "pendingPr": null,
+   "existsNow": true
+  },
+  {
+   "path": "/signup",
+   "kind": "page",
+   "auth": "alias",
+   "azoa": "no",
+   "note": "alias to sign-up",
+   "pendingPr": null,
+   "existsNow": true
+  },
+  {
+   "path": "/contact",
+   "kind": "page",
+   "auth": "public",
+   "azoa": "no",
+   "note": "",
+   "pendingPr": null,
+   "existsNow": true
+  },
+  {
+   "path": "/privacy",
+   "kind": "page",
+   "auth": "public",
+   "azoa": "no",
+   "note": "",
+   "pendingPr": null,
+   "existsNow": true
+  },
+  {
+   "path": "/terms",
+   "kind": "page",
+   "auth": "public",
+   "azoa": "indirect",
+   "note": "terms mention custody/tokens",
+   "pendingPr": null,
+   "existsNow": true
+  },
+  {
+   "path": "/news",
+   "kind": "page",
+   "auth": "public",
+   "azoa": "no",
+   "note": "",
+   "pendingPr": null,
+   "existsNow": true
+  },
+  {
+   "path": "/notes",
+   "kind": "page",
+   "auth": "public",
+   "azoa": "no",
+   "note": "",
+   "pendingPr": null,
+   "existsNow": true
+  },
+  {
+   "path": "/notes/[slug]",
+   "kind": "page",
+   "auth": "public",
+   "azoa": "no",
+   "note": "",
+   "pendingPr": null,
+   "existsNow": true
+  },
+  {
+   "path": "/patterns",
+   "kind": "page",
+   "auth": "public",
+   "azoa": "no",
+   "note": "",
+   "pendingPr": null,
+   "existsNow": true
+  },
+  {
+   "path": "/patterns/[slug]",
+   "kind": "page",
+   "auth": "public",
+   "azoa": "no",
+   "note": "",
+   "pendingPr": null,
+   "existsNow": true
+  },
+  {
+   "path": "/feed.xml",
+   "kind": "route",
+   "auth": "public",
+   "azoa": "no",
+   "note": "RSS",
+   "pendingPr": null,
+   "existsNow": true
+  },
+  {
+   "path": "/llms.txt",
+   "kind": "route",
+   "auth": "public",
+   "azoa": "no",
+   "note": "",
+   "pendingPr": null,
+   "existsNow": true
+  },
+  {
+   "path": "/.well-known/llms.txt",
+   "kind": "route",
+   "auth": "public",
+   "azoa": "no",
+   "note": "",
+   "pendingPr": null,
+   "existsNow": true
+  },
+  {
+   "path": "/projects",
+   "kind": "page",
+   "auth": "public",
+   "azoa": "no",
+   "note": "signed-out gets explainer; signed-in list",
+   "pendingPr": null,
+   "existsNow": true
+  },
+  {
+   "path": "/projects/create",
+   "kind": "page",
+   "auth": "member",
+   "azoa": "direct",
+   "note": "create wizard provisions project token (AZOA); pending PRs add images, on-site place, skills",
+   "pendingPr": "images:#107;place:#108;skills:#110",
+   "existsNow": true
+  },
+  {
+   "path": "/projects/[slug]",
+   "kind": "page",
+   "auth": "member",
+   "azoa": "direct",
+   "note": "project page: funding tab, units, credentials; redesign #106 landed, more pending",
+   "pendingPr": null,
+   "existsNow": true
+  },
+  {
+   "path": "/projects/[slug]/edit",
+   "kind": "page",
+   "auth": "member",
+   "azoa": "indirect",
+   "note": "owner edit; images/place pending",
+   "pendingPr": null,
+   "existsNow": true
+  },
+  {
+   "path": "/projects/[slug]/board",
+   "kind": "page",
+   "auth": "member",
+   "azoa": "no",
+   "note": "kanban board",
+   "pendingPr": null,
+   "existsNow": true
+  },
+  {
+   "path": "/projects/[slug]/invest",
+   "kind": "page",
+   "auth": "member",
+   "azoa": "direct",
+   "note": "buy project units (add-funds, ARDA, units)",
+   "pendingPr": null,
+   "existsNow": true
+  },
+  {
+   "path": "/projects/[slug]/invest/success",
+   "kind": "page",
+   "auth": "member",
+   "azoa": "direct",
+   "note": "post-buy receipt/confirmation",
+   "pendingPr": null,
+   "existsNow": true
+  },
+  {
+   "path": "/projects/[slug]/shop/new",
+   "kind": "page",
+   "auth": "member",
+   "azoa": "indirect",
+   "note": "create product (priced)",
+   "pendingPr": null,
+   "existsNow": true
+  },
+  {
+   "path": "/projects/[slug]/shop/[productId]",
+   "kind": "page",
+   "auth": "member",
+   "azoa": "indirect",
+   "note": "product detail / purchase",
+   "pendingPr": null,
+   "existsNow": true
+  },
+  {
+   "path": "/portfolio",
+   "kind": "page",
+   "auth": "member",
+   "azoa": "direct",
+   "note": "balances, holdings, receipts",
+   "pendingPr": null,
+   "existsNow": true
+  },
+  {
+   "path": "/portfolio/add-funds",
+   "kind": "page",
+   "auth": "member",
+   "azoa": "direct",
+   "note": "Stripe checkout then ARDA pricing",
+   "pendingPr": null,
+   "existsNow": true
+  },
+  {
+   "path": "/portfolio/withdraw",
+   "kind": "page",
+   "auth": "member",
+   "azoa": "direct",
+   "note": "cash-out + AZOA link return + payout account",
+   "pendingPr": null,
+   "existsNow": true
+  },
+  {
+   "path": "/swap",
+   "kind": "page",
+   "auth": "member",
+   "azoa": "direct",
+   "note": "sell units back",
+   "pendingPr": null,
+   "existsNow": true
+  },
+  {
+   "path": "/settings",
+   "kind": "page",
+   "auth": "member",
+   "azoa": "no",
+   "note": "settings hub",
+   "pendingPr": null,
+   "existsNow": true
+  },
+  {
+   "path": "/settings/profile",
+   "kind": "page",
+   "auth": "member",
+   "azoa": "no",
+   "note": "profile; avatar upload pending",
+   "pendingPr": "images:#107",
+   "existsNow": true
+  },
+  {
+   "path": "/settings/payouts",
+   "kind": "page",
+   "auth": "member",
+   "azoa": "direct",
+   "note": "fiat payout destination",
+   "pendingPr": null,
+   "existsNow": true
+  },
+  {
+   "path": "/settings/verification",
+   "kind": "page",
+   "auth": "member",
+   "azoa": "direct",
+   "note": "Verify with AZOA card, link existing account",
+   "pendingPr": null,
+   "existsNow": true
+  },
+  {
+   "path": "/dashboard",
+   "kind": "page",
+   "auth": "member",
+   "azoa": "no",
+   "note": "workspace home",
+   "pendingPr": null,
+   "existsNow": true
+  },
+  {
+   "path": "/dashboard/create",
+   "kind": "page",
+   "auth": "member",
+   "azoa": "no",
+   "note": "",
+   "pendingPr": null,
+   "existsNow": true
+  },
+  {
+   "path": "/dashboard/tasks",
+   "kind": "page",
+   "auth": "member",
+   "azoa": "no",
+   "note": "my tasks",
+   "pendingPr": null,
+   "existsNow": true
+  },
+  {
+   "path": "/dashboard/profile",
+   "kind": "page",
+   "auth": "member",
+   "azoa": "indirect",
+   "note": "own profile, AZOA status/ensure",
+   "pendingPr": null,
+   "existsNow": true
+  },
+  {
+   "path": "/dashboard/profile/[id]",
+   "kind": "page",
+   "auth": "member",
+   "azoa": "no",
+   "note": "public member profile",
+   "pendingPr": null,
+   "existsNow": true
+  },
+  {
+   "path": "/tasks",
+   "kind": "page",
+   "auth": "member",
+   "azoa": "indirect",
+   "note": "task list; escrow state",
+   "pendingPr": null,
+   "existsNow": true
+  },
+  {
+   "path": "/tasks/create",
+   "kind": "page",
+   "auth": "member",
+   "azoa": "indirect",
+   "note": "create task with reward",
+   "pendingPr": null,
+   "existsNow": true
+  },
+  {
+   "path": "/tasks/[id]",
+   "kind": "page",
+   "auth": "member",
+   "azoa": "direct",
+   "note": "task detail: fund/release escrow, claim, submit",
+   "pendingPr": null,
+   "existsNow": true
+  },
+  {
+   "path": "/tasks/[id]/commerce",
+   "kind": "page",
+   "auth": "member",
+   "azoa": "direct",
+   "note": "task commerce / payout",
+   "pendingPr": null,
+   "existsNow": true
+  },
+  {
+   "path": "/opportunities",
+   "kind": "page",
+   "auth": "member",
+   "azoa": "no",
+   "note": "reference model for uniform feeds; skill and near-me filters pending",
+   "pendingPr": "skills:#110;place:#108",
+   "existsNow": true
+  },
+  {
+   "path": "/opportunities/create",
+   "kind": "page",
+   "auth": "member",
+   "azoa": "no",
+   "note": "post opportunity; skills picker + work mode pending",
+   "pendingPr": "skills:#110;place:#108",
+   "existsNow": true
+  },
+  {
+   "path": "/opportunities/[slug]",
+   "kind": "page",
+   "auth": "member",
+   "azoa": "no",
+   "note": "detail + bids",
+   "pendingPr": null,
+   "existsNow": true
+  },
+  {
+   "path": "/opportunities/[slug]/edit",
+   "kind": "page",
+   "auth": "member",
+   "azoa": "no",
+   "note": "",
+   "pendingPr": null,
+   "existsNow": true
+  },
+  {
+   "path": "/events",
+   "kind": "page",
+   "auth": "member",
+   "azoa": "no",
+   "note": "events; on-site place pending",
+   "pendingPr": "place:#108",
+   "existsNow": true
+  },
+  {
+   "path": "/events/create",
+   "kind": "page",
+   "auth": "member",
+   "azoa": "no",
+   "note": "non-UTC create crash fixed #100",
+   "pendingPr": null,
+   "existsNow": true
+  },
+  {
+   "path": "/events/[id]",
+   "kind": "page",
+   "auth": "member",
+   "azoa": "no",
+   "note": "",
+   "pendingPr": null,
+   "existsNow": true
+  },
+  {
+   "path": "/guilds",
+   "kind": "page",
+   "auth": "member",
+   "azoa": "no",
+   "note": "",
+   "pendingPr": null,
+   "existsNow": true
+  },
+  {
+   "path": "/guilds/create",
+   "kind": "page",
+   "auth": "member",
+   "azoa": "no",
+   "note": "",
+   "pendingPr": null,
+   "existsNow": true
+  },
+  {
+   "path": "/guilds/[slug]",
+   "kind": "page",
+   "auth": "member",
+   "azoa": "no",
+   "note": "",
+   "pendingPr": null,
+   "existsNow": true
+  },
+  {
+   "path": "/guilds/[slug]/edit",
+   "kind": "page",
+   "auth": "member",
+   "azoa": "no",
+   "note": "",
+   "pendingPr": null,
+   "existsNow": true
+  },
+  {
+   "path": "/governance",
+   "kind": "page",
+   "auth": "member",
+   "azoa": "indirect",
+   "note": "proposals; token-weighted voting",
+   "pendingPr": null,
+   "existsNow": true
+  },
+  {
+   "path": "/governance/create",
+   "kind": "page",
+   "auth": "member",
+   "azoa": "indirect",
+   "note": "",
+   "pendingPr": null,
+   "existsNow": true
+  },
+  {
+   "path": "/governance/[id]",
+   "kind": "page",
+   "auth": "member",
+   "azoa": "indirect",
+   "note": "vote",
+   "pendingPr": null,
+   "existsNow": true
+  },
+  {
+   "path": "/people",
+   "kind": "page",
+   "auth": "member",
+   "azoa": "no",
+   "note": "directory hides qa- accounts (#100): qa personas are invisible to each other here",
+   "pendingPr": null,
+   "existsNow": true
+  },
+  {
+   "path": "/chats",
+   "kind": "page",
+   "auth": "member",
+   "azoa": "no",
+   "note": "realtime chat",
+   "pendingPr": null,
+   "existsNow": true
+  },
+  {
+   "path": "/market",
+   "kind": "page",
+   "auth": "member",
+   "azoa": "indirect",
+   "note": "market view",
+   "pendingPr": null,
+   "existsNow": true
+  },
+  {
+   "path": "/studio",
+   "kind": "page",
+   "auth": "member",
+   "azoa": "no",
+   "note": "Nova drafting",
+   "pendingPr": null,
+   "existsNow": true
+  },
+  {
+   "path": "/tag/[tag]",
+   "kind": "page",
+   "auth": "member",
+   "azoa": "no",
+   "note": "tag feed; uniform frame pending",
+   "pendingPr": "feed:#109",
+   "existsNow": true
+  },
+  {
+   "path": "/credentials/[id]",
+   "kind": "page",
+   "auth": "member",
+   "azoa": "direct",
+   "note": "membership credential, on-chain data",
+   "pendingPr": null,
+   "existsNow": true
+  },
+  {
+   "path": "/admin/kyc",
+   "kind": "page",
+   "auth": "admin",
+   "azoa": "direct",
+   "note": "historical KYC; unbind tool",
+   "pendingPr": null,
+   "existsNow": true
+  },
+  {
+   "path": "/admin/treasury",
+   "kind": "page",
+   "auth": "admin",
+   "azoa": "direct",
+   "note": "treasury",
+   "pendingPr": null,
+   "existsNow": true
+  },
+  {
+   "path": "/admin/disputes",
+   "kind": "page",
+   "auth": "admin",
+   "azoa": "direct",
+   "note": "escrow disputes",
+   "pendingPr": null,
+   "existsNow": true
+  },
+  {
+   "path": "/api/health",
+   "kind": "route",
+   "auth": "public",
+   "azoa": "no",
+   "note": "guard + commit",
+   "pendingPr": null,
+   "existsNow": true
+  },
+  {
+   "path": "/api/ready",
+   "kind": "route",
+   "auth": "public",
+   "azoa": "no",
+   "note": "",
+   "pendingPr": null,
+   "existsNow": true
+  },
+  {
+   "path": "/api/auth/[...nextauth]",
+   "kind": "route",
+   "auth": "public",
+   "azoa": "no",
+   "note": "",
+   "pendingPr": null,
+   "existsNow": true
+  },
+  {
+   "path": "/api/trpc/[trpc]",
+   "kind": "route",
+   "auth": "mixed",
+   "azoa": "direct",
+   "note": "tRPC; money routers: money, swap, addFunds, payouts, treasury, taskEscrow, azoaCustodialAccount, tokenBalances, projectTokens, fundingIntent",
+   "pendingPr": null,
+   "existsNow": true
+  },
+  {
+   "path": "/api/realtime",
+   "kind": "route",
+   "auth": "member",
+   "azoa": "no",
+   "note": "",
+   "pendingPr": null,
+   "existsNow": true
+  },
+  {
+   "path": "/api/sdk/actions",
+   "kind": "route",
+   "auth": "member",
+   "azoa": "indirect",
+   "note": "",
+   "pendingPr": null,
+   "existsNow": true
+  },
+  {
+   "path": "/api/sdk/auth/session",
+   "kind": "route",
+   "auth": "member",
+   "azoa": "no",
+   "note": "",
+   "pendingPr": null,
+   "existsNow": true
+  },
+  {
+   "path": "/api/sdk/me",
+   "kind": "route",
+   "auth": "member",
+   "azoa": "no",
+   "note": "",
+   "pendingPr": null,
+   "existsNow": true
+  },
+  {
+   "path": "/api/sdk/me/credentials",
+   "kind": "route",
+   "auth": "member",
+   "azoa": "indirect",
+   "note": "",
+   "pendingPr": null,
+   "existsNow": true
+  },
+  {
+   "path": "/api/sdk/me/credentials/check",
+   "kind": "route",
+   "auth": "member",
+   "azoa": "indirect",
+   "note": "",
+   "pendingPr": null,
+   "existsNow": true
+  },
+  {
+   "path": "/api/sdk/me/token-balances",
+   "kind": "route",
+   "auth": "member",
+   "azoa": "direct",
+   "note": "",
+   "pendingPr": null,
+   "existsNow": true
+  },
+  {
+   "path": "/api/sdk/me/token-balances/[projectId]",
+   "kind": "route",
+   "auth": "member",
+   "azoa": "direct",
+   "note": "",
+   "pendingPr": null,
+   "existsNow": true
+  },
+  {
+   "path": "/api/media/[...key]",
+   "kind": "route",
+   "auth": "member",
+   "azoa": "no",
+   "note": "private-bucket presigned read redirect",
+   "pendingPr": "exists only after #107",
+   "existsNow": false
+  }
+ ],
+ "plannedNotYetRoutes": [
+  {
+   "path": "uniform feed cards (all post types, modelled on Opportunities)",
+   "source": "owner scope; #109 only touches /tag/[tag]",
+   "azoa": "no"
+  },
+  {
+   "path": "map mode on /opportunities, /projects, /events",
+   "source": "geospatial UI; schema only in #108",
+   "azoa": "no"
+  },
+  {
+   "path": "near-me search (opportunities, events, projects)",
+   "source": "#108 schema; UI not in any PR",
+   "azoa": "no"
+  },
+  {
+   "path": "skills picker, skills browse, custom skill request",
+   "source": "#110 schema; UI not in any PR",
+   "azoa": "no"
+  },
+  {
+   "path": "image upload controls (project, opportunity, guild, avatar)",
+   "source": "#107 backend + media route; upload UI not in any PR",
+   "azoa": "no"
+  },
+  {
+   "path": "receipts showing testnet transaction id / explorer link",
+   "source": "real-testnet switch (node, in progress); client display unconfirmed",
+   "azoa": "direct"
+  }
+ ]
+}
