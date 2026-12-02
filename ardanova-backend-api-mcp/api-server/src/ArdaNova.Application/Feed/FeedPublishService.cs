@@ -133,7 +133,7 @@ public sealed class FeedPublishService : IFeedPublishService
         var content = FeedText.StripControl(request.Content).Trim();
         content = content.Length == 0 ? null : content;
         request = request with { SubjectId = request.SubjectId is null ? null : FeedText.StripControl(request.SubjectId).Trim() };
-        var invalid = Validate(request, content);
+        var invalid = Validate(request, content, authorId);
         if (invalid is not null)
             return FeedPublishResult.Fail(FeedPublishStatus.Invalid, invalid);
 
@@ -163,8 +163,13 @@ public sealed class FeedPublishService : IFeedPublishService
         }
     }
 
-    private static string? Validate(FeedPublishRequest request, string? content)
+    private static string? Validate(FeedPublishRequest request, string? content, string authorId)
     {
+        if (request.Media is { Count: > 0 } && request.SubjectKind != FeedSubjectKind.NOTE)
+            return "Only a note carries images";
+        if (FeedPostMedia.Validate(request.Media, authorId) is { } badMedia)
+            return badMedia;
+
         if (!Enum.IsDefined(request.SubjectKind))
             return "Unknown subject kind";
         if (request.Visibility is { } visibility && !Enum.IsDefined(visibility))
@@ -228,6 +233,7 @@ public sealed class FeedPublishService : IFeedPublishService
             Type = PostType.POST,
             Visibility = request.Visibility ?? PostVisibility.PUBLIC,
             Content = content,
+            Metadata = FeedPostMedia.ToMetadata(request.Media),
         }, ct);
         if (!created.IsSuccess)
             return FeedPublishResult.Fail(FeedPublishStatus.Invalid, created.Error ?? "The note was refused");

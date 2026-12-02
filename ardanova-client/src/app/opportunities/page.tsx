@@ -1,9 +1,9 @@
 "use client";
 
-import { useState } from "react";
+import { Suspense, useState } from "react";
 import Link from "next/link";
+import { useSearchParams } from "next/navigation";
 import {
-  Filter,
   Plus,
   ArrowUpRight,
   Sparkles,
@@ -30,6 +30,8 @@ import { QueryRegion } from "~/components/ui/query-region";
 import { cn, daysUntilDateOnly } from "~/lib/utils";
 import { handleTabListKeyDown } from "~/lib/accessibility";
 import { FeedLayout } from "~/components/layouts/feed-layout";
+import { SkillPicker } from "~/components/skills/skill-picker";
+import type { SelectedSkill } from "~/lib/contracts/skill-contract";
 import { api } from "~/trpc/react";
 
 // Feed tabs for opportunities
@@ -93,18 +95,6 @@ const typeFilters = [
   { id: "PROJECT_ROLE", label: typeLabels.PROJECT_ROLE },
   { id: "MENTORSHIP", label: typeLabels.MENTORSHIP },
   { id: "COLLABORATION", label: typeLabels.COLLABORATION },
-];
-
-const skillFilters = [
-  { id: "all", label: "All Skills" },
-  { id: "React", label: "React" },
-  { id: "TypeScript", label: "TypeScript" },
-  { id: "Node.js", label: "Node.js" },
-  { id: "Python", label: "Python" },
-  { id: "UI/UX", label: "UI/UX" },
-  { id: "Solidity", label: "Solidity" },
-  { id: "Web3", label: "Web3" },
-  { id: "Marketing", label: "Marketing" },
 ];
 
 const compensationFilters = [
@@ -177,18 +167,38 @@ function formatCompensation(
   return formatted;
 }
 
+/** `useSearchParams` needs a Suspense boundary to prerender. */
 export default function OpportunitiesPage() {
+  return (
+    <Suspense fallback={null}>
+      <OpportunitiesBrowser />
+    </Suspense>
+  );
+}
+
+/** A slug from `?skillSlug=` has no label yet; show it readable until the picker supplies one. */
+function skillFromSlug(slug: string | null): SelectedSkill | null {
+  return slug ? { slug, label: slug.replace(/-/g, " ") } : null;
+}
+
+function OpportunitiesBrowser() {
   const [activeTab, setActiveTab] = useState("all");
   const [searchQuery, setSearchQuery] = useState("");
   const [showFilters, setShowFilters] = useState(false);
   const [selectedType, setSelectedType] = useState("all");
-  const [selectedSkill, setSelectedSkill] = useState("all");
+  const searchParams = useSearchParams();
+  const [selectedSkill, setSelectedSkill] = useState<SelectedSkill | null>(() =>
+    skillFromSlug(searchParams?.get("skillSlug") ?? null),
+  );
   const [selectedCompensation, setSelectedCompensation] = useState("all");
   const [selectedLocation, setSelectedLocation] = useState("all");
   const [selectedOrigin, setSelectedOrigin] = useState("all");
 
   // Fetch opportunities from API
-  const opportunitiesQuery = api.opportunity.getAll.useQuery({ limit: 100 });
+  const opportunitiesQuery = api.opportunity.getAll.useQuery({
+    limit: 100,
+    skillSlug: selectedSkill?.slug,
+  });
   const opportunitiesResult = opportunitiesQuery.data;
   const opportunitiesError = opportunitiesQuery.error;
   const allOpportunities = opportunitiesResult?.items ?? [];
@@ -225,14 +235,6 @@ export default function OpportunitiesPage() {
 
     // Type filter
     if (selectedType !== "all" && opp.type !== selectedType) return false;
-
-    // Skill filter
-    if (selectedSkill !== "all") {
-      const skillsList = opp.skills
-        ? opp.skills.split(",").map((s) => s.trim())
-        : [];
-      if (!skillsList.includes(selectedSkill)) return false;
-    }
 
     // Origin filter
     if (selectedOrigin !== "all" && opp.origin !== selectedOrigin) return false;
@@ -273,7 +275,7 @@ export default function OpportunitiesPage() {
   const hasActiveFilters =
     searchQuery ||
     selectedType !== "all" ||
-    selectedSkill !== "all" ||
+    selectedSkill !== null ||
     selectedCompensation !== "all" ||
     selectedLocation !== "all" ||
     selectedOrigin !== "all";
@@ -282,7 +284,7 @@ export default function OpportunitiesPage() {
     setActiveTab("all");
     setSearchQuery("");
     setSelectedType("all");
-    setSelectedSkill("all");
+    setSelectedSkill(null);
     setSelectedCompensation("all");
     setSelectedLocation("all");
     setSelectedOrigin("all");
@@ -290,7 +292,7 @@ export default function OpportunitiesPage() {
 
   const activeFilterCount =
     (selectedType !== "all" ? 1 : 0) +
-    (selectedSkill !== "all" ? 1 : 0) +
+    (selectedSkill ? 1 : 0) +
     (selectedCompensation !== "all" ? 1 : 0) +
     (selectedLocation !== "all" ? 1 : 0) +
     (selectedOrigin !== "all" ? 1 : 0);
@@ -405,37 +407,6 @@ export default function OpportunitiesPage() {
             </CardContent>
           </Card>
 
-          {/* Skills Filter */}
-          <Card>
-            <CardHeader className="pb-3">
-              <CardTitle className="flex items-center gap-2 text-base">
-                <Filter className="text-system size-4" />
-                Skills
-              </CardTitle>
-            </CardHeader>
-            <CardContent className="flex flex-wrap gap-2">
-              {Object.keys(skillVariants).map((skill) => (
-                <button
-                  key={skill}
-                  type="button"
-                  aria-pressed={selectedSkill === skill}
-                  onClick={() =>
-                    setSelectedSkill(selectedSkill === skill ? "all" : skill)
-                  }
-                  className="focus-visible:ring-ring focus-visible:ring-2 focus-visible:outline-none"
-                >
-                  <Badge
-                    variant={skillVariants[skill]}
-                    size="sm"
-                    className="cursor-pointer hover:opacity-80"
-                  >
-                    {skill}
-                  </Badge>
-                </button>
-              ))}
-            </CardContent>
-          </Card>
-
           {/* Footer */}
           <div className="text-muted-foreground px-2 text-xs">
             <p>&copy; 2026 ArdaNova</p>
@@ -487,13 +458,10 @@ export default function OpportunitiesPage() {
                       onClear={() => setSelectedType("all")}
                     />
                   )}
-                  {selectedSkill !== "all" && (
+                  {selectedSkill && (
                     <FilterChip
-                      label={
-                        skillFilters.find((f) => f.id === selectedSkill)
-                          ?.label ?? selectedSkill
-                      }
-                      onClear={() => setSelectedSkill("all")}
+                      label={selectedSkill.label}
+                      onClear={() => setSelectedSkill(null)}
                     />
                   )}
                   {selectedCompensation !== "all" && (
@@ -534,13 +502,24 @@ export default function OpportunitiesPage() {
                 onChange={setSelectedType}
                 options={typeFilters}
               />
-              <FeedFilterSelect
-                id="opportunities-skill-filter"
-                label="Required Skill"
-                value={selectedSkill}
-                onChange={setSelectedSkill}
-                options={skillFilters}
-              />
+              <div className="min-w-48">
+                <label
+                  htmlFor="opportunities-skill-filter"
+                  className="text-muted-foreground mb-1.5 block text-xs"
+                >
+                  Required Skill
+                </label>
+                <SkillPicker
+                  id="opportunities-skill-filter"
+                  value={selectedSkill ? [selectedSkill] : []}
+                  onChange={(next) =>
+                    setSelectedSkill(next[next.length - 1] ?? null)
+                  }
+                  maxSelected={2}
+                  allowCustom={false}
+                  showChips={false}
+                />
+              </div>
               <FeedFilterSelect
                 id="opportunities-origin-filter"
                 label="Origin"

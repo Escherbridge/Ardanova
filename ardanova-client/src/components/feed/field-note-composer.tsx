@@ -5,6 +5,8 @@ import { Loader2, Send } from "lucide-react";
 
 import { Avatar, AvatarFallback, AvatarImage } from "~/components/ui/avatar";
 import { Button } from "~/components/ui/button";
+import { MediaUploader } from "~/components/media/media-uploader";
+import { useMediaUpload } from "~/components/media/use-media-upload";
 import { cn } from "~/lib/utils";
 import { api, type RouterInputs, type RouterOutputs } from "~/trpc/react";
 
@@ -160,9 +162,11 @@ export function FieldNoteComposer({
         : subjects.projects.find((project) => project.id === attachment.id)
             ?.status;
 
+  const images = useMediaUpload("post");
   const publish = api.feed.publish.useMutation({
     onSuccess: (result) => {
       setContent("");
+      images.reset();
       setPicked(null);
       setAnnouncement(announcementFor(result));
       if (!fixedTask && !startsAsking) setOpen(false);
@@ -189,6 +193,14 @@ export function FieldNoteComposer({
         subjectKind: "NOTE",
         content: words,
         visibility,
+        ...(images.uploaded.length > 0
+          ? {
+              media: images.uploaded.map((image) => ({
+                bucketPath: image.bucketPath,
+                ...(image.alt.trim() ? { alt: image.alt.trim() } : {}),
+              })),
+            }
+          : {}),
         ...(attachment?.kind === "project" ? { projectId: attachment.id } : {}),
         ...(attachment?.kind === "guild" ? { guildId: attachment.id } : {}),
       };
@@ -229,7 +241,8 @@ export function FieldNoteComposer({
       : isAsk && !askTargetId
         ? "Pick a task first"
         : "Write something first";
-  const canSubmit = input !== null && !publish.isPending;
+  const waitingForImages = input !== null && images.isUploading;
+  const canSubmit = input !== null && !publish.isPending && !images.isUploading;
 
   const focusFirstControl = useCallback(() => {
     const radio = form.current?.querySelector<HTMLElement>(
@@ -413,6 +426,12 @@ export function FieldNoteComposer({
         }}
       />
 
+      {isUpdate ? (
+        <div className="px-4 pb-3">
+          <MediaUploader upload={images} purpose="post" />
+        </div>
+      ) : null}
+
       <div className="border-border flex flex-wrap items-center gap-x-4 gap-y-2 border-t border-dashed px-4 py-3">
         {isUpdate ? (
           <>
@@ -500,7 +519,7 @@ export function FieldNoteComposer({
           </Button>
         </div>
         <p id={reasonId} className="sr-only">
-          {reason}
+          {waitingForImages ? "Waiting for images to finish uploading" : reason}
         </p>
       </div>
 

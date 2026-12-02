@@ -60,11 +60,17 @@ public class S3StorageService : IStorageService, IDisposable
         }
     }
 
+    /// <summary>The fixed answer (409) when no bucket is configured; clients show it as is and let the person carry on.</summary>
+    public const string NotConfiguredMessage = "File uploads are not set up on this server yet.";
+
     public async Task<Result<UploadResponseDto>> GetPresignedUploadUrlAsync(
         UploadRequestDto request,
         string userId,
         CancellationToken ct = default)
     {
+        if (string.IsNullOrWhiteSpace(_bucketName))
+            return Result<UploadResponseDto>.Conflict(NotConfiguredMessage);
+
         try
         {
             // Validate file size
@@ -325,6 +331,9 @@ public class S3StorageService : IStorageService, IDisposable
         string userId,
         CancellationToken ct = default)
     {
+        if (string.IsNullOrWhiteSpace(_bucketName))
+            return Result<BulkUploadResponseDto>.Conflict(NotConfiguredMessage);
+
         var uploads = new List<UploadResponseDto>();
         var errors = new List<string>();
 

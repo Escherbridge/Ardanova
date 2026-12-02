@@ -234,6 +234,12 @@ export const feedCardSchema = z.object({
   reasons: z.array(feedReasonSchema),
   /** HELP_WANTED cards only; null or absent on every other card. */
   task: feedTaskSchema.nullish(),
+  /** A note's images: public `posts/` keys only (the API drops any other). Read through `/api/media`. */
+  media: z
+    .array(
+      z.object({ bucketPath: z.string().min(1), alt: z.string().nullish() }),
+    )
+    .nullish(),
   /**
    * Unified-feed fields (all optional on read: an older API omits them, and a reader treats absence as
    * "a note, no state, no activity, normal priority").
