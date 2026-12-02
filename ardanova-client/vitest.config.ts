@@ -12,6 +12,7 @@ export default defineConfig({
       "src/**/*.test.tsx",
       "src/**/*.spec.ts",
       "prisma/scenarios/**/*.test.ts",
+      "prisma/skills/**/*.test.ts",
     ],
     coverage: {
       provider: "v8",

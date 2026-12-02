@@ -219,6 +219,8 @@ public partial class User
 
     public virtual ICollection<SwapOrder> SwapOrders { get; set; } = new List<SwapOrder>();
 
+    public virtual ICollection<SkillNode> SkillNodes { get; set; } = new List<SkillNode>();
+
     public virtual ICollection<CashOutIntent> CashOutIntents { get; set; } = new List<CashOutIntent>();
 
     public virtual ICollection<DisclosureAcknowledgement> DisclosureAcknowledgements { get; set; } = new List<DisclosureAcknowledgement>();
