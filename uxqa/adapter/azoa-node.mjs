@@ -10,7 +10,11 @@ export class NodeError extends Error {
   }
 }
 
-export function createNodeClient({ baseUrl, fetchImpl = fetch, timeoutMs = 30_000 }) {
+export function createNodeClient({
+  baseUrl,
+  fetchImpl = fetch,
+  timeoutMs = 30_000,
+}) {
   const root = baseUrl.replace(/\/$/, "");
 
   async function call(step, method, route, { body, bearer } = {}) {
@@ -30,45 +34,77 @@ export function createNodeClient({ baseUrl, fetchImpl = fetch, timeoutMs = 30_00
       /* non-JSON body */
     }
     if (!res.ok || parsed?.isError) {
-      throw new NodeError(step, res.status, typeof parsed?.code === "string" ? parsed.code : null);
+      throw new NodeError(
+        step,
+        res.status,
+        typeof parsed?.code === "string" ? parsed.code : null,
+      );
     }
     return parsed?.result ?? parsed;
   }
 
   return {
     register: ({ username, email, password }) =>
-      call("register", "POST", "/api/user/register", { body: { username, email, password } }),
+      call("register", "POST", "/api/user/register", {
+        body: { username, email, password },
+      }),
     operatorLogin: ({ username, password }) =>
-      call("operator-login", "POST", "/api/operator/session", { body: { username, password } }),
+      call("operator-login", "POST", "/api/operator/session", {
+        body: { username, password },
+      }),
     attestKyc: (bearer, userId, { reason, expiresAt }) =>
       call("attest", "POST", `/api/operator/users/${userId}/kyc-attestation`, {
         bearer,
         body: { reason, expiresAt },
       }),
     readAttestation: (bearer, userId) =>
-      call("attest-read", "GET", `/api/operator/users/${userId}/kyc-attestation`, { bearer }),
+      call(
+        "attest-read",
+        "GET",
+        `/api/operator/users/${userId}/kyc-attestation`,
+        { bearer },
+      ),
     readHandoffDelivery: (bearer, requestId) =>
-      call("handoff-delivery", "GET", `/api/operator/member-handoff-deliveries/${requestId}`, { bearer }),
+      call(
+        "handoff-delivery",
+        "GET",
+        `/api/operator/member-handoff-deliveries/${requestId}`,
+        { bearer },
+      ),
     // Claim path: the account holder sets a password for the provisioned child (anonymous; the claim token proves the handoff).
     claim: ({ targetUserId, claimToken, newPassword }) =>
-      call("claim", "POST", "/api/user/claim", { body: { targetUserId, claimToken, newPassword } }),
+      call("claim", "POST", "/api/user/claim", {
+        body: { targetUserId, claimToken, newPassword },
+      }),
     handoffApprove: (bearer, requestId) =>
-      call("handoff-approve", "POST", `/api/user/handoffs/${requestId}/approve`, { bearer, body: {} }),
+      call(
+        "handoff-approve",
+        "POST",
+        `/api/user/handoffs/${requestId}/approve`,
+        { bearer, body: {} },
+      ),
     linkSignIn: ({ requestId, claimToken, email, password }) =>
       call("link-sign-in", "POST", "/api/user/handoffs/link/sign-in", {
         body: { requestId, claimToken, email, password },
       }),
     linkApprove: (bearer, requestId, claimToken) =>
-      call("link-approve", "POST", `/api/user/handoffs/${requestId}/link/approve`, {
-        bearer,
-        body: { claimToken },
-      }),
+      call(
+        "link-approve",
+        "POST",
+        `/api/user/handoffs/${requestId}/link/approve`,
+        {
+          bearer,
+          body: { claimToken },
+        },
+      ),
   };
 }
 
 /** Public posture read: GET /api/network -> { result: { defaultNetwork, blockchainMode } }. */
 export async function readNetwork(baseUrl, fetchImpl = fetch) {
-  const res = await fetchImpl(baseUrl.replace(/\/$/, "") + "/api/network", { signal: AbortSignal.timeout(30_000) });
+  const res = await fetchImpl(baseUrl.replace(/\/$/, "") + "/api/network", {
+    signal: AbortSignal.timeout(30_000),
+  });
   return res.json();
 }
 
@@ -85,5 +121,9 @@ export function parseHandoffDelivery(delivery) {
   const requestId = params.get("requestId");
   const token = params.get("token");
   if (!requestId) return null;
-  return { requestId, claimToken: token, targetUserId: params.get("targetUserId") };
+  return {
+    requestId,
+    claimToken: token,
+    targetUserId: params.get("targetUserId"),
+  };
 }

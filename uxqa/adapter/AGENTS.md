@@ -9,16 +9,16 @@ Terse notes for the pass-02 adapter gaps (spec: `uxqa/passes/02-full-app-azoa/ad
 
 ## Files
 
-| File | Role |
-|---|---|
-| `adapter.mjs` | CLI: `guard`, `seed [--azoa]`, `link` (still refuses, G10), `rows`, `azoa-register|attest|link` |
-| `target.mjs` | Study target constants + public guard check |
-| `guards.mjs` | Pure refusals: qa-* handle, qa email, node posture, expiry cap, seed role allow-list |
-| `azoa-node.mjs` | AZOA node HTTP doors; errors carry status/code only |
-| `azoa-flow.mjs` | register (G2), attest (G3), link (G4), seed orchestration (G5) with injected deps |
-| `azoa-runner.mjs` | Entry run under `railway run --service azoa-api` for operator-credentialed steps |
-| `rows-queries.mjs` | G6 named Prisma `findMany` selects, run in the Ardanova-Client container |
-| `../checks/chain.mjs` | G7 testnet indexer verifier |
+| File                  | Role                                                                                  |
+| --------------------- | ------------------------------------------------------------------------------------- | ------ | ----- |
+| `adapter.mjs`         | CLI: `guard`, `seed [--azoa]`, `link` (still refuses, G10), `rows`, `azoa-register    | attest | link` |
+| `target.mjs`          | Study target constants + public guard check                                           |
+| `guards.mjs`          | Pure refusals: qa-\* handle, qa email, node posture, expiry cap, seed role allow-list |
+| `azoa-node.mjs`       | AZOA node HTTP doors; errors carry status/code only                                   |
+| `azoa-flow.mjs`       | register (G2), attest (G3), link (G4), seed orchestration (G5) with injected deps     |
+| `azoa-runner.mjs`     | Entry run under `railway run --service azoa-api` for operator-credentialed steps      |
+| `rows-queries.mjs`    | G6 named Prisma `findMany` selects, run in the Ardanova-Client container              |
+| `../checks/chain.mjs` | G7 testnet indexer verifier                                                           |
 
 ## Credential handling (why `railway run`, not `railway ssh`)
 

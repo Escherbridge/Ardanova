@@ -4,7 +4,11 @@ import fs from "node:fs";
 import path from "node:path";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
-import { QA_HANDLE_RULE as HANDLE_RULE, Refusal, resolveSeedRole } from "./guards.mjs";
+import {
+  QA_HANDLE_RULE as HANDLE_RULE,
+  Refusal,
+  resolveSeedRole,
+} from "./guards.mjs";
 import { buildRowsScript } from "./rows-queries.mjs";
 import {
   AZOA_SERVICE,
@@ -299,7 +303,11 @@ async function seed(personasPath, outPath, flags = []) {
       process.exitCode = 2;
       return;
     }
-    azoaCommand("seed-azoa", [personasPath], { withOperator: true, sessionsPath: path.resolve(outPath), mode });
+    azoaCommand("seed-azoa", [personasPath], {
+      withOperator: true,
+      sessionsPath: path.resolve(outPath),
+      mode,
+    });
   }
 }
 
@@ -321,18 +329,32 @@ function azoaCommand(runnerCmd, args, { withOperator, sessionsPath, mode }) {
   }
   // railway is a .cmd shim on Windows, so that branch needs a shell; every token is a constant or a handle already matched by HANDLE_RULE / a quoted path.
   const quoted = (value) => `"${String(value).replace(/"/g, '\\"')}"`;
-  const tokens = [process.execPath, runner, runnerCmd, ...args].map(quoted).join(" ");
+  const tokens = [process.execPath, runner, runnerCmd, ...args]
+    .map(quoted)
+    .join(" ");
   const res = withOperator
-    ? spawnSync(`railway run --service ${AZOA_SERVICE} --environment ${AZOA_RAILWAY_ENVIRONMENT} -- ${tokens}`, {
-        cwd: RAILWAY_RUN_DIR,
-        env: { ...process.env, ...(sessionsPath ? { UXQA_SESSIONS: sessionsPath } : {}), ...(mode ? { UXQA_AZOA_MODE: mode } : {}) },
+    ? spawnSync(
+        `railway run --service ${AZOA_SERVICE} --environment ${AZOA_RAILWAY_ENVIRONMENT} -- ${tokens}`,
+        {
+          cwd: RAILWAY_RUN_DIR,
+          env: {
+            ...process.env,
+            ...(sessionsPath ? { UXQA_SESSIONS: sessionsPath } : {}),
+            ...(mode ? { UXQA_AZOA_MODE: mode } : {}),
+          },
+          stdio: "inherit",
+          timeout: 15 * 60_000,
+          shell: true,
+        },
+      )
+    : spawnSync(process.execPath, [runner, runnerCmd, ...args], {
         stdio: "inherit",
         timeout: 15 * 60_000,
-        shell: true,
-      })
-    : spawnSync(process.execPath, [runner, runnerCmd, ...args], { stdio: "inherit", timeout: 15 * 60_000 });
+      });
   if (res.error) {
-    console.log(`REFUSED azoa runner failed to start (${res.error.code ?? res.error.message})`);
+    console.log(
+      `REFUSED azoa runner failed to start (${res.error.code ?? res.error.message})`,
+    );
     process.exitCode = 1;
   } else if (res.status) {
     process.exitCode = res.status;
@@ -355,10 +377,16 @@ async function rows(queryName, handle) {
     process.exitCode = 2;
     return;
   }
-  const res = runInContainer(script, `uxqa-rows-${process.pid}-${Date.now()}.cjs`, 60_000);
+  const res = runInContainer(
+    script,
+    `uxqa-rows-${process.pid}-${Date.now()}.cjs`,
+    60_000,
+  );
   const line = extractLine(res.stdout, "ROWS ");
   if (line === null) {
-    console.log(`REFUSED rows query produced no ROWS line ${extractLine(res.stdout, "ERROR ") ?? ""}`.trim());
+    console.log(
+      `REFUSED rows query produced no ROWS line ${extractLine(res.stdout, "ERROR ") ?? ""}`.trim(),
+    );
     process.exitCode = 1;
     return;
   }
@@ -389,11 +417,16 @@ async function main() {
   else if (cmd === "seed") await seed(a, b, more);
   else if (cmd === "link") await link(a);
   else if (cmd === "rows") await rows(a, b);
-  else if (cmd === "azoa-register") azoaCommand("register", azoaHandles, { withOperator: false });
-  else if (cmd === "azoa-attest") azoaCommand("attest", azoaHandles, { withOperator: true });
-  else if (cmd === "azoa-link") azoaCommand("link", azoaHandles, { withOperator: true });
-  else if (cmd === "azoa-claim") azoaCommand("claim", azoaHandles, { withOperator: true });
-  else if (cmd === "azoa-attest-claimed") azoaCommand("attest-claimed", azoaHandles, { withOperator: true });
+  else if (cmd === "azoa-register")
+    azoaCommand("register", azoaHandles, { withOperator: false });
+  else if (cmd === "azoa-attest")
+    azoaCommand("attest", azoaHandles, { withOperator: true });
+  else if (cmd === "azoa-link")
+    azoaCommand("link", azoaHandles, { withOperator: true });
+  else if (cmd === "azoa-claim")
+    azoaCommand("claim", azoaHandles, { withOperator: true });
+  else if (cmd === "azoa-attest-claimed")
+    azoaCommand("attest-claimed", azoaHandles, { withOperator: true });
   else {
     console.log("REFUSED unknown command");
     process.exitCode = 2;

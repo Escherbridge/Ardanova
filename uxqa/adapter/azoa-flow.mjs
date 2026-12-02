@@ -148,22 +148,53 @@ export async function linkMember({
  * the account holder claims the provisioned child on the node (sets a password) and approves ArdaNova's access.
  * The claimed account is stored under `claim`; a separately registered account (if any) is untouched.
  */
-export async function claimMember({ handle, node, trpc, sessionCookieValue, store, operator, saveEntry, log }) {
+export async function claimMember({
+  handle,
+  node,
+  trpc,
+  sessionCookieValue,
+  store,
+  operator,
+  saveEntry,
+  log,
+}) {
   assertQaHandle(handle);
-  if (store[handle]?.claim?.approved === true) return log(`AZOA-CLAIMED ${handle} (already)`);
-  const handoff = await trpc("money.createHandoff", "mutation", { expectedSubject: handle }, sessionCookieValue);
-  if (!handoff?.requestId) throw new Refusal(`ArdaNova handoff for ${handle} returned no request id`);
+  if (store[handle]?.claim?.approved === true)
+    return log(`AZOA-CLAIMED ${handle} (already)`);
+  const handoff = await trpc(
+    "money.createHandoff",
+    "mutation",
+    { expectedSubject: handle },
+    sessionCookieValue,
+  );
+  if (!handoff?.requestId)
+    throw new Refusal(`ArdaNova handoff for ${handle} returned no request id`);
   const { accessToken: operatorToken } = await node.operatorLogin(operator);
-  const parsed = parseHandoffDelivery(await node.readHandoffDelivery(operatorToken, handoff.requestId));
+  const parsed = parseHandoffDelivery(
+    await node.readHandoffDelivery(operatorToken, handoff.requestId),
+  );
   if (!parsed?.claimToken || !parsed.targetUserId) {
-    throw new Refusal(`handoff for ${handle} carries no claim token or target (ownership ${handoff.ownership ?? "unknown"})`);
+    throw new Refusal(
+      `handoff for ${handle} carries no claim token or target (ownership ${handoff.ownership ?? "unknown"})`,
+    );
   }
   const password = generatePassword();
-  let claimed = await node.claim({ targetUserId: parsed.targetUserId, claimToken: parsed.claimToken, newPassword: password });
+  let claimed = await node.claim({
+    targetUserId: parsed.targetUserId,
+    claimToken: parsed.claimToken,
+    newPassword: password,
+  });
   const bearer = claimed?.token ?? claimed?.Token;
   claimed = null;
-  if (!bearer) throw new Refusal(`node issued no session for the claimed account of ${handle}`);
-  const claim = { userId: parsed.targetUserId, email: qaEmailFor(handle), password };
+  if (!bearer)
+    throw new Refusal(
+      `node issued no session for the claimed account of ${handle}`,
+    );
+  const claim = {
+    userId: parsed.targetUserId,
+    email: qaEmailFor(handle),
+    password,
+  };
   saveEntry(handle, { claim: { ...claim, approved: false } });
   await node.handoffApprove(bearer, parsed.requestId);
   saveEntry(handle, { claim: { ...claim, approved: true } });
@@ -173,11 +204,15 @@ export async function claimMember({ handle, node, trpc, sessionCookieValue, stor
 /** Operator attestation of the CLAIMED account: same guards as G3, subject = the claimed child (the email is the handle's own qa address the handoff was delivered to). */
 export async function attestClaimed({ handle, store, saveEntry, ...rest }) {
   const claim = store[handle]?.claim;
-  if (!claim?.userId) throw new Refusal(`no claimed AZOA account for ${handle}; run azoa-claim first`);
+  if (!claim?.userId)
+    throw new Refusal(
+      `no claimed AZOA account for ${handle}; run azoa-claim first`,
+    );
   return attestMember({
     handle,
     store: { [handle]: { userId: claim.userId, email: claim.email } },
-    saveEntry: (_handle, patch) => saveEntry(handle, { claim: { ...claim, ...patch } }),
+    saveEntry: (_handle, patch) =>
+      saveEntry(handle, { claim: { ...claim, ...patch } }),
     ...rest,
   });
 }
@@ -190,7 +225,10 @@ export async function seedAzoa({ personas, posture, run, log, mode = "link" }) {
     );
     return { skipped: true };
   }
-  const counts = mode === "claim" ? { claim: 0, "attest-claimed": 0 } : { register: 0, attest: 0, link: 0 };
+  const counts =
+    mode === "claim"
+      ? { claim: 0, "attest-claimed": 0 }
+      : { register: 0, attest: 0, link: 0 };
   for (const persona of personas) {
     for (const step of azoaStepsFor(persona, mode)) {
       await run(step, persona.handle);
