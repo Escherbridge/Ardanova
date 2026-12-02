@@ -3,6 +3,7 @@
 import { useSession } from "next-auth/react";
 
 import { FeedStream, RecordNotes } from "~/components/feed";
+import { PageFrame } from "~/components/ui/page-frame";
 import { useSubjectFollow } from "~/lib/feed/use-subject-follow";
 
 /** One tag's stream under its `#tag` heading. */
@@ -11,7 +12,7 @@ export function TagFeed({ tag }: { tag: string }) {
   const onToggleFollow = useSubjectFollow();
 
   return (
-    <div className="mx-auto w-full max-w-[40rem] py-6 sm:py-10">
+    <PageFrame variant="canvas" className="space-y-0 py-6 sm:py-10">
       <h1 className="border-foreground mb-6 border-b-2 pb-4 text-4xl leading-none break-words sm:text-5xl">
         <span className="text-primary">#</span>
         {tag}
@@ -26,6 +27,6 @@ export function TagFeed({ tag }: { tag: string }) {
         viewerName={session?.user?.name ?? null}
         onToggleFollow={onToggleFollow}
       />
-    </div>
+    </PageFrame>
   );
 }
