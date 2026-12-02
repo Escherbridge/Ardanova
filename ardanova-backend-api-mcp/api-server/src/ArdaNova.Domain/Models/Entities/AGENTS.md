@@ -463,3 +463,7 @@ Expand, then use: the EF mappings are in the model and `RequiredMigrationReadine
 
 - `User.introDismissedAt` (UTC `timestamp(3)`, `ArdaNovaDbContext`) is when the member dismissed the introduce-yourself prompt; null = not dismissed. Written once by `FeedIntroService`.
 - `FeedActivity.text` is the author's own words on a `SHARED` or `INTRODUCED` activity. Rows written before this migration kept the words in `state` for those two kinds; readers fall back to `state` when `text` is null (`FeedActivityText.Of`).
+
+## AZOA status cache age (migration `20261206000000_azoa_status_checked_at`)
+
+`User.azoaStatusCheckedAt` (nullable `timestamp(3)`, UTC) is when ArdaNova last read the member's AZOA verification status. Written by `AzoaCustodialAccountService` at most once a minute per member and read by the last-known status fallback. NULL means never read. The column was added schema-only first (expand); this slice maps it and moves `RequiredMigrationReadiness.RequiredMigration` here.

@@ -18,6 +18,13 @@ public sealed partial class AzoaCustodialAccountService : IAzoaCustodialAccountS
     private readonly IAzoaCustodialAccountGateway _gateway;
     private readonly string _tenantId;
     private readonly bool _allowInsecureDevVerificationUrl;
+    private readonly TimeSpan _staleAfter;
+
+    /// <summary>Default age after which a status read is shown as stale.</summary>
+    public const int DefaultStaleAfterMinutes = 10;
+
+    /// <summary>The stored check time is refreshed at most this often, so a busy value gate does not write the member row on every read.</summary>
+    private static readonly TimeSpan CheckedAtWriteInterval = TimeSpan.FromMinutes(1);
 
     public AzoaCustodialAccountService(
         IRepository<User> users,
@@ -34,6 +41,10 @@ public sealed partial class AzoaCustodialAccountService : IAzoaCustodialAccountS
             configuration["Azoa:AllowInsecureDevVerificationUrl"],
             "true",
             StringComparison.OrdinalIgnoreCase);
+        _staleAfter = TimeSpan.FromMinutes(
+            int.TryParse(configuration["Azoa:StatusStaleAfterMinutes"], out var minutes) && minutes is > 0 and <= 1440
+                ? minutes
+                : DefaultStaleAfterMinutes);
     }
 
     public async Task<Result<AzoaCustodialAccountCapabilitiesDto>> GetCapabilitiesAsync(
@@ -111,6 +122,39 @@ public sealed partial class AzoaCustodialAccountService : IAzoaCustodialAccountS
         return await ValidatePersistAndMapAsync(context.User, context.Binding, result.Value!, ct);
     }
 
+    public async Task<Result<AzoaCustodialAccountStatusDto>> GetDisplayStatusAsync(
+        string userId,
+        CancellationToken ct = default)
+    {
+        var live = await GetStatusAsync(userId, ct);
+        // Only "the node could not answer" falls back; a refusal, a missing account or a bad binding is reported as it is.
+        if (live.IsSuccess || live.Type is not (ResultType.Conflict or ResultType.Failure))
+            return live;
+
+        var user = await _users.GetByIdAsync(userId, ct);
+        if (user?.azoaStatusCheckedAt is not { } lastChecked)
+            return live;
+
+        return Result<AzoaCustodialAccountStatusDto>.Success(new AzoaCustodialAccountStatusDto
+        {
+            AvatarId = user.azoaAvatarId,
+            WalletId = user.azoaWalletId,
+            WalletAddress = user.azoaWalletAddress,
+            KycStatus = AzoaKycStatus.Unknown,
+            Ready = false,
+            UnavailableReason = "We could not reach AZOA just now, so this is the last known state.",
+            CheckedAt = new DateTimeOffset(DateTime.SpecifyKind(lastChecked, DateTimeKind.Utc)),
+            Stale = DateTime.UtcNow - lastChecked > _staleAfter,
+            VerificationLevel = user.verificationLevel.ToString(),
+        });
+    }
+
+    public async Task<Result<AzoaBusinessVerification>> GetBusinessVerificationAsync(CancellationToken ct = default)
+    {
+        var result = await _gateway.GetBusinessVerificationAsync(ct);
+        return result.IsFailure ? MapFailure<AzoaBusinessVerification, AzoaBusinessVerification>(result) : result;
+    }
+
     public async Task<Result<AzoaKycSessionDto>> BeginKycAsync(
         string userId,
         CancellationToken ct = default)
@@ -169,21 +213,25 @@ public sealed partial class AzoaCustodialAccountService : IAzoaCustodialAccountS
 
     private async Task<Result<UserBinding>> GetUserAndBindingAsync(string userId, CancellationToken ct)
     {
-        if (!Guid.TryParse(_tenantId, out var tenantId))
+        if (BindingFor(_tenantId, userId) is null)
             return Result<UserBinding>.Conflict("AZOA tenant-bound custodial account onboarding is not configured.");
 
         var user = await _users.GetByIdAsync(userId, ct);
         if (user is null)
             return Result<UserBinding>.NotFound("User not found.");
 
-        return Result<UserBinding>.Success(new UserBinding(
-            user,
-            new AzoaCustodialAccountBinding(
-                tenantId.ToString("D"),
-                user.id,
-                StableIdempotencyKey("ardanova-custodial-account", tenantId.ToString("D"), user.id),
-                StableIdempotencyKey("ardanova-kyc-session", tenantId.ToString("D"), user.id))));
+        return Result<UserBinding>.Success(new UserBinding(user, BindingFor(_tenantId, user.id)!));
     }
+
+    /// <summary>The tenant-scoped binding for one member (the same keys every caller of the node must use); null when the tenant id is not configured.</summary>
+    internal static AzoaCustodialAccountBinding? BindingFor(string? tenantConfiguration, string userId)
+        => Guid.TryParse(tenantConfiguration, out var tenantId)
+            ? new AzoaCustodialAccountBinding(
+                tenantId.ToString("D"),
+                userId,
+                StableIdempotencyKey("ardanova-custodial-account", tenantId.ToString("D"), userId),
+                StableIdempotencyKey("ardanova-kyc-session", tenantId.ToString("D"), userId))
+            : null;
 
     private async Task<Result<AzoaCustodialAccountStatusDto>> ValidatePersistAndMapAsync(
         User user,
@@ -205,7 +253,16 @@ public sealed partial class AzoaCustodialAccountService : IAzoaCustodialAccountS
                 KycStatus = AzoaKycStatus.Unknown, Ready = false, UnavailableReason = status.UnavailableReason,
                 Ownership = status.Ownership, Consent = status.Consent,
                 ConsentScopes = status.ConsentScopes ?? [], ConsentExpiresAt = status.ConsentExpiresAt,
+                CheckedAt = DateTimeOffset.UtcNow, VerificationLevel = user.verificationLevel.ToString(),
             });
+
+        // An attested verdict the node reports ready without honouring is a contradiction; refuse rather than guess which half is true.
+        if (status.Verification is { Source: AzoaVerificationSource.OperatorAttested, AttestedInTestPosture: false }
+            && (status.Ready || status.KycReady))
+        {
+            return Result<AzoaCustodialAccountStatusDto>.Conflict(
+                "AZOA returned an attested verification as ready outside a test posture.");
+        }
 
         if (status.IdentityReady != !string.IsNullOrWhiteSpace(status.AvatarId)
             || status.WalletReady != (!string.IsNullOrWhiteSpace(status.WalletId)
@@ -229,14 +286,16 @@ public sealed partial class AzoaCustodialAccountService : IAzoaCustodialAccountS
         if (bindingError is not null)
             return Result<AzoaCustodialAccountStatusDto>.Conflict(bindingError);
 
-        var projectedVerificationLevel = ProjectVerificationLevel(user, status.KycStatus);
-        var hasChanges = (claimedWallet && (user.azoaWalletId != status.WalletId || user.azoaWalletAddress != status.WalletAddress)) ||
+        var projectedVerificationLevel = ProjectVerificationLevel(user, status.KycStatus, status.Verification);
+        var bindingChanges = (claimedWallet && (user.azoaWalletId != status.WalletId || user.azoaWalletAddress != status.WalletAddress)) ||
             (string.IsNullOrWhiteSpace(user.azoaAvatarId) && !string.IsNullOrWhiteSpace(status.AvatarId))
             || (string.IsNullOrWhiteSpace(user.azoaWalletId) && !string.IsNullOrWhiteSpace(status.WalletId))
             || (string.IsNullOrWhiteSpace(user.azoaWalletAddress) && !string.IsNullOrWhiteSpace(status.WalletAddress))
             || user.verificationLevel != projectedVerificationLevel;
+        var readAt = DateTime.UtcNow;
+        var checkedAtDue = user.azoaStatusCheckedAt is not { } lastWritten || readAt - lastWritten >= CheckedAtWriteInterval;
 
-        if (hasChanges)
+        if (bindingChanges || checkedAtDue)
         {
             user.azoaAvatarId ??= status.AvatarId;
             if (claimedWallet)
@@ -250,13 +309,23 @@ public sealed partial class AzoaCustodialAccountService : IAzoaCustodialAccountS
                 user.azoaWalletAddress ??= status.WalletAddress;
             }
             user.verificationLevel = projectedVerificationLevel;
-            user.updatedAt = DateTime.UtcNow;
+            if (checkedAtDue)
+                user.azoaStatusCheckedAt = readAt;
+            if (bindingChanges)
+                user.updatedAt = readAt;
             await _users.UpdateAsync(user, ct);
             await _unitOfWork.SaveChangesAsync(ct);
         }
 
+        var verification = status.Verification;
         return Result<AzoaCustodialAccountStatusDto>.Success(new AzoaCustodialAccountStatusDto
         {
+            VerificationSource = verification is null ? null : WireSource(verification.Source),
+            VerifiedAt = verification?.VerifiedAt,
+            CheckedAt = new DateTimeOffset(readAt, TimeSpan.Zero),
+            IsTestVerification = verification?.Source == AzoaVerificationSource.OperatorAttested,
+            Stale = false, // a live read is fresh; only the last-known fallback is stale (GetDisplayStatusAsync)
+            VerificationLevel = user.verificationLevel.ToString(),
             AvatarId = user.azoaAvatarId,
             WalletId = user.azoaWalletId,
             WalletAddress = user.azoaWalletAddress,
@@ -287,8 +356,14 @@ public sealed partial class AzoaCustodialAccountService : IAzoaCustodialAccountS
     // yet - most often a name collision. The value gates stay closed regardless: readiness is
     // decided by status.Ready / KycReady, never by verificationLevel, so keeping the level does
     // NOT open a value action. Only a rejection demotes.
-    private static VerificationLevel ProjectVerificationLevel(User user, AzoaKycStatus status)
+    // An attested verdict counts only while the node honours it (attestedInTestPosture); otherwise it is not an approval here.
+    private static VerificationLevel ProjectVerificationLevel(User user, AzoaKycStatus reported, AzoaVerification? verification)
     {
+        var status = reported == AzoaKycStatus.Approved
+            && verification is { Source: AzoaVerificationSource.OperatorAttested, AttestedInTestPosture: false }
+                ? AzoaKycStatus.Unknown
+                : reported;
+
         if (status == AzoaKycStatus.Approved && user.verificationLevel < VerificationLevel.PRO)
             return VerificationLevel.PRO;
 
@@ -300,6 +375,10 @@ public sealed partial class AzoaCustodialAccountService : IAzoaCustodialAccountS
 
         return user.verificationLevel;
     }
+
+    /// <summary>The wire spelling the node and the member status read use.</summary>
+    internal static string WireSource(AzoaVerificationSource source)
+        => source == AzoaVerificationSource.OperatorAttested ? "operator-attested" : "vendor";
 
     private static string? StableReferenceError(string label, string? existing, string? returned)
         => !string.IsNullOrWhiteSpace(existing)

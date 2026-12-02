@@ -163,24 +163,6 @@ public sealed class HandoffRestartFlowTests : IAsyncLifetime
     }
 
     [PostgresFact]
-    public async Task MemberWithoutAnAvatarGetsATypedSetupRefusalNamingTheNextStep()
-    {
-        var rig = Rig();
-        var result = await rig.Service.BeginAsync("fresh", null);
-        var unverified = await rig.Service.BeginAsync("unverified", null);
-        result.IsSuccess.Should().BeFalse();
-        result.Type.Should().Be(ResultType.Forbidden);
-        result.Code.Should().Be(UpstreamFailureCodes.SetupRequired);
-        result.Error.Should().Be("Finish account setup first, then continue here.");
-        unverified.Type.Should().Be(ResultType.Forbidden);
-        unverified.Code.Should().Be(UpstreamFailureCodes.SetupRequired);
-        unverified.Error.Should().Contain("email").And.NotContain("KYC_FORBIDDEN");
-        rig.Azoa.Calls.Should().Be(0);
-        await using var db = NewContext();
-        (await db.Users.AsNoTracking().SingleAsync(u => u.id == "fresh")).azoaAvatarId.Should().BeNull();
-    }
-
-    [PostgresFact]
     public async Task IfAzoaEverReplaysKeys_ThirtyExpiredAttemptsNeverLockTheMemberOutAndTheWalkIsBounded()
     {
         var rig = Rig(replayKeys: true);

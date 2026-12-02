@@ -18,15 +18,18 @@ public sealed class AzoaCustodialAccountController : ControllerBase
     private readonly IAzoaCustodialAccountService _accounts;
     private readonly IAzoaCustodialAccountGateway _custody;
     private readonly IAzoaAccountHandoffService? _handoff;
+    private readonly IAzoaAccountLinkService? _link;
 
     public AzoaCustodialAccountController(
         IAzoaCustodialAccountService accounts,
         IAzoaCustodialAccountGateway custody,
-        IAzoaAccountHandoffService? handoff = null)
+        IAzoaAccountHandoffService? handoff = null,
+        IAzoaAccountLinkService? link = null)
     {
         _accounts = accounts;
         _custody = custody;
         _handoff = handoff;
+        _link = link;
     }
 
     [HttpGet("capabilities")]
@@ -40,7 +43,7 @@ public sealed class AzoaCustodialAccountController : ControllerBase
     [HttpGet("status")]
     public async Task<IActionResult> Status(CancellationToken ct)
     {
-        var status = await _accounts.GetStatusAsync(ActorId, ct);
+        var status = await _accounts.GetDisplayStatusAsync(ActorId, ct);
 
         // A READ that the node answered "no such account" is a definite "set up needed", not an
         // unknown payment outcome. A 404 without the node's own code (proxy, route) stays a failure.
@@ -101,6 +104,33 @@ public sealed class AzoaCustodialAccountController : ControllerBase
         => _handoff is null ? Conflict(new { error = "Account handoff is unavailable." })
             : ToActionResult(await _handoff.BeginAsync(ActorId, requestId, ct));
 
+    /// <summary>Finishes connecting an existing AZOA account. The subject is ALWAYS the signed-in member; the body carries only the one-time code.</summary>
+    [HttpPost("link/confirm")]
+    [EnableRateLimiting(ActorRateLimiting.AccountHandoffPolicy)]
+    public async Task<IActionResult> ConfirmLink([FromBody] ConfirmAccountLinkRequest? request, CancellationToken ct)
+    {
+        if (_link is null)
+            return Conflict(LinkBody(AccountLinkCodes.Unavailable));
+        var result = await _link.ConfirmAsync(ActorId, request?.Code, ct);
+        if (result.IsSuccess)
+            return Ok(new { linked = result.Value!.Linked, alreadyLinked = result.Value.AlreadyLinked, status = result.Value.Status });
+        var code = result.Code ?? AccountLinkCodes.Unconfirmed;
+        var body = LinkBody(code);
+        return result.Type switch
+        {
+            ResultType.Unauthorized => Unauthorized(body),
+            ResultType.Forbidden => StatusCode(StatusCodes.Status403Forbidden, body),
+            ResultType.ValidationError or ResultType.BadRequest => BadRequest(body),
+            ResultType.Conflict when code == AccountLinkCodes.Unconfirmed => StatusCode(StatusCodes.Status503ServiceUnavailable, body),
+            ResultType.Conflict => Conflict(body),
+            _ => StatusCode(StatusCodes.Status503ServiceUnavailable, body),
+        };
+    }
+
+    // The sentence is ours, chosen by code; neither the node's words nor the submitted code ever reach the response.
+    private static object LinkBody(string code)
+        => new { error = AccountLinkCodes.SentenceFor(code), code, message = AccountLinkCodes.SentenceFor(code) };
+
     [HttpGet("handoff/eligibility")]
     public async Task<IActionResult> HandoffEligibility(CancellationToken ct)
         => _handoff is null ? Conflict(new { error = "Account handoff is unavailable." })
@@ -133,6 +163,9 @@ public sealed class AzoaCustodialAccountController : ControllerBase
         };
     }
 }
+
+/// <summary>The link-confirm body: only the one-time code. There is deliberately no member or subject field.</summary>
+public sealed record ConfirmAccountLinkRequest(string? Code);
 
 /// <summary>Wire shape the verification screen reads; mirrors AzoaConsentRevocationDto on the client.</summary>
 /// <param name="Revoked">The permission is no longer in force.</param>

@@ -1106,3 +1106,23 @@ that subtracts them: an award with a hold id is restricted unless its window has
   the units reached the wallet, never at mandate time.
 - **Deploy check:** no sale should be admitted-but-unsettled at deploy. Query `"PayoutRequest"` for `status IN ('PENDING','PROCESSING')` with a
   `sourceProjectTokenConfigId`, and `"TokenBalance"` for `lockedBalance > 0`; both should be empty.
+
+## Connect an existing AZOA account
+
+A member with NO bound `azoaAvatarId` may begin a handoff (`AzoaAccountHandoffService`): the child is converged with the same `PUT` (stable
+idempotency key) but NOT bound, `memberLabel` is the display name cleaned by `AzoaMemberLabel` (letters, digits, spaces and a few
+punctuation marks, at most 80 characters, none when nothing usable), and every handoff read is checked against the node's child id for that
+member. The node page then offers "claim" or "I already have an account"; a bound member's flow is unchanged.
+
+`AzoaAccountLinkService.ConfirmAsync(userId, code)` finishes the link. **The session binding is the security property:** the subject sent to the
+node is the signed-in member's own id, the route has no subject parameter and the body type has only `code`. The node binds each code to the
+subject its handoff was minted for, so a code posted by anyone else is refused (`LINK_CODE_INVALID`) and links nothing to either member
+(`AzoaAccountLinkFlowTests`, `AccountLinkRouteFlowTests`).
+
+- Order: read the node status for this member first. Already `claimed` with an id: this is a replay, bind if still unbound and answer success
+  without calling the node. Otherwise a bound avatar that is not the node's current child is refused (`link_binding_mismatch`) BEFORE the node
+  links, so the node never links what ArdaNova cannot bind. Then confirm, re-read, bind.
+- Binding: unbound gets the person's id; a binding that still names the retired child is replaced (and the child's wallet fields are cleared);
+  anything else is the existing mismatch refusal (admin rebind). The unique index on `azoaAvatarId` is the second line (`account_already_linked`).
+- If the node linked but the re-read or the save failed, the answer is `unconfirmed`; sending the same code again finishes it (replay path).
+- The code is never logged, stored or put in an error. The node client logs only method, path, status and the node's code and message.

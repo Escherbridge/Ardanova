@@ -411,6 +411,11 @@ internal static class AzoaNodeRoutePolicy
         => AzoaNodePathPolicy.IsSafeApiPath(path)
             && string.Equals(path, ProvisionedConsentPath, StringComparison.Ordinal);
 
+    /// <summary>Exactly <c>GET /api/tenant/business-verification</c>, read by the custodial gateway with the custody key.</summary>
+    public static bool IsBusinessVerificationPath(string? path)
+        => AzoaNodePathPolicy.IsSafeApiPath(path)
+            && string.Equals(path, "/api/tenant/business-verification", StringComparison.Ordinal);
+
     /// <summary>
     /// One path segment that names a thing: letters, digits, '-' and '_' and nothing else. A dot
     /// is excluded outright rather than left to the dot-segment rule, so no spelling of a

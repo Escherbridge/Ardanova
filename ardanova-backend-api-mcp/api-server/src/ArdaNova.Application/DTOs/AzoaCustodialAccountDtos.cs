@@ -36,6 +36,24 @@ public sealed record AzoaCustodialAccountStatusDto
 
     /// <summary>When the open compliance review is due a decision; null unless <see cref="AzoaKycStatus.UnderReview"/>.</summary>
     public DateTimeOffset? ReviewDueAt { get; init; }
+
+    /// <summary>"vendor" or "operator-attested"; null when the node reported no verdict.</summary>
+    public string? VerificationSource { get; init; }
+
+    /// <summary>When the node's verdict was made.</summary>
+    public DateTimeOffset? VerifiedAt { get; init; }
+
+    /// <summary>When ArdaNova read this status from the node (the last known read when <see cref="Stale"/>).</summary>
+    public DateTimeOffset? CheckedAt { get; init; }
+
+    /// <summary>The verdict is an operator attestation made for testing, so the member sees "Test verification".</summary>
+    public bool IsTestVerification { get; init; }
+
+    /// <summary>The read is older than the configured age (default 10 minutes). A live read is never stale; only the last-known fallback (node unreachable) can be.</summary>
+    public bool Stale { get; init; }
+
+    /// <summary>Display-only cached level (ANONYMOUS, VERIFIED, PRO); never a gate.</summary>
+    public string? VerificationLevel { get; init; }
 }
 
 /// <summary>Runtime custody and KYC capabilities reported by the selected AZOA node.</summary>

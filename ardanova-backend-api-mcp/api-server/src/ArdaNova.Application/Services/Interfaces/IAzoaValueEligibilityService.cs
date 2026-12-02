@@ -16,6 +16,14 @@ public static class ValueEligibilityMessages
     public const string ServiceUnavailable =
         "We could not confirm account setup just now, so nothing was moved. This is not a problem with your account - please try again shortly.";
 
+    /// <summary>The verdict is an operator attestation made for testing and this economy is not practice-only.</summary>
+    public const string TestVerification =
+        "Your account was verified for testing only, so it cannot be used with real money. Complete identity verification to continue.";
+
+    /// <summary>The business behind this app is verified for testing only and this economy is not practice-only.</summary>
+    public const string TestBusinessVerification =
+        "This app's business verification is for testing only, so it cannot be used with real money yet.";
+
     /// <summary>The account was read successfully and this person still has setup steps left.</summary>
     /// <remarks>
     /// This is also the text a per-person uniqueness denial must carry. D23 requires such a
