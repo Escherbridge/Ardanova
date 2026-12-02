@@ -110,6 +110,8 @@ export interface MemberVerificationInput {
   /** The node's identity status, already merged with the identity session's. */
   kycStatus: string | null | undefined;
   isTestVerification?: boolean | null;
+  /** Only exactly "vendor" earns plain Verified; anything else is a test verification. */
+  verificationSource?: string | null;
   /** The read failed, or the node could not answer and sent a reason. */
   unconfirmed?: boolean;
 }
@@ -138,13 +140,14 @@ function memberVerification(
 export function describeMemberVerification({
   kycStatus,
   isTestVerification,
+  verificationSource,
   unconfirmed,
 }: MemberVerificationInput): MemberVerification {
   if (unconfirmed)
     return memberVerification("unconfirmed", UNCONFIRMED_SENTENCE, "none");
   switch (kycStatus) {
     case "Approved":
-      return isTestVerification
+      return isTestVerification || verificationSource !== "vendor"
         ? memberVerification(
             "test_verification",
             "Your account has a test verification. It works here but is not a real identity check.",

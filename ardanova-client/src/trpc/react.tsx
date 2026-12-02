@@ -52,6 +52,8 @@ export function TRPCReactProvider(props: { children: React.ReactNode }) {
            * Set `NEXT_PUBLIC_TRPC_DEBUG=true` when you need tRPC traffic logs.
            */
           enabled: (op) => {
+            // The link code is an input; never log it, even in debug.
+            if (op.path === "money.confirmAzoaLink") return false;
             if (op.direction === "down" && op.result instanceof Error) {
               return true;
             }

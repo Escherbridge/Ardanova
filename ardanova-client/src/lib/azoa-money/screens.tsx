@@ -258,8 +258,12 @@ function VerificationSteps({ onHandoffSaved }: { onHandoffSaved: () => void }) {
       ? "PendingVendorCredentials"
       : read && read.kycStatus !== "Unknown"
         ? read.kycStatus
-        : (sessionStatus ?? read?.kycStatus),
+        : // The session alone never claims Verified; only the read confirms it.
+          sessionStatus === "Approved"
+          ? "Pending"
+          : (sessionStatus ?? read?.kycStatus),
     isTestVerification: read?.isTestVerification,
+    verificationSource: read?.verificationSource,
     unconfirmed: !read || Boolean(read.unavailableReason),
   });
   return (

@@ -165,6 +165,10 @@ describe("identity verification on /settings/verification", () => {
   ])(
     "%s gets one plain sentence and the right next step",
     async (status, sentence, action) => {
+      if (status === "Approved") {
+        edge.kycStatus = "Approved";
+        edge.provenance = { verificationSource: "vendor" };
+      }
       edge.session =
         status === "Unknown"
           ? null
@@ -209,6 +213,7 @@ describe("the verification card's provenance and freshness", () => {
 
   it("labels a vendor verdict as verified and offers no start", async () => {
     edge.kycStatus = "Approved";
+    edge.provenance = { verificationSource: "vendor" };
     render(<VerificationScreen />);
     const card = await verificationCard();
     expect(card.textContent).toContain("Verified");
@@ -218,13 +223,48 @@ describe("the verification card's provenance and freshness", () => {
     ).toBeNull();
   });
 
+  it.each([
+    ["operator-attested"],
+    [null],
+    [undefined],
+    ["something-new"],
+    ["Vendor"],
+  ])(
+    "an approved verdict with source %s is never shown as plain Verified",
+    async (source) => {
+      edge.kycStatus = "Approved";
+      edge.provenance = { verificationSource: source };
+      render(<VerificationScreen />);
+      const card = await verificationCard();
+      expect(card.textContent).toContain("Test verification");
+      expect(card.textContent).not.toContain("Verified");
+    },
+  );
+
+  it("does not claim Verified from the identity session alone", async () => {
+    edge.kycStatus = "Unknown";
+    edge.session = {
+      provider: "x",
+      status: "Approved",
+      deferralLogged: false,
+    };
+    edge.provenance = { verificationSource: "vendor" };
+    render(<VerificationScreen />);
+    const card = await verificationCard();
+    expect(card.textContent).toContain("In progress");
+    expect(card.textContent).not.toContain("Verified");
+  });
+
   it("shows the as-of time and marks it out of date after ten minutes, with a refresh to recover", async () => {
     vi.useFakeTimers({ toFake: ["Date", "setInterval", "clearInterval"] });
     try {
       const checkedAt = new Date("2026-12-01T10:00:00Z");
       vi.setSystemTime(new Date(checkedAt.getTime() + 60 * 1000));
       edge.kycStatus = "Approved";
-      edge.provenance = { checkedAt: checkedAt.toISOString() };
+      edge.provenance = {
+        checkedAt: checkedAt.toISOString(),
+        verificationSource: "vendor",
+      };
       render(<VerificationScreen />);
       await screen.findByText(/^As of /);
       expect(screen.queryByText(/out of date/)).toBeNull();
