@@ -77,6 +77,7 @@ public sealed class FeedService : IFeedService
     private readonly ILogger<FeedService> _logger;
     private readonly FeedRankingOptions _ranking;
     private readonly IMemoryCache? _cache;
+    private readonly Settings.DirectoryOptions _directory;
 
     public FeedService(
         IRepository<Post> posts,
@@ -87,9 +88,11 @@ public sealed class FeedService : IFeedService
         TimeProvider clock,
         ILogger<FeedService>? logger = null,
         FeedRankingOptions? ranking = null,
-        IMemoryCache? cache = null)
+        IMemoryCache? cache = null,
+        Settings.DirectoryOptions? directory = null)
     {
         _cache = cache;
+        _directory = directory ?? Settings.DirectoryOptions.None;
         _ranking = ranking ?? FeedRankingOptions.Default;
         _posts = posts;
         _projects = projects;
@@ -413,6 +416,9 @@ public sealed class FeedService : IFeedService
         FeedScope scope, string? viewerId, string? tagSector, FeedFilter filter, FeedViewer viewer, DateTime asOf)
     {
         var posts = OnAReadableSubject(_posts.Query().AsNoTracking().ReadableBy(viewerId), viewerId);
+        // Cards by a hidden account (Directory:HiddenAccountIdPrefixes) reach nobody but their author; only ever narrows.
+        if (_directory.VisibleTo<Post>(post => post.authorId, viewerId) is { } notHidden)
+            posts = posts.Where(notHidden);
         posts = scope.Kind switch
         {
             FeedScopeKind.Project => posts.Where(post => post.projectId == scope.Id),
@@ -815,11 +821,35 @@ public sealed class FeedService : IFeedService
         var (sources, _) = await CurrentSourcesAsync(rows, ct);
         var subjects = await CurrentSubjectsAsync(rows, ct);
         var helpTasks = await HelpTasksAsync(rows, ct);
+        var existing = await ExistingSubjectsAsync(rows, ct);
         var live = rows
             .Where(row => IsSubjectOnly(row) ? StillEarnsItsSubjectCard(row, subjects) : StillEarnsItsCard(row, SourceOf(row, sources)))
+            .Where(row => !NeedsItsObject(row) || existing.Contains((row.SubjectKind!.Value, row.SubjectId!)))
             .Where(row => row.Type != PostType.HELP_WANTED || HelpTaskOf(row, helpTasks) is not null)
             .ToList();
         return (sources, helpTasks, live, subjects);
+    }
+
+    /// <summary>A card with no source row to re-read (a published one) about a project, task, opportunity, event or guild: that object must still exist.</summary>
+    private static bool NeedsItsObject(HydrationRow row)
+        => row.SourceKey is null && !IsSubjectOnly(row) && row.SubjectId is not null
+           && row.SubjectKind is FeedSubjectKind.PROJECT or FeedSubjectKind.TASK or FeedSubjectKind.OPPORTUNITY or FeedSubjectKind.EVENT or FeedSubjectKind.GUILD;
+
+    /// <summary>The objects behind the page's sourceless cards that still exist; a failed read yields none, so those cards are left out (fail closed).</summary>
+    private async Task<IReadOnlySet<(FeedSubjectKind Kind, string Id)>> ExistingSubjectsAsync(IEnumerable<HydrationRow> rows, CancellationToken ct)
+    {
+        var wanted = rows.Where(NeedsItsObject).Select(row => (row.SubjectKind!.Value, row.SubjectId!)).Distinct().ToArray();
+        if (wanted.Length == 0)
+            return new HashSet<(FeedSubjectKind Kind, string Id)>();
+        try
+        {
+            return await _reads.ReadExistingSubjectsAsync(wanted, ct);
+        }
+        catch (Exception failure) when (!ct.IsCancellationRequested)
+        {
+            _logger.LogWarning(failure, "Feed: checking that the objects behind cards still exist failed; those cards were left out.");
+            return new HashSet<(FeedSubjectKind Kind, string Id)>();
+        }
     }
 
     /// <summary>MEMBER, PROPOSAL and PRODUCT cards have no source type: they are found, and re-read, by subject alone.</summary>

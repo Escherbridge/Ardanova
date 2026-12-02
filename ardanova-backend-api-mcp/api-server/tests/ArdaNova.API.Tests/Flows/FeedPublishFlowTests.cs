@@ -526,6 +526,27 @@ public sealed class FeedPublishFlowTests : IAsyncLifetime
     }
 
     [PostgresFact]
+    public async Task AMemberCanRemoveTheirOwnIntroduction_NeverSomeoneElses_AndMayIntroduceThemselvesAgain()
+    {
+        var card = await PublishOkAsync(Zed, FeedSubjectKind.MEMBER, null, "Hi, I build timber frames.");
+
+        StatusOf(await AsAsync<FeedItemsController>(Cy, items => items.WithdrawWords(card.CardId, CancellationToken.None))).Should().Be(404, "Cy wrote no introduction here");
+        StatusOf(await AsAsync<FeedItemsController>(Zed, items => items.WithdrawWords(card.CardId, CancellationToken.None))).Should().Be(200);
+        StatusOf(await AsAsync<FeedItemsController>(Zed, items => items.WithdrawWords(card.CardId, CancellationToken.None))).Should().Be(404, "nothing left to remove");
+
+        await using (var context = NewContext())
+        {
+            var introduction = await context.FeedActivities.SingleAsync(row => row.postId == card.CardId);
+            (introduction.kind, introduction.text, introduction.state).Should().Be((FeedPublishService.IntroducedKind, null, FeedPublishService.WordsWithdrawnState));
+        }
+
+        var again = await PublishOkAsync(Zed, FeedSubjectKind.MEMBER, null, "Back again, still framing.");
+        again.CardId.Should().Be(card.CardId);
+        await using var check = NewContext();
+        (await check.FeedActivities.SingleAsync(row => row.postId == card.CardId)).text.Should().Be("Back again, still framing.");
+    }
+
+    [PostgresFact]
     public async Task AnIntroductionNeedsTheSameMemberCardTheProjectorWouldDraw()
     {
         StatusOf(await PublishAsync(Nia, FeedSubjectKind.MEMBER, null, "Hello")).Should().Be(422, "no verified email, no member card");

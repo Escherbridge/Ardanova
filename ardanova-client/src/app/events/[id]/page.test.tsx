@@ -1,5 +1,11 @@
 // @vitest-environment jsdom
-import { cleanup, fireEvent, screen, waitFor } from "@testing-library/react";
+import {
+  cleanup,
+  fireEvent,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import { renderWithTrpcEdge } from "~/components/feed/trpc-test-edge";
@@ -10,9 +16,11 @@ const session = vi.hoisted(() => ({
   user: { id: "user-ada" } as { id: string } | null,
 }));
 
+const navigation = vi.hoisted(() => ({ push: vi.fn() }));
 vi.mock("next/navigation", () => ({
   useParams: () => ({ id: "event-raising" }),
   usePathname: () => "/events/event-raising",
+  useRouter: () => ({ push: navigation.push }),
 }));
 vi.mock("next-auth/react", () => ({
   useSession: () => ({
@@ -76,6 +84,8 @@ function edge(
       );
       return { success: true };
     },
+    "event.delete": () => ({ success: true }),
+    "event.getAll": () => ({ items: [], totalCount: 0 }),
     "feed.publish": () => ({
       cardId: "card-1",
       outcome: "Created",
@@ -87,6 +97,7 @@ function edge(
 }
 
 beforeEach(() => {
+  navigation.push.mockClear();
   session.user = { id: "user-ada" };
   process.env.TZ = "America/Denver";
 });
@@ -227,6 +238,35 @@ describe("Event page", () => {
     await screen.findByText(/^Posted\. Visible to /);
     // The organizer is not asked to RSVP to their own event.
     expect(screen.queryByRole("button", { name: "Register" })).toBeNull();
+  });
+
+  it("lets the organizer delete the event after a confirm that states the consequence, then leaves the page", async () => {
+    session.user = { id: "user-host" };
+    const { calls } = renderWithTrpcEdge(<EventDetailPage />, edge());
+
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Delete event" }),
+    );
+    screen.getByText(/Its registrations go with it and it leaves the feed/);
+    expect(calls.some((call) => call.path === "event.delete")).toBe(false);
+    fireEvent.click(
+      within(screen.getByRole("dialog")).getByRole("button", {
+        name: "Delete event",
+      }),
+    );
+
+    await waitFor(() =>
+      expect(navigation.push).toHaveBeenCalledWith("/events"),
+    );
+    expect(
+      calls.filter((call) => call.path === "event.delete").map((c) => c.input),
+    ).toEqual([{ id: "event-raising" }]);
+  });
+
+  it("offers no delete to anyone but the organizer", async () => {
+    renderWithTrpcEdge(<EventDetailPage />, edge());
+    await screen.findByRole("heading", { level: 1, name: "Raising day" });
+    expect(screen.queryByRole("button", { name: "Delete event" })).toBeNull();
   });
 
   it("does not offer Share to feed to a guest of the event", async () => {

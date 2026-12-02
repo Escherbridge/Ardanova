@@ -74,6 +74,11 @@ public interface IFeedReadStore
         IReadOnlyCollection<(FeedSubjectKind Kind, string Id)> subjects,
         CancellationToken ct = default);
 
+    /// <summary>The PROJECT, TASK, OPPORTUNITY, EVENT and GUILD subjects among these that still exist; a deleted object is absent.</summary>
+    Task<IReadOnlySet<(FeedSubjectKind Kind, string Id)>> ReadExistingSubjectsAsync(
+        IReadOnlyCollection<(FeedSubjectKind Kind, string Id)> subjects,
+        CancellationToken ct = default);
+
     /// <summary>Ids of every live (not retracted) post, in id order, for the quality pass to batch over.</summary>
     Task<IReadOnlyList<string>> ReadScorablePostIdsAsync(CancellationToken ct = default);
 

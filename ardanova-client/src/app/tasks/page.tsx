@@ -601,28 +601,38 @@ export default function TasksPage() {
             <PageHeader
               title="My tasks"
               actions={
-                <DropdownMenu>
-                  <DropdownMenuTrigger asChild>
-                    <Button size="sm" className="w-full sm:w-auto">
+                rows.length === 0 && !isLoading && !error ? (
+                  // Nothing to choose between yet: go straight to the create flow (it names the missing project).
+                  <Button size="sm" className="w-full sm:w-auto" asChild>
+                    <Link href="/tasks/create?type=task">
                       <Plus className="mr-2 size-4" />
                       New Item
-                    </Button>
-                  </DropdownMenuTrigger>
-                  <DropdownMenuContent align="end">
-                    <DropdownMenuItem asChild>
-                      <Link href="/tasks/create?type=task">
-                        <CheckSquare className="mr-2 size-4" />
-                        New Task
-                      </Link>
-                    </DropdownMenuItem>
-                    <DropdownMenuItem asChild>
-                      <Link href="/tasks/create?type=pbi">
-                        <Zap className="mr-2 size-4" />
-                        New PBI
-                      </Link>
-                    </DropdownMenuItem>
-                  </DropdownMenuContent>
-                </DropdownMenu>
+                    </Link>
+                  </Button>
+                ) : (
+                  <DropdownMenu>
+                    <DropdownMenuTrigger asChild>
+                      <Button size="sm" className="w-full sm:w-auto">
+                        <Plus className="mr-2 size-4" />
+                        New Item
+                      </Button>
+                    </DropdownMenuTrigger>
+                    <DropdownMenuContent align="end">
+                      <DropdownMenuItem asChild>
+                        <Link href="/tasks/create?type=task">
+                          <CheckSquare className="mr-2 size-4" />
+                          New Task
+                        </Link>
+                      </DropdownMenuItem>
+                      <DropdownMenuItem asChild>
+                        <Link href="/tasks/create?type=pbi">
+                          <Zap className="mr-2 size-4" />
+                          New PBI
+                        </Link>
+                      </DropdownMenuItem>
+                    </DropdownMenuContent>
+                  </DropdownMenu>
+                )
               }
             />
 

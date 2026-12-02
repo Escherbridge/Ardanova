@@ -897,7 +897,7 @@ public sealed class FeedPublishService : IFeedPublishService
         }
     }
 
-    /// <summary>Withdraws the author's own words from their SHARED activities on a card; never another member's.</summary>
+    /// <summary>Withdraws the author's own words from their SHARED and INTRODUCED activities on a card; never another member's.</summary>
     public async Task<FeedWordsResult> WithdrawWordsAsync(string authorId, string cardId, CancellationToken ct = default)
     {
         if (string.IsNullOrWhiteSpace(authorId))
@@ -910,7 +910,7 @@ public sealed class FeedPublishService : IFeedPublishService
         {
             await _lock.AcquireAsync($"feed-card:{cardId}", ct);
             var mine = await _activities.Query()
-                .Where(activity => activity.postId == cardId && activity.kind == SharedKind && activity.actorId == authorId
+                .Where(activity => activity.postId == cardId && (activity.kind == SharedKind || activity.kind == IntroducedKind) && activity.actorId == authorId
                     && (activity.text != null || (activity.state != null && activity.state != WordsWithdrawnState)))
                 .ToListAsync(ct);
             if (mine.Count == 0)

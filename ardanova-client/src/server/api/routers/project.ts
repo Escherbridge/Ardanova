@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { apiPath } from "~/lib/api/path";
 import { TRPCError } from "@trpc/server";
+import { deleteRefusal } from "~/server/api/lib/delete-refusal";
 import {
   createTRPCRouter,
   adminProcedure,
@@ -547,7 +548,7 @@ export const projectRouter = createTRPCRouter({
       const response = await apiClient.projects.delete(id);
 
       if (response.error) {
-        throw new Error(response.error ?? "Failed to delete project");
+        throw deleteRefusal(response.status, response.error);
       }
 
       return { success: true };

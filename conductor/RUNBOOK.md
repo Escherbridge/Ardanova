@@ -235,6 +235,21 @@ sends without a stamp. The `/ready` count loads the open payout rows, which is f
 Other keys: the hold-command door is not key-scoped (`Helpers/HoldCommandIdentity.cs:11`). Fiat checkout / payout request keys and
 fungible creation (`Helpers/FungibleCreationIdentity.cs`) are not verified; treat them with the same caution.
 
+## Hide QA fixture accounts in a demo (2026-12-01)
+
+The live demo database also holds QA fixture accounts (ids starting `qa-`). One server setting hides them; nothing is deleted.
+
+- **Set on the backend API service:** `Directory__HiddenAccountIdPrefixes=qa-` (ASP.NET reads `__` as `:`, so this is
+  `Directory:HiddenAccountIdPrefixes`). Several prefixes: comma-separated, `qa-,demo-`. Restart the service; it is read once at startup.
+- **Default empty:** unset means behaviour is unchanged. A prefix shorter than 3 characters is ignored (one startup warning
+  names the count, never the value), so a typo cannot hide everyone.
+- **What it hides, only:** the account in `/people` (list, paged, search), its "joined" card (the projector draws none and
+  retracts an existing one within the 5-minute subject sweep), and every feed card it authored, for everyone but that account.
+- **What it never touches:** sign-in, permissions, money, `GET users/{id}`, the account's own view of its own data. Members see no
+  error and no badge.
+- **Undo:** unset the variable and restart; retracted joined cards return when their account is next judged (next full sweep).
+- Rationale and code: `ardanova-backend-api-mcp/api-server/src/ArdaNova.Application/Settings/AGENTS.md`.
+
 ## Cash-out intents held for review (2026-12-01)
 
 - List: `GET /api/admin/cash-out-intents/review` (admin key plus verified admin assertion; oldest first, at most 200).

@@ -14,13 +14,18 @@ public class UserService : IUserService
     private readonly IRepository<User> _repository;
     private readonly IUnitOfWork _unitOfWork;
     private readonly IMapper _mapper;
+    private readonly Settings.DirectoryOptions _directory;
 
-    public UserService(IRepository<User> repository, IUnitOfWork unitOfWork, IMapper mapper)
+    public UserService(IRepository<User> repository, IUnitOfWork unitOfWork, IMapper mapper, Settings.DirectoryOptions? directory = null)
     {
         _repository = repository;
         _unitOfWork = unitOfWork;
         _mapper = mapper;
+        _directory = directory ?? Settings.DirectoryOptions.None;
     }
+
+    /// <summary>The directory's own filter: accounts under a hidden prefix are omitted; null (no filter) when none is configured.</summary>
+    private System.Linq.Expressions.Expression<Func<User, bool>>? InDirectory => _directory.VisibleTo<User>(user => user.id);
 
     public async Task<Result<UserDto>> GetByIdAsync(string id, CancellationToken ct = default)
     {
@@ -32,13 +37,15 @@ public class UserService : IUserService
 
     public async Task<Result<IReadOnlyList<UserDto>>> GetAllAsync(CancellationToken ct = default)
     {
-        var users = await _repository.GetAllAsync(ct);
+        var users = InDirectory is { } inDirectory
+            ? await _repository.FindAsync(inDirectory, ct)
+            : await _repository.GetAllAsync(ct);
         return Result<IReadOnlyList<UserDto>>.Success(_mapper.Map<IReadOnlyList<UserDto>>(users));
     }
 
     public async Task<Result<PagedResult<UserDto>>> GetPagedAsync(int page, int pageSize, CancellationToken ct = default)
     {
-        var result = await _repository.GetPagedAsync(page, pageSize, null, ct);
+        var result = await _repository.GetPagedAsync(page, pageSize, InDirectory, ct);
         return Result<PagedResult<UserDto>>.Success(result.Map(_mapper.Map<UserDto>));
     }
 
@@ -117,8 +124,9 @@ public class UserService : IUserService
     {
         // Name-only: public search never matches email; see Services/AGENTS.md §User search privacy.
         var lowerQuery = query.Trim().ToLower();
+        System.Linq.Expressions.Expression<Func<User, bool>> matches = u => u.name != null && u.name.ToLower().Contains(lowerQuery);
         var result = await _repository.GetPagedAsync(page, pageSize,
-            u => u.name != null && u.name.ToLower().Contains(lowerQuery),
+            InDirectory is { } inDirectory ? Settings.DirectoryOptions.And(matches, inDirectory) : matches,
             ct);
         return Result<PagedResult<UserDto>>.Success(result.Map(_mapper.Map<UserDto>));
     }

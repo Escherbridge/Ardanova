@@ -3,13 +3,14 @@
 import { safeExternalUrl } from "~/lib/utils";
 import { useMemo, type ReactNode } from "react";
 import Link from "next/link";
-import { useParams } from "next/navigation";
+import { useParams, useRouter } from "next/navigation";
 import { useSession } from "next-auth/react";
 import { ArrowLeft, CalendarDays, Link2, MapPin, Users } from "lucide-react";
 import { toast } from "sonner";
 
 import { ShareToFeedButton } from "~/components/feed/post-to-feed";
 import { Button } from "~/components/ui/button";
+import { DeleteObjectControl } from "~/components/ui/delete-object-control";
 import { describeMutationError } from "~/components/ui/query-error-copy";
 import { PageFrame } from "~/components/ui/page-frame";
 import { PageHeader } from "~/components/ui/page-header";
@@ -64,6 +65,10 @@ export default function EventDetailPage() {
     },
     onError: (error) =>
       toast.error(describeMutationError(error, "register you for the event")),
+  });
+  const router = useRouter();
+  const deleteEvent = api.event.delete.useMutation({
+    onSuccess: () => void utils.event.getAll.invalidate(),
   });
   const unregister = api.event.unregister.useMutation({
     onSuccess: () => {
@@ -278,6 +283,18 @@ export default function EventDetailPage() {
                 subjectId={loaded.id}
                 canShare={isOrganizer}
               />
+
+              {isOrganizer ? (
+                <div>
+                  <DeleteObjectControl
+                    noun="event"
+                    name={loaded.title}
+                    consequence="Its registrations go with it and it leaves the feed. This cannot be undone."
+                    onDelete={() => deleteEvent.mutateAsync({ id: loaded.id })}
+                    onDeleted={() => router.push(feedRoutes.events)}
+                  />
+                </div>
+              ) : null}
             </>
           );
         }}

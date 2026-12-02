@@ -208,14 +208,17 @@ function VerificationSteps() {
       void identomat.refetch();
     },
   });
+  // The provider is not connected when either the account or the session says so; no start action can work.
+  const providerNotConnected =
+    account.account?.kycStatus === "PendingVendorCredentials" ||
+    identomat.data?.status === "PendingVendorCredentials";
   return (
     <>
       {account.gate === "ready" ? (
         <ardaMoneySlots.Alert tone="success">
           Your account is ready.
         </ardaMoneySlots.Alert>
-      ) : account.gate === "revoked" ||
-        account.account?.kycStatus === "PendingVendorCredentials" ? null : (
+      ) : account.gate === "revoked" || providerNotConnected ? null : (
         <KycStep />
       )}
       {expectedSubject ? (
@@ -226,7 +229,7 @@ function VerificationSteps() {
           />
           <IdentityVerification
             status={
-              account.account?.kycStatus === "PendingVendorCredentials"
+              providerNotConnected
                 ? "PendingVendorCredentials"
                 : (identomat.data?.status ?? "Unknown")
             }

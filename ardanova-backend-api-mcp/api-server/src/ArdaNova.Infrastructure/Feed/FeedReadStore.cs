@@ -367,6 +367,37 @@ public sealed class FeedReadStore : IFeedReadStore
     }
 
     /// <inheritdoc/>
+    public async Task<IReadOnlySet<(FeedSubjectKind Kind, string Id)>> ReadExistingSubjectsAsync(
+        IReadOnlyCollection<(FeedSubjectKind Kind, string Id)> subjects,
+        CancellationToken ct = default)
+    {
+        var existing = new HashSet<(FeedSubjectKind Kind, string Id)>();
+        string[] IdsOf(FeedSubjectKind kind) => subjects.Where(subject => subject.Kind == kind).Select(subject => subject.Id).Distinct().ToArray();
+        async Task AddAsync(FeedSubjectKind kind, IQueryable<string> query)
+        {
+            foreach (var id in await query.ToListAsync(ct))
+                existing.Add((kind, id));
+        }
+
+        var projects = IdsOf(FeedSubjectKind.PROJECT);
+        if (projects.Length > 0)
+            await AddAsync(FeedSubjectKind.PROJECT, _context.Projects.AsNoTracking().Where(row => projects.Contains(row.id)).Select(row => row.id));
+        var tasks = IdsOf(FeedSubjectKind.TASK);
+        if (tasks.Length > 0)
+            await AddAsync(FeedSubjectKind.TASK, _context.ProjectTasks.AsNoTracking().Where(row => tasks.Contains(row.id)).Select(row => row.id));
+        var opportunities = IdsOf(FeedSubjectKind.OPPORTUNITY);
+        if (opportunities.Length > 0)
+            await AddAsync(FeedSubjectKind.OPPORTUNITY, _context.Opportunities.AsNoTracking().Where(row => opportunities.Contains(row.id)).Select(row => row.id));
+        var events = IdsOf(FeedSubjectKind.EVENT);
+        if (events.Length > 0)
+            await AddAsync(FeedSubjectKind.EVENT, _context.Events.AsNoTracking().Where(row => events.Contains(row.id)).Select(row => row.id));
+        var guilds = IdsOf(FeedSubjectKind.GUILD);
+        if (guilds.Length > 0)
+            await AddAsync(FeedSubjectKind.GUILD, _context.Guilds.AsNoTracking().Where(row => guilds.Contains(row.id)).Select(row => row.id));
+        return existing;
+    }
+
+    /// <inheritdoc/>
     public async Task<IReadOnlyList<FeedTaxonomyTerm>> ReadTaxonomyAsync(CancellationToken ct = default)
         => await _context.TaxonomyTerms.AsNoTracking()
             .Where(term => term.isActive)

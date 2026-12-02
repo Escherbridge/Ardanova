@@ -105,17 +105,56 @@ describe("/tasks list states", () => {
     expect((search as HTMLInputElement).value).toBe("");
   });
 
-  it("keeps one h1 titled My tasks, with the New Item menu in the page header", () => {
+  it("keeps one h1 titled My tasks, with New Item in the page header", () => {
     setQuery({ data: emptyTasks });
     render(<TasksPage />);
     const headings = screen.getAllByRole("heading", { level: 1 });
     expect(headings).toHaveLength(1);
     expect(headings[0]?.textContent).toBe("My tasks");
     expect(
-      within(screen.getByRole("banner")).getByRole("button", {
+      within(screen.getByRole("banner")).getByRole("link", {
         name: "New Item",
       }).textContent,
     ).toContain("New Item");
+  });
+
+  it("with nothing yet, New Item goes straight to the create flow instead of opening a menu", () => {
+    setQuery({ data: emptyTasks });
+    render(<TasksPage />);
+    expect(
+      within(screen.getByRole("banner"))
+        .getByRole("link", { name: "New Item" })
+        .getAttribute("href"),
+    ).toBe("/tasks/create?type=task");
+  });
+
+  it("with tasks present, New Item is a menu button offering task and backlog item", () => {
+    setQuery({
+      data: {
+        items: [
+          {
+            id: "task-1",
+            projectId: "project-1",
+            title: "Frame the roof",
+            description: "",
+            status: "TODO",
+            priority: "MEDIUM",
+            taskType: "FEATURE",
+            createdAt: "2026-11-01T00:00:00Z",
+            updatedAt: "2026-11-02T00:00:00Z",
+          },
+        ],
+        totalCount: 1,
+      },
+    });
+    render(<TasksPage />);
+    expect(
+      within(screen.getByRole("banner"))
+        .getByRole("button", {
+          name: "New Item",
+        })
+        .getAttribute("aria-haspopup"),
+    ).toBe("menu");
   });
 });
 

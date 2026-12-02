@@ -7,8 +7,14 @@ import { Button } from "~/components/ui/button";
 import { describeMutationError } from "~/components/ui/query-error-copy";
 import { api } from "~/trpc/react";
 
-/** "Remove my note": clears the reader's own shared words from this card (the card itself stays). */
-export function WithdrawWordsButton({ cardId }: { cardId: string }) {
+/** "Remove my note" / "Remove my introduction": clears the reader's own words from this card (the card itself stays). */
+export function WithdrawWordsButton({
+  cardId,
+  words = "note",
+}: {
+  cardId: string;
+  words?: "note" | "introduction";
+}) {
   const utils = api.useUtils();
   const [removed, setRemoved] = useState(false);
   const withdraw = api.feed.withdrawWords.useMutation({
@@ -17,7 +23,7 @@ export function WithdrawWordsButton({ cardId }: { cardId: string }) {
       void utils.feed.getPage.invalidate();
     },
     onError: (error) =>
-      toast.error(describeMutationError(error, "remove your note")),
+      toast.error(describeMutationError(error, `remove your ${words}`)),
   });
 
   if (removed) return null;
@@ -29,7 +35,7 @@ export function WithdrawWordsButton({ cardId }: { cardId: string }) {
       disabled={withdraw.isPending}
       onClick={() => withdraw.mutate({ cardId })}
     >
-      Remove my note
+      Remove my {words}
     </Button>
   );
 }

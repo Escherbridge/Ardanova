@@ -6,6 +6,7 @@ import {
 } from "~/server/api/trpc";
 import { TRPCError } from "@trpc/server";
 import { apiClient } from "~/lib/api";
+import { deleteRefusal } from "~/server/api/lib/delete-refusal";
 import { resolveEventZone, wallTimeToInstant } from "~/lib/events/event-time";
 
 // Event type enum
@@ -309,7 +310,7 @@ export const eventRouter = createTRPCRouter({
       const response = await apiClient.events.delete(input.id);
 
       if (response.error) {
-        throw new Error(response.error);
+        throw deleteRefusal(response.status, response.error);
       }
 
       return { success: true };

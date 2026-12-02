@@ -87,6 +87,19 @@ export function hasOwnSharedWords(
   );
 }
 
+/** The reader's own member card while it carries their introduction: the only card they may clear it from. */
+export function hasOwnIntroduction(
+  card: FeedKitCard,
+  viewerId: string | null | undefined,
+): boolean {
+  return (
+    Boolean(viewerId) &&
+    subjectKindOf(card) === "MEMBER" &&
+    card.subject?.id === viewerId &&
+    introductionOf(card) !== null
+  );
+}
+
 /** Funding progress as a whole percentage: the card's own mark, else the highest FUNDING_n mark in its activity. */
 export function fundingPercentOf(card: FeedKitCard): number | null {
   if (card.funding) return card.funding.percent;

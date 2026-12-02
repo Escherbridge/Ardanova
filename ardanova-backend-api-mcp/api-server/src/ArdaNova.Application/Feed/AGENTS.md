@@ -823,3 +823,11 @@ key just selects a range of what the viewer may already read; the bumped-card sk
 **Deferred.** (1) The viewer's own bump counts in new-since (cheap fix: exclude cards whose newest `FeedActivity.actorId` is the
 viewer, once the projector always writes it). (2) `needs-you` has no per-kind "actionable" table beyond tasks; opportunity
 applicants and proposal votes join when S8 lands.
+
+## Cards of deleted objects (2026-12-01)
+
+A card with no source row (`sourceType` null: a published one, `FeedPublishService.NewCard`) about a PROJECT, TASK, OPPORTUNITY,
+EVENT or GUILD has nothing the read side re-reads, so a deleted object left its card served (its target FKs only null out).
+`FeedService.ServableAsync` now also requires the object to exist (`IFeedReadStore.ReadExistingSubjectsAsync`, one query per
+kind); a failed read drops those cards (fail closed). Source-keyed cards were already dropped by the source re-read, and MEMBER,
+PROPOSAL and PRODUCT cards by the subject re-read. Test: `FeedReadFlowTests.DeletedObjects`.
