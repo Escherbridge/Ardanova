@@ -73,6 +73,9 @@ public partial class User
 
     public DateTime? introDismissedAt { get; set; }
 
+    /// <summary>When the AZOA verification status was last read for this member (display cache age); null = never.</summary>
+    public DateTime? azoaStatusCheckedAt { get; set; }
+
     [Required]
     public DateTime createdAt { get; set; }
 

@@ -253,6 +253,8 @@ public class ArdaNovaDbContext : DbContext
         modelBuilder.Entity<FeedActivity>().Property(f => f.occurredAt).HasColumnType("timestamp(3)").HasConversion(utcTimestamp);
         modelBuilder.Entity<FeedActivity>().Property(f => f.createdAt).HasColumnType("timestamp(3)").HasConversion(utcTimestamp);
         modelBuilder.Entity<User>().Property(u => u.introDismissedAt).HasColumnType("timestamp(3)").HasConversion(utcTimestamp);
+        // Expand step: the column exists in Prisma but is not mapped yet, so the backend never selects it (the follow-up PR maps it).
+        modelBuilder.Entity<User>().Ignore(u => u.azoaStatusCheckedAt);
 
         // Money records (Domain/Models/Entities/AGENTS.md, "Money records"): every timestamp is UTC in timestamp(3).
         foreach (var moneyRecord in new[] { typeof(CashOutIntent), typeof(DisclosureVersion), typeof(DisclosureAcknowledgement), typeof(HoldOpenIntent),
