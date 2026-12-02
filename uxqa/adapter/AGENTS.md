@@ -9,16 +9,16 @@ Terse notes for the pass-02 adapter gaps (spec: `uxqa/passes/02-full-app-azoa/ad
 
 ## Files
 
-| File | Role |
-|---|---|
-| `adapter.mjs` | CLI: `guard`, `seed [--azoa]`, `link` (still refuses, G10), `rows`, `azoa-register|attest|link` |
-| `target.mjs` | Study target constants + public guard check |
-| `guards.mjs` | Pure refusals: qa-* handle, qa email, node posture, expiry cap, seed role allow-list |
-| `azoa-node.mjs` | AZOA node HTTP doors; errors carry status/code only |
-| `azoa-flow.mjs` | register (G2), attest (G3), link (G4), seed orchestration (G5) with injected deps |
-| `azoa-runner.mjs` | Entry run under `railway run --service azoa-api` for operator-credentialed steps |
-| `rows-queries.mjs` | G6 named Prisma `findMany` selects, run in the Ardanova-Client container |
-| `../checks/chain.mjs` | G7 testnet indexer verifier |
+| File                  | Role                                                                                  |
+| --------------------- | ------------------------------------------------------------------------------------- | ------ | ----- |
+| `adapter.mjs`         | CLI: `guard`, `seed [--azoa]`, `link` (still refuses, G10), `rows`, `azoa-register    | attest | link` |
+| `target.mjs`          | Study target constants + public guard check                                           |
+| `guards.mjs`          | Pure refusals: qa-\* handle, qa email, node posture, expiry cap, seed role allow-list |
+| `azoa-node.mjs`       | AZOA node HTTP doors; errors carry status/code only                                   |
+| `azoa-flow.mjs`       | register (G2), attest (G3), link (G4), seed orchestration (G5) with injected deps     |
+| `azoa-runner.mjs`     | Entry run under `railway run --service azoa-api` for operator-credentialed steps      |
+| `rows-queries.mjs`    | G6 named Prisma `findMany` selects, run in the Ardanova-Client container              |
+| `../checks/chain.mjs` | G7 testnet indexer verifier                                                           |
 
 ## Credential handling (why `railway run`, not `railway ssh`)
 
@@ -41,3 +41,13 @@ kept in `uxqa/.secrets/azoa.json`) -> `/{id}/link/approve` returns `linkCode` ->
 UNVERIFIED live: the claim token is present only for custodial-ownership handoffs; a claimed handoff has none and
 the adapter refuses rather than improvising. The node routes live on branch `feat/member-link-existing-account`
 and attestation on `feat/operator-attested-verification` (neither on node `main` at 2026-12-02).
+
+## Claim mode (`seed --azoa --mode claim`, `azoa-claim`, `azoa-attest-claimed`)
+
+Begin always provisions the member's own child account, and the node refuses to link an existing account over it
+(`CUSTODIAL_STATE_PRESENT`). Claim mode drives the product's new-account flow instead: ArdaNova `money.createHandoff`
+-> operator reads the `operator_stub` delivery (requestId, targetUserId, claim token) -> `POST /api/user/claim`
+(anonymous; sets a generated password for the child) -> `POST /api/user/handoffs/{id}/approve` with that session
+-> the claimed child is attested through the same operator door and G3 guards. The claimed account is kept under
+`claim` in `uxqa/.secrets/azoa.json`; nothing secret is logged. Handoff begin is limited to 3/hour per member:
+one begin per persona per run.
