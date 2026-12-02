@@ -21,6 +21,8 @@ public class OpportunityService : IOpportunityService
     private readonly IRepository<Project> _projectRepository;
     private readonly IRepository<ProjectTask> _taskRepository;
     private readonly IRepository<ProjectMember> _memberRepository;
+    private readonly IRepository<OpportunitySkill>? _opportunitySkills;
+    private readonly ISkillService? _skills;
     private readonly IUnitOfWork _unitOfWork;
     private readonly IMapper _mapper;
 
@@ -35,7 +37,9 @@ public class OpportunityService : IOpportunityService
         IRepository<ProjectTask> taskRepository,
         IRepository<ProjectMember> memberRepository,
         IUnitOfWork unitOfWork,
-        IMapper mapper)
+        IMapper mapper,
+        IRepository<OpportunitySkill>? opportunitySkills = null,
+        ISkillService? skills = null)
     {
         _repository = repository;
         _applicationRepository = applicationRepository;
@@ -46,6 +50,8 @@ public class OpportunityService : IOpportunityService
         _projectRepository = projectRepository;
         _taskRepository = taskRepository;
         _memberRepository = memberRepository;
+        _opportunitySkills = opportunitySkills;
+        _skills = skills;
         _unitOfWork = unitOfWork;
         _mapper = mapper;
     }
@@ -219,6 +225,7 @@ public class OpportunityService : IOpportunityService
         string? sourceType,
         int page,
         int pageSize,
+        string? skillSlug = null,
         CancellationToken ct = default)
     {
         var query = VisibleOpportunities(viewer);
@@ -243,6 +250,13 @@ public class OpportunityService : IOpportunityService
         {
             var skillTerm = skills.ToLower();
             query = query.Where(o => o.skills != null && o.skills.ToLower().Contains(skillTerm));
+        }
+
+        if (!string.IsNullOrWhiteSpace(skillSlug) && _skills is not null)
+        {
+            // A specialty or category also finds the skills beneath it; see Services/Implementations/AGENTS.md section Skills.
+            var skillIds = await _skills.ExpandToIdsAsync([skillSlug], ct);
+            query = query.Where(o => o.OpportunitySkills.Any(link => skillIds.Contains(link.skillNodeId)));
         }
 
         if (!string.IsNullOrWhiteSpace(sourceType))
@@ -323,11 +337,64 @@ public class OpportunityService : IOpportunityService
             updatedAt = DateTime.UtcNow
         };
 
+        var skillError = await AttachRequiredSkillsAsync(opportunity, dto.PosterId, dto.SkillSlugs, dto.Skills, replace: false, ct);
+        if (skillError is not null)
+            return Result<OpportunityDto>.ValidationError(skillError);
+
         await _repository.AddAsync(opportunity, ct);
         await _unitOfWork.SaveChangesAsync(ct);
 
         var resultDto = await EnrichOpportunityDtoAsync(opportunity, ct);
         return Result<OpportunityDto>.Success(resultDto);
+    }
+
+    /// <summary>
+    /// Links the skills this opportunity asks for. Picked slugs win; free-text labels (older callers) become nodes too.
+    /// Writes <c>skills</c> as the labels so text readers still work. Returns a refusal message, or null.
+    /// </summary>
+    private async Task<string?> AttachRequiredSkillsAsync(
+        Opportunity opportunity, string actorUserId, IReadOnlyList<string>? slugs, string? labelsCsv, bool replace, CancellationToken ct)
+    {
+        // Built without the skill tree (older unit tests): the text column is all there is.
+        if (_skills is null || _opportunitySkills is null)
+            return null;
+
+        var labels = (labelsCsv ?? string.Empty).Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        if (slugs is null && labels.Length == 0 && !(replace && labelsCsv is not null))
+            return null;
+
+        var wanted = slugs is not null
+            ? slugs.Select(slug => (Slug: (string?)slug, Label: (string?)null)).ToList()
+            : labels.Select(label => (Slug: (string?)null, Label: (string?)label)).ToList();
+        if (wanted.Count > SkillService.MaxRequestedSkills)
+            return $"Ask for at most {SkillService.MaxRequestedSkills} skills.";
+
+        var nodes = new List<SkillNode>();
+        foreach (var (slug, label) in wanted)
+        {
+            var resolved = await _skills.ResolveAsync(actorUserId, slug, label, ct);
+            if (!resolved.IsSuccess)
+                return resolved.Error ?? "Unknown skill.";
+            if (nodes.All(node => node.id != resolved.Value!.id))
+                nodes.Add(resolved.Value!);
+        }
+
+        if (replace)
+        {
+            var stale = await _opportunitySkills.FindAsync(link => link.opportunityId == opportunity.id, ct);
+            if (stale.Count > 0)
+                await _opportunitySkills.DeleteRangeAsync(stale, ct);
+        }
+
+        await _opportunitySkills.AddRangeAsync(nodes.Select(node => new OpportunitySkill
+        {
+            id = Guid.NewGuid().ToString(),
+            opportunityId = opportunity.id,
+            skillNodeId = node.id,
+            createdAt = DateTime.UtcNow,
+        }), ct);
+        opportunity.skills = string.Join(",", nodes.Select(node => node.label));
+        return null;
     }
 
     public async Task<Result<OpportunityDto>> UpdateAsync(string id, UpdateOpportunityDto dto, CancellationToken ct = default)
@@ -343,6 +410,12 @@ public class OpportunityService : IOpportunityService
         if (dto.ExperienceLevel.HasValue) opportunity.experienceLevel = dto.ExperienceLevel.Value;
         if (dto.Requirements is not null) opportunity.requirements = dto.Requirements;
         if (dto.Skills is not null) opportunity.skills = dto.Skills;
+        if (dto.SkillSlugs is not null || dto.Skills is not null)
+        {
+            var skillError = await AttachRequiredSkillsAsync(opportunity, dto.EditorId ?? opportunity.posterId, dto.SkillSlugs, dto.Skills, replace: true, ct);
+            if (skillError is not null)
+                return Result<OpportunityDto>.ValidationError(skillError);
+        }
         if (dto.Benefits is not null) opportunity.benefits = dto.Benefits;
         if (dto.Location is not null) opportunity.location = dto.Location;
         if (dto.IsRemote.HasValue) opportunity.isRemote = dto.IsRemote.Value;
@@ -682,6 +755,14 @@ public class OpportunityService : IOpportunityService
         var poster = await _userRepository.GetByIdAsync(opportunity.posterId, ct);
         if (poster is not null)
             dto = dto with { Poster = _mapper.Map<OpportunityPosterDto>(poster) };
+
+        if (_opportunitySkills is not null)
+        {
+            var requiredSkills = await _opportunitySkills.FindProjectedAsync(
+                link => link.opportunityId == opportunity.id,
+                link => new SkillRefDto { Slug = link.SkillNode!.slug, Label = link.SkillNode.label }, ct);
+            dto = dto with { RequiredSkills = requiredSkills.OrderBy(skill => skill.Label, StringComparer.Ordinal).ToList() };
+        }
 
         // Enrich Source property
         OpportunitySourceDto? source = null;

@@ -81,6 +81,10 @@ public partial class User
     [Required]
     public DateTime updatedAt { get; set; }
 
+    public string? homePlaceId { get; set; }
+
+    public int? travelRadiusKm { get; set; }
+
     public virtual ICollection<Account> Accounts { get; set; } = new List<Account>();
 
     public virtual ICollection<Session> Sessions { get; set; } = new List<Session>();
@@ -218,6 +222,8 @@ public partial class User
     public virtual ICollection<SwapQuote> SwapQuotes { get; set; } = new List<SwapQuote>();
 
     public virtual ICollection<SwapOrder> SwapOrders { get; set; } = new List<SwapOrder>();
+
+    public virtual ICollection<SkillNode> SkillNodes { get; set; } = new List<SkillNode>();
 
     public virtual ICollection<CashOutIntent> CashOutIntents { get; set; } = new List<CashOutIntent>();
 

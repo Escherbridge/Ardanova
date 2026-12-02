@@ -30,6 +30,7 @@ export const EventSchema = z.object({
   organizerId: z.string(),
   projectId: z.string().nullable(),
   guildId: z.string().nullable(),
+  placeId: z.string().nullable(),
 })
 
 export type Event = z.infer<typeof EventSchema>

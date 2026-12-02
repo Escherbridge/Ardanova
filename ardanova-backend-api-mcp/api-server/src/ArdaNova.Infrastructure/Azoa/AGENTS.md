@@ -358,12 +358,13 @@ trim/lower-casing) proves live, `simulated` and ANY other word or JSON type deny
 
 Production guard on the observed state: `ThrowIfNotLiveInProduction` reads configuration only, so a testnet node under
 `Azoa:Mode=Live` passed it. It protects Production from serving value paths that are not real. `EconomyStateResolution.ThrowIfTestNetworkInProduction`
-(called at boot after the first observation) refuses to start when the OBSERVED state is `testnet`: tokens on a test network have
-no real value, so it is not "live". Deliberately narrow: an unreadable or simulated node is logged Critical (existing guard rail),
+(called at boot after the first observation) refuses to start when the OBSERVED state is `testnet` AND `Azoa:Mode=Live` (a deployment claiming real value on a test network).
+A practice deployment (`Azoa:Mode` not Live) on the real testnet is intended and boots. Deliberately narrow: an unreadable or simulated node is logged Critical (existing guard rail),
 not a crash, because booting must not depend on the node being reachable at that instant.
 
 Rule (`EconomyStateResolution.Resolve`): simulated unless the node proves a live chain; `testnet` needs live chain + default
-network devnet/testnet + algorand enabled there + mainnet explicitly off + `Azoa:Mode=Live` + a chain-backed provider; `live`
+network devnet/testnet + algorand enabled there + mainnet explicitly off, and either `Azoa:Mode` not Live (practice on the real
+testnet: `economy: testnet`, `network: algorand-testnet`, no mismatch) or `Azoa:Mode=Live` + a chain-backed provider; `live`
 needs live chain + default `mainnet` with mainnet enabled + the same settings. Label Live without proof, an unreadable node
 (2.5 s budget, 10 s cache, single flight), contradictory network flags, or settings that say simulated while the node is live
 all report simulated with `mismatch: true` (except: unreadable or unproven while the label is simulated is no mismatch).
@@ -385,8 +386,10 @@ carries `source` and `attestedInTestPosture` (node `docs/TENANT-CUSTODIAL-ONBOAR
   The KYB reader additionally requires `source` and `verified`; a body without them is a failure.
 - **KYB route.** `/api/tenant/business-verification` is allowed to the custody credential by `AzoaNodeRoutePolicy.IsBusinessVerificationPath`
   (read-only, exact path). It is read only when the economy is not practice (below), so the live simulated deployment makes no extra call.
-- **Posture** (`EconomyStateVerificationPosture`): practice only when the node was READ, states `blockchainMode` as exactly `simulated`, is not
-  proven live, and `Azoa:Mode` is not Live. A missing or unrecognised mode, an unreadable node, a test or live chain are NOT practice. `Disabled` is
+- **Posture** (`EconomyStateVerificationPosture.IsPractice`): practice only when the node was READ, `Azoa:Mode` is not Live, and the node
+  says either `blockchainMode` exactly `simulated` (not proven live) OR exactly `live` on `defaultNetwork` devnet/testnet with mainnet not
+  enabled (the real Algorand testnet; owner decision 2026-12-02). Mainnet, a missing network on a live node, a missing or unrecognised mode
+  and an unreadable node are NOT practice, so an attested verdict never passes on mainnet. /health reports `economy: testnet` for the same state. `Disabled` is
   NOT practice either: it only says no rail is switched on, it does not prove cash-out, payout or on-ramp switches are off, and with custody off no
   member status can be read, so the attested rule is never reached there. ArdaNova holds no Stripe credentials; the fiat rails are the node's, and
   its posture is that `blockchainMode`. `Algorand:Provider=Azoa` is delegation, not a claim, so it is not read. A node that omits `blockchainMode`

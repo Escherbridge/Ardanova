@@ -89,6 +89,11 @@ public partial class Opportunity
 
     public ProjectRole? projectRole { get; set; }
 
+    [Required]
+    public WorkMode workMode { get; set; }
+
+    public string? placeId { get; set; }
+
     public virtual ICollection<ProjectTask> ProjectTasks { get; set; } = new List<ProjectTask>();
 
     public virtual ICollection<Post> Posts { get; set; } = new List<Post>();
@@ -112,5 +117,7 @@ public partial class Opportunity
     public virtual ICollection<OpportunityComment> OpportunityComments { get; set; } = new List<OpportunityComment>();
 
     public virtual ICollection<OpportunityBid> OpportunityBids { get; set; } = new List<OpportunityBid>();
+
+    public virtual ICollection<OpportunitySkill> OpportunitySkills { get; set; } = new List<OpportunitySkill>();
 
 }

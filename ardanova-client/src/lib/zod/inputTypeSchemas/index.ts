@@ -109,6 +109,8 @@ export { EconomicSettlementLegScalarFieldEnumSchema } from './EconomicSettlement
 export { SwapQuoteScalarFieldEnumSchema } from './SwapQuoteScalarFieldEnumSchema';
 export { SwapOrderScalarFieldEnumSchema } from './SwapOrderScalarFieldEnumSchema';
 export { TaxonomyTermScalarFieldEnumSchema } from './TaxonomyTermScalarFieldEnumSchema';
+export { SkillNodeScalarFieldEnumSchema } from './SkillNodeScalarFieldEnumSchema';
+export { OpportunitySkillScalarFieldEnumSchema } from './OpportunitySkillScalarFieldEnumSchema';
 export { CommercialInvoiceScalarFieldEnumSchema } from './CommercialInvoiceScalarFieldEnumSchema';
 export { OwnershipReceiptRecordScalarFieldEnumSchema } from './OwnershipReceiptRecordScalarFieldEnumSchema';
 export { AccountDocumentRecordScalarFieldEnumSchema } from './AccountDocumentRecordScalarFieldEnumSchema';
@@ -123,6 +125,7 @@ export { ReleaseTermsAcknowledgementScalarFieldEnumSchema } from './ReleaseTerms
 export { AccountHandoffAttemptScalarFieldEnumSchema } from './AccountHandoffAttemptScalarFieldEnumSchema';
 export { TagScalarFieldEnumSchema } from './TagScalarFieldEnumSchema';
 export { ProjectTagScalarFieldEnumSchema } from './ProjectTagScalarFieldEnumSchema';
+export { PlaceScalarFieldEnumSchema } from './PlaceScalarFieldEnumSchema';
 export { SortOrderSchema } from './SortOrderSchema';
 export { NullableJsonNullValueInputSchema } from './NullableJsonNullValueInputSchema';
 export { JsonNullValueInputSchema } from './JsonNullValueInputSchema';
@@ -163,6 +166,7 @@ export { FeatureStatusSchema } from './FeatureStatusSchema';
 export { MilestoneStatusSchema } from './MilestoneStatusSchema';
 export { OpportunityOriginSchema } from './OpportunityOriginSchema';
 export { ProjectRoleSchema } from './ProjectRoleSchema';
+export { WorkModeSchema } from './WorkModeSchema';
 export { CompensationModelSchema } from './CompensationModelSchema';
 export { SubmissionStatusSchema } from './SubmissionStatusSchema';
 export { ProposalTypeSchema } from './ProposalTypeSchema';
@@ -215,6 +219,8 @@ export { EligibilityDecisionStatusSchema } from './EligibilityDecisionStatusSche
 export { EconomicSettlementLegKindSchema } from './EconomicSettlementLegKindSchema';
 export { SwapOrderStatusSchema } from './SwapOrderStatusSchema';
 export { TaxonomyKindSchema } from './TaxonomyKindSchema';
+export { SkillTierSchema } from './SkillTierSchema';
+export { SkillStatusSchema } from './SkillStatusSchema';
 export { CashOutIntentStateSchema } from './CashOutIntentStateSchema';
 export { HoldOpenIntentStateSchema } from './HoldOpenIntentStateSchema';
 export { ReleaseMandateAttemptStateSchema } from './ReleaseMandateAttemptStateSchema';

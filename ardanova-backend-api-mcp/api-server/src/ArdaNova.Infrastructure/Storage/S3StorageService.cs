@@ -31,6 +31,9 @@ public class S3StorageService : IStorageService, IDisposable
         _logger = logger;
         _bucketName = _config.S3.BucketName;
 
+        // The SDK reads this static (not AmazonS3Config.SignatureVersion) when presigning.
+        AWSConfigsS3.UseSignatureVersion4 = true;
+
         var s3Config = new AmazonS3Config
         {
             RegionEndpoint = RegionEndpoint.GetBySystemName(_config.S3.Region),
@@ -75,6 +78,12 @@ public class S3StorageService : IStorageService, IDisposable
             {
                 return Result<UploadResponseDto>.ValidationError(
                     $"Content type '{request.ContentType}' is not allowed");
+            }
+
+            if (!MediaKeyPolicy.IsAllowedUploadFolder(request.Folder))
+            {
+                return Result<UploadResponseDto>.ValidationError(
+                    $"Folder '{request.Folder}' is not allowed");
             }
 
             // Validate extension if restrictions exist
@@ -253,6 +262,32 @@ public class S3StorageService : IStorageService, IDisposable
         }
     }
 
+    /// <summary>
+    /// Replaces the bucket CORS configuration with one rule letting the given origins PUT to presigned URLs.
+    /// PutBucketCors is a full replace, so calling it on every boot is idempotent.
+    /// </summary>
+    public async Task EnsureCorsAsync(IReadOnlyList<string> allowedOrigins, CancellationToken ct = default)
+    {
+        await _s3Client.PutCORSConfigurationAsync(new PutCORSConfigurationRequest
+        {
+            BucketName = _bucketName,
+            Configuration = new CORSConfiguration
+            {
+                Rules =
+                {
+                    new CORSRule
+                    {
+                        AllowedMethods = new List<string> { "PUT", "GET", "HEAD" },
+                        AllowedOrigins = allowedOrigins.ToList(),
+                        AllowedHeaders = new List<string> { "*" },
+                        ExposeHeaders = new List<string> { "ETag" },
+                        MaxAgeSeconds = 3600
+                    }
+                }
+            }
+        }, ct);
+    }
+
     public string GetPublicUrl(string bucketPath)
     {
         if (!string.IsNullOrEmpty(_config.S3.PublicBaseUrl))
@@ -354,7 +389,7 @@ public class S3StorageService : IStorageService, IDisposable
     private static string GenerateBucketPath(string fileName, string? folder = null, string? userId = null)
     {
         var sanitizedFileName = SanitizeFileName(fileName);
-        var uniqueId = Guid.NewGuid().ToString("N")[..8];
+        var uniqueId = Guid.NewGuid().ToString("N");
         var timestamp = DateTime.UtcNow.ToString("yyyyMMdd");
         var extension = Path.GetExtension(fileName);
         var nameWithoutExt = Path.GetFileNameWithoutExtension(sanitizedFileName);

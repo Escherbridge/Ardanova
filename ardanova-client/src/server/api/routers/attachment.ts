@@ -7,16 +7,7 @@ import {
   PROJECT_MEDIA_MAX_FILE_BYTES,
   isSupportedProjectMediaType,
 } from "~/lib/contracts/project-create-contract";
-
-/**
- * Folders are part of the storage key the backend builds, so they are restricted to a
- * plain slug here: no separators, no traversal, no absolute paths.
- */
-const uploadFolderSchema = z
-  .string()
-  .min(1)
-  .max(64)
-  .regex(/^[a-z0-9][a-z0-9-]*$/, "Folder must be a lowercase slug");
+import { uploadFolderSchema } from "~/lib/contracts/upload-folders";
 
 /**
  * Every presigned upload passes this shape. The type allow-list and the size cap are
@@ -55,7 +46,10 @@ export const attachmentRouter = createTRPCRouter({
         folder: input.folder,
       });
       if (response.error || !response.data) {
-        throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: response.error ?? "Failed to get upload URL" });
+        throw new TRPCError({
+          code: "INTERNAL_SERVER_ERROR",
+          message: response.error ?? "Failed to get upload URL",
+        });
       }
       return response.data;
     }),
@@ -66,7 +60,7 @@ export const attachmentRouter = createTRPCRouter({
         .object({
           files: z.array(uploadFileSchema).min(1).max(PROJECT_MEDIA_MAX_FILES),
         })
-        .strict()
+        .strict(),
     )
     .mutation(async ({ input, ctx }) => {
       const userId = ctx.session.user.id;
@@ -76,9 +70,14 @@ export const attachmentRouter = createTRPCRouter({
         fileSize: file.fileSize,
         folder: file.folder,
       }));
-      const response = await apiClient.attachments.getUploadUrls(userId, { files });
+      const response = await apiClient.attachments.getUploadUrls(userId, {
+        files,
+      });
       if (response.error || !response.data) {
-        throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: response.error ?? "Failed to get upload URLs" });
+        throw new TRPCError({
+          code: "INTERNAL_SERVER_ERROR",
+          message: response.error ?? "Failed to get upload URLs",
+        });
       }
       return response.data;
     }),
@@ -87,13 +86,23 @@ export const attachmentRouter = createTRPCRouter({
     .input(
       z.object({
         id: z.string(),
-        expirationMinutes: z.number().min(1).max(24 * 60).optional(),
-      })
+        expirationMinutes: z
+          .number()
+          .min(1)
+          .max(24 * 60)
+          .optional(),
+      }),
     )
     .query(async ({ input }) => {
-      const response = await apiClient.attachments.getDownloadUrl(input.id, input.expirationMinutes ?? 60);
+      const response = await apiClient.attachments.getDownloadUrl(
+        input.id,
+        input.expirationMinutes ?? 60,
+      );
       if (response.error || !response.data) {
-        throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: response.error ?? "Failed to get download URL" });
+        throw new TRPCError({
+          code: "INTERNAL_SERVER_ERROR",
+          message: response.error ?? "Failed to get download URL",
+        });
       }
       return response.data;
     }),
@@ -103,7 +112,10 @@ export const attachmentRouter = createTRPCRouter({
     .query(async ({ input }) => {
       const response = await apiClient.attachments.getPublicUrl(input.id);
       if (response.error || !response.data) {
-        throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: response.error ?? "Failed to get public URL" });
+        throw new TRPCError({
+          code: "INTERNAL_SERVER_ERROR",
+          message: response.error ?? "Failed to get public URL",
+        });
       }
       return response.data;
     }),
@@ -119,7 +131,7 @@ export const attachmentRouter = createTRPCRouter({
           fileName: z.string().max(256).optional(),
           fileSize: z.number().int().positive().optional(),
         })
-        .strict()
+        .strict(),
     )
     .mutation(async ({ input, ctx }) => {
       const userId = ctx.session.user.id;
@@ -131,7 +143,10 @@ export const attachmentRouter = createTRPCRouter({
         fileSize: input.fileSize,
       });
       if (response.error || !response.data) {
-        throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: response.error ?? "Failed to create attachment" });
+        throw new TRPCError({
+          code: "INTERNAL_SERVER_ERROR",
+          message: response.error ?? "Failed to create attachment",
+        });
       }
       return response.data;
     }),
@@ -141,7 +156,10 @@ export const attachmentRouter = createTRPCRouter({
     .mutation(async ({ input }) => {
       const response = await apiClient.attachments.delete(input.id);
       if (response.error) {
-        throw new TRPCError({ code: "INTERNAL_SERVER_ERROR", message: response.error });
+        throw new TRPCError({
+          code: "INTERNAL_SERVER_ERROR",
+          message: response.error,
+        });
       }
       return { success: true };
     }),

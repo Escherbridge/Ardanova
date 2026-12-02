@@ -36,6 +36,8 @@ balances, add-funds, invest and settlement surfaces, hunting edge cases.
 - Seed: `node uxqa/adapter/adapter.mjs seed {personas} {out}`
 - Link: `node uxqa/adapter/adapter.mjs link {handle}`
 - Guard: `node uxqa/adapter/adapter.mjs guard`
+- AZOA (see `uxqa/adapter/AGENTS.md`): `azoa-register|azoa-attest|azoa-link <handle...>`,
+  `seed {personas} {out} --azoa`, `rows <query> <handle>`
 - Handle rule: `^qa-[a-z0-9-]+$`
 - Sessions file: `uxqa/.secrets/sessions.json` (gitignored; never printed)
 - Mechanism: `railway ssh` into the Ardanova-Client service; a pushed-over-stdin
@@ -69,8 +71,17 @@ Strings frozen from the deployed build: apply control is "Send application" (inl
   (the owner's demo state); mutate only `uxqa`-marked fixtures created by
   `qa-*` personas.
 - Never change Railway services, variables or deployments; the adapter's
-  `railway ssh` seed is the only permitted infrastructure touch.
-- KYC only through the UI verification flow; never call azoa-api admin doors.
+  `railway ssh` seed and its `railway run --service azoa-api` AZOA commands (read-only
+  variable use, by NAME) are the only permitted infrastructure touches.
+- KYC for real people only through the UI verification flow. Amendment 2026-12-02
+  (owner, in chat: "the bypass work allows people to be verified programmatically so
+  we can create and test end-to-end QA flows"): test members (`qa-*`) may be attested
+  through the AZOA node's operator-attestation door by the adapter, in test posture
+  only (node default network devnet/testnet, never mainnet; adapter guard OK; avatar
+  email `@qa.ardanova.test`; expiry <= 30 days; fixed reason `uxqa pass-02 test member`).
+  No other admin door; no real person; Railway variables are read by name, never changed.
+  The operator credential is `NodeOperator__Username` / `NodeOperator__Password` on the
+  `azoa-api` service, read from the child process environment only.
 - The AZOA node (azoa-api) is shared: probes read public health only, no keys.
 
 ## Verification commands (re-run by the coordinator, never trusted from agents)
@@ -122,7 +133,7 @@ it wins when they disagree.
   "Stripe TEST card 4242 only, amounts <= $25, always untick Link save",
   "Never touch demo-* personas or solar-micro-grid-commons; mutate only uxqa-marked fixtures owned by qa-* personas",
   "Never change Railway services, variables or deployments",
-  "KYC only through the UI verification flow; no azoa-api admin doors",
+  "Real people: KYC only through the UI verification flow. Test members (qa-*) may be attested through the AZOA operator-attestation door by the adapter (owner sanction 2026-12-02), test posture only; no other admin door; variables read by name, never changed",
   "Node probes read public health only, never with keys"
  ]
 }

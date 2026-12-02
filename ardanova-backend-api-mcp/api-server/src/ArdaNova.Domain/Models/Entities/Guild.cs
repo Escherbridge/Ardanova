@@ -81,6 +81,11 @@ public partial class Guild
     [Required]
     public string ownerId { get; set; } = string.Empty;
 
+    [Required]
+    public WorkMode workMode { get; set; }
+
+    public string? placeId { get; set; }
+
     public virtual ICollection<Project> Projects { get; set; } = new List<Project>();
 
     public virtual ICollection<ProjectTask> ProjectTasks { get; set; } = new List<ProjectTask>();

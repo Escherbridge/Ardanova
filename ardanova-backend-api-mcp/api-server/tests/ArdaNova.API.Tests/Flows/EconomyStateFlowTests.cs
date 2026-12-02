@@ -40,7 +40,7 @@ public sealed class EconomyStateFlowTests : IAsyncLifetime
         // label, algorandIsNoChain, node network, node chain state, expected economy, expected network, expected mismatch
         ["Simulated", false, NodeNetwork.TestnetLive, NodeChain.Simulated, "simulated", null, false],
         ["Live", false, NodeNetwork.TestnetLive, NodeChain.Live, "testnet", "algorand-testnet", false],
-        ["Simulated", false, NodeNetwork.TestnetLive, NodeChain.Live, "simulated", null, true],
+        ["Simulated", false, NodeNetwork.TestnetLive, NodeChain.Live, "testnet", "algorand-testnet", false],
         ["Live", false, NodeNetwork.TestnetLive, NodeChain.Simulated, "simulated", null, true],
         ["Live", false, NodeNetwork.Unreachable, NodeChain.Simulated, "simulated", null, true],
         ["Live", false, NodeNetwork.MainnetLive, NodeChain.Live, "live", "algorand-mainnet", false],

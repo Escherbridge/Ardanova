@@ -36,6 +36,8 @@ export const UserSchema = z.object({
   azoaStatusCheckedAt: z.coerce.date().nullable(),
   createdAt: z.coerce.date(),
   updatedAt: z.coerce.date(),
+  homePlaceId: z.string().nullable(),
+  travelRadiusKm: z.number().int().nullable(),
 })
 
 export type User = z.infer<typeof UserSchema>

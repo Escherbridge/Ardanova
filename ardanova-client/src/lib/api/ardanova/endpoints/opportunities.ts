@@ -13,6 +13,8 @@ export interface Opportunity {
   type?: string | null;
   experienceLevel?: string | null;
   skills?: string | null;
+  /** The taxonomy skills this asks for. */
+  requiredSkills?: { slug: string; label: string }[];
   requirements?: string | null;
   compensation?: number | null;
   compensationDetails?: string | null;
@@ -77,6 +79,7 @@ export interface CreateOpportunityDto {
   type?: string;
   experienceLevel?: string;
   skills?: string;
+  skillSlugs?: string[];
   requirements?: string;
   compensation?: number;
   compensationDetails?: string;
@@ -100,6 +103,7 @@ export interface UpdateOpportunityDto {
   type?: string;
   experienceLevel?: string;
   skills?: string;
+  skillSlugs?: string[];
   requirements?: string;
   compensation?: number;
   compensationDetails?: string;
@@ -165,6 +169,8 @@ export interface SearchOpportunitiesParams {
   type?: string;
   experienceLevel?: string;
   skills?: string;
+  /** A taxonomy skill; a specialty or category also matches the skills beneath it. */
+  skillSlug?: string;
   sourceType?: string;
   page?: number;
   pageSize?: number;
@@ -225,6 +231,7 @@ export class OpportunitiesEndpoint {
     if (params.experienceLevel)
       sp.set("experienceLevel", params.experienceLevel);
     if (params.skills) sp.set("skills", params.skills);
+    if (params.skillSlug) sp.set("skillSlug", params.skillSlug);
     if (params.sourceType) sp.set("sourceType", params.sourceType ?? "");
     sp.set("page", String(params.page ?? 1));
     sp.set("pageSize", String(params.pageSize ?? 10));

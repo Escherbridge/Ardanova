@@ -1,13 +1,24 @@
-// ArdaNova session adapter: guard | seed <personas.json> <out.json> | link <handle>
+// ArdaNova session adapter: guard | seed <personas.json> <out.json> [--azoa] | link <handle> | rows <query> <handle> | azoa-register|azoa-attest|azoa-link <handle...>
 // Contract + refusal rules: ux-qa-research reference/session-adapters.md; see uxqa/study.md.
 import fs from "node:fs";
 import path from "node:path";
 import { spawnSync } from "node:child_process";
+import { fileURLToPath } from "node:url";
+import { QA_HANDLE_RULE as HANDLE_RULE, Refusal, resolveSeedRole } from "./guards.mjs";
+import { buildRowsScript } from "./rows-queries.mjs";
+import {
+  AZOA_SERVICE,
+  BASE,
+  GUARD_FIELD,
+  GUARD_VALUE,
+  RAILWAY_ENVIRONMENT as AZOA_RAILWAY_ENVIRONMENT,
+  SESSION_COOKIE_NAME,
+  checkGuard,
+} from "./target.mjs";
 
-const BASE = "https://ardanova-client-production.up.railway.app";
-const GUARD_FIELD = "deploymentKey";
-const GUARD_VALUE = "qa-ardanova-a876ca12";
-const HANDLE_RULE = /^qa-[a-z0-9-]+$/;
+const adapterDir = path.dirname(fileURLToPath(import.meta.url));
+// Directory linked to the Railway project (`railway run` reads the link from cwd).
+const RAILWAY_RUN_DIR = process.env.UXQA_RAILWAY_DIR || "C:/tmp/rw-azoa";
 
 // Railway coordinates (read-only CLI usage only: `railway ssh` into the one
 // service this study is allowed to touch). See uxqa/RUNBOOK.md for provenance.
@@ -22,31 +33,8 @@ const EXPECTED_RAILWAY_ENV_NAME = "production";
 // Auth.js v5 config (ardanova-client/src/server/auth/config.ts): session.strategy
 // "jwt", cookie name below. The `salt` Auth.js uses for key derivation is the
 // cookie name itself (v5 requirement - see @auth/core/jwt.js `getDerivedEncryptionKey`).
-const SESSION_COOKIE_NAME = "__Secure-authjs.session-token";
 const SESSION_COOKIE_DOMAIN = "ardanova-client-production.up.railway.app";
 const SESSION_MAX_AGE_SECONDS = 7 * 24 * 60 * 60;
-
-async function checkGuard() {
-  let body;
-  try {
-    const res = await fetch(BASE + "/api/health", {
-      signal: AbortSignal.timeout(20_000),
-    });
-    body = await res.json();
-  } catch (e) {
-    return {
-      ok: false,
-      reason: `health unreadable (${String(e.message || e).slice(0, 60)})`,
-    };
-  }
-  if (body?.[GUARD_FIELD] !== GUARD_VALUE) {
-    return {
-      ok: false,
-      reason: `${GUARD_FIELD}=${JSON.stringify(body?.[GUARD_FIELD] ?? null)} (expected the QA marker; is the post-azoa-sdk client deployed?)`,
-    };
-  }
-  return { ok: true, body };
-}
 
 async function guard() {
   const result = await checkGuard();
@@ -150,7 +138,8 @@ const prisma = new PrismaClient();
       const userType = persona.seed?.userType ?? 'SUPPORTER';
       const isVerified = persona.seed?.isVerified ?? false;
       const verificationLevel = persona.seed?.verificationLevel ?? 'ANONYMOUS';
-      const data = { email, name, role: 'INDIVIDUAL', userType, isVerified, verificationLevel };
+      if (persona.resolvedRole === 'ADMIN' && !/^qa-operator-[a-z0-9-]+$/.test(persona.handle)) refuse('ADMIN role reached container for ' + persona.handle);
+      const data = { email, name, role: persona.resolvedRole, userType, isVerified, verificationLevel };
       // Handoff begin needs a verified email (see uxqa/RUNBOOK.md ready-member procedure); set only on request, qa-* rows only.
       if (persona.seed?.emailVerified === true) data.emailVerified = new Date();
       const user = await prisma.user.upsert({
@@ -189,7 +178,7 @@ function extractLine(stdout, prefix) {
   return null;
 }
 
-async function seed(personasPath, outPath) {
+async function seed(personasPath, outPath, flags = []) {
   const guardResult = await checkGuard();
   if (!guardResult.ok) {
     console.log(`REFUSED ${guardResult.reason}`);
@@ -218,6 +207,15 @@ async function seed(personasPath, outPath) {
   }
   if (personas.length === 0) {
     console.log("REFUSED empty personas file");
+    process.exitCode = 2;
+    return;
+  }
+
+  try {
+    for (const p of personas) p.resolvedRole = resolveSeedRole(p);
+  } catch (e) {
+    if (!(e instanceof Refusal)) throw e;
+    console.log(`REFUSED ${e.message}`);
     process.exitCode = 2;
     return;
   }
@@ -293,6 +291,69 @@ async function seed(personasPath, outPath) {
     /* pre-existing looser file on exotic fs */
   }
   console.log(`SEEDED ${sessionsOut.length}`);
+  if (flags.includes("--azoa")) azoaCommand("seed-azoa", [personasPath], { withOperator: true, sessionsPath: path.resolve(outPath) });
+}
+
+// G2-G5: runs azoa-runner.mjs. Operator-credentialed commands run under `railway run` against the
+// azoa-api service, so the credential reaches the child's environment only (never argv/stdout/disk).
+function azoaCommand(runnerCmd, args, { withOperator, sessionsPath }) {
+  const runner = path.join(adapterDir, "azoa-runner.mjs");
+  const handleArgs = runnerCmd === "seed-azoa" ? [] : args;
+  if (handleArgs.length === 0 && runnerCmd !== "seed-azoa") {
+    console.log("REFUSED no handles given");
+    process.exitCode = 2;
+    return;
+  }
+  const badHandle = handleArgs.find((h) => !HANDLE_RULE.test(h));
+  if (badHandle !== undefined) {
+    console.log("REFUSED non-persona handle");
+    process.exitCode = 2;
+    return;
+  }
+  // railway is a .cmd shim on Windows, so that branch needs a shell; every token is a constant or a handle already matched by HANDLE_RULE / a quoted path.
+  const quoted = (value) => `"${String(value).replace(/"/g, '\\"')}"`;
+  const tokens = [process.execPath, runner, runnerCmd, ...args].map(quoted).join(" ");
+  const res = withOperator
+    ? spawnSync(`railway run --service ${AZOA_SERVICE} --environment ${AZOA_RAILWAY_ENVIRONMENT} -- ${tokens}`, {
+        cwd: RAILWAY_RUN_DIR,
+        env: sessionsPath ? { ...process.env, UXQA_SESSIONS: sessionsPath } : process.env,
+        stdio: "inherit",
+        timeout: 15 * 60_000,
+        shell: true,
+      })
+    : spawnSync(process.execPath, [runner, runnerCmd, ...args], { stdio: "inherit", timeout: 15 * 60_000 });
+  if (res.error) {
+    console.log(`REFUSED azoa runner failed to start (${res.error.code ?? res.error.message})`);
+    process.exitCode = 1;
+  } else if (res.status) {
+    process.exitCode = res.status;
+  }
+}
+
+// G6: coordinator-only named SELECT; output restricted to the persona's own qa-* rows.
+async function rows(queryName, handle) {
+  let script;
+  try {
+    script = buildRowsScript(queryName, handle);
+  } catch (e) {
+    console.log(`REFUSED ${e.message}`);
+    process.exitCode = 2;
+    return;
+  }
+  const guardResult = await checkGuard();
+  if (!guardResult.ok) {
+    console.log(`REFUSED ${guardResult.reason}`);
+    process.exitCode = 2;
+    return;
+  }
+  const res = runInContainer(script, `uxqa-rows-${process.pid}-${Date.now()}.cjs`, 60_000);
+  const line = extractLine(res.stdout, "ROWS ");
+  if (line === null) {
+    console.log(`REFUSED rows query produced no ROWS line ${extractLine(res.stdout, "ERROR ") ?? ""}`.trim());
+    process.exitCode = 1;
+    return;
+  }
+  console.log(line);
 }
 
 async function link(handle) {
@@ -313,10 +374,15 @@ async function link(handle) {
 }
 
 async function main() {
-  const [, , cmd, a, b] = process.argv;
+  const [, , cmd, a, b, ...more] = process.argv;
+  const azoaHandles = process.argv.slice(3);
   if (cmd === "guard") await guard();
-  else if (cmd === "seed") await seed(a, b);
+  else if (cmd === "seed") await seed(a, b, more);
   else if (cmd === "link") await link(a);
+  else if (cmd === "rows") await rows(a, b);
+  else if (cmd === "azoa-register") azoaCommand("register", azoaHandles, { withOperator: false });
+  else if (cmd === "azoa-attest") azoaCommand("attest", azoaHandles, { withOperator: true });
+  else if (cmd === "azoa-link") azoaCommand("link", azoaHandles, { withOperator: true });
   else {
     console.log("REFUSED unknown command");
     process.exitCode = 2;

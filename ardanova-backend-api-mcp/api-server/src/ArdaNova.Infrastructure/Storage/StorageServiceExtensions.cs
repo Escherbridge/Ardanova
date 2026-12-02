@@ -48,6 +48,11 @@ public static class StorageServiceExtensions
             options.S3.ServiceUrl = GetConfigValue(configuration, "S3_SERVICE_URL", "Storage:S3:ServiceUrl");
             options.S3.PublicBaseUrl = GetConfigValue(configuration, "S3_PUBLIC_BASE_URL", "Storage:S3:PublicBaseUrl");
 
+            options.S3.CorsAllowedOrigins = (GetConfigValue(configuration, "S3_CORS_ALLOWED_ORIGINS", "Storage:S3:CorsAllowedOrigins") ?? "")
+                .Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+                .Select(origin => origin.TrimEnd('/'))
+                .ToList();
+
             var forcePathStyle = GetConfigValue(configuration, "S3_USE_PATH_STYLE", "Storage:S3:ForcePathStyle");
             if (bool.TryParse(forcePathStyle, out var pathStyle))
             {
@@ -95,6 +100,7 @@ public static class StorageServiceExtensions
             case "R2":
             case "SPACES":
                 services.AddSingleton<IStorageService, S3StorageService>();
+                services.AddHostedService<S3CorsInitializer>();
                 break;
 
             case "LOCAL":

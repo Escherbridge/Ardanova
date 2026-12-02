@@ -69,6 +69,9 @@ public static class GeneratedModelConfigurations
         modelBuilder.Entity<SwapQuote>().HasIndex(e => new { e.actorUserId, e.expiresAt });
         modelBuilder.Entity<SwapOrder>().HasIndex(e => new { e.actorUserId, e.status });
         modelBuilder.Entity<TaxonomyTerm>().HasIndex(e => new { e.kind, e.slug }).IsUnique();
+        modelBuilder.Entity<SkillNode>().HasIndex(e => new { e.parentId, e.sortOrder });
+        modelBuilder.Entity<SkillNode>().HasIndex(e => new { e.tier, e.status });
+        modelBuilder.Entity<OpportunitySkill>().HasIndex(e => new { e.opportunityId, e.skillNodeId }).IsUnique();
         modelBuilder.Entity<CommercialInvoice>().HasIndex(e => new { e.userId, e.status });
         modelBuilder.Entity<AccountDocumentRecord>().HasIndex(e => new { e.userId, e.documentType });
         modelBuilder.Entity<CashOutIntent>().HasIndex(e => new { e.userId, e.requestKey }).IsUnique();
@@ -84,6 +87,7 @@ public static class GeneratedModelConfigurations
         modelBuilder.Entity<AccountHandoffAttempt>().HasIndex(e => new { e.userId, e.createdAt });
         modelBuilder.Entity<Tag>().HasIndex(e => new { e.kind, e.sortOrder });
         modelBuilder.Entity<ProjectTag>().HasIndex(e => new { e.projectId, e.tagId }).IsUnique();
+        modelBuilder.Entity<Place>().HasIndex(e => new { e.latitude, e.longitude });
 
         // Bidirectional FK disambiguation
         // ProjectTask.opportunityId -> Opportunity

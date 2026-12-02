@@ -57,11 +57,12 @@ public class OpportunitiesController : ControllerBase
         [FromQuery] ExperienceLevel? experienceLevel,
         [FromQuery] string? skills,
         [FromQuery] string? sourceType,
+        [FromQuery] string? skillSlug,
         [FromQuery] int page = 1,
         [FromQuery] int pageSize = 10,
         CancellationToken ct = default)
     {
-        var result = await _opportunityService.SearchAsync(Viewer, searchTerm, type, status, experienceLevel, skills, sourceType, page, pageSize, ct);
+        var result = await _opportunityService.SearchAsync(Viewer, searchTerm, type, status, experienceLevel, skills, sourceType, page, pageSize, skillSlug, ct);
         return ToActionResult(result);
     }
 
@@ -160,7 +161,7 @@ public class OpportunitiesController : ControllerBase
         if (readinessFailure is not null)
             return readinessFailure;
 
-        var result = await _opportunityService.UpdateAsync(id, dto, ct);
+        var result = await _opportunityService.UpdateAsync(id, dto with { EditorId = ActorId }, ct);
         return ToActionResult(result);
     }
 

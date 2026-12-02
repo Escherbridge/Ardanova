@@ -68,6 +68,7 @@
     <Compile Include="..\..\src\ArdaNova.API\Controllers\AdminCashOutIntentsController.cs" Link="Controllers\AdminCashOutIntentsController.cs" />
     <Compile Include="..\..\src\ArdaNova.API\Controllers\TreasuryController.cs" Link="Controllers\TreasuryController.cs" />
     <Compile Include="..\..\src\ArdaNova.API\Controllers\AttachmentsController.cs" Link="Controllers\AttachmentsController.cs" />
+    <Compile Include="..\..\src\ArdaNova.API\Controllers\MediaController.cs" Link="Controllers\MediaController.cs" />
     <Compile Include="..\..\src\ArdaNova.API\Controllers\NovaController.cs" Link="Controllers\NovaController.cs" />
     <Compile Include="..\..\src\ArdaNova.API\Middleware\ApiKeyMiddleware.cs" Link="Middleware\ApiKeyMiddleware.cs" />
     <Compile Include="..\..\src\ArdaNova.API\Middleware\ActorAssertionMiddleware.cs" Link="Middleware\ActorAssertionMiddleware.cs" />

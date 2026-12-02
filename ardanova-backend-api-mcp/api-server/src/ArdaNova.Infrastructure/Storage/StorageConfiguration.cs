@@ -82,6 +82,12 @@ public class S3Configuration
     /// Public base URL for the bucket (for CDN or custom domain)
     /// </summary>
     public string? PublicBaseUrl { get; set; }
+
+    /// <summary>
+    /// Browser origins allowed to PUT to presigned upload URLs (S3_CORS_ALLOWED_ORIGINS, comma separated).
+    /// When set, the bucket CORS rule is ensured at startup; empty leaves bucket CORS untouched.
+    /// </summary>
+    public List<string> CorsAllowedOrigins { get; set; } = new();
 }
 
 /// <summary>
