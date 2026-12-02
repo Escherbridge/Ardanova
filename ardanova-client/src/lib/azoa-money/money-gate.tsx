@@ -2,6 +2,7 @@
 import type { ComponentProps } from "react";
 import { MoneyGate, useCustodialAccount } from "azoa-sdk/react";
 import { ardaMoneySlots } from "./slots";
+import { describeUnavailableReason } from "./deferral-copy";
 import { setupStepMessage } from "./setup-step";
 import { VERIFICATION_UNAVAILABLE_SENTENCE } from "./verification-status";
 
@@ -22,6 +23,21 @@ export function ArdaMoneyGate(props: ComponentProps<typeof MoneyGate>) {
   ) {
     const { Alert } = ardaMoneySlots;
     return <Alert tone="info">{VERIFICATION_UNAVAILABLE_SENTENCE}</Alert>;
+  }
+  // Any node reason is shown through the closed table, never raw.
+  if (
+    gate === "unavailable" &&
+    refusal === null &&
+    account !== null &&
+    !account.ready &&
+    account.unavailableReason
+  ) {
+    const { Alert } = ardaMoneySlots;
+    return (
+      <Alert tone="info">
+        {describeUnavailableReason(account.unavailableReason)}
+      </Alert>
+    );
   }
   if (setupNeeded) {
     const { Alert } = ardaMoneySlots;

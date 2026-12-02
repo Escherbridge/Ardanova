@@ -97,13 +97,21 @@ describe.each(pages)("%s for a member", (_name, Page) => {
 
   it("whose rail is unavailable sees the reason, not the setup message", async () => {
     edge.accountStatus.mockResolvedValue(
-      accountFor({
-        unavailableReason: "Payments are not available in your region.",
-      }),
+      accountFor({ unavailableReason: "SELECTION_REQUIRED" }),
     );
-    render(<Page />);
-    await screen.findByText("Payments are not available in your region.");
+    const { container } = render(<Page />);
+    await screen.findByText(/Choose how you want to pay or get paid/);
+    expect(container.textContent).not.toMatch(/SELECTION_REQUIRED/);
     expect(screen.queryByText(SETUP)).toBeNull();
+  });
+
+  it("with an unknown node reason sees generic words, never the raw text", async () => {
+    edge.accountStatus.mockResolvedValue(
+      accountFor({ unavailableReason: "SOME_NEW_CODE" }),
+    );
+    const { container } = render(<Page />);
+    await screen.findByText(/Payments aren't available for your account/);
+    expect(container.textContent).not.toMatch(/SOME_NEW_CODE/);
   });
 
   it("who is ready sees neither message", async () => {

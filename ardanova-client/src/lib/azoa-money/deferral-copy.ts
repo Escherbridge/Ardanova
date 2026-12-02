@@ -17,6 +17,26 @@ export const DEFERRAL_MESSAGE: Record<string, string> = {
     "Secure links are running in a limited mode for now.",
 };
 
+/** Node `unavailableReason` codes (and the operator codes above) -> member sentence. */
+export const UNAVAILABLE_REASON_MESSAGE: Record<string, string> = {
+  ...DEFERRAL_MESSAGE,
+  SELECTION_REQUIRED:
+    "Choose how you want to pay or get paid in Account setup, then continue.",
+  AZOA_ACCOUNT_NOT_READY: "Finish your AZOA account setup to continue.",
+  AZOA_SETTLEMENT_ROUTE_UNAVAILABLE:
+    "Payments aren't available for your account right now. Check back later.",
+};
+
+export const GENERIC_UNAVAILABLE_MESSAGE =
+  "Payments aren't available for your account right now. Check back later.";
+
+/** Member sentence for any non-empty `unavailableReason`; unknown codes and free text never print. */
+export function describeUnavailableReason(reason: string): string {
+  return Object.hasOwn(UNAVAILABLE_REASON_MESSAGE, reason)
+    ? UNAVAILABLE_REASON_MESSAGE[reason]
+    : GENERIC_UNAVAILABLE_MESSAGE;
+}
+
 /** Plain sentence for a deferral; an unknown or missing code gets the generic one, never the raw text. */
 export function describeDeferral(
   entry: Pick<ProviderDeferralEntry, "reasonCode">,
