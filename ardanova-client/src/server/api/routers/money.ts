@@ -50,7 +50,47 @@ const keyInput = z
   .object({ requestKey: contract.requestKeySchema, ...subjectSchema.shape })
   .strict();
 
+/** Maps a link/confirm refusal onto the closed set; anything unknown or 5xx is "unconfirmed". */
+function linkRefusalOf(
+  status: number,
+  code: string | undefined,
+): contract.LinkRefusal {
+  if (status === 429) return "rate_limited";
+  if (status === 401) return "unauthenticated";
+  return (
+    contract.LINK_REFUSALS.find((reason) => reason === code) ?? "unconfirmed"
+  );
+}
+
 export const moneyRouter = createTRPCRouter({
+  /** Status read with provenance (source, checkedAt, test flag) for the verification page. */
+  verificationRead: subjectProcedure.query(() =>
+    read(
+      apiClient.azoaCustodialAccount.getStatus(),
+      contract.verificationReadSchema,
+    ),
+  ),
+  /** Finishes an existing-account link. Input is the code alone: the session is the subject, so no member id is sent. */
+  confirmAzoaLink: protectedProcedure
+    .input(z.object({ code: contract.linkCodeSchema }).strict())
+    .mutation(async ({ input }): Promise<contract.LinkConfirmOutcome> => {
+      const response = await apiClient.azoaCustodialAccount.confirmLink(
+        input.code,
+      );
+      if (response.data) {
+        return {
+          outcome: "linked",
+          alreadyLinked: response.data.alreadyLinked === true,
+        };
+      }
+      return {
+        outcome: "refused",
+        reason:
+          response.status >= 200 && response.status < 300
+            ? "unconfirmed"
+            : linkRefusalOf(response.status, response.code),
+      };
+    }),
   accountCapabilities: subjectProcedure.query(() =>
     read(
       apiClient.azoaCustodialAccount.getCapabilities(),

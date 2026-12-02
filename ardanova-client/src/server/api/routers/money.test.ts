@@ -225,3 +225,57 @@ describe("subject binding and money void forwarding", () => {
     expect(requests[0]?.url).toMatch(/withdraw\/requests\/cash-key\/void$/u);
   });
 });
+
+describe("connecting an existing AZOA account", () => {
+  it("sends the code alone, signed as the session member, and reports a replay as linked", async () => {
+    const requests = fakeDotNetApi(() =>
+      dotNetAnswer(200, { linked: true, alreadyLinked: true, status: null }),
+    );
+    const answer = await browser.money.confirmAzoaLink.mutate({
+      code: "one-time-code",
+    });
+    expect(answer).toEqual({ outcome: "linked", alreadyLinked: true });
+    expect(requests).toEqual([
+      expect.objectContaining({
+        method: "POST",
+        body: { code: "one-time-code" },
+        signedActor: "member-ada",
+      }),
+    ]);
+    expect(requests[0]?.url).toMatch(
+      /\/api\/azoa\/custodial-account\/link\/confirm$/u,
+    );
+  });
+  it.each([
+    [
+      409,
+      { code: "account_already_linked", message: "x" },
+      "account_already_linked",
+    ],
+    [409, { code: "link_expired", message: "x" }, "link_expired"],
+    [400, { code: "link_code_invalid", message: "x" }, "link_code_invalid"],
+    [503, { code: "unconfirmed", message: "x" }, "unconfirmed"],
+    [429, { message: "slow down" }, "rate_limited"],
+    [409, { code: "something_new", message: "x" }, "unconfirmed"],
+    [500, { message: "boom" }, "unconfirmed"],
+  ])(
+    "answer %# reaches the browser as a closed reason, never a raw code",
+    async (status, body, reason) => {
+      fakeDotNetApi(() => dotNetAnswer(status, body));
+      const answer = await browser.money.confirmAzoaLink.mutate({
+        code: "one-time-code",
+      });
+      expect(answer).toEqual({ outcome: "refused", reason });
+    },
+  );
+  it("refuses a member id in the input", async () => {
+    fakeDotNetApi(() => dotNetAnswer(200, { linked: true }));
+    const refusal = await refusalOf(
+      browser.money.confirmAzoaLink.mutate({
+        code: "c",
+        expectedSubject: "member-ada",
+      } as never),
+    );
+    expect(refusal.data?.code).toBe("BAD_REQUEST");
+  });
+});

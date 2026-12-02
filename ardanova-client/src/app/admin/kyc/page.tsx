@@ -134,7 +134,7 @@ export default async function KycOperationsPage({
     <div className="mx-auto w-full max-w-5xl space-y-6 px-4 py-6 sm:px-6 sm:py-8">
       <header className="border-foreground border-b-2 pb-6">
         <Badge variant="outline" className="font-mono uppercase">
-          Authority moved to Azoa
+          Historical
         </Badge>
         <h1 className="mt-4 font-mono text-4xl font-black tracking-[-0.055em] uppercase sm:text-5xl">
           Identity operations

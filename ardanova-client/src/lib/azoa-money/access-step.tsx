@@ -90,7 +90,9 @@ export function describeStepError(
   return { message: NOT_STARTED_TEXT, needsSetup: false };
 }
 
-function safeAccessHref(value: string | null | undefined): string | null {
+export function safeAccessHref(
+  value: string | null | undefined,
+): string | null {
   if (typeof value !== "string") return null;
   const trimmed = value.trim();
   if (!trimmed) return null;
