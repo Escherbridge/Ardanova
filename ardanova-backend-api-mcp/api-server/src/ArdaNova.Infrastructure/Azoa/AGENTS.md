@@ -385,12 +385,17 @@ carries `source` and `attestedInTestPosture` (node `docs/TENANT-CUSTODIAL-ONBOAR
   The KYB reader additionally requires `source` and `verified`; a body without them is a failure.
 - **KYB route.** `/api/tenant/business-verification` is allowed to the custody credential by `AzoaNodeRoutePolicy.IsBusinessVerificationPath`
   (read-only, exact path). It is read only when the economy is not practice (below), so the live simulated deployment makes no extra call.
-- **Posture** (`EconomyStateVerificationPosture`): practice only when no value rail is on, or the node was READ and says its chain is
-  simulated (or says nothing and is not proven live). Unreadable, a live or test-network chain and an unrecognised `blockchainMode` are NOT
-  practice. A testnet counts as not practice on purpose: test verifications are for simulated economies only.
+- **Posture** (`EconomyStateVerificationPosture`): practice only when the node was READ, states `blockchainMode` as exactly `simulated`, is not
+  proven live, and `Azoa:Mode` is not Live. A missing or unrecognised mode, an unreadable node, a test or live chain are NOT practice. `Disabled` is
+  NOT practice either: it only says no rail is switched on, it does not prove cash-out, payout or on-ramp switches are off, and with custody off no
+  member status can be read, so the attested rule is never reached there. ArdaNova holds no Stripe credentials; the fiat rails are the node's, and
+  its posture is that `blockchainMode`. `Algorand:Provider=Azoa` is delegation, not a claim, so it is not read. A node that omits `blockchainMode`
+  therefore makes attested verdicts unusable (fail closed).
 - **The rule** (`AzoaValueEligibilityService.RequireReadyAsync`): when the member's verdict `source` is `operator-attested`, or the tenant's
   KYB `source` is, and the economy is not practice, refuse with code `TEST_VERIFICATION` (`test_verification` on money routes). It runs
-  before the readiness check so a member whose attestation the node already dropped hears why instead of "finish setup". The node stays the
+  before the readiness check so a member whose attestation the node already dropped hears why instead of "finish setup". Outside practice a
+  ready status without vendor provenance (an absent block) is "could not confirm" (409), and the tenant business must be verified, APPROVED and
+  unexpired (else `KYB_REQUIRED`) before its source is looked at. `KycGateService.RequireProAsync` applies the same source and posture rule. The node stays the
   primary enforcer (an attested verdict is dropped in a real-value posture); this is the re-check.
 - **Display cache.** `User.azoaStatusCheckedAt` is written at most once a minute per member (not on every gate read). The member status read
   reports `verificationSource`, `verifiedAt`, `checkedAt`, `isTestVerification`, `stale`; `stale` is true only for the last-known fallback

@@ -25,17 +25,21 @@ public sealed class EconomyStateVerificationPosture(
     }
 
     /// <summary>
-    /// Practice only when no value rail is on, or the node was read and says its chain is simulated (or says nothing and is
-    /// not proven live). Unreadable, a live or test-network chain, and an unrecognised blockchainMode are all NOT practice.
+    /// Practice only when ALL hold: the node was read, it states <c>blockchainMode</c> as exactly "simulated", it is not proven live, and
+    /// ArdaNova's own settings do not claim real value (<c>Azoa:Mode</c> is not Live). A missing or unrecognised mode, an unreadable node,
+    /// a test network, a live chain and a Disabled economy are NOT practice. Disabled is false on purpose: it only says no rail is
+    /// switched on, it does not prove cash-out, payout or on-ramp switches are off, and with custody off no member status can be read
+    /// anyway, so the attested rule is never reached there. ArdaNova holds no Stripe credentials, so the fiat rails are the node's own
+    /// (its posture is the <c>blockchainMode</c> read above); <c>Algorand:Provider=Azoa</c> is delegation, not a claim, so it is not read.
     /// </summary>
     public static bool IsPractice(EconomyStateReport state)
     {
         ArgumentNullException.ThrowIfNull(state);
-        if (state.State == EconomyState.Disabled)
-            return true;
         var observed = state.Observed;
-        return observed.Readable
+        return state.State != EconomyState.Disabled
+            && observed.Readable
+            && observed.BlockchainMode == NodeChainObservation.SimulatedBlockchainMode
             && !observed.ChainProvenLive
-            && observed.BlockchainMode is null or NodeChainObservation.SimulatedBlockchainMode;
+            && !state.Configured.NodeValueMovesAreReal;
     }
 }

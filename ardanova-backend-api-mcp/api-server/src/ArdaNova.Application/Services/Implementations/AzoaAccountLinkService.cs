@@ -1,5 +1,6 @@
 namespace ArdaNova.Application.Services.Implementations;
 
+using System.Data.Common;
 using ArdaNova.Application.Common.Interfaces;
 using ArdaNova.Application.Common.Results;
 using ArdaNova.Application.DTOs;
@@ -51,7 +52,7 @@ public sealed class AzoaAccountLinkService(
             return Refuse(ResultType.Conflict, AccountLinkCodes.Unconfirmed);
 
         if (IsLinked(known))
-            return await BindAsync(user, known, rebindFrom: null, alreadyLinked: true, ct);
+            return await BindAsync(user, known, alreadyLinked: true, ct);
 
         // A member tied to some other account is refused BEFORE the node links, so the node never links what ArdaNova cannot bind.
         if (!string.IsNullOrWhiteSpace(user.azoaAvatarId)
@@ -65,7 +66,7 @@ public sealed class AzoaAccountLinkService(
         var after = await custody.GetStatusAsync(binding, ct);
         if (after.IsFailure || after.Value is null || !IsThisMember(after.Value, binding, user.id) || !IsLinked(after.Value))
             return Refuse(ResultType.Conflict, AccountLinkCodes.Unconfirmed);
-        return await BindAsync(user, after.Value, rebindFrom: known.AvatarId, alreadyLinked: false, ct);
+        return await BindAsync(user, after.Value, alreadyLinked: false, ct);
     }
 
     // Linked = the node says the member owns the account and shows an id for it (the person's own, with kyc:read granted).
@@ -78,7 +79,7 @@ public sealed class AzoaAccountLinkService(
                     && string.Equals(status.ArdaNovaUserId, userId, StringComparison.Ordinal)));
 
     private async Task<Result<AccountLinkOutcome>> BindAsync(
-        User user, AzoaCustodialAccountStatus linked, string? rebindFrom, bool alreadyLinked, CancellationToken ct)
+        User user, AzoaCustodialAccountStatus linked, bool alreadyLinked, CancellationToken ct)
     {
         var avatar = linked.AvatarId!;
         var bound = user.azoaAvatarId;
@@ -86,9 +87,8 @@ public sealed class AzoaAccountLinkService(
             user.azoaAvatarId = avatar;
         else if (!string.Equals(bound, avatar, StringComparison.Ordinal))
         {
-            // The only legitimate change: the binding still names the provisioned child the link just retired.
-            if (rebindFrom is null || !string.Equals(bound, rebindFrom, StringComparison.Ordinal))
-                return Refuse(ResultType.Conflict, AccountLinkCodes.BindingMismatch);
+            // The node says THIS member's subject is linked to `avatar`, and ArdaNova only ever binds ids the node returned for that
+            // subject, so any other bound id is the retired child (also on a retry after a half-finished link). Binding is idempotent.
             user.azoaAvatarId = avatar;
             user.azoaWalletId = null;
             user.azoaWalletAddress = null;
@@ -102,10 +102,15 @@ public sealed class AzoaAccountLinkService(
             {
                 await unitOfWork.SaveChangesAsync(ct);
             }
-            catch (DbUpdateException)
+            catch (DbUpdateException failure) when (failure.InnerException is DbException { SqlState: "23505" })
             {
                 // The unique index on azoaAvatarId: another member already holds this account.
                 return Refuse(ResultType.Conflict, AccountLinkCodes.AccountAlreadyLinked);
+            }
+            catch (DbUpdateException)
+            {
+                // Any other save failure: the node is linked, ArdaNova is not bound yet; the same code again finishes it.
+                return Refuse(ResultType.Conflict, AccountLinkCodes.Unconfirmed);
             }
         }
 
@@ -127,6 +132,7 @@ public sealed class AzoaAccountLinkService(
             "SUBJECT_ALREADY_LINKED" => AccountLinkCodes.SubjectAlreadyLinked,
             "ACCOUNT_ALREADY_LINKED" => AccountLinkCodes.AccountAlreadyLinked,
             "ACCOUNT_NOT_LINKABLE" => AccountLinkCodes.AccountNotLinkable,
+            "HANDOFF_EXPIRED" or "HANDOFF_TOO_OLD" or "HANDOFF_NOT_PENDING" or "REAUTH_REQUIRED" or "LINK_CONFLICT" => AccountLinkCodes.Expired,
             _ => null,
         };
         if (known is not null)

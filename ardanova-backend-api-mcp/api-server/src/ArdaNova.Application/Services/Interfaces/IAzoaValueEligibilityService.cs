@@ -24,6 +24,10 @@ public static class ValueEligibilityMessages
     public const string TestBusinessVerification =
         "This app's business verification is for testing only, so it cannot be used with real money yet.";
 
+    /// <summary>The business behind this app has no current approved verification, so nothing was moved.</summary>
+    public const string BusinessNotVerified =
+        "This app's business verification is not complete, so nothing was moved.";
+
     /// <summary>The account was read successfully and this person still has setup steps left.</summary>
     /// <remarks>
     /// This is also the text a per-person uniqueness denial must carry. D23 requires such a

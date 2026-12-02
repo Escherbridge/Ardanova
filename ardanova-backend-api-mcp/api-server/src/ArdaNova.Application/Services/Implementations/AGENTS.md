@@ -1122,7 +1122,12 @@ subject its handoff was minted for, so a code posted by anyone else is refused (
 - Order: read the node status for this member first. Already `claimed` with an id: this is a replay, bind if still unbound and answer success
   without calling the node. Otherwise a bound avatar that is not the node's current child is refused (`link_binding_mismatch`) BEFORE the node
   links, so the node never links what ArdaNova cannot bind. Then confirm, re-read, bind.
-- Binding: unbound gets the person's id; a binding that still names the retired child is replaced (and the child's wallet fields are cleared);
-  anything else is the existing mismatch refusal (admin rebind). The unique index on `azoaAvatarId` is the second line (`account_already_linked`).
-- If the node linked but the re-read or the save failed, the answer is `unconfirmed`; sending the same code again finishes it (replay path).
-- The code is never logged, stored or put in an error. The node client logs only method, path, status and the node's code and message.
+- Binding: once the node says this member's subject is linked to an id, that id is bound: unbound gets it, and a different bound id is the
+  retired child (ArdaNova only ever binds ids the node returned for that subject) and is replaced, child wallet fields cleared. Idempotent. A
+  bound id that is not the node's current child is refused (`link_binding_mismatch`) only BEFORE the node links. The unique index on
+  `azoaAvatarId` (SQLSTATE 23505) is the second line (`account_already_linked`); any other save failure is `unconfirmed`.
+- If the node linked but the re-read or the save failed, the answer is `unconfirmed`; sending any well-formed code again finishes it from the
+  node's own state (the replay path never calls the node), so the member is never locked out behind the status-read binding check.
+- Node codes HANDOFF_EXPIRED, HANDOFF_TOO_OLD, HANDOFF_NOT_PENDING, REAUTH_REQUIRED and LINK_CONFLICT all map to `link_expired`.
+- The code is never logged, stored or put in an error. The node client logs method, path, status and the node's machine code; for the
+  confirm call the node's message is withheld because it may echo the code.

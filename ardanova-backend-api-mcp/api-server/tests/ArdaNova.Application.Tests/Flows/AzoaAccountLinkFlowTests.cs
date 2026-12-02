@@ -2,6 +2,7 @@ namespace ArdaNova.Application.Tests.Flows;
 
 using System.Net;
 using System.Text.Json;
+using ArdaNova.Application.Common.Interfaces;
 using ArdaNova.Application.Common.Results;
 using ArdaNova.Application.Services.Implementations;
 using ArdaNova.Application.Services.Interfaces;
@@ -244,6 +245,64 @@ public sealed class AzoaAccountLinkFlowTests : IAsyncLifetime
     }
 
     [PostgresFact]
+    public async Task RetryAfterAFailedReRead_CompletesTheLink_AndTheMemberIsNeverLockedOut()
+    {
+        var rig = Rig();
+        rig.Node.Add(MemberA);
+        await SetAvatar(MemberA, rig.Node[MemberA].ChildId); // bound to the provisioned child
+        var person = Guid.NewGuid().ToString();
+        var code = rig.Node.PersonApproves(MemberA, person);
+        rig.Node.FailStatusWhenLinked = true;
+
+        var first = await rig.Link.ConfirmAsync(MemberA, code);
+        rig.Node.FailStatusWhenLinked = false;
+        var retry = await rig.Link.ConfirmAsync(MemberA, code);
+
+        first.Code.Should().Be(AccountLinkCodes.Unconfirmed);
+        (await ReadUser(MemberA)).azoaAvatarId.Should().Be(person);
+        retry.IsSuccess.Should().BeTrue(retry.Error);
+        retry.Value!.AlreadyLinked.Should().BeTrue();
+        rig.Node.Confirms.Should().HaveCount(1, "the retry finishes from the node's state and never confirms twice");
+    }
+
+    [PostgresFact]
+    public async Task RetryAfterAFailedSave_CompletesTheLink()
+    {
+        var rig = Rig(failFirstSave: true);
+        rig.Node.Add(MemberA);
+        await SetAvatar(MemberA, rig.Node[MemberA].ChildId);
+        var person = Guid.NewGuid().ToString();
+        var code = rig.Node.PersonApproves(MemberA, person);
+
+        var first = await rig.Link.ConfirmAsync(MemberA, code);
+        var retry = await rig.Link.ConfirmAsync(MemberA, code);
+
+        first.Code.Should().Be(AccountLinkCodes.Unconfirmed);
+        retry.IsSuccess.Should().BeTrue(retry.Error);
+        (await ReadUser(MemberA)).azoaAvatarId.Should().Be(person);
+        rig.Node.Confirms.Should().HaveCount(1);
+    }
+
+    [PostgresTheory]
+    [InlineData("HANDOFF_EXPIRED")]
+    [InlineData("HANDOFF_TOO_OLD")]
+    [InlineData("HANDOFF_NOT_PENDING")]
+    [InlineData("REAUTH_REQUIRED")]
+    [InlineData("LINK_CONFLICT")]
+    public async Task TheNodesExpiredOrChangedRefusals_AllSayStartAgain(string nodeCode)
+    {
+        var rig = Rig();
+        await rig.Handoff.BeginAsync(MemberA, null);
+        rig.Node.ForceConfirm = true;
+        rig.Node.ForcedConfirmCode = nodeCode;
+
+        var result = await rig.Link.ConfirmAsync(MemberA, rig.Node.PersonApproves(MemberA, Guid.NewGuid().ToString()));
+
+        result.Code.Should().Be(AccountLinkCodes.Expired);
+        result.Error.Should().Be(AccountLinkCodes.SentenceFor(AccountLinkCodes.Expired));
+    }
+
+    [PostgresFact]
     public async Task UnverifiedEmail_IsRefusedBeforeAnyNodeCall()
     {
         var rig = Rig();
@@ -295,6 +354,7 @@ public sealed class AzoaAccountLinkFlowTests : IAsyncLifetime
 
         rig.Logs.Messages.Should().NotBeEmpty("the refusal is logged at the node edge");
         rig.Logs.Messages.Should().NotContain(message => message.Contains(code, StringComparison.Ordinal));
+        rig.Logs.Messages.Should().Contain(message => message.Contains("LINK_CODE_INVALID"), "the refusal code itself is still logged");
     }
 
     // ---------------------------------------------------------------------------------------------------------
@@ -323,7 +383,7 @@ public sealed class AzoaAccountLinkFlowTests : IAsyncLifetime
         await db.Users.Where(u => u.id == id).ExecuteUpdateAsync(set => set.SetProperty(u => u.name, name));
     }
 
-    private Rigging Rig(string? enabled = "true")
+    private Rigging Rig(string? enabled = "true", bool failFirstSave = false)
     {
         var node = new FakeAzoaTenantNode();
         var logs = new CapturingLogs();
@@ -338,11 +398,31 @@ public sealed class AzoaAccountLinkFlowTests : IAsyncLifetime
         }).Build();
         var context = new ArdaNovaDbContext(_options!);
         var users = new Repository<User>(context);
-        var unitOfWork = new UnitOfWork(context);
+        IUnitOfWork unitOfWork = failFirstSave ? new FailsOnce(new UnitOfWork(context)) : new UnitOfWork(context);
         var accounts = new AzoaCustodialAccountService(users, unitOfWork, gateway, configuration);
         return new(node, logs,
             new AzoaAccountHandoffService(users, gateway, configuration),
             new AzoaAccountLinkService(users, unitOfWork, gateway, accounts, configuration));
+    }
+
+    /// <summary>A save that fails once with a non-unique database error, then behaves.</summary>
+    private sealed class FailsOnce(IUnitOfWork inner) : IUnitOfWork
+    {
+        private bool _failed;
+
+        public Task<int> SaveChangesAsync(CancellationToken cancellationToken = default)
+        {
+            if (_failed) return inner.SaveChangesAsync(cancellationToken);
+            _failed = true;
+            throw new DbUpdateException("transient save failure");
+        }
+
+        public Task BeginTransactionAsync(CancellationToken cancellationToken = default) => inner.BeginTransactionAsync(cancellationToken);
+        public Task CommitTransactionAsync(CancellationToken cancellationToken = default) => inner.CommitTransactionAsync(cancellationToken);
+        public Task RollbackTransactionAsync(CancellationToken cancellationToken = default) => inner.RollbackTransactionAsync(cancellationToken);
+        public void Dispose() => inner.Dispose();
+        public void ClearTrackedChanges() => inner.ClearTrackedChanges();
+        public void MarkPersisted(object entity, params string[] writtenProperties) => inner.MarkPersisted(entity, writtenProperties);
     }
 
     private sealed record Rigging(FakeAzoaTenantNode Node, CapturingLogs Logs, AzoaAccountHandoffService Handoff, AzoaAccountLinkService Link);

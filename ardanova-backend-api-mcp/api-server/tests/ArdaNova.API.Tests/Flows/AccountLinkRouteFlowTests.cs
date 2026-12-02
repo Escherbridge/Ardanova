@@ -190,21 +190,31 @@ public sealed class AccountLinkRouteFlowTests : IAsyncLifetime
     [PostgresFact]
     public async Task TheRouteIsRateLimitedPerMember_LikeTheOtherHandoffRoutes()
     {
-        for (var i = 0; i < ActorRateLimiting.AccountHandoffPermitsPerMinute; i++)
+        for (var i = 0; i < ActorRateLimiting.AccountLinkConfirmPermitsPerMinute; i++)
             (await Post("member-b", "{}")).StatusCode.Should().Be(HttpStatusCode.BadRequest);
 
         (await Post("member-b", "{}")).StatusCode.Should().Be(HttpStatusCode.TooManyRequests);
         (await Post("member-a", "{}")).StatusCode.Should().Be(HttpStatusCode.BadRequest, "another member's budget is untouched");
     }
 
-    private async Task<HttpResponseMessage> Post(string? actor, string json)
+    [PostgresFact]
+    public async Task ResendsHaveTheirOwnBudget_SoTheyCannotStarveTheConfirm()
+    {
+        var resend = "/api/azoa/custodial-account/handoff/" + Guid.NewGuid() + "/resend";
+        for (var i = 0; i < ActorRateLimiting.AccountHandoffPermitsPerMinute + 2; i++)
+            await Post("member-a", "{}", resend);
+
+        (await Post("member-a", "{}")).StatusCode.Should().Be(HttpStatusCode.BadRequest, "the confirm bucket is untouched by resends");
+    }
+
+    private async Task<HttpResponseMessage> Post(string? actor, string json, string? route = null)
     {
         var bytes = Encoding.UTF8.GetBytes(json);
-        var request = new HttpRequestMessage(HttpMethod.Post, Route) { Content = new ByteArrayContent(bytes) };
+        var request = new HttpRequestMessage(HttpMethod.Post, route ?? Route) { Content = new ByteArrayContent(bytes) };
         request.Content.Headers.ContentType = new("application/json");
         request.Headers.Add("X-Api-Key", _serviceKey);
         if (actor is not null)
-            request.Headers.Add(ActorAssertionMiddleware.HeaderName, Sign(actor, bytes));
+            request.Headers.Add(ActorAssertionMiddleware.HeaderName, Sign(actor, bytes, route ?? Route));
         return await _client.SendAsync(request);
     }
 
@@ -223,13 +233,13 @@ public sealed class AccountLinkRouteFlowTests : IAsyncLifetime
         createdAt = DateTime.UtcNow, updatedAt = DateTime.UtcNow,
     };
 
-    private string Sign(string subject, byte[] body)
+    private string Sign(string subject, byte[] body, string target)
     {
         var now = DateTimeOffset.UtcNow.ToUnixTimeSeconds();
         var payload = JsonSerializer.SerializeToUtf8Bytes(new
         {
             version = 2, issuer = "ardanova-next-bff", audience = "ardanova-api", subject, role = "INDIVIDUAL",
-            method = "POST", requestTarget = Route, contentType = "application/json",
+            method = "POST", requestTarget = target, contentType = "application/json",
             bodySha256 = Convert.ToHexString(SHA256.HashData(body)).ToLowerInvariant(),
             idempotencyKey = (string?)null, jti = Guid.NewGuid().ToString("D"), issuedAt = now, expiresAt = now + 60,
         });

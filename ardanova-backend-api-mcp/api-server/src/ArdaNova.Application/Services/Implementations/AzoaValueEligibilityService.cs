@@ -103,6 +103,11 @@ public sealed class AzoaValueEligibilityService : IAzoaValueEligibilityService
                 ValueEligibilityMessages.SetupIncomplete(action));
         }
 
+        // Outside practice only a vendor verdict passes: a ready status that carries no provenance cannot be told from a test one.
+        // (In a practice economy an older node's missing block stays acceptable; a not-ready one was refused above.)
+        if (!await practice.Value && status.VerificationSource != AzoaCustodialAccountService.WireSource(AzoaVerificationSource.Vendor))
+            return Unconfirmable(userId, action, "the verification provenance was missing", null);
+
         // The tenant's own business verdict gets the same rule; in a practice economy nothing is read, so nothing changes there.
         if (!await practice.Value)
         {
@@ -122,6 +127,15 @@ public sealed class AzoaValueEligibilityService : IAzoaValueEligibilityService
 
             if (business.IsFailure || business.Value is null)
                 return Unconfirmable(userId, action, business.Error ?? "no business verification was returned", null);
+
+            // The business must itself be verified, approved and unexpired before its provenance is even looked at.
+            if (!business.Value.Verified
+                || !string.Equals(business.Value.Status, "APPROVED", StringComparison.Ordinal)
+                || business.Value.ExpiresAt is { } lapses && lapses <= DateTimeOffset.UtcNow)
+            {
+                return Result<AzoaCustodialAccountStatusDto>.Forbidden(ValueEligibilityMessages.BusinessNotVerified)
+                    .WithCode(UpstreamFailureCodes.KybRequired);
+            }
 
             if (business.Value.Source == AzoaVerificationSource.OperatorAttested)
             {

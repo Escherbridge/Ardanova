@@ -35,6 +35,9 @@ public static class AccountLinkCodes
     /// <summary>The node refused with a code this table does not know.</summary>
     public const string Refused = "link_refused";
 
+    /// <summary>The handoff expired, was spent, was too old, needs a fresh sign-in, or the account changed under the link (LINK_CONFLICT).</summary>
+    public const string Expired = "link_expired";
+
     public const string Busy = "link_busy";
     public const string Unavailable = "link_unavailable";
 
@@ -54,6 +57,7 @@ public static class AccountLinkCodes
         AccountAlreadyLinked => "That AZOA account is already connected to another ArdaNova member.",
         AccountNotLinkable => "That AZOA account cannot be connected here.",
         BindingMismatch => "Your ArdaNova account is already tied to a different AZOA account. Contact support to change it.",
+        Expired => "This link took too long or the account changed. Start again from the beginning.",
         Busy => "AZOA is busy. Try again in a moment.",
         Unavailable => "Connecting an AZOA account is not available right now.",
         SetupRequired => "Verify your email address first, then continue here.",

@@ -106,7 +106,7 @@ public sealed class AzoaCustodialAccountController : ControllerBase
 
     /// <summary>Finishes connecting an existing AZOA account. The subject is ALWAYS the signed-in member; the body carries only the one-time code.</summary>
     [HttpPost("link/confirm")]
-    [EnableRateLimiting(ActorRateLimiting.AccountHandoffPolicy)]
+    [EnableRateLimiting(ActorRateLimiting.AccountLinkConfirmPolicy)]
     public async Task<IActionResult> ConfirmLink([FromBody] ConfirmAccountLinkRequest? request, CancellationToken ct)
     {
         if (_link is null)

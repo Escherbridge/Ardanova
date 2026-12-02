@@ -36,6 +36,9 @@ public sealed class FakeAzoaTenantNode : HttpMessageHandler
     public List<Call> Calls { get; } = [];
     public string? BusinessJson { get; set; }
     public bool Down { get; set; }
+
+    /// <summary>Status reads fail while the subject is linked (the window between the node linking and ArdaNova binding).</summary>
+    public bool FailStatusWhenLinked { get; set; }
     public bool BusinessDown { get; set; }
     public bool ForceConfirm { get; set; }
     public string? ForcedConfirmCode { get; set; }
@@ -57,7 +60,7 @@ public sealed class FakeAzoaTenantNode : HttpMessageHandler
     }
 
     /// <summary>A vendor-approved identity: ready for value.</summary>
-    public Account Approve(string subject, string verificationJson)
+    public Account Approve(string subject, string? verificationJson)
     {
         var account = _accounts[subject];
         account.KycStatus = "Approved";
@@ -94,7 +97,7 @@ public sealed class FakeAzoaTenantNode : HttpMessageHandler
         if (!_accounts.TryGetValue(subject, out var account))
             return Error(HttpStatusCode.NotFound, null, "TENANT_NOT_FOUND: No child user for that external user id.");
         if (request.Method == HttpMethod.Get && tail.Length == 0)
-            return Ok(Status(account));
+            return FailStatusWhenLinked && account.PersonId is not null ? Plain(HttpStatusCode.InternalServerError) : Ok(Status(account));
         if (request.Method == HttpMethod.Post && tail is ["handoff"])
             return Ok(Handoff(account, Guid.NewGuid().ToString()));
         if (request.Method == HttpMethod.Get && tail is ["handoff", var requestId])
@@ -111,7 +114,7 @@ public sealed class FakeAzoaTenantNode : HttpMessageHandler
         var code = JsonDocument.Parse(body ?? "{}").RootElement.TryGetProperty("code", out var element) ? element.GetString() : null;
         // The code is bound to the subject the handoff was minted for; any other subject, a spent code or a wrong code is the same refusal.
         if (code is null || _spentCodes.Contains(code) || !_pendingLinks.TryGetValue(code, out var pending) || pending.Subject != account.Subject)
-            return Error(HttpStatusCode.Conflict, "LINK_CODE_INVALID", "That link code is not valid.");
+            return Error(HttpStatusCode.Conflict, "LINK_CODE_INVALID", $"That link code is not valid: {code}.");
         if (account.PersonId is not null)
             return Error(HttpStatusCode.Conflict, "SUBJECT_ALREADY_LINKED", "This subject is already linked.");
         if (_accounts.Values.Any(other => other.PersonId == pending.PersonId))

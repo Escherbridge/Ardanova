@@ -193,6 +193,60 @@ public sealed class AzoaVerificationGateFlowTests : IAsyncLifetime
     }
 
     [PostgresTheory]
+    [InlineData("""{"status":"APPROVED","verified":false,"source":"vendor"}""")]
+    [InlineData("""{"status":"PENDING","verified":true,"source":"vendor"}""")]
+    [InlineData("""{"status":"APPROVED","verified":true,"source":"vendor","expiresAt":"2020-01-01T00:00:00+00:00"}""")]
+    public async Task ABusinessThatIsNotVerifiedApprovedAndCurrent_IsRefusedAsKybRequired_BeforeProvenanceIsConsidered(string business)
+    {
+        var rig = await Rig(practice: false, "member");
+        rig.Node.Approve("member", FakeAzoaTenantNode.Verdict());
+        rig.Node.BusinessJson = business;
+
+        var result = await rig.Eligibility.RequireReadyAsync("member", "add funds");
+
+        result.Type.Should().Be(ResultType.Forbidden);
+        result.Code.Should().Be(UpstreamFailureCodes.KybRequired);
+        result.Error.Should().Be(ValueEligibilityMessages.BusinessNotVerified);
+    }
+
+    [PostgresFact]
+    public async Task AReadyStatusWithNoVerificationBlock_IsNotConfirmable_OutsidePractice_ButStandsInPractice()
+    {
+        var real = await Rig(practice: false, "member");
+        real.Node.Approve("member", null);
+        real.Node.BusinessJson = """{"status":"APPROVED","verified":true,"source":"vendor"}""";
+        var practice = await Rig(practice: true, "member-practice");
+        practice.Node.Approve("member-practice", null);
+
+        var refused = await real.Eligibility.RequireReadyAsync("member", "add funds");
+        var allowed = await practice.Eligibility.RequireReadyAsync("member-practice", "add funds");
+
+        refused.Type.Should().Be(ResultType.Conflict);
+        refused.Error.Should().Be(ValueEligibilityMessages.ServiceUnavailable);
+        allowed.IsSuccess.Should().BeTrue(allowed.Error);
+    }
+
+    [PostgresTheory]
+    [InlineData("operator-attested", false, true, "TEST_VERIFICATION")]
+    [InlineData("operator-attested", true, false, null)]
+    [InlineData("vendor", false, false, null)]
+    [InlineData(null, false, true, "CONFLICT")]
+    public async Task TheMembershipCredentialGate_AppliesTheSameProvenanceRuleAsTheValueGate(
+        string? source, bool practice, bool refused, string? expected)
+    {
+        var rig = await Rig(practice, "member");
+        rig.Node.Approve("member", source is null ? null : FakeAzoaTenantNode.Verdict(source: source, attestedInTestPosture: source != "vendor"));
+        await using var context = new ArdaNovaDbContext(_options!);
+        var gate = new KycGateService(new Repository<User>(context), rig.Accounts, new FixedVerificationPosture(practice));
+
+        var result = await gate.RequireProAsync("member");
+
+        result.IsSuccess.Should().Be(!refused);
+        if (expected == "TEST_VERIFICATION") result.Code.Should().Be(UpstreamFailureCodes.TestVerification);
+        if (expected == "CONFLICT") result.Type.Should().Be(ResultType.Conflict);
+    }
+
+    [PostgresTheory]
     [InlineData("""{"status":"APPROVED","verified":true,"source":"somewhere-else"}""")]
     [InlineData("""{"status":"APPROVED","verified":true}""")]
     [InlineData("""{"status":"APPROVED","source":"vendor"}""")]

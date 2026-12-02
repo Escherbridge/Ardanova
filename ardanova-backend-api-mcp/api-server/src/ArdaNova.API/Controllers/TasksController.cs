@@ -334,7 +334,7 @@ public class TasksController : ControllerBase
     private IActionResult ValueActionRefused<T>(Result<T> readiness, string? fallback = null)
         => StatusCode(
             ValueEligibilityFailure.StatusCode(readiness),
-            new { error = readiness.Error ?? fallback });
+            new { error = readiness.Error ?? fallback, code = readiness.Code });
 
     private async Task<bool> IsAssignedGuildAsync(
         string projectId,
