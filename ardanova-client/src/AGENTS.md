@@ -98,3 +98,7 @@ no longer supply its own value on routes outside those prefixes.
 ## Comments and documentation
 
 Keep source comments terse and local. Put cross-cutting rationale in this file or the nearest directory-level `AGENTS.md`, then link to it from code only when necessary.
+
+## Geospatial plane
+
+Work mode (Remote / On-site / Hybrid) and a place ride on projects, tasks, opportunities, guilds and events; the rules, member coarsening and the geocoder policy live in `ardanova-backend-api-mcp/api-server/src/ArdaNova.Application/Geo/AGENTS.md`. Client side: `lib/geo/` holds the shapes, the address-bar filter (`geo-filter.ts`: `lat`, `lng`, `place`, `radius`, `mode`, `remote`, `view`) and map pins; `components/geo/` holds `PlacePicker` (searches on submit only, the provider forbids autocomplete), `WorkModeFields` (drop-in for create/edit forms), `GeoFilterBar` + `useGeoFilter` (near me / near a place, radius, work mode, List/Map), `DiscoveryMap`/`PlaceSummary` (MapLibre GL, loaded dynamically, fixed-height box so nothing shifts) and `HomeAreaCard`. "Near me" rounds the device position to about 1 km before it is used; it is never sent anywhere except as the search centre. Tiles default to OpenFreeMap (`NEXT_PUBLIC_MAP_STYLE_URL` overrides); attribution is carried by the style and always shown.

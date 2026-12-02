@@ -4,6 +4,7 @@ using ArdaNova.Application.Common.Interfaces;
 using ArdaNova.Application.Common.Results;
 using ArdaNova.Application.DTOs;
 using ArdaNova.Application.Feed;
+using ArdaNova.Application.Geo;
 using ArdaNova.Application.Services.Interfaces;
 using ArdaNova.Application.Tasks;
 using ArdaNova.Domain.Models.Entities;
@@ -69,6 +70,7 @@ public class TaskService : ITaskService
     private readonly IRepository<Post> _postRepository;
     private readonly ITaskClaimStore _claims;
     private readonly INotificationService _notifications;
+    private readonly PlaceCatalog? _places;
 
     /// <param name="agreementRepository">
     /// Read-only lookup that decides whether this task's award is already an agreed one.
@@ -87,8 +89,10 @@ public class TaskService : ITaskService
         IMapper mapper,
         IRepository<Post> postRepository,
         ITaskClaimStore claims,
-        INotificationService notifications)
+        INotificationService notifications,
+        PlaceCatalog? places = null)
     {
+        _places = places;
         _repository = repository;
         _userRepository = userRepository;
         _projectRepository = projectRepository;
@@ -136,9 +140,21 @@ public class TaskService : ITaskService
         int page,
         int pageSize,
         bool askableOnly = false,
-        CancellationToken ct = default)
+        CancellationToken ct = default,
+        GeoQuery? near = null,
+        WorkMode? workMode = null)
     {
         var query = VisibleTasks(viewer);
+
+        if (near is not null && _places is not null)
+        {
+            var geo = await _places.ResolveAsync(near with { WorkMode = workMode ?? near.WorkMode }, ct);
+            if (!geo.IsSuccess)
+                return Result<PagedResult<TaskDto>>.ValidationError(geo.Error!);
+            query = query.Where(geo.Value!.Where<ProjectTask>(t => t.placeId, t => t.workMode));
+        }
+        else if (workMode.HasValue)
+            query = query.Where(t => t.workMode == workMode.Value);
 
         // Filtered before the page is cut, so open tasks behind 100 done ones still reach the ask picker.
         if (askableOnly)
@@ -202,10 +218,16 @@ public class TaskService : ITaskService
         if (project is null)
             return Result<TaskDto>.NotFound($"Project with id {dto.ProjectId} not found");
 
+        var where = await ChoosePlaceAsync(dto.Place, dto.WorkMode, null, WorkMode.REMOTE, ct);
+        if (!where.IsSuccess)
+            return Result<TaskDto>.ValidationError(where.Error!);
+
         var task = new ProjectTask
         {
             id = Guid.NewGuid().ToString(),
             projectId = dto.ProjectId,
+            workMode = where.Value!.Mode,
+            placeId = where.Value.PlaceId,
             title = dto.Title.Trim(),
             description = dto.Description,
             status = TaskStatus.TODO,
@@ -261,6 +283,14 @@ public class TaskService : ITaskService
         if (dto.EstimatedHours.HasValue) task.estimatedHours = dto.EstimatedHours;
         if (dto.ActualHours.HasValue) task.actualHours = dto.ActualHours;
         if (dto.DueDate.HasValue) task.dueDate = dto.DueDate;
+        if (dto.Place is not null || dto.WorkMode.HasValue)
+        {
+            var where = await ChoosePlaceAsync(dto.Place, dto.WorkMode, task.placeId, task.workMode, ct);
+            if (!where.IsSuccess)
+                return Result<TaskDto>.ValidationError(where.Error!);
+            task.workMode = where.Value!.Mode;
+            task.placeId = where.Value.PlaceId;
+        }
         task.updatedAt = DateTime.UtcNow;
         StampCompletion(task);
 
@@ -270,6 +300,13 @@ public class TaskService : ITaskService
         var resultDto = await EnrichTaskDtoAsync(task, ct);
         return Result<TaskDto>.Success(resultDto);
     }
+
+    /// <summary>Resolves the requested place and mode; without a place catalog the mode is taken as given and no place is stored.</summary>
+    private async Task<Result<PlaceChoice>> ChoosePlaceAsync(
+        PlaceInput? place, WorkMode? requested, string? currentPlaceId, WorkMode currentMode, CancellationToken ct)
+        => _places is null
+            ? Result<PlaceChoice>.Success(new PlaceChoice(currentPlaceId, requested ?? currentMode))
+            : await _places.ChooseAsync(place, requested, currentPlaceId, currentMode, ct);
 
     public async Task<Result<TaskDto>> UpdateStatusAsync(string id, TaskStatus status, CancellationToken ct = default)
     {
@@ -415,10 +452,18 @@ public class TaskService : ITaskService
             : (await _userRepository.FindAsync(user => askerIds.Contains(user.id), ct))
                 .ToDictionary(user => user.id, StringComparer.Ordinal);
 
+        var places = _places is null
+            ? new Dictionary<string, PlaceDto>()
+            : await _places.GetManyAsync(page.Select(task => task.placeId), ct);
+
         var dtos = new List<TaskDto>(page.Count);
         foreach (var task in page)
         {
-            var dto = _mapper.Map<TaskDto>(task) with { HasAgreement = agreed.Contains(task.id) };
+            var dto = _mapper.Map<TaskDto>(task) with
+            {
+                HasAgreement = agreed.Contains(task.id),
+                Place = task.placeId is not null ? places.GetValueOrDefault(task.placeId) : null,
+            };
 
             if (task.assignedToId is not null)
             {

@@ -2,6 +2,7 @@ namespace ArdaNova.Application.Services.Interfaces;
 
 using ArdaNova.Application.Common.Results;
 using ArdaNova.Application.DTOs;
+using ArdaNova.Application.Geo;
 using ArdaNova.Application.Services.Implementations;
 using ArdaNova.Domain.Models.Enums;
 
@@ -24,7 +25,9 @@ public interface IOpportunityService
         int page,
         int pageSize,
         string? skillSlug = null,
-        CancellationToken ct = default);
+        CancellationToken ct = default,
+        GeoQuery? near = null,
+        WorkMode? workMode = null);
     Task<Result<IReadOnlyList<OpportunityDto>>> GetByPosterIdAsync(ProjectViewer viewer, string posterId, CancellationToken ct = default);
     Task<Result<IReadOnlyList<OpportunityDto>>> GetByGuildIdAsync(ProjectViewer viewer, string guildId, CancellationToken ct = default);
     Task<Result<IReadOnlyList<OpportunityDto>>> GetByProjectIdAsync(ProjectViewer viewer, string projectId, CancellationToken ct = default);

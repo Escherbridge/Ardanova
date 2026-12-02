@@ -6,6 +6,7 @@ import {
   publicProcedure,
 } from "~/server/api/trpc";
 import { apiClient } from "~/lib/api";
+import { nearInputSchema, placeFieldsSchema } from "~/lib/geo/types";
 import { runWithActorAssertion } from "~/server/actor-assertion";
 import { taskClaimConflictError } from "~/server/api/task-claim-conflict-error";
 import {
@@ -51,6 +52,7 @@ const TaskStatus = z.enum([
 
 // Task creation input schema
 const createTaskSchema = z.object({
+  ...placeFieldsSchema.shape,
   title: z.string().trim().min(1, "Task title is required").max(200),
   description: z.string().optional(),
   type: TaskType,
@@ -71,6 +73,7 @@ const createTaskSchema = z.object({
 // Task update input schema
 const updateTaskSchema = z
   .object({
+    ...placeFieldsSchema.shape,
     id: z.string(),
     title: z.string().trim().min(1).max(200).optional(),
     description: z.string().optional(),
@@ -155,6 +158,8 @@ export const taskRouter = createTRPCRouter({
         equityReward: input.equityReward,
         dueDate: input.dueDate,
         assignedToId: input.assigneeId,
+        workMode: input.workMode,
+        place: input.place,
       });
 
       if (response.error || !response.data) {
@@ -177,6 +182,7 @@ export const taskRouter = createTRPCRouter({
         projectId: z.string().optional(),
         /** Only unassigned, not-COMPLETED tasks (the ask picker), filtered by .NET before the page is cut. */
         askable: z.boolean().optional(),
+        ...nearInputSchema.shape,
       }),
     )
     .query(async ({ input, ctx }) => {
@@ -190,6 +196,13 @@ export const taskRouter = createTRPCRouter({
           askable: input.askable,
           page: input.page,
           pageSize: input.limit,
+          near: {
+            lat: input.lat,
+            lng: input.lng,
+            radiusKm: input.radiusKm,
+            includeRemote: input.includeRemote,
+            workMode: input.workMode,
+          },
         }),
       );
 
@@ -298,6 +311,8 @@ export const taskRouter = createTRPCRouter({
         actualHours: data.actualHours,
         equityReward: data.equityReward,
         dueDate: data.dueDate,
+        workMode: data.workMode,
+        place: data.place,
       });
 
       if (response.error || !response.data) {

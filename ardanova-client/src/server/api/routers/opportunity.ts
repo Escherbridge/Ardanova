@@ -6,6 +6,7 @@ import {
   publicProcedure,
 } from "~/server/api/trpc";
 import { apiClient } from "~/lib/api";
+import { nearInputSchema, placeFieldsSchema } from "~/lib/geo/types";
 import { runWithActorAssertion } from "~/server/actor-assertion";
 import {
   canCreateGuildOpportunity,
@@ -31,6 +32,7 @@ async function readAsViewer<T>(
 
 // Opportunity creation input schema
 const createOpportunitySchema = z.object({
+  ...placeFieldsSchema.shape,
   title: z.string().min(1, "Title is required").max(200),
   description: z
     .string()
@@ -61,6 +63,7 @@ const createOpportunitySchema = z.object({
 
 // Opportunity update input schema
 const updateOpportunitySchema = z.object({
+  ...placeFieldsSchema.shape,
   id: z.string().max(100),
   title: z.string().min(1).max(200).optional(),
   description: z.string().min(20).max(20_000).optional(),
@@ -136,6 +139,8 @@ export const opportunityRouter = createTRPCRouter({
         isOpenForApplications: input.isOpenForApplications ?? true,
         location: input.location,
         isRemote: input.isRemote ?? false,
+        workMode: input.workMode,
+        place: input.place,
         deadline: input.deadline,
         maxApplications: input.maxApplications,
         projectId: input.projectId,
@@ -167,6 +172,7 @@ export const opportunityRouter = createTRPCRouter({
         skill: z.string().optional(),
         skillSlug: z.string().max(100).optional(),
         sourceType: z.enum(["guild", "project"]).optional(),
+        ...nearInputSchema.shape,
       }),
     )
     .query(async ({ input, ctx }) => {
@@ -180,6 +186,13 @@ export const opportunityRouter = createTRPCRouter({
           sourceType: input.sourceType,
           page: input.page,
           pageSize: input.limit,
+          near: {
+            lat: input.lat,
+            lng: input.lng,
+            radiusKm: input.radiusKm,
+            includeRemote: input.includeRemote,
+            workMode: input.workMode,
+          },
         }),
       );
 
@@ -353,6 +366,8 @@ export const opportunityRouter = createTRPCRouter({
         compensationDetails: data.compensationModel,
         location: data.location,
         isRemote: data.isRemote,
+        workMode: data.workMode,
+        place: data.place,
         deadline: data.deadline,
         maxApplications: data.maxApplications,
         projectRole: data.projectRole,

@@ -1,3 +1,10 @@
+import { appendNear } from "~/lib/geo/near-query";
+import type {
+  NearInput,
+  PlaceDto,
+  PlaceInput,
+  WorkMode,
+} from "~/lib/geo/types";
 import { apiPath } from "../../path";
 import {
   type BaseApiClient,
@@ -22,6 +29,8 @@ export interface Opportunity {
   isOpenForApplications?: boolean;
   location?: string | null;
   isRemote?: boolean;
+  workMode?: WorkMode;
+  place?: PlaceDto | null;
   deadline?: string | null;
   maxApplications?: number | null;
   projectId?: string | null;
@@ -87,6 +96,8 @@ export interface CreateOpportunityDto {
   isOpenForApplications?: boolean;
   location?: string;
   isRemote?: boolean;
+  workMode?: WorkMode;
+  place?: PlaceInput;
   deadline?: string;
   maxApplications?: number;
   projectId?: string | null;
@@ -109,6 +120,8 @@ export interface UpdateOpportunityDto {
   compensationDetails?: string;
   location?: string;
   isRemote?: boolean;
+  workMode?: WorkMode;
+  place?: PlaceInput;
   deadline?: string;
   maxApplications?: number;
   status?: string;
@@ -174,6 +187,7 @@ export interface SearchOpportunitiesParams {
   sourceType?: string;
   page?: number;
   pageSize?: number;
+  near?: NearInput;
 }
 
 export class OpportunitiesEndpoint {
@@ -235,6 +249,7 @@ export class OpportunitiesEndpoint {
     if (params.sourceType) sp.set("sourceType", params.sourceType ?? "");
     sp.set("page", String(params.page ?? 1));
     sp.set("pageSize", String(params.pageSize ?? 10));
+    appendNear(sp, params.near);
     return this.client.get<
       PagedResult<Opportunity> & {
         totalCount?: number;

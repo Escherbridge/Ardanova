@@ -1,6 +1,12 @@
 import { apiPath } from "../../path";
 import { z } from "zod";
 import {
+  placeInputSchema,
+  workModeSchema,
+  type PlaceDto,
+  type WorkMode,
+} from "~/lib/geo/types";
+import {
   type BaseApiClient,
   type ApiResponse,
   type PagedResult,
@@ -10,6 +16,8 @@ import {
 
 export interface Guild {
   id: string;
+  workMode?: WorkMode;
+  place?: PlaceDto | null;
   name: string;
   slug?: string | null;
   description?: string | null;
@@ -183,6 +191,8 @@ export const GuildApiSchema = z.object({
 });
 
 export const CreateGuildSchema = z.object({
+  workMode: workModeSchema.optional(),
+  place: placeInputSchema.optional(),
   name: z.string().min(1).max(80, "Guild name must be 80 characters or fewer"),
   description: z.string().min(1),
   email: z.string().min(1).email(),
@@ -204,6 +214,8 @@ export const CreateGuildSchema = z.object({
 });
 
 export const UpdateGuildSchema = z.object({
+  workMode: workModeSchema.optional(),
+  place: placeInputSchema.optional(),
   name: z.string().min(1).optional(),
   slug: z.string().optional(),
   description: z.string().optional(),

@@ -21,6 +21,8 @@ import { OpportunityBidsPanel } from "~/components/opportunities/opportunity-bid
 import { BidForm } from "~/components/opportunities/bid-form";
 import { formatEnumLabel } from "~/hooks/use-enum";
 import { formatDateOnly } from "~/lib/utils";
+import { PlaceSummary } from "~/components/geo/place-map";
+import type { PlaceDto, WorkMode } from "~/lib/geo/types";
 
 interface OpportunityData {
   id: string;
@@ -36,6 +38,8 @@ interface OpportunityData {
   benefits?: string;
   location?: string;
   isRemote: boolean;
+  workMode?: WorkMode;
+  place?: PlaceDto | null;
   compensation?: number;
   compensationDetails?: string;
   deadline?: string;
@@ -163,6 +167,12 @@ export function OpportunityDetailView({
               </span>
             )}
           </div>
+
+          <PlaceSummary
+            place={opportunity.place}
+            workMode={opportunity.workMode}
+            title={opportunity.title}
+          />
 
           {/* Description */}
           <Card className="bg-card border-border">

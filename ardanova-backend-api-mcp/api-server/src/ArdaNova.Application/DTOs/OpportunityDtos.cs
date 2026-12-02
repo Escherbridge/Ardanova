@@ -1,5 +1,6 @@
 namespace ArdaNova.Application.DTOs;
 
+using ArdaNova.Application.Geo;
 using ArdaNova.Domain.Models.Enums;
 
 public record OpportunityDto
@@ -18,6 +19,10 @@ public record OpportunityDto
     public string? Benefits { get; init; }
     public string? Location { get; init; }
     public bool IsRemote { get; init; }
+    public WorkMode WorkMode { get; init; }
+    public string? PlaceId { get; init; }
+    /// <summary>The shared place shape; present for on-site and hybrid work.</summary>
+    public PlaceDto? Place { get; init; }
     public decimal? Compensation { get; init; }
     public string? CompensationDetails { get; init; }
     public decimal? EquityPercent { get; init; }
@@ -81,6 +86,9 @@ public record CreateOpportunityDto
     public string? Benefits { get; init; }
     public string? Location { get; init; }
     public bool IsRemote { get; init; } = true;
+    /// <summary>Where the work happens; omit for remote. On-site and hybrid need <see cref="Place"/>.</summary>
+    public WorkMode? WorkMode { get; init; }
+    public PlaceInput? Place { get; init; }
     public decimal? Compensation { get; init; }
     public string? CompensationDetails { get; init; }
     public decimal? EquityPercent { get; init; }
@@ -112,6 +120,8 @@ public record UpdateOpportunityDto
     public string? Benefits { get; init; }
     public string? Location { get; init; }
     public bool? IsRemote { get; init; }
+    public WorkMode? WorkMode { get; init; }
+    public PlaceInput? Place { get; init; }
     public decimal? Compensation { get; init; }
     public string? CompensationDetails { get; init; }
     public DateTime? Deadline { get; init; }

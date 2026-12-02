@@ -3,6 +3,11 @@
 import { describeMutationError } from "~/components/ui/query-error-copy";
 
 import { useState, type KeyboardEvent } from "react";
+import {
+  WorkModeFields,
+  workModePayload,
+  type WorkModeValue,
+} from "~/components/geo/work-mode-fields";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Loader2, X } from "lucide-react";
@@ -160,6 +165,12 @@ function ProjectEditFormFields({
   const mediaChanged =
     keptMedia.length !== initialMedia.length || imageUpload.uploaded.length > 0;
   const [errors, setErrors] = useState<Record<string, string>>({});
+  const [where, setWhere] = useState<WorkModeValue>({
+    workMode: project.workMode ?? "REMOTE",
+    place: null,
+  });
+  const whereChanged =
+    where.workMode !== (project.workMode ?? "REMOTE") || where.place !== null;
 
   const updateMutation = api.project.update.useMutation({
     onSuccess: () => {
@@ -281,9 +292,14 @@ function ProjectEditFormFields({
   const handleSubmit = (event: React.FormEvent) => {
     event.preventDefault();
     if (!validate()) return;
+    if (where.workMode !== "REMOTE" && !where.place && !project.place) {
+      toast.error("Choose where on-site or hybrid work happens.");
+      return;
+    }
 
     updateMutation.mutate({
       id: project.id,
+      ...(whereChanged ? workModePayload(where) : {}),
       title: formData.title,
       description: formData.solution,
       problemStatement: formData.problemStatement,
@@ -526,6 +542,20 @@ function ProjectEditFormFields({
               </SelectContent>
             </Select>
           </div>
+        </CardContent>
+      </Card>
+
+      <Card className="bg-card border-border">
+        <CardHeader className="pb-3">
+          <CardTitle className="text-lg">Location</CardTitle>
+        </CardHeader>
+        <CardContent>
+          <WorkModeFields
+            idPrefix="project"
+            value={where}
+            onChange={setWhere}
+            savedPlace={project.place}
+          />
         </CardContent>
       </Card>
 

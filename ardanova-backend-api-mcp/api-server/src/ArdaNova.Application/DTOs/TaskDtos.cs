@@ -1,5 +1,6 @@
 namespace ArdaNova.Application.DTOs;
 
+using ArdaNova.Application.Geo;
 using ArdaNova.Application.Tasks;
 using ArdaNova.Domain.Models.Enums;
 
@@ -14,6 +15,10 @@ public record TaskDto
     public string? MilestoneId { get; init; }
     public string? GuildId { get; init; }
     public string? OpportunityId { get; init; }
+    public WorkMode WorkMode { get; init; }
+    public string? PlaceId { get; init; }
+    /// <summary>The shared place shape; present for on-site and hybrid tasks.</summary>
+    public PlaceDto? Place { get; init; }
     public string Title { get; init; } = null!;
     public string? Description { get; init; }
     public TaskStatus Status { get; init; }
@@ -80,10 +85,15 @@ public record CreateTaskDto
     public string? EpicId { get; init; }
     public string? MilestoneId { get; init; }
     public string? GuildId { get; init; }
+    /// <summary>Omit for remote work; on-site and hybrid need <see cref="Place"/>.</summary>
+    public WorkMode? WorkMode { get; init; }
+    public PlaceInput? Place { get; init; }
 }
 
 public record UpdateTaskDto
 {
+    public WorkMode? WorkMode { get; init; }
+    public PlaceInput? Place { get; init; }
     public string? Title { get; init; }
     public string? Description { get; init; }
     public TaskStatus? Status { get; init; }

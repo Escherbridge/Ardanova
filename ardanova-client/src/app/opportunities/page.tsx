@@ -33,6 +33,10 @@ import { FeedLayout } from "~/components/layouts/feed-layout";
 import { SkillPicker } from "~/components/skills/skill-picker";
 import type { SelectedSkill } from "~/lib/contracts/skill-contract";
 import { api } from "~/trpc/react";
+import { GeoFilterBar } from "~/components/geo/geo-filter-bar";
+import { DiscoveryMap } from "~/components/geo/place-map";
+import { useGeoFilter } from "~/components/geo/use-geo-filter";
+import { pinsFromItems } from "~/lib/geo/map-features";
 
 // Feed tabs for opportunities
 const opportunityTabs: { id: string; label: string }[] = [
@@ -195,7 +199,9 @@ function OpportunitiesBrowser() {
   const [selectedOrigin, setSelectedOrigin] = useState("all");
 
   // Fetch opportunities from API
+  const geo = useGeoFilter();
   const opportunitiesQuery = api.opportunity.getAll.useQuery({
+    ...geo.input,
     limit: 100,
     skillSlug: selectedSkill?.slug,
   });
@@ -543,6 +549,12 @@ function OpportunitiesBrowser() {
               />
             </FeedFilterToolbar>
           </div>
+          <GeoFilterBar
+            filter={geo.filter}
+            onFilterChange={geo.setFilter}
+            view={geo.view}
+            onViewChange={geo.setView}
+          />
           {/* Tabs */}
           <div
             className="border-border flex border-b-2"
@@ -587,6 +599,16 @@ function OpportunitiesBrowser() {
           id={`opportunities-panel-${activeTab}`}
           aria-labelledby={`opportunities-tab-${activeTab}`}
         >
+          {geo.view === "map" ? (
+            <DiscoveryMap
+              pins={pinsFromItems(filteredOpportunities, (opp) => ({
+                id: opp.id,
+                title: opp.title,
+                href: `/opportunities/${opp.slug}`,
+                place: opp.place,
+              }))}
+            />
+          ) : (
           <QueryRegion
             query={opportunitiesQuery}
             label="opportunities"
@@ -720,6 +742,7 @@ function OpportunitiesBrowser() {
               )
             }
           </QueryRegion>
+          )}
         </div>
       </PageFrame>
     </FeedLayout>

@@ -2,6 +2,12 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
+import {
+  WorkModeFields,
+  workModePayload,
+  type WorkModeValue,
+} from "~/components/geo/work-mode-fields";
+import type { PlaceDto, WorkMode } from "~/lib/geo/types";
 import Link from "next/link";
 import { ArrowLeft, Loader2, Briefcase, DollarSign } from "lucide-react";
 
@@ -61,6 +67,8 @@ interface OpportunityData {
   compensationDetails?: string;
   location?: string;
   isRemote: boolean;
+  workMode?: WorkMode;
+  place?: PlaceDto | null;
   deadline?: string;
   projectId?: string;
   guildId?: string;
@@ -152,6 +160,10 @@ export function OpportunityForm({
     deadline: dateOnlyKey(opportunity?.deadline) ?? "",
     projectRole: opportunity?.projectRole ?? defaultProjectRole ?? "",
   });
+  const [where, setWhere] = useState<WorkModeValue>({
+    workMode: opportunity?.workMode ?? "REMOTE",
+    place: null,
+  });
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [isSubmitting, setIsSubmitting] = useState(false);
 
@@ -208,6 +220,8 @@ export function OpportunityForm({
     if (!formData.type) newErrors.type = "Job type is required";
     if (formData.skills.length === 0)
       newErrors.skills = "At least one skill is required";
+    if (where.workMode !== "REMOTE" && !where.place && !opportunity?.place)
+      newErrors.place = "Choose where on-site or hybrid work happens";
     setErrors(newErrors);
     return Object.keys(newErrors).length === 0;
   };
@@ -235,6 +249,7 @@ export function OpportunityForm({
         isRemote:
           formData.location.toLowerCase().includes("remote") ||
           !formData.location,
+        ...workModePayload(where),
         deadline: formData.deadline
           ? dateOnlyToInstant(formData.deadline)
           : undefined,
@@ -272,6 +287,7 @@ export function OpportunityForm({
         isRemote:
           formData.location.toLowerCase().includes("remote") ||
           !formData.location,
+        ...workModePayload(where),
         deadline: formData.deadline
           ? dateOnlyToInstant(formData.deadline)
           : undefined,
@@ -656,6 +672,18 @@ export function OpportunityForm({
                   className="bg-muted/50 border-border focus:ring-neon/50 w-full rounded-lg border-2 px-4 py-3 focus:ring-2 focus:outline-none"
                 />
               </div>
+
+              <WorkModeFields
+                idPrefix="opportunity"
+                value={where}
+                onChange={setWhere}
+                savedPlace={opportunity?.place}
+              />
+              {errors.place && (
+                <p role="alert" className="text-destructive text-sm">
+                  {errors.place}
+                </p>
+              )}
 
               <div>
                 <label

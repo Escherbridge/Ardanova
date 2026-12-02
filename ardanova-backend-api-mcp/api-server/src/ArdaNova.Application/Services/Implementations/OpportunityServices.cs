@@ -4,6 +4,7 @@ using System.Text.Json;
 using ArdaNova.Application.Common.Interfaces;
 using ArdaNova.Application.Common.Results;
 using ArdaNova.Application.DTOs;
+using ArdaNova.Application.Geo;
 using ArdaNova.Application.Services.Interfaces;
 using ArdaNova.Domain.Models.Entities;
 using ArdaNova.Domain.Models.Enums;
@@ -25,6 +26,7 @@ public class OpportunityService : IOpportunityService
     private readonly ISkillService? _skills;
     private readonly IUnitOfWork _unitOfWork;
     private readonly IMapper _mapper;
+    private readonly PlaceCatalog? _places;
 
     public OpportunityService(
         IRepository<Opportunity> repository,
@@ -39,8 +41,10 @@ public class OpportunityService : IOpportunityService
         IUnitOfWork unitOfWork,
         IMapper mapper,
         IRepository<OpportunitySkill>? opportunitySkills = null,
-        ISkillService? skills = null)
+        ISkillService? skills = null,
+        PlaceCatalog? places = null)
     {
+        _places = places;
         _repository = repository;
         _applicationRepository = applicationRepository;
         _updateRepository = updateRepository;
@@ -226,9 +230,21 @@ public class OpportunityService : IOpportunityService
         int page,
         int pageSize,
         string? skillSlug = null,
-        CancellationToken ct = default)
+        CancellationToken ct = default,
+        GeoQuery? near = null,
+        WorkMode? workMode = null)
     {
         var query = VisibleOpportunities(viewer);
+
+        if (near is not null && _places is not null)
+        {
+            var geo = await _places.ResolveAsync(near with { WorkMode = workMode ?? near.WorkMode }, ct);
+            if (!geo.IsSuccess)
+                return Result<PagedResult<OpportunityDto>>.ValidationError(geo.Error!);
+            query = query.Where(geo.Value!.Where<Opportunity>(o => o.placeId, o => o.workMode));
+        }
+        else if (workMode.HasValue)
+            query = query.Where(o => o.workMode == workMode.Value);
 
         if (!string.IsNullOrWhiteSpace(searchTerm))
         {
@@ -306,6 +322,9 @@ public class OpportunityService : IOpportunityService
             return Result<OpportunityDto>.ValidationError("Equity percent must be between 0 and 100.");
 
         var isTeamPosition = !string.IsNullOrEmpty(dto.ProjectId) && dto.Origin == OpportunityOrigin.TEAM_POSITION;
+        var where = await ChoosePlaceAsync(dto.Place, dto.WorkMode, null, WorkMode.REMOTE, ct);
+        if (!where.IsSuccess)
+            return Result<OpportunityDto>.ValidationError(where.Error!);
         var opportunity = new Opportunity
         {
             id = Guid.NewGuid().ToString(),
@@ -319,7 +338,10 @@ public class OpportunityService : IOpportunityService
             skills = dto.Skills,
             benefits = dto.Benefits,
             location = dto.Location,
-            isRemote = dto.IsRemote,
+            // A caller that names a mode or a place decides remoteness through it; older callers keep sending IsRemote.
+            isRemote = dto.WorkMode.HasValue || dto.Place is not null ? where.Value!.Mode == WorkMode.REMOTE : dto.IsRemote,
+            workMode = where.Value!.Mode,
+            placeId = where.Value.PlaceId,
             compensation = dto.Compensation,
             compensationDetails = EncodeCompensationDetails(dto.CompensationDetails, dto.EquityPercent),
             deadline = dto.Deadline,
@@ -419,6 +441,15 @@ public class OpportunityService : IOpportunityService
         if (dto.Benefits is not null) opportunity.benefits = dto.Benefits;
         if (dto.Location is not null) opportunity.location = dto.Location;
         if (dto.IsRemote.HasValue) opportunity.isRemote = dto.IsRemote.Value;
+        if (dto.Place is not null || dto.WorkMode.HasValue)
+        {
+            var where = await ChoosePlaceAsync(dto.Place, dto.WorkMode, opportunity.placeId, opportunity.workMode, ct);
+            if (!where.IsSuccess)
+                return Result<OpportunityDto>.ValidationError(where.Error!);
+            opportunity.workMode = where.Value!.Mode;
+            opportunity.placeId = where.Value.PlaceId;
+            opportunity.isRemote = where.Value.Mode == WorkMode.REMOTE;
+        }
         if (dto.Compensation.HasValue) opportunity.compensation = dto.Compensation;
         if (dto.CompensationDetails is not null)
         {
@@ -741,6 +772,13 @@ public class OpportunityService : IOpportunityService
         return Result<bool>.Success(true);
     }
 
+    /// <summary>Resolves the requested place and mode; without a place catalog (tests that build the service by hand) the mode is taken as given and no place is stored.</summary>
+    private async Task<Result<PlaceChoice>> ChoosePlaceAsync(
+        PlaceInput? place, WorkMode? requested, string? currentPlaceId, WorkMode currentMode, CancellationToken ct)
+        => _places is null
+            ? Result<PlaceChoice>.Success(new PlaceChoice(currentPlaceId, requested ?? currentMode))
+            : await _places.ChooseAsync(place, requested, currentPlaceId, currentMode, ct);
+
     private async Task<OpportunityDto> EnrichOpportunityDtoAsync(Opportunity opportunity, CancellationToken ct)
     {
         var dto = _mapper.Map<OpportunityDto>(opportunity);
@@ -750,6 +788,7 @@ public class OpportunityService : IOpportunityService
             CompensationDetails = compensation.Details,
             EquityPercent = compensation.EquityPercent,
             IsOpenForApplications = opportunity.status == OpportunityStatus.OPEN,
+            Place = _places is null ? null : await _places.GetAsync(opportunity.placeId, ct),
         };
 
         var poster = await _userRepository.GetByIdAsync(opportunity.posterId, ct);

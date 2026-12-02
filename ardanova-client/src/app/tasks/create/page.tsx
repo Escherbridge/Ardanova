@@ -3,6 +3,11 @@
 import { describeMutationError } from "~/components/ui/query-error-copy";
 
 import { useState } from "react";
+import {
+  WorkModeFields,
+  workModePayload,
+  type WorkModeValue,
+} from "~/components/geo/work-mode-fields";
 import { useRouter, useSearchParams } from "next/navigation";
 import Link from "next/link";
 import {
@@ -129,6 +134,10 @@ export default function CreateTaskPage() {
   const [newTag, setNewTag] = useState("");
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [where, setWhere] = useState<WorkModeValue>({
+    workMode: "REMOTE",
+    place: null,
+  });
 
   const handleChange = <Key extends keyof WorkItemFormData>(
     field: Key,
@@ -211,7 +220,13 @@ export default function CreateTaskPage() {
             | "LOW",
         });
       } else {
+        if (where.workMode !== "REMOTE" && !where.place) {
+          setErrors({ place: "Choose where on-site or hybrid work happens" });
+          setIsSubmitting(false);
+          return;
+        }
         await createTask.mutateAsync({
+          ...workModePayload(where),
           projectId: formData.projectId,
           title: formData.title.trim(),
           description: formData.description.trim(),
@@ -509,6 +524,24 @@ export default function CreateTaskPage() {
                   </div>
                 )}
               </div>
+            </CardContent>
+          </Card>
+
+          <Card className="bg-card border-border">
+            <CardHeader className="pb-3">
+              <CardTitle className="text-lg">Location</CardTitle>
+            </CardHeader>
+            <CardContent>
+              <WorkModeFields
+                idPrefix="task"
+                value={where}
+                onChange={setWhere}
+              />
+              {errors.place && (
+                <p role="alert" className="text-destructive mt-2 text-sm">
+                  {errors.place}
+                </p>
+              )}
             </CardContent>
           </Card>
 
