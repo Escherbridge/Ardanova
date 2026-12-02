@@ -4,6 +4,109 @@ type: runbook
 
 # ArdaNova Runbook
 
+## Handoff 2026-12-02 - read this first
+
+Written for a fresh session taking over ArdaNova. Where an older section below disagrees, this one wins.
+
+### State
+- `main` = `ae50704` (#103), live on Railway: `Ardanova-Client` and `Ardanova-BFF` both SUCCESS; `GET /health` on the
+  BFF reports `healthy`, `economy: simulated`. Database: 36 migrations applied, last
+  `20261206000000_azoa_status_checked_at`. No open pull requests other than the one that added this section.
+- Merged 2026-12-01/02: #99 (event create crash outside UTC), #100 (empty-Tasks link, delete flows, feed drops cards of
+  deleted objects, `Directory:HiddenAccountIdPrefixes`), #101 (schema: `User.azoaStatusCheckedAt`), #102 (AZOA is the
+  source of truth for verification), #103 ("Verify with AZOA" card, link return, `/admin/kyc` labelled Historical).
+- AZOA node (separate repo, JadeZaher/azoa-autonomous-zones-of-action) is live at `45f1e665`: open registration, test
+  banner, operator attestation, two-phase member link, eight workflow templates. Canonical origin
+  `https://azoa.ardanova.com`. Citizen-developer work (open authoring, developer access, devkit) is in flight in
+  another session; it does not touch this repo.
+
+### Decisions in force (owner, 2026-12-01/02)
+- "Full engineering ready" = the pilot demo QA battery passes. Identomat is the identity provider; Algorand testnet for
+  full fractionalization flows later; sell-back and cash-out stay on; no database backups/PITR for now.
+- Feed: everything is a post. UI reference: ElevateImpact (a quality reference; keep ArdaNova's identity).
+- AZOA accounts are the only source of KYC/KYB. ArdaNova stores the link (`azoaAvatarId`) and a display cache only.
+- Tests run upstream: no full suites, broad builds or Playwright on the owner's machine. GitHub CI and the Railway
+  build decide. Browser checks only against a live release, sparingly. A local run, if unavoidable: one filtered
+  project, `dotnet test -m:1`, `vitest run <file>`, foreground, nothing left running. Never touch `hexweave.exe`,
+  `python ... queue.py` or `core_owner` processes.
+- Lanes: sonnet by default, haiku for lookups, opus rarely, never fable; one independent review only where risk
+  warrants; merge on green CI; verify the deploy.
+
+### How verification works now (#102, #103)
+- Every value gate calls `AzoaValueEligibilityService.RequireReadyAsync`, which reads the node live and fails closed.
+- A test verdict is refused outside practice: `if (status.IsTestVerification && !await practice.Value)` returns
+  `TEST_VERIFICATION`. Practice (`EconomyStateVerificationPosture.IsPractice`) needs the node readable, its
+  `blockchainMode == "simulated"`, not proven live, and `Azoa:Mode` not `Live`. `Disabled` is not practice.
+- Linking an existing AZOA account: `AzoaAccountLinkService` always confirms for the signed-in member
+  (`node.ConfirmMemberLinkAsync(user.id, code, ct)`); the client never sends a member id. Client contract:
+  `ardanova-backend-api-mcp/api-server/src/ArdaNova.API/Controllers/AGENTS.md` section "Connect an existing AZOA
+  account (client contract)".
+- Client: `src/lib/azoa-money/link-return.tsx` strips `link_code` from the address bar before anything else and posts
+  it once; `withoutLinkCode` in `auth-navigation.ts` removes it from every sign-in callback (also `middleware.ts`).
+  Plain "Verified" only when the source is exactly `vendor` (`verification-status.ts`); anything else is "Test
+  verification".
+- Live settings: BFF `Azoa__Mode=Simulated`, `Directory__HiddenAccountIdPrefixes=qa-`. Node:
+  `Registration__Enabled=true`, `Kyc__OperatorAttestation__Enabled=true`. The owner's AZOA account is KYC-attested
+  (expires 2027-01-01) and the ArdaNova tenant is KYB-attested; both are test-posture verdicts.
+
+### Outstanding, in order
+1. **Browser check of what shipped (live only).** Not yet seen in a browser: the verification card on
+   `/settings/verification`, the link return on `/portfolio/withdraw`, the empty-Tasks "New Item" link,
+   `/events/create` in a non-UTC zone, the three delete dialogs, `/people` hiding `qa-` accounts. Most need a signed-in
+   member (Google sign-in is the owner's).
+2. **Owner links their AZOA account** to their ArdaNova member through "I already have an AZOA account". Until then
+   the owner's attested verdict does not reach ArdaNova.
+3. **Node custody mode.** `CustodialAccounts:CustodyMode` on the node is `Disabled`, so wallets never become ready.
+   Set it for Staging on `azoa-api`, then walk the pilot money path in practice mode: account setup, add-funds
+   pricing, sell-back and cash-out. Cash-out also needs a fiat payout account and an off-ramp.
+4. **Pilot demo data.** The 30-project scenario via the seed commands; mark demo members verified through the seed,
+   not by hand; clean up QA-created guilds; leave the seven real-looking accounts alone.
+5. **Gaps from #103.** Both entry buttons start the same handoff (the contract has no new-versus-existing
+   parameter). Nobody checked whether the backend still accepts a legacy KYC submit; if it does, freeze it behind an
+   off-by-default flag (design row A5). `/admin/kyc` still has its unbind tool.
+6. **Admin read-only panel** per member (linked AZOA id, source, verifiedAt, checkedAt): designed, not built.
+7. **Backlog:** release-mandate prerequisites; legacy sale path race; balance reconciliation; worktree and scratch
+   cleanup from explicit lists (about 90 `ardanova-*` worktrees under `C:/Users/atooz/Programming/_content-wt/`;
+   branches are kept, never deleted); before real value: close registration or add CAPTCHA, MFA, real outbound email.
+8. **Owner-side prerequisites for the testnet switch:** Identomat credentials and callback, funded testnet reserve,
+   vesting windows, ARDA re-created on testnet.
+
+### Assumptions the owner has not confirmed (default; cost to reverse)
+- An attested verdict never survives into a real-value posture (code-level; low).
+- One AZOA account links to at most one ArdaNova member (unique indexes on both sides; medium).
+- Accounts that originated with another tenant are refused for linking (low).
+- The KYB subject for the pilot is the ArdaNova tenant itself; fund-raising projects as their own business accounts
+  come later (medium).
+- Legacy `KycDocument` rows are frozen, not deleted; purge is the owner's call.
+- Local database dumps (personal data) stay on the owner's machine until the owner says to delete them.
+
+### Operating notes
+- Railway CLI is linked in `C:/tmp/rw-azoa` (services `Ardanova-Client`, `Ardanova-BFF`, `ardanova-postgress`,
+  `azoa-api`, `azoa-frontend`). Deploy check: `railway deployment list --service <name> --json`.
+- Secrets by reference only: `railway run --service <svc> -- python <script>`; never print, log or write a value;
+  never open `.env*`. Database scripts must run under `Ardanova-Client` (it has the public `DATABASE_URL`).
+  On Windows pass a script file, not a multi-line `python -c`.
+- Migrations are expand-then-use: a schema-only pull request first (commit the generated entity and `Ignore` the
+  property in `ArdaNovaDbContext`), verify live after a dump, then the code pull request that maps it and moves
+  `RequiredMigrationReadiness`.
+- Shared-repository hazards: never `git stash` (shared across worktrees), never `git add -A`, never link
+  `node_modules` between worktrees. After a squash merge, a branch stacked on the merged one must be rebased with
+  `git rebase --onto origin/main <old-base>`.
+- CI formats changed client files with Prettier (80 columns); a one-line edit made without the formatter can fail the
+  client check.
+- Stripe: test mode only; create or change nothing on a live account; no webhook endpoints created or deleted.
+  Do not enable `LAUNCHER_ENABLED` or `MEMBERSHIPS_ENABLED`. Do not touch `pilot-*` rows except through the seed
+  commands, and do not delete the owner's "eeee..." event. QA adapter use is limited to `qa-*` rows.
+- Design documents from the previous session (local, outside the repo), under
+  `C:/Users/atooz/AppData/Local/Temp/claude/5128fce53971ecb8/fb39fdaf-7844-431a-b09d-53728b944231/scratchpad/`:
+  `ardanova-pilot/azoa-source-of-truth-design.md`, `ardanova-ui/unified-feed-plan.md`,
+  `ardanova-ui/elevate-inspiration.md`, lane briefs `ardanova-wave1-brief.md`, `ardanova-ui/ui-lane-brief.md`,
+  `ardanova-ui/feed-lane-brief.md`, and helper scripts in `coord-db/`.
+
+### Review record
+- #102: independent review and scan, eight findings fixed before merge. #103: security review, two medium findings
+  fixed before merge (link code in the sign-in redirect; test verdict shown as Verified).
+
 ## Schema migrations on deploy (2026-11-30)
 
 - **Procedure:** the client image's entrypoint (`ardanova-client/scripts/start-with-migrations.sh`) runs
