@@ -12,6 +12,8 @@ import { Label } from "~/components/ui/label";
 import { describeMutationError } from "~/components/ui/query-error-copy";
 import { QueryErrorState } from "~/components/ui/query-error-state";
 import { Textarea } from "~/components/ui/textarea";
+import { SkillPicker } from "~/components/skills/skill-picker";
+import type { SelectedSkill } from "~/lib/contracts/skill-contract";
 import { api } from "~/trpc/react";
 
 import {
@@ -61,7 +63,6 @@ export function ProfileEditor() {
   });
   const saved = profileFormFrom(profile.data);
   const [values, setValues] = useState<ProfileFormValues>(saved);
-  const [skillName, setSkillName] = useState("");
   const [skillLevel, setSkillLevel] = useState("5");
   const [experience, setExperience] = useState(emptyExperience);
 
@@ -93,10 +94,7 @@ export function ProfileEditor() {
       toast.error(describeMutationError(error, "save your profile")),
   });
   const addSkill = api.profile.addSkill.useMutation({
-    onSuccess: async () => {
-      setSkillName("");
-      await refresh();
-    },
+    onSuccess: refresh,
     onError: (error) =>
       toast.error(describeMutationError(error, "add the skill")),
   });
@@ -140,11 +138,29 @@ export function ProfileEditor() {
     if (hasChanges) updateProfile.mutate(pendingUpdate);
   };
 
-  const submitSkill = (event: FormEvent) => {
-    event.preventDefault();
-    const skill = skillName.trim();
-    if (!skill) return;
-    addSkill.mutate({ skill, level: Number(skillLevel) });
+  // The picker shows the member's linked skills as chosen: picking a new one adds it, unpicking removes it.
+  const linkedSkills = profile.data.skills.flatMap((skill) =>
+    skill.skillSlug ? [{ slug: skill.skillSlug, label: skill.skill }] : [],
+  );
+  const changeSkills = (next: SelectedSkill[]) => {
+    const added = next.find(
+      (skill) => !linkedSkills.some((have) => have.slug === skill.slug),
+    );
+    if (added) {
+      addSkill.mutate({
+        skill: added.label,
+        skillSlug: added.slug,
+        level: Number(skillLevel),
+      });
+      return;
+    }
+    const removed = linkedSkills.find(
+      (have) => !next.some((skill) => skill.slug === have.slug),
+    );
+    const row = profile.data.skills.find(
+      (skill) => skill.skillSlug === removed?.slug,
+    );
+    if (row) removeSkill.mutate({ skillId: row.id });
   };
 
   const submitExperience = (event: FormEvent) => {
@@ -270,17 +286,15 @@ export function ProfileEditor() {
               ))}
             </ul>
           )}
-          <form
-            onSubmit={submitSkill}
-            className="flex flex-col gap-3 sm:flex-row sm:items-end"
-          >
+          <div className="flex flex-col gap-3 sm:flex-row sm:items-start">
             <div className="flex-1 space-y-2">
-              <Label htmlFor="skill-name">Skill</Label>
-              <Input
+              <Label htmlFor="skill-name">Add a skill</Label>
+              <SkillPicker
                 id="skill-name"
-                value={skillName}
-                maxLength={100}
-                onChange={(event) => setSkillName(event.target.value)}
+                showChips={false}
+                value={linkedSkills}
+                onChange={changeSkills}
+                disabled={addSkill.isPending || removeSkill.isPending}
               />
             </div>
             <div className="w-full space-y-2 sm:w-28">
@@ -294,14 +308,7 @@ export function ProfileEditor() {
                 onChange={(event) => setSkillLevel(event.target.value)}
               />
             </div>
-            <Button
-              type="submit"
-              disabled={!skillName.trim() || addSkill.isPending}
-            >
-              <Plus className="mr-2 size-4" />
-              Add skill
-            </Button>
-          </form>
+          </div>
         </CardContent>
       </Card>
 

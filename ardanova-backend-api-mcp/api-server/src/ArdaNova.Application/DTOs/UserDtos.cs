@@ -96,6 +96,8 @@ public record UserSkillDto
     public string UserId { get; init; }
     public string Skill { get; init; } = null!;
     public int Level { get; init; }
+    /// <summary>The taxonomy skill this is, when it is linked to one.</summary>
+    public string? SkillSlug { get; init; }
 }
 
 public record CreateUserSkillDto
@@ -104,6 +106,8 @@ public record CreateUserSkillDto
     [JsonIgnore]
     public string UserId { get; init; } = string.Empty;
     public required string Skill { get; init; }
+    /// <summary>A taxonomy skill chosen in the picker; when set it wins over the typed <see cref="Skill"/> text.</summary>
+    public string? SkillSlug { get; init; }
     public int Level { get; init; } = 1;
 }
 

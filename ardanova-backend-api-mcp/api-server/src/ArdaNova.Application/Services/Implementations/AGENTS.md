@@ -1131,3 +1131,28 @@ subject its handoff was minted for, so a code posted by anyone else is refused (
 - Node codes HANDOFF_EXPIRED, HANDOFF_TOO_OLD, HANDOFF_NOT_PENDING, REAUTH_REQUIRED and LINK_CONFLICT all map to `link_expired`.
 - The code is never logged, stored or put in an error. The node client logs method, path, status and the node's machine code; for the
   confirm call the node's message is withheld because it may echo the code.
+
+# Skills
+
+`SkillService` (`GET /api/skills`, `POST /api/skills/custom`, `GET /api/skills/members`, admin `POST /api/skills/{slug}/merge|promote`)
+owns the three-tier `SkillNode` tree (CATEGORY > SPECIALTY > SKILL). The seed and the slug rule are in client
+`prisma/skills/AGENTS.md`; `SkillSlug.From` here must stay identical to `slugifySkill` there and to the migration backfill.
+It is separate from `TaxonomyTerm` on purpose: that table feeds hashtag resolution and feed topics, and several hundred
+skills would drown those.
+
+- **One identity, the slug.** A typed label resolves to an existing node by slug, else by a curated node's alias ("js"),
+  else it becomes a new `UNREVIEWED` SKILL node that everyone can pick. `UNIQUE(slug)` is the backstop: a lost race
+  (23505) re-reads the winner. A per-member daily cap (`CustomSkillsPerDay`) is the spam brake.
+- **Merge and promote (admin only, no UI yet).** `MergeAsync` repoints `UserSkill` and `OpportunitySkill` to the target
+  (a member holding both keeps the higher level; an opportunity listing both keeps one), flattens earlier merges to one
+  hop and marks the node `MERGED`; every lookup follows `mergedIntoId`, so an old slug keeps working. Only SKILL-tier
+  nodes merge. `PromoteAsync` flips `UNREVIEWED` to `CURATED`.
+- **Text columns stay.** `UserSkill.skill` and `Opportunity.skills` still hold the label (feed interest matching and older
+  clients read them); `UserSkillService.CreateAsync` and `OpportunityService` write both text and node link.
+  `UserSkillService` takes `ISkillService` as an optional constructor argument so unit tests built before skills stay valid.
+- **Matching.** Asking for a specialty or category also finds the skills beneath it (`ExpandToIdsAsync`, two child hops).
+  `MatchMembersAsync` counts a member once per requested skill, ranks by count then skill level, hides
+  `Directory:HiddenAccountIdPrefixes` accounts and the caller. Opportunity search filters with
+  `OpportunitySkills.Any(...)` (`?skillSlug=`), beside the old substring filter on `skills`.
+- **Search is in memory after a SQL filter.** `SearchAsync` fetches every match and ranks (exact, prefix, word prefix,
+  alias) in C#; fine at about a thousand nodes. Move the ranking into SQL if the tree passes roughly ten thousand.

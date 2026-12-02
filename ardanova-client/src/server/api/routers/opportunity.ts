@@ -41,6 +41,7 @@ const createOpportunitySchema = z.object({
     .array(z.string().max(200))
     .min(1, "At least one skill is required")
     .max(20),
+  skillSlugs: z.array(z.string().max(100)).max(20).optional(),
   experienceLevel: z.string().max(200).optional(),
   compensationModel: z.string().max(200).optional(),
   compensationAmount: z.number().positive().optional(),
@@ -65,6 +66,7 @@ const updateOpportunitySchema = z.object({
   description: z.string().min(20).max(20_000).optional(),
   type: z.string().max(200).optional(),
   skills: z.array(z.string().max(200)).max(20).optional(),
+  skillSlugs: z.array(z.string().max(100)).max(20).optional(),
   experienceLevel: z.string().max(200).optional(),
   compensationModel: z.string().max(200).optional(),
   compensationAmount: z.number().positive().optional(),
@@ -126,6 +128,7 @@ export const opportunityRouter = createTRPCRouter({
         type: input.type,
         experienceLevel: input.experienceLevel ?? "MID",
         skills: input.skills.join(","),
+        skillSlugs: input.skillSlugs,
         requirements: input.description,
         compensation: input.compensationAmount,
         compensationDetails: input.compensationModel,
@@ -162,6 +165,7 @@ export const opportunityRouter = createTRPCRouter({
         type: z.string().optional(),
         experienceLevel: z.string().optional(),
         skill: z.string().optional(),
+        skillSlug: z.string().max(100).optional(),
         sourceType: z.enum(["guild", "project"]).optional(),
       }),
     )
@@ -172,6 +176,7 @@ export const opportunityRouter = createTRPCRouter({
           type: input.type,
           experienceLevel: input.experienceLevel,
           skills: input.skill,
+          skillSlug: input.skillSlug,
           sourceType: input.sourceType,
           page: input.page,
           pageSize: input.limit,
@@ -343,6 +348,7 @@ export const opportunityRouter = createTRPCRouter({
         type: data.type,
         experienceLevel: data.experienceLevel,
         skills: data.skills?.join(","),
+        skillSlugs: data.skillSlugs,
         compensation: data.compensationAmount,
         compensationDetails: data.compensationModel,
         location: data.location,

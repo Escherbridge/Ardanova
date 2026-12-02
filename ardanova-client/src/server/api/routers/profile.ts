@@ -179,12 +179,14 @@ export const profileRouter = createTRPCRouter({
     .input(
       z.object({
         skill: z.string().min(1).max(100),
+        skillSlug: z.string().min(1).max(100).optional(),
         level: z.number().int().min(1).max(10).optional(),
       }),
     )
     .mutation(async ({ input, ctx }) => {
       const response = await apiClient.users.addSkill(ctx.session.user.id, {
         skill: input.skill,
+        skillSlug: input.skillSlug,
         level: input.level,
       });
       if (!response.data) throw backendFailure(response, "Failed to add skill");

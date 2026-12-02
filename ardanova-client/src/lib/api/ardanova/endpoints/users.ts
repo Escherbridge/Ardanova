@@ -65,10 +65,14 @@ export interface UserSkill {
   userId: string;
   skill: string;
   level: number;
+  /** The taxonomy skill this is, when linked to one. */
+  skillSlug?: string | null;
 }
 
 export interface CreateUserSkillDto {
   skill: string;
+  /** A taxonomy skill chosen in the picker; wins over the typed text. */
+  skillSlug?: string;
   level?: number;
 }
 

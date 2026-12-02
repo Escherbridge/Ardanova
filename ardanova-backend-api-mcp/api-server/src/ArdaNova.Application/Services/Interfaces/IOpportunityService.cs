@@ -23,6 +23,7 @@ public interface IOpportunityService
         string? sourceType,
         int page,
         int pageSize,
+        string? skillSlug = null,
         CancellationToken ct = default);
     Task<Result<IReadOnlyList<OpportunityDto>>> GetByPosterIdAsync(ProjectViewer viewer, string posterId, CancellationToken ct = default);
     Task<Result<IReadOnlyList<OpportunityDto>>> GetByGuildIdAsync(ProjectViewer viewer, string guildId, CancellationToken ct = default);

@@ -274,11 +274,14 @@ public class UserSkillService : IUserSkillService
     private readonly IUnitOfWork _unitOfWork;
     private readonly IMapper _mapper;
 
-    public UserSkillService(IRepository<UserSkill> repository, IUnitOfWork unitOfWork, IMapper mapper)
+    private readonly ISkillService? _skills;
+
+    public UserSkillService(IRepository<UserSkill> repository, IUnitOfWork unitOfWork, IMapper mapper, ISkillService? skills = null)
     {
         _repository = repository;
         _unitOfWork = unitOfWork;
         _mapper = mapper;
+        _skills = skills;
     }
 
     public async Task<Result<UserSkillDto>> GetByIdAsync(string id, CancellationToken ct = default)
@@ -292,7 +295,14 @@ public class UserSkillService : IUserSkillService
     public async Task<Result<IReadOnlyList<UserSkillDto>>> GetByUserIdAsync(string userId, CancellationToken ct = default)
     {
         var skills = await _repository.FindAsync(s => s.userId == userId, ct);
-        return Result<IReadOnlyList<UserSkillDto>>.Success(_mapper.Map<IReadOnlyList<UserSkillDto>>(skills));
+        var dtos = _mapper.Map<IReadOnlyList<UserSkillDto>>(skills);
+        if (_skills is null)
+            return Result<IReadOnlyList<UserSkillDto>>.Success(dtos);
+
+        var slugs = await _skills.GetSlugsByIdAsync(skills.Where(s => s.skillNodeId != null).Select(s => s.skillNodeId!), ct);
+        var withSlugs = skills.Zip(dtos, (entity, dto) =>
+            entity.skillNodeId is { } nodeId && slugs.TryGetValue(nodeId, out var slug) ? dto with { SkillSlug = slug } : dto).ToList();
+        return Result<IReadOnlyList<UserSkillDto>>.Success(withSlugs);
     }
 
     public async Task<Result<UserSkillDto>> CreateAsync(CreateUserSkillDto dto, CancellationToken ct = default)
@@ -302,8 +312,20 @@ public class UserSkillService : IUserSkillService
         if (invalid is not null)
             return Result<UserSkillDto>.ValidationError(invalid);
 
+        // Every new skill is a taxonomy node: the picked one, or the one this text already is, or a new UNREVIEWED one.
+        SkillNode? node = null;
+        if (_skills is not null)
+        {
+            var resolved = await _skills.ResolveAsync(dto.UserId, dto.SkillSlug, name, ct);
+            if (!resolved.IsSuccess)
+                return Result<UserSkillDto>.ValidationError(resolved.Error ?? "Unknown skill.");
+            node = resolved.Value!;
+            name = node.label;
+        }
+
         var existing = await _repository.FindAsync(s => s.userId == dto.UserId, ct);
-        if (existing.Any(s => string.Equals(s.skill.Trim(), name, StringComparison.OrdinalIgnoreCase)))
+        if (existing.Any(s => (node is not null && s.skillNodeId == node.id)
+                              || string.Equals(s.skill.Trim(), name, StringComparison.OrdinalIgnoreCase)))
             return Result<UserSkillDto>.ValidationError($"You already list {name} as a skill.");
 
         var skill = new UserSkill
@@ -311,11 +333,13 @@ public class UserSkillService : IUserSkillService
             id = Guid.NewGuid().ToString(),
             userId = dto.UserId,
             skill = name,
+            skillNodeId = node?.id,
             level = dto.Level
         };
         await _repository.AddAsync(skill, ct);
         await _unitOfWork.SaveChangesAsync(ct);
-        return Result<UserSkillDto>.Success(_mapper.Map<UserSkillDto>(skill));
+        var created = _mapper.Map<UserSkillDto>(skill);
+        return Result<UserSkillDto>.Success(node is null ? created : created with { SkillSlug = node.slug });
     }
 
     public async Task<Result<UserSkillDto>> UpdateAsync(string userId, string id, UpdateUserSkillDto dto, CancellationToken ct = default)

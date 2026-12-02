@@ -21,7 +21,7 @@ public enum RequiredMigrationState
 public static class RequiredMigrationReadiness
 {
     /// <summary>The newest Prisma migration whose columns this build's EF model selects.</summary>
-    public const string RequiredMigration = "20261206000000_azoa_status_checked_at";
+    public const string RequiredMigration = "20261207000000_skill_taxonomy";
 
     /// <summary>Environments that never run the startup gate (test hosts).</summary>
     public static readonly IReadOnlySet<string> SkippedEnvironments =
