@@ -1,0 +1,60 @@
+namespace ArdaNova.API.Tests.Controllers;
+
+using ArdaNova.API.Controllers;
+using ArdaNova.Infrastructure.Storage;
+using Microsoft.AspNetCore.Mvc;
+using Microsoft.Extensions.Options;
+
+/// <summary>
+/// The private-bucket read path: a browser asks for a stored key and is redirected to a signed GET.
+/// Uses the real S3StorageService (presigning is local, no network) so the redirect is a genuine signed URL.
+/// </summary>
+public sealed class MediaControllerTests
+{
+    [Fact]
+    public async Task ValidKey_RedirectsToSignedBucketUrl()
+    {
+        var result = await CreateController().Get(
+            "projects/user_abc-123/20261202/photo_1a2b3c4d.png", CancellationToken.None);
+
+        var redirect = result.Should().BeOfType<RedirectResult>().Subject;
+        var target = new Uri(redirect.Url);
+        target.Host.Should().Be("media-bucket.t3.storageapi.dev", "virtual-hosted addressing against the bucket endpoint");
+        target.AbsolutePath.Should().Be("/projects/user_abc-123/20261202/photo_1a2b3c4d.png");
+        target.Query.Should().Contain("X-Amz-Signature=").And.Contain($"X-Amz-Expires={MediaController.SignedLinkMinutes * 60}");
+    }
+
+    [Theory]
+    [InlineData("../secrets/user_abc/20261202/x.png")]
+    [InlineData("projects/../user_abc/20261202/x.png")]
+    [InlineData("projects/user_abc/20261202/..")]
+    [InlineData("projects/user_abc/20261202/%2e%2e")]
+    [InlineData("projects\\user_abc\\20261202\\x.png")]
+    [InlineData("/projects/user_abc/20261202/x.png")]
+    [InlineData("not-an-upload-key.png")]
+    [InlineData("projects/other/20261202/x.png")]
+    [InlineData("")]
+    public async Task TraversalOrForeignKey_IsRefusedWithoutSigning(string key)
+    {
+        var result = await CreateController().Get(key, CancellationToken.None);
+
+        result.Should().BeOfType<BadRequestObjectResult>();
+    }
+
+    private static MediaController CreateController()
+    {
+        var options = Options.Create(new StorageConfiguration
+        {
+            S3 = new S3Configuration
+            {
+                Region = "auto",
+                BucketName = "media-bucket",
+                AccessKeyId = "test-access-key",
+                SecretAccessKey = "test-secret-key",
+                ServiceUrl = "https://t3.storageapi.dev"
+            }
+        });
+        var storage = new S3StorageService(options, Mock.Of<ILogger<S3StorageService>>());
+        return new MediaController(storage);
+    }
+}

@@ -1,0 +1,65 @@
+import { afterEach, describe, expect, it, vi } from "vitest";
+
+vi.mock("~/env", () => ({
+  env: { API_URL: "http://backend.test", API_KEY: "service-key" },
+}));
+
+import { GET } from "./route";
+
+function request(...key: string[]) {
+  return GET(new Request("http://client.test/api/media"), {
+    params: Promise.resolve({ key }),
+  });
+}
+
+describe("GET /api/media/[...key]", () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("relays the backend's signed redirect for a stored key", async () => {
+    const fetchMock = vi.fn().mockResolvedValue(
+      new Response(null, {
+        status: 302,
+        headers: { Location: "https://bucket.test/k?X-Amz-Signature=abc" },
+      }),
+    );
+    vi.stubGlobal("fetch", fetchMock);
+
+    const response = await request(
+      "projects",
+      "user_abc",
+      "20261202",
+      "photo_1a2b3c4d.png",
+    );
+
+    expect(response.status).toBe(302);
+    expect(response.headers.get("location")).toBe(
+      "https://bucket.test/k?X-Amz-Signature=abc",
+    );
+    expect(fetchMock).toHaveBeenCalledWith(
+      "http://backend.test/api/media/projects/user_abc/20261202/photo_1a2b3c4d.png",
+      expect.objectContaining({
+        headers: { "X-Api-Key": "service-key" },
+        redirect: "manual",
+      }),
+    );
+  });
+
+  it("refuses dot segments without calling the backend", async () => {
+    const fetchMock = vi.fn();
+    vi.stubGlobal("fetch", fetchMock);
+
+    const response = await request("projects", "..", "attachments");
+
+    expect(response.status).toBe(400);
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("answers 404 when the backend will not serve the key", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValue(new Response("{}", { status: 404 })),
+    );
+
+    expect((await request("projects", "x")).status).toBe(404);
+  });
+});
