@@ -1,48 +1,108 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { attestMember, linkMember, registerMember, seedAzoa } from "../azoa-flow.mjs";
+import {
+  attestMember,
+  linkMember,
+  registerMember,
+  seedAzoa,
+} from "../azoa-flow.mjs";
 import { parseHandoffDelivery } from "../azoa-node.mjs";
 import { assertRowsRequest, buildRowsScript } from "../rows-queries.mjs";
-import { ATTEST_REASON, Refusal, attestationExpiry, evaluateNodePosture, resolveSeedRole } from "../guards.mjs";
+import {
+  ATTEST_REASON,
+  Refusal,
+  attestationExpiry,
+  evaluateNodePosture,
+  resolveSeedRole,
+} from "../guards.mjs";
 
-const testnetLive = evaluateNodePosture({ result: { defaultNetwork: "testnet", blockchainMode: "live" } });
-const devnetSimulated = evaluateNodePosture({ result: { defaultNetwork: "devnet", blockchainMode: "simulated" } });
+const testnetLive = evaluateNodePosture({
+  result: { defaultNetwork: "testnet", blockchainMode: "live" },
+});
+const devnetSimulated = evaluateNodePosture({
+  result: { defaultNetwork: "devnet", blockchainMode: "simulated" },
+});
 
 /** Node double that records every call so a refusal can be proven to happen before any request. */
 function recordingNode() {
   const calls = [];
-  const record = (name, value) => async (...args) => (calls.push(name), typeof value === "function" ? value(...args) : value);
+  const record =
+    (name, value) =>
+    async (...args) => (
+      calls.push(name),
+      typeof value === "function" ? value(...args) : value
+    );
   return {
     calls,
-    register: record("register", { id: "11111111-1111-4111-8111-111111111111" }),
+    register: record("register", {
+      id: "11111111-1111-4111-8111-111111111111",
+    }),
     operatorLogin: record("operatorLogin", { accessToken: "opaque" }),
     readAttestation: record("readAttestation", null),
-    attestKyc: record("attestKyc", (_t, _u, body) => ({ expiresAt: body.expiresAt })),
+    attestKyc: record("attestKyc", (_t, _u, body) => ({
+      expiresAt: body.expiresAt,
+    })),
   };
 }
 const quietLog = () => {};
 
 test("posture: mainnet or unreadable node is refused; gate opens only for live + testnet", () => {
-  assert.equal(evaluateNodePosture({ result: { defaultNetwork: "mainnet", blockchainMode: "live" } }).ok, false);
+  assert.equal(
+    evaluateNodePosture({
+      result: { defaultNetwork: "mainnet", blockchainMode: "live" },
+    }).ok,
+    false,
+  );
   assert.equal(evaluateNodePosture(null).ok, false);
-  assert.equal(evaluateNodePosture({ result: { defaultNetwork: "testnet", blockchainMode: "weird" } }).ok, false);
-  assert.deepEqual([devnetSimulated.ok, devnetSimulated.gateOpen], [true, false]);
+  assert.equal(
+    evaluateNodePosture({
+      result: { defaultNetwork: "testnet", blockchainMode: "weird" },
+    }).ok,
+    false,
+  );
+  assert.deepEqual(
+    [devnetSimulated.ok, devnetSimulated.gateOpen],
+    [true, false],
+  );
   assert.deepEqual([testnetLive.ok, testnetLive.gateOpen], [true, true]);
 });
 
 test("attest refuses a non-qa subject, mainnet, a foreign email and a failed adapter guard before any node call", async () => {
-  const base = { posture: testnetLive, adapterGuardOk: true, operator: { username: "u", password: "p" }, saveEntry() {}, log() {} };
-  const qaStore = { "qa-amara": { userId: "u1", email: "qa-amara@qa.ardanova.test" } };
-  const mainnet = evaluateNodePosture({ result: { defaultNetwork: "mainnet", blockchainMode: "live" } });
+  const base = {
+    posture: testnetLive,
+    adapterGuardOk: true,
+    operator: { username: "u", password: "p" },
+    saveEntry() {},
+    log() {},
+  };
+  const qaStore = {
+    "qa-amara": { userId: "u1", email: "qa-amara@qa.ardanova.test" },
+  };
+  const mainnet = evaluateNodePosture({
+    result: { defaultNetwork: "mainnet", blockchainMode: "live" },
+  });
   const cases = [
-    ["real-person", { "real-person": { userId: "u1", email: "real-person@qa.ardanova.test" } }, base],
-    ["qa-amara", { "qa-amara": { userId: "u1", email: "amara@gmail.com" } }, base],
+    [
+      "real-person",
+      {
+        "real-person": { userId: "u1", email: "real-person@qa.ardanova.test" },
+      },
+      base,
+    ],
+    [
+      "qa-amara",
+      { "qa-amara": { userId: "u1", email: "amara@gmail.com" } },
+      base,
+    ],
     ["qa-amara", qaStore, { ...base, posture: mainnet }],
     ["qa-amara", qaStore, { ...base, adapterGuardOk: false }],
   ];
   for (const [handle, store, deps] of cases) {
     const node = recordingNode();
-    await assert.rejects(attestMember({ handle, node, store, ...deps }), Refusal);
+    await assert.rejects(
+      attestMember({ handle, node, store, ...deps }),
+      Refusal,
+    );
     assert.deepEqual(node.calls, [], `no node call for ${handle}`);
   }
 });
@@ -50,64 +110,146 @@ test("attest refuses a non-qa subject, mainnet, a foreign email and a failed ada
 test("attest sends the fixed reason and an expiry of at most 30 days", async () => {
   const node = recordingNode();
   let sent;
-  node.attestKyc = async (_t, _u, body) => ((sent = body), { expiresAt: body.expiresAt });
+  node.attestKyc = async (_t, _u, body) => (
+    (sent = body),
+    { expiresAt: body.expiresAt }
+  );
   const now = new Date("2026-12-02T00:00:00Z");
   await attestMember({
-    handle: "qa-amara", node, now, posture: devnetSimulated, adapterGuardOk: true, operator: { username: "u", password: "p" },
-    store: { "qa-amara": { userId: "u1", email: "qa-amara@qa.ardanova.test" } }, saveEntry() {}, log() {},
+    handle: "qa-amara",
+    node,
+    now,
+    posture: devnetSimulated,
+    adapterGuardOk: true,
+    operator: { username: "u", password: "p" },
+    store: { "qa-amara": { userId: "u1", email: "qa-amara@qa.ardanova.test" } },
+    saveEntry() {},
+    log() {},
   });
   assert.equal(sent.reason, ATTEST_REASON);
   assert.equal(sent.expiresAt, "2027-01-01T00:00:00.000Z");
-  assert.equal(attestationExpiry(now, 365).toISOString(), "2027-01-01T00:00:00.000Z");
+  assert.equal(
+    attestationExpiry(now, 365).toISOString(),
+    "2027-01-01T00:00:00.000Z",
+  );
 });
 
 test("register is idempotent through the store and refuses non-qa handles", async () => {
   const node = recordingNode();
   const saved = {};
   const saveEntry = (h, patch) => (saved[h] = { ...saved[h], ...patch });
-  await registerMember({ handle: "qa-amara", node, store: {}, saveEntry, log: quietLog });
+  await registerMember({
+    handle: "qa-amara",
+    node,
+    store: {},
+    saveEntry,
+    log: quietLog,
+  });
   assert.equal(saved["qa-amara"].email, "qa-amara@qa.ardanova.test");
-  await registerMember({ handle: "qa-amara", node, store: saved, saveEntry, log: quietLog });
+  await registerMember({
+    handle: "qa-amara",
+    node,
+    store: saved,
+    saveEntry,
+    log: quietLog,
+  });
   assert.equal(node.calls.filter((c) => c === "register").length, 1);
-  await assert.rejects(registerMember({ handle: "bob", node, store: {}, saveEntry, log: quietLog }), Refusal);
+  await assert.rejects(
+    registerMember({
+      handle: "bob",
+      node,
+      store: {},
+      saveEntry,
+      log: quietLog,
+    }),
+    Refusal,
+  );
 });
 
 test("seed --azoa skips honestly while the node is not live testnet, and runs steps in order once open", async () => {
   const lines = [];
-  const personas = [{ handle: "qa-a", seed: { azoa: { register: true, attest: true, link: true } } }, { handle: "qa-b", seed: {} }];
-  const skipped = await seedAzoa({ personas, posture: devnetSimulated, run: () => assert.fail("must not run"), log: (l) => lines.push(l) });
+  const personas = [
+    {
+      handle: "qa-a",
+      seed: { azoa: { register: true, attest: true, link: true } },
+    },
+    { handle: "qa-b", seed: {} },
+  ];
+  const skipped = await seedAzoa({
+    personas,
+    posture: devnetSimulated,
+    run: () => assert.fail("must not run"),
+    log: (l) => lines.push(l),
+  });
   assert.equal(skipped.skipped, true);
   assert.match(lines[0], /^SKIPPED node not Live testnet/);
 
   const order = [];
-  const ran = await seedAzoa({ personas, posture: testnetLive, run: async (s, h) => order.push(`${s}:${h}`), log: (l) => lines.push(l) });
+  const ran = await seedAzoa({
+    personas,
+    posture: testnetLive,
+    run: async (s, h) => order.push(`${s}:${h}`),
+    log: (l) => lines.push(l),
+  });
   assert.deepEqual(order, ["register:qa-a", "attest:qa-a", "link:qa-a"]);
   assert.deepEqual(ran.counts, { register: 1, attest: 1, link: 1 });
 });
 
 test("link stops without a claim token instead of improvising", async () => {
-  const node = { ...recordingNode(), readHandoffDelivery: async () => ({ text: "Review.\nhttps://h/consent#requestId=r1&targetUserId=t1" }) };
+  const node = {
+    ...recordingNode(),
+    readHandoffDelivery: async () => ({
+      text: "Review.\nhttps://h/consent#requestId=r1&targetUserId=t1",
+    }),
+  };
   const trpc = async () => ({ requestId: "r1", ownership: "claimed" });
   await assert.rejects(
     linkMember({
-      handle: "qa-amara", node, trpc, sessionCookieValue: "x", operator: { username: "u", password: "p" }, saveEntry() {}, log() {},
-      store: { "qa-amara": { userId: "u1", email: "qa-amara@qa.ardanova.test", password: "pw" } },
+      handle: "qa-amara",
+      node,
+      trpc,
+      sessionCookieValue: "x",
+      operator: { username: "u", password: "p" },
+      saveEntry() {},
+      log() {},
+      store: {
+        "qa-amara": {
+          userId: "u1",
+          email: "qa-amara@qa.ardanova.test",
+          password: "pw",
+        },
+      },
     }),
     /no claim token/,
   );
 });
 
 test("delivery text parser pulls requestId and token from the link fragment", () => {
-  const parsed = parseHandoffDelivery({ text: "Review your account.\nhttps://hosted/claim#requestId=abc&targetUserId=def&token=tok%2B1" });
+  const parsed = parseHandoffDelivery({
+    text: "Review your account.\nhttps://hosted/claim#requestId=abc&targetUserId=def&token=tok%2B1",
+  });
   assert.deepEqual(parsed, { requestId: "abc", claimToken: "tok+1" });
   assert.equal(parseHandoffDelivery({ text: "no link" }), null);
 });
 
 test("seed role: allow-list, ADMIN only for qa-operator-* handles", () => {
   assert.equal(resolveSeedRole({ handle: "qa-x" }), "INDIVIDUAL");
-  assert.equal(resolveSeedRole({ handle: "qa-operator-sven", seed: { role: "ADMIN" } }), "ADMIN");
-  assert.throws(() => resolveSeedRole({ handle: "qa-x", seed: { role: "ADMIN" } }), Refusal);
-  assert.throws(() => resolveSeedRole({ handle: "qa-operator-sven", seed: { role: "SUPERUSER" } }), Refusal);
+  assert.equal(
+    resolveSeedRole({ handle: "qa-operator-sven", seed: { role: "ADMIN" } }),
+    "ADMIN",
+  );
+  assert.throws(
+    () => resolveSeedRole({ handle: "qa-x", seed: { role: "ADMIN" } }),
+    Refusal,
+  );
+  assert.throws(
+    () =>
+      resolveSeedRole({
+        handle: "qa-operator-sven",
+        seed: { role: "SUPERUSER" },
+      }),
+    Refusal,
+  );
 });
 
 test("rows: unknown query or non-qa handle refused; script is a single findMany over fixed columns", () => {
@@ -115,5 +257,45 @@ test("rows: unknown query or non-qa handle refused; script is a single findMany 
   assert.throws(() => assertRowsRequest("funding", "demo-sponsor"));
   const script = buildRowsScript("user-link", "qa-newbie-amara");
   assert.match(script, /findMany/);
-  assert.doesNotMatch(script, /email|\$executeRaw|\.(create|update|delete|upsert)\(/);
+  assert.doesNotMatch(
+    script,
+    /email|\$executeRaw|\.(create|update|delete|upsert)\(/,
+  );
+});
+
+test("link: createHandoff carries expectedSubject (the product's subjectProcedure rejects a bare mutation with 400)", async () => {
+  const seen = [];
+  const node = {
+    ...recordingNode(),
+    readHandoffDelivery: async () => ({
+      text: "x\nhttps://h/c#requestId=r1&targetUserId=t1",
+    }),
+  };
+  const trpc = async (procedure, _kind, input) => (
+    seen.push([procedure, input]),
+    { requestId: "r1", ownership: "claimed" }
+  );
+  await assert.rejects(
+    linkMember({
+      handle: "qa-amara",
+      node,
+      trpc,
+      sessionCookieValue: "x",
+      operator: { username: "u", password: "p" },
+      saveEntry() {},
+      log() {},
+      store: {
+        "qa-amara": {
+          userId: "u1",
+          email: "qa-amara@qa.ardanova.test",
+          password: "pw",
+        },
+      },
+    }),
+    /no claim token/,
+  );
+  assert.deepEqual(seen[0], [
+    "money.createHandoff",
+    { expectedSubject: "qa-amara" },
+  ]);
 });
