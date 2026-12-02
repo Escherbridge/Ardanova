@@ -74,7 +74,7 @@ export default function HomePage() {
   );
 
   return (
-    <div className="grid gap-x-12 gap-y-10 py-6 sm:py-10 lg:grid-cols-[minmax(0,40rem)_16rem] lg:justify-center">
+    <div className="grid gap-x-12 gap-y-10 py-6 sm:py-10 lg:grid-cols-[minmax(0,1fr)_16rem]">
       <h1 className="sr-only">Home</h1>
 
       <div className="min-w-0 space-y-6">
