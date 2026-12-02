@@ -86,4 +86,29 @@ describe("event.create times", () => {
     ).rejects.toMatchObject({ code: "BAD_REQUEST" });
     expect(events.create).not.toHaveBeenCalled();
   });
+
+  it("refuses an end time at or before the start, naming the problem", async () => {
+    await expect(
+      (await organiser()).create({
+        ...baseEvent,
+        endTime: "09:00",
+        timezone: "UTC",
+      }),
+    ).rejects.toMatchObject({
+      code: "BAD_REQUEST",
+      message: "The end time must be after the start time.",
+    });
+    expect(events.create).not.toHaveBeenCalled();
+  });
+
+  it("refuses a start that has already passed", async () => {
+    await expect(
+      (await organiser()).create({
+        ...baseEvent,
+        date: "2020-01-01",
+        timezone: "UTC",
+      }),
+    ).rejects.toMatchObject({ code: "BAD_REQUEST" });
+    expect(events.create).not.toHaveBeenCalled();
+  });
 });

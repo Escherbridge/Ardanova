@@ -24,6 +24,7 @@ import {
   updateProjectMilestoneDtoSchema,
 } from "~/lib/contracts/project-contract";
 import { hierarchyAuthorization } from "~/server/api/lib/hierarchy-auth";
+import { grantCredentialOnAccept } from "~/server/api/lib/grant-credential-on-accept";
 
 const ProjectType = projectTypeSchema;
 const ProjectDuration = projectDurationSchema;
@@ -1057,6 +1058,11 @@ export const projectRouter = createTRPCRouter({
 
       if (response.error || !response.data) {
         throw new Error(response.error ?? "Failed to review application");
+      }
+
+      // Accepting makes the applicant a member, and voting needs a credential: issue it now so they are not stuck.
+      if (input.status === "ACCEPTED") {
+        await grantCredentialOnAccept(input.projectId, application.data.userId);
       }
 
       return response.data;

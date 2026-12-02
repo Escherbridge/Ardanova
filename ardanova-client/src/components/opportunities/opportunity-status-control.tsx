@@ -38,8 +38,24 @@ export function OpportunityStatusControl({
   };
   const update = api.opportunity.update.useMutation(refreshOnChange);
   const close = api.opportunity.close.useMutation(refreshOnChange);
+  const projectId = opportunity.data?.projectId ?? undefined;
+  const project = api.project.getById.useQuery(
+    { id: projectId ?? "" },
+    { enabled: Boolean(projectId) },
+  );
+  const publishProject = api.project.publish.useMutation({
+    onSuccess: () => {
+      toast.success("Project published");
+      void utils.project.getById.invalidate({ id: projectId ?? "" });
+      router.refresh();
+    },
+    onError: (error: { message: string }) =>
+      toast.error(describeMutationError(error, "publish the project")),
+  });
   const isPending = update.isPending || close.isPending;
   const status = opportunity.data?.status ?? undefined;
+  // A role inherits its project's visibility: while the project is a draft, nobody else can open the role.
+  const hiddenByDraftProject = project.data?.status === "DRAFT";
 
   if (!status) return null;
 
@@ -47,9 +63,23 @@ export function OpportunityStatusControl({
     <Card className="bg-card border-border">
       <CardContent className="flex flex-wrap items-center justify-between gap-3 py-4">
         <p className="text-sm" data-testid="opportunity-status-copy">
-          {statusCopy[status] ?? status}
+          {hiddenByDraftProject
+            ? "Hidden until the project is published. Nobody else can see or apply to this role yet."
+            : (statusCopy[status] ?? status)}
         </p>
         <div className="flex gap-2">
+          {hiddenByDraftProject ? (
+            <Button
+              size="sm"
+              disabled={publishProject.isPending}
+              onClick={() => publishProject.mutate({ id: projectId ?? "" })}
+            >
+              {publishProject.isPending ? (
+                <Loader2 className="animate-spin" />
+              ) : null}
+              Publish project
+            </Button>
+          ) : null}
           {status !== "OPEN" ? (
             <Button
               size="sm"
