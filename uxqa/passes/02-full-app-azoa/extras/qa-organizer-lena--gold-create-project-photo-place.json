@@ -1,0 +1,293 @@
+{
+ "handle": "qa-organizer-lena",
+ "task": "gold-create-project-photo-place",
+ "audits": [
+  {
+   "path": "/projects/create",
+   "title": "Projects — ArdaNova",
+   "h1": 1,
+   "hscroll": null,
+   "smallTargets": 3,
+   "smallTargetSamples": [
+    {
+     "l": "ArdaNova home",
+     "tag": "a",
+     "w": 40,
+     "h": 44
+    },
+    {
+     "l": "Notifications",
+     "tag": "button",
+     "w": 40,
+     "h": 40
+    },
+    {
+     "l": "INPUT",
+     "tag": "input",
+     "w": 1,
+     "h": 44
+    }
+   ],
+   "controls": 46,
+   "imgsNoAlt": 0,
+   "imgsBroken": 0,
+   "imgs": 1,
+   "unnamedControls": [
+    "input.sr-only"
+   ],
+   "spinners": 0,
+   "lang": "en",
+   "landmarks": [
+    1,
+    6,
+    1
+   ],
+   "name": "create step1"
+  },
+  {
+   "path": "/projects/create",
+   "title": "Projects — ArdaNova",
+   "h1": 1,
+   "hscroll": null,
+   "smallTargets": 2,
+   "smallTargetSamples": [
+    {
+     "l": "ArdaNova home",
+     "tag": "a",
+     "w": 40,
+     "h": 44
+    },
+    {
+     "l": "Notifications",
+     "tag": "button",
+     "w": 40,
+     "h": 40
+    }
+   ],
+   "controls": 44,
+   "imgsNoAlt": 0,
+   "imgsBroken": 0,
+   "imgs": 1,
+   "unnamedControls": [],
+   "spinners": 0,
+   "lang": "en",
+   "landmarks": [
+    1,
+    6,
+    1
+   ],
+   "name": "create step2"
+  },
+  {
+   "path": "/projects/create",
+   "title": "Projects — ArdaNova",
+   "h1": 1,
+   "hscroll": null,
+   "smallTargets": 2,
+   "smallTargetSamples": [
+    {
+     "l": "ArdaNova home",
+     "tag": "a",
+     "w": 40,
+     "h": 44
+    },
+    {
+     "l": "Notifications",
+     "tag": "button",
+     "w": 40,
+     "h": 40
+    }
+   ],
+   "controls": 46,
+   "imgsNoAlt": 0,
+   "imgsBroken": 0,
+   "imgs": 1,
+   "unnamedControls": [],
+   "spinners": 0,
+   "lang": "en",
+   "landmarks": [
+    1,
+    6,
+    1
+   ],
+   "name": "create step3"
+  },
+  {
+   "path": "/projects/create",
+   "title": "Projects — ArdaNova",
+   "h1": 1,
+   "hscroll": null,
+   "smallTargets": 2,
+   "smallTargetSamples": [
+    {
+     "l": "ArdaNova home",
+     "tag": "a",
+     "w": 40,
+     "h": 44
+    },
+    {
+     "l": "Notifications",
+     "tag": "button",
+     "w": 40,
+     "h": 40
+    }
+   ],
+   "controls": 44,
+   "imgsNoAlt": 0,
+   "imgsBroken": 0,
+   "imgs": 1,
+   "unnamedControls": [],
+   "spinners": 0,
+   "lang": "en",
+   "landmarks": [
+    1,
+    6,
+    1
+   ],
+   "name": "create step4"
+  },
+  {
+   "path": "/projects/create",
+   "title": "Projects — ArdaNova",
+   "h1": 1,
+   "hscroll": null,
+   "smallTargets": 3,
+   "smallTargetSamples": [
+    {
+     "l": "ArdaNova home",
+     "tag": "a",
+     "w": 40,
+     "h": 44
+    },
+    {
+     "l": "Notifications",
+     "tag": "button",
+     "w": 40,
+     "h": 40
+    },
+    {
+     "l": "INPUT",
+     "tag": "input",
+     "w": 13,
+     "h": 16
+    }
+   ],
+   "controls": 43,
+   "imgsNoAlt": 0,
+   "imgsBroken": 0,
+   "imgs": 1,
+   "unnamedControls": [],
+   "spinners": 0,
+   "lang": "en",
+   "landmarks": [
+    1,
+    6,
+    1
+   ],
+   "name": "create step5"
+  },
+  {
+   "path": "/projects/create",
+   "title": "Projects — ArdaNova",
+   "h1": 1,
+   "hscroll": null,
+   "smallTargets": 2,
+   "smallTargetSamples": [
+    {
+     "l": "ArdaNova home",
+     "tag": "a",
+     "w": 40,
+     "h": 44
+    },
+    {
+     "l": "Notifications",
+     "tag": "button",
+     "w": 40,
+     "h": 40
+    }
+   ],
+   "controls": 49,
+   "imgsNoAlt": 0,
+   "imgsBroken": 0,
+   "imgs": 1,
+   "unnamedControls": [],
+   "spinners": 0,
+   "lang": "en",
+   "landmarks": [
+    1,
+    6,
+    1
+   ],
+   "name": "create step6"
+  },
+  {
+   "path": "/projects/create",
+   "title": "Projects — ArdaNova",
+   "h1": 1,
+   "hscroll": null,
+   "smallTargets": 2,
+   "smallTargetSamples": [
+    {
+     "l": "ArdaNova home",
+     "tag": "a",
+     "w": 40,
+     "h": 44
+    },
+    {
+     "l": "Notifications",
+     "tag": "button",
+     "w": 40,
+     "h": 40
+    }
+   ],
+   "controls": 49,
+   "imgsNoAlt": 0,
+   "imgsBroken": 0,
+   "imgs": 1,
+   "unnamedControls": [],
+   "spinners": 1,
+   "lang": "en",
+   "landmarks": [
+    1,
+    6,
+    1
+   ],
+   "name": "project detail"
+  }
+ ],
+ "notes": [
+  "place/workmode probe on step1: {\"address\":false,\"workmode\":false,\"location\":false}",
+  "photo attempt 1: attachedVisible=false; alerts=[\"An error occurred processing your request.\",\"\"]",
+  "photo attempt 2: attachedVisible=false; alerts=[\"An error occurred processing your request.\",\"\"]",
+  "photo attempt 3: attachedVisible=false; alerts=[\"An error occurred processing your request.\",\"\"]",
+  "photo upload did not succeed in 3 attempts; continuing without a photo as a real user would",
+  "draft after reload: title=\"uxqa-p2 Tool Hall\"",
+  "step2: Skip to workspace Nova Back to projects New project DRAFT SAVED IN THIS TAB Basic Info 2 Resources 3 Team Roles 4 Milestones 5 Funding 6 Review Resources Add Resource No resources yet. Previous Next Terms of use Privacy notice AN ESCHERBRIDGE PROJECT PrimusNeo, the technology innovation lab NEOS, a workspace for agreements and decisions AZOA, an engine for structured workflows Aevani, a marketplace for growing tools PlantGeo, a 3D map for planning a site OverseasGenAI, a venture shipyard Glitxz, an artist-led market for work in progress Home Tasks Post Chats Menu",
+  "step3: Skip to workspace Nova Back to projects New project DRAFT SAVED IN THIS TAB Basic Info Resources 3 Team Roles 4 Milestones 5 Funding 6 Review ACCOUNT SETUP STATUS SETUP NEEDED You can create a project draft and collaborate now. Complete account setup before funding a project, publishing paid roles, or receiving money or rewards. Review account setup Check again Account setup NOT CONFIRMED Identity check NOT STARTED Managed payment account NOT CONFIRMED Keep shaping and saving this project draft. Visiting account setup will not erase it in this tab; only funding and paid role listings wait for completion. Team roles Add Role No roles yet. Previous Next Terms of use Privacy notice AN ESCHERBRIDGE PROJECT PrimusNeo, the technology innovation lab NEOS, a workspace for agreements and decisions AZOA, an engine for structured workflows Aevani, a marketplace for growing tools PlantGeo, a 3D map ",
+  "step4: Skip to workspace Nova Back to projects New project DRAFT SAVED IN THIS TAB Basic Info Resources Team Roles 4 Milestones 5 Funding 6 Review Milestones Add Milestone No milestones yet. Previous Next Terms of use Privacy notice AN ESCHERBRIDGE PROJECT PrimusNeo, the technology innovation lab NEOS, a workspace for agreements and decisions AZOA, an engine for structured workflows Aevani, a marketplace for growing tools PlantGeo, a 3D map for planning a site OverseasGenAI, a venture shipyard Glitxz, an artist-led market for work in progress Home Tasks Post Chats Menu",
+  "step5: Skip to workspace Nova Back to projects New project DRAFT SAVED IN THIS TAB Basic Info Resources Team Roles Milestones 5 Funding 6 Review Stake in this project A stake is a share of this project. Sponsors receive stake when they put funds in; workers receive stake for the work they do. You decide how much exists and how it is divided. Let people sponsor this project and earn stake for working on it. Leave this off to publish without funding. You can set it up later from the project’s Funding tab. Name of the stake Leave blank to use “uxqa-p2 Tool Hall Stake”. Short label Shown next to a quantity, e.g. “12 UTH”. Units in total For sponsors For workers What a stake in this project means Everyone sees this before they commit funds. Asking for no amount yet — set the goal on the Basic Info step. Funding setup runs once your account setup is complete. The project itself still saves. Previous ",
+  "step5 Next with stake ON by default (no text typed): alerts=[\"Write 20 to 2000 characters on what a stake means and when it becomes theirs\",\"\"]; stepStillFunding=true",
+  "focus after blocked Next: BUTTON",
+  "step6: Skip to workspace Nova Back to projects New project THIS BROWSER BLOCKED DRAFT STORAGE Basic Info Resources Team Roles Milestones Funding 6 Review Basic Information Edit uxqa-p2 Tool Hall A community tool library run from the hall Problem Statement Neighbours buy tools they use once a year and cannot store them. Solution Share one set of tools from the community hall with a simple loan list. Hashtags #CONSTRUCTION Resources (0) Edit No resources defined Team Roles (0) Edit No roles defined Milestones (0) Edit No milestones defined Previous You can save this project as a draft now. Funding and paid role listings wait for account setup. Review setup Post to the feed Visible to the project team until it is published. Create project draft Terms of use Privacy notice AN ESCHERBRIDGE PROJECT PrimusNeo, the technology innovation lab NEOS, a workspace for agreements and decisions AZOA, an engine",
+  "final button visible=true",
+  "create requests seen after double-click: 1 ; final url /projects/create ; seconds 39",
+  "toasts/alerts at end: [\"\"]",
+  "project page: Skip to workspace Nova Back to projects New project THIS BROWSER BLOCKED DRAFT STORAGE Basic Info Resources Team Roles Milestones Funding 6 Review Basic Information Edit uxqa-p2 Tool Hall A community tool library run from the hall Problem Statement Neighbours buy tools they use once a year and cannot store them. Solution Share one set of tools from the community hall with a simple loan list. Hashtags #CONSTRUCTION Resources (0) Edit No resources defined Team Roles (0) Edit No roles defined Milestones (0) Edit No milestones defined Previous You can save this project as a draft now. Funding and paid role listings wait for account setup. Review setup Created. It could not be posted to the feed. Try again Continue Create project draft Terms of use Privacy notice AN ESCHERBRIDGE PROJECT PrimusNeo, the technology innovation lab NEOS, a workspace for agreements and decisions AZOA, an engine for",
+  "project slug path: /projects/create",
+  "cleanup: created project row title=\"uxqa-p2 Tool Hall\" (owner qa-organizer-lena, slug TBD in a2-continue-project)"
+ ],
+ "goldPredicates": {
+  "ok": false,
+  "parts": {
+   "url": "false-positive: pathname /projects/create matches ^/projects/[a-z0-9-]+$ but the wizard had not left",
+   "text": true,
+   "role": true
+  },
+  "correctedAfterReview": "run ended on the in-wizard result panel \"Created. It could not be posted to the feed. Try again | Continue\"; project.create succeeded once (1 request after dblclick). Real project page reached in continuation run a2-continue-project.",
+  "verifyUi": [
+   "url=/projects/create",
+   "photo: skipped/failed upload=true",
+   "{\"imgs\":[{\"alt\":\"ArdaNova\",\"w\":1024,\"src\":\"ardanova-client-production.up.railway.app/brand/ardanova-logo.svg\"},{\"alt\":\"ArdaNova\",\"w\":1024,\"src\":\"ardanova-client-production.up.railway.app/brand/ardanova-logo.svg\"}],\"hallRoad\":false,\"onsite\":false}"
+  ]
+ }
+}

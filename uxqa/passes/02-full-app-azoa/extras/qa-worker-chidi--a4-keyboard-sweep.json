@@ -1,0 +1,1057 @@
+{
+ "handle": "qa-worker-chidi",
+ "task": "a4-keyboard-sweep",
+ "audits": [
+  {
+   "path": "/dashboard",
+   "title": "Solutionary action and shared ownership — ArdaNova",
+   "h1": 1,
+   "hscroll": null,
+   "smallTargets": 2163,
+   "smallTargetSamples": [
+    {
+     "l": "ArdaNova home",
+     "tag": "a",
+     "w": 40,
+     "h": 44
+    },
+    {
+     "l": "Notifications",
+     "tag": "button",
+     "w": 40,
+     "h": 40
+    },
+    {
+     "l": "All",
+     "tag": "a",
+     "w": 18,
+     "h": 44
+    },
+    {
+     "l": "Mine",
+     "tag": "a",
+     "w": 33,
+     "h": 44
+    },
+    {
+     "l": "Rahul Chaudhary",
+     "tag": "a",
+     "w": 116,
+     "h": 20
+    },
+    {
+     "l": "Referral Loop Tracker",
+     "tag": "a",
+     "w": 140,
+     "h": 32
+    },
+    {
+     "l": "Follow Referral Loop Tracker",
+     "tag": "button",
+     "w": 77,
+     "h": 32
+    },
+    {
+     "l": "Like Rahul Chaudhary's post",
+     "tag": "button",
+     "w": 53,
+     "h": 32
+    }
+   ],
+   "controls": 2780,
+   "imgsNoAlt": 0,
+   "imgsBroken": 0,
+   "imgs": 8,
+   "unnamedControls": [],
+   "spinners": 8,
+   "lang": "en",
+   "landmarks": [
+    1,
+    7,
+    566
+   ],
+   "name": "/dashboard@375"
+  },
+  {
+   "path": "/projects",
+   "title": "Projects — ArdaNova",
+   "h1": 1,
+   "hscroll": null,
+   "smallTargets": 2,
+   "smallTargetSamples": [
+    {
+     "l": "ArdaNova home",
+     "tag": "a",
+     "w": 40,
+     "h": 44
+    },
+    {
+     "l": "Notifications",
+     "tag": "button",
+     "w": 40,
+     "h": 40
+    }
+   ],
+   "controls": 104,
+   "imgsNoAlt": 0,
+   "imgsBroken": 0,
+   "imgs": 1,
+   "unnamedControls": [],
+   "spinners": 19,
+   "lang": "en",
+   "landmarks": [
+    1,
+    5,
+    2
+   ],
+   "name": "/projects@375"
+  },
+  {
+   "path": "/opportunities",
+   "title": "Solutionary action and shared ownership — ArdaNova",
+   "h1": 1,
+   "hscroll": null,
+   "smallTargets": 71,
+   "smallTargetSamples": [
+    {
+     "l": "ArdaNova home",
+     "tag": "a",
+     "w": 40,
+     "h": 44
+    },
+    {
+     "l": "Notifications",
+     "tag": "button",
+     "w": 40,
+     "h": 40
+    },
+    {
+     "l": "View Pavel Kovalenko's profile",
+     "tag": "a",
+     "w": 40,
+     "h": 40
+    },
+    {
+     "l": "Pavel Kovalenko",
+     "tag": "a",
+     "w": 125,
+     "h": 24
+    },
+    {
+     "l": "View Yasmin Farouk's profile",
+     "tag": "a",
+     "w": 40,
+     "h": 40
+    },
+    {
+     "l": "Yasmin Farouk",
+     "tag": "a",
+     "w": 112,
+     "h": 24
+    },
+    {
+     "l": "View Desmond Oyelaran's profile",
+     "tag": "a",
+     "w": 40,
+     "h": 40
+    },
+    {
+     "l": "View Callum Fraser's profile",
+     "tag": "a",
+     "w": 40,
+     "h": 40
+    }
+   ],
+   "controls": 230,
+   "imgsNoAlt": 0,
+   "imgsBroken": 0,
+   "imgs": 1,
+   "unnamedControls": [],
+   "spinners": 0,
+   "lang": "en",
+   "landmarks": [
+    1,
+    5,
+    2
+   ],
+   "name": "/opportunities@375"
+  },
+  {
+   "path": "/events",
+   "title": "Events — ArdaNova",
+   "h1": 1,
+   "hscroll": null,
+   "smallTargets": 4,
+   "smallTargetSamples": [
+    {
+     "l": "ArdaNova home",
+     "tag": "a",
+     "w": 40,
+     "h": 44
+    },
+    {
+     "l": "Notifications",
+     "tag": "button",
+     "w": 40,
+     "h": 40
+    },
+    {
+     "l": "eeeeeeeeeeeeee",
+     "tag": "a",
+     "w": 143,
+     "h": 21
+    },
+    {
+     "l": "Pilot community build day",
+     "tag": "a",
+     "w": 213,
+     "h": 21
+    }
+   ],
+   "controls": 70,
+   "imgsNoAlt": 0,
+   "imgsBroken": 0,
+   "imgs": 2,
+   "unnamedControls": [],
+   "spinners": 0,
+   "lang": "en",
+   "landmarks": [
+    1,
+    5,
+    2
+   ],
+   "name": "/events@375"
+  },
+  {
+   "path": "/guilds",
+   "title": "Solutionary action and shared ownership — ArdaNova",
+   "h1": 1,
+   "hscroll": null,
+   "smallTargets": 15,
+   "smallTargetSamples": [
+    {
+     "l": "ArdaNova home",
+     "tag": "a",
+     "w": 40,
+     "h": 44
+    },
+    {
+     "l": "Notifications",
+     "tag": "button",
+     "w": 40,
+     "h": 40
+    },
+    {
+     "l": "DodoKay",
+     "tag": "a",
+     "w": 70,
+     "h": 24
+    },
+    {
+     "l": "test",
+     "tag": "a",
+     "w": 29,
+     "h": 24
+    },
+    {
+     "l": "Native Plant Stewards",
+     "tag": "a",
+     "w": 167,
+     "h": 24
+    },
+    {
+     "l": "Open Tools Guild",
+     "tag": "a",
+     "w": 130,
+     "h": 24
+    },
+    {
+     "l": "Small Crew Builders",
+     "tag": "a",
+     "w": 153,
+     "h": 24
+    },
+    {
+     "l": "Civic Records Guild",
+     "tag": "a",
+     "w": 149,
+     "h": 24
+    }
+   ],
+   "controls": 103,
+   "imgsNoAlt": 0,
+   "imgsBroken": 0,
+   "imgs": 1,
+   "unnamedControls": [],
+   "spinners": 0,
+   "lang": "en",
+   "landmarks": [
+    1,
+    5,
+    2
+   ],
+   "name": "/guilds@375"
+  },
+  {
+   "path": "/governance",
+   "title": "Solutionary action and shared ownership — ArdaNova",
+   "h1": 1,
+   "hscroll": null,
+   "smallTargets": 10,
+   "smallTargetSamples": [
+    {
+     "l": "ArdaNova home",
+     "tag": "a",
+     "w": 40,
+     "h": 44
+    },
+    {
+     "l": "Notifications",
+     "tag": "button",
+     "w": 40,
+     "h": 40
+    },
+    {
+     "l": "View Leilani Kahale's profile",
+     "tag": "a",
+     "w": 40,
+     "h": 40
+    },
+    {
+     "l": "View Adaeze Okonkwo's profile",
+     "tag": "a",
+     "w": 40,
+     "h": 40
+    },
+    {
+     "l": "View Tomas Herrera's profile",
+     "tag": "a",
+     "w": 40,
+     "h": 40
+    },
+    {
+     "l": "View Marisol Vance's profile",
+     "tag": "a",
+     "w": 40,
+     "h": 40
+    },
+    {
+     "l": "View Elliot Whitcombe's profile",
+     "tag": "a",
+     "w": 40,
+     "h": 40
+    },
+    {
+     "l": "View Octavia Mbeki's profile",
+     "tag": "a",
+     "w": 40,
+     "h": 40
+    }
+   ],
+   "controls": 87,
+   "imgsNoAlt": 0,
+   "imgsBroken": 0,
+   "imgs": 1,
+   "unnamedControls": [],
+   "spinners": 22,
+   "lang": "en",
+   "landmarks": [
+    1,
+    5,
+    2
+   ],
+   "name": "/governance@375"
+  },
+  {
+   "path": "/tasks",
+   "title": "Solutionary action and shared ownership — ArdaNova",
+   "h1": 1,
+   "hscroll": null,
+   "smallTargets": 2,
+   "smallTargetSamples": [
+    {
+     "l": "ArdaNova home",
+     "tag": "a",
+     "w": 40,
+     "h": 44
+    },
+    {
+     "l": "Notifications",
+     "tag": "button",
+     "w": 40,
+     "h": 40
+    }
+   ],
+   "controls": 41,
+   "imgsNoAlt": 0,
+   "imgsBroken": 0,
+   "imgs": 1,
+   "unnamedControls": [],
+   "spinners": 0,
+   "lang": "en",
+   "landmarks": [
+    1,
+    5,
+    2
+   ],
+   "name": "/tasks@375"
+  },
+  {
+   "path": "/settings/profile",
+   "title": "Profile settings — ArdaNova",
+   "h1": 1,
+   "hscroll": null,
+   "smallTargets": 2,
+   "smallTargetSamples": [
+    {
+     "l": "ArdaNova home",
+     "tag": "a",
+     "w": 40,
+     "h": 44
+    },
+    {
+     "l": "Notifications",
+     "tag": "button",
+     "w": 40,
+     "h": 40
+    }
+   ],
+   "controls": 42,
+   "imgsNoAlt": 0,
+   "imgsBroken": 0,
+   "imgs": 1,
+   "unnamedControls": [
+    "input"
+   ],
+   "spinners": 0,
+   "lang": "en",
+   "landmarks": [
+    1,
+    6,
+    1
+   ],
+   "name": "/settings/profile@375"
+  },
+  {
+   "path": "/portfolio/withdraw",
+   "title": "Withdraw money",
+   "h1": 1,
+   "hscroll": null,
+   "smallTargets": 2,
+   "smallTargetSamples": [
+    {
+     "l": "ArdaNova home",
+     "tag": "a",
+     "w": 40,
+     "h": 44
+    },
+    {
+     "l": "Notifications",
+     "tag": "button",
+     "w": 40,
+     "h": 40
+    }
+   ],
+   "controls": 37,
+   "imgsNoAlt": 0,
+   "imgsBroken": 0,
+   "imgs": 1,
+   "unnamedControls": [],
+   "spinners": 0,
+   "lang": "en",
+   "landmarks": [
+    1,
+    5,
+    1
+   ],
+   "name": "/portfolio/withdraw@375"
+  },
+  {
+   "path": "/portfolio/add-funds",
+   "title": "Add funds",
+   "h1": 1,
+   "hscroll": null,
+   "smallTargets": 2,
+   "smallTargetSamples": [
+    {
+     "l": "ArdaNova home",
+     "tag": "a",
+     "w": 40,
+     "h": 44
+    },
+    {
+     "l": "Notifications",
+     "tag": "button",
+     "w": 40,
+     "h": 40
+    }
+   ],
+   "controls": 36,
+   "imgsNoAlt": 0,
+   "imgsBroken": 0,
+   "imgs": 1,
+   "unnamedControls": [],
+   "spinners": 0,
+   "lang": "en",
+   "landmarks": [
+    1,
+    5,
+    1
+   ],
+   "name": "/portfolio/add-funds@375"
+  },
+  {
+   "path": "/swap",
+   "title": "Sell your units — ArdaNova",
+   "h1": 1,
+   "hscroll": null,
+   "smallTargets": 2,
+   "smallTargetSamples": [
+    {
+     "l": "ArdaNova home",
+     "tag": "a",
+     "w": 40,
+     "h": 44
+    },
+    {
+     "l": "Notifications",
+     "tag": "button",
+     "w": 40,
+     "h": 40
+    }
+   ],
+   "controls": 36,
+   "imgsNoAlt": 0,
+   "imgsBroken": 0,
+   "imgs": 1,
+   "unnamedControls": [],
+   "spinners": 0,
+   "lang": "en",
+   "landmarks": [
+    1,
+    5,
+    1
+   ],
+   "name": "/swap@375"
+  },
+  {
+   "path": "/settings/verification",
+   "title": "Verification — ArdaNova",
+   "h1": 1,
+   "hscroll": null,
+   "smallTargets": 2,
+   "smallTargetSamples": [
+    {
+     "l": "ArdaNova home",
+     "tag": "a",
+     "w": 40,
+     "h": 44
+    },
+    {
+     "l": "Notifications",
+     "tag": "button",
+     "w": 40,
+     "h": 40
+    }
+   ],
+   "controls": 41,
+   "imgsNoAlt": 0,
+   "imgsBroken": 0,
+   "imgs": 1,
+   "unnamedControls": [],
+   "spinners": 0,
+   "lang": "en",
+   "landmarks": [
+    1,
+    6,
+    1
+   ],
+   "name": "/settings/verification@375"
+  },
+  {
+   "path": "/settings/payouts",
+   "title": "Payouts — ArdaNova",
+   "h1": 1,
+   "hscroll": null,
+   "smallTargets": 2,
+   "smallTargetSamples": [
+    {
+     "l": "ArdaNova home",
+     "tag": "a",
+     "w": 40,
+     "h": 44
+    },
+    {
+     "l": "Notifications",
+     "tag": "button",
+     "w": 40,
+     "h": 40
+    }
+   ],
+   "controls": 39,
+   "imgsNoAlt": 0,
+   "imgsBroken": 0,
+   "imgs": 1,
+   "unnamedControls": [],
+   "spinners": 0,
+   "lang": "en",
+   "landmarks": [
+    1,
+    6,
+    1
+   ],
+   "name": "/settings/payouts@375"
+  }
+ ],
+ "notes": [
+  "Navigation between sweep pages used page.goto (URL), not a keyboard route: this journey measures per-page keyboard behaviour, not reachability."
+ ],
+ "goldPredicates": null,
+ "sweep": [
+  {
+   "path": "/dashboard",
+   "final": "/dashboard",
+   "h1": "Home",
+   "total": 228,
+   "menuIdx": 227,
+   "posTab": 0,
+   "fakeButtons": 0,
+   "tabNeg": [
+    "Market"
+   ],
+   "fixedBars": [],
+   "forms": 0,
+   "scrollW": 375,
+   "stopsToMain": 5,
+   "first5": [
+    "Skip to workspace",
+    "ArdaNova home",
+    "Notifications",
+    "Nova",
+    "Feed"
+   ],
+   "noRing": [],
+   "bodyStops": 0,
+   "distinctOf40": 38,
+   "offscreenStops": 6,
+   "mainStopsUnderBottomNav": 8,
+   "skipLink": {
+    "label": "Skip to workspace",
+    "nextFocusInMain": true,
+    "next": "Feed",
+    "hash": "#workspace-content"
+   }
+  },
+  {
+   "path": "/projects",
+   "final": "/projects",
+   "h1": "Projects",
+   "total": 85,
+   "menuIdx": 84,
+   "posTab": 0,
+   "fakeButtons": 0,
+   "tabNeg": [
+    "Recent activity",
+    "Newest",
+    "Funded"
+   ],
+   "fixedBars": [],
+   "forms": 0,
+   "scrollW": 375,
+   "stopsToMain": 5,
+   "first5": [
+    "Skip to workspace",
+    "ArdaNova home",
+    "Notifications",
+    "Nova",
+    "Define a project"
+   ],
+   "noRing": [],
+   "bodyStops": 0,
+   "distinctOf40": 31,
+   "offscreenStops": 0,
+   "mainStopsUnderBottomNav": 0,
+   "skipLink": {
+    "label": "Skip to workspace",
+    "nextFocusInMain": true,
+    "next": "Define a project",
+    "hash": "#workspace-content"
+   }
+  },
+  {
+   "path": "/opportunities",
+   "final": "/opportunities",
+   "h1": "Opportunities",
+   "total": 198,
+   "menuIdx": 197,
+   "posTab": 0,
+   "fakeButtons": 0,
+   "tabNeg": [
+    "Bounties",
+    "Task Bounties",
+    "Freelance",
+    "Roles"
+   ],
+   "fixedBars": [],
+   "forms": 0,
+   "scrollW": 375,
+   "stopsToMain": 5,
+   "first5": [
+    "Skip to workspace",
+    "ArdaNova home",
+    "Notifications",
+    "Nova",
+    "Post opportunity"
+   ],
+   "noRing": [],
+   "bodyStops": 0,
+   "distinctOf40": 33,
+   "offscreenStops": 1,
+   "mainStopsUnderBottomNav": 10,
+   "skipLink": {
+    "label": "Skip to workspace",
+    "nextFocusInMain": true,
+    "next": "Post opportunity",
+    "hash": "#workspace-content"
+   }
+  },
+  {
+   "path": "/events",
+   "final": "/events",
+   "h1": "Events",
+   "total": 46,
+   "menuIdx": 45,
+   "posTab": 0,
+   "fakeButtons": 0,
+   "tabNeg": [
+    "Upcoming",
+    "Past",
+    "My Events"
+   ],
+   "fixedBars": [],
+   "forms": 0,
+   "scrollW": 375,
+   "stopsToMain": 5,
+   "first5": [
+    "Skip to workspace",
+    "ArdaNova home",
+    "Notifications",
+    "Nova",
+    "Create event"
+   ],
+   "noRing": [],
+   "bodyStops": 0,
+   "distinctOf40": 29,
+   "offscreenStops": 0,
+   "mainStopsUnderBottomNav": 4,
+   "skipLink": {
+    "label": "Skip to workspace",
+    "nextFocusInMain": true,
+    "next": "Create event",
+    "hash": "#workspace-content"
+   }
+  },
+  {
+   "path": "/guilds",
+   "final": "/guilds",
+   "h1": "Guilds",
+   "total": 74,
+   "menuIdx": 73,
+   "posTab": 0,
+   "fakeButtons": 0,
+   "tabNeg": [
+    "Verified",
+    "Rated 4+",
+    "Newest"
+   ],
+   "fixedBars": [],
+   "forms": 0,
+   "scrollW": 375,
+   "stopsToMain": 5,
+   "first5": [
+    "Skip to workspace",
+    "ArdaNova home",
+    "Notifications",
+    "Nova",
+    "Create guild"
+   ],
+   "noRing": [],
+   "bodyStops": 0,
+   "distinctOf40": 33,
+   "offscreenStops": 0,
+   "mainStopsUnderBottomNav": 7,
+   "skipLink": {
+    "label": "Skip to workspace",
+    "nextFocusInMain": true,
+    "next": "Create guild",
+    "hash": "#workspace-content"
+   }
+  },
+  {
+   "path": "/governance",
+   "final": "/governance",
+   "h1": "Governance",
+   "total": 62,
+   "menuIdx": 61,
+   "posTab": 0,
+   "fakeButtons": 0,
+   "tabNeg": [
+    "Active",
+    "Passed",
+    "Rejected"
+   ],
+   "fixedBars": [],
+   "forms": 0,
+   "scrollW": 375,
+   "stopsToMain": 5,
+   "first5": [
+    "Skip to workspace",
+    "ArdaNova home",
+    "Notifications",
+    "Nova",
+    "Start a proposal"
+   ],
+   "noRing": [],
+   "bodyStops": 0,
+   "distinctOf40": 35,
+   "offscreenStops": 1,
+   "mainStopsUnderBottomNav": 6,
+   "skipLink": {
+    "label": "Skip to workspace",
+    "nextFocusInMain": true,
+    "next": "Start a proposal",
+    "hash": "#workspace-content"
+   }
+  },
+  {
+   "path": "/tasks",
+   "final": "/tasks",
+   "h1": "My tasks",
+   "total": 26,
+   "menuIdx": 25,
+   "posTab": 0,
+   "fakeButtons": 0,
+   "tabNeg": [],
+   "fixedBars": [],
+   "forms": 0,
+   "scrollW": 375,
+   "stopsToMain": 5,
+   "first5": [
+    "Skip to workspace",
+    "ArdaNova home",
+    "Notifications",
+    "Nova",
+    "New Item"
+   ],
+   "noRing": [],
+   "bodyStops": 1,
+   "distinctOf40": 27,
+   "offscreenStops": 1,
+   "mainStopsUnderBottomNav": 0,
+   "skipLink": {
+    "label": "Skip to workspace",
+    "nextFocusInMain": true,
+    "next": "New Item",
+    "hash": "#workspace-content"
+   }
+  },
+  {
+   "path": "/settings/profile",
+   "final": "/settings/profile",
+   "h1": "PROFILE",
+   "total": 37,
+   "menuIdx": 36,
+   "posTab": 0,
+   "fakeButtons": 0,
+   "tabNeg": [
+    "INPUT"
+   ],
+   "fixedBars": [],
+   "forms": 3,
+   "scrollW": 375,
+   "stopsToMain": 5,
+   "first5": [
+    "Skip to workspace",
+    "ArdaNova home",
+    "Notifications",
+    "Nova",
+    "PROFILE"
+   ],
+   "noRing": [
+    "",
+    ""
+   ],
+   "bodyStops": 0,
+   "distinctOf40": 20,
+   "offscreenStops": 1,
+   "mainStopsUnderBottomNav": 3,
+   "skipLink": {
+    "label": "Skip to workspace",
+    "nextFocusInMain": true,
+    "next": "PROFILE",
+    "hash": "#workspace-content"
+   },
+   "submitAt380": null
+  },
+  {
+   "path": "/portfolio/withdraw",
+   "final": "/portfolio/withdraw",
+   "h1": "Cash out",
+   "total": 21,
+   "menuIdx": 20,
+   "posTab": 0,
+   "fakeButtons": 0,
+   "tabNeg": [],
+   "fixedBars": [],
+   "forms": 0,
+   "scrollW": 375,
+   "stopsToMain": 5,
+   "first5": [
+    "Skip to workspace",
+    "ArdaNova home",
+    "Notifications",
+    "Nova",
+    "Portfolio"
+   ],
+   "noRing": [],
+   "bodyStops": 1,
+   "distinctOf40": 22,
+   "offscreenStops": 2,
+   "mainStopsUnderBottomNav": 0,
+   "skipLink": {
+    "label": "Skip to workspace",
+    "nextFocusInMain": true,
+    "next": "Portfolio",
+    "hash": "#workspace-content"
+   }
+  },
+  {
+   "path": "/portfolio/add-funds",
+   "final": "/portfolio/add-funds",
+   "h1": "Add funds",
+   "total": 20,
+   "menuIdx": 19,
+   "posTab": 0,
+   "fakeButtons": 0,
+   "tabNeg": [],
+   "fixedBars": [],
+   "forms": 0,
+   "scrollW": 375,
+   "stopsToMain": 5,
+   "first5": [
+    "Skip to workspace",
+    "ArdaNova home",
+    "Notifications",
+    "Nova",
+    "Portfolio"
+   ],
+   "noRing": [],
+   "bodyStops": 1,
+   "distinctOf40": 21,
+   "offscreenStops": 2,
+   "mainStopsUnderBottomNav": 0,
+   "skipLink": {
+    "label": "Skip to workspace",
+    "nextFocusInMain": true,
+    "next": "Portfolio",
+    "hash": "#workspace-content"
+   }
+  },
+  {
+   "path": "/swap",
+   "final": "/swap",
+   "h1": "Sell units",
+   "total": 20,
+   "menuIdx": 19,
+   "posTab": 0,
+   "fakeButtons": 0,
+   "tabNeg": [],
+   "fixedBars": [],
+   "forms": 0,
+   "scrollW": 375,
+   "stopsToMain": 5,
+   "first5": [
+    "Skip to workspace",
+    "ArdaNova home",
+    "Notifications",
+    "Nova",
+    "Portfolio"
+   ],
+   "noRing": [],
+   "bodyStops": 1,
+   "distinctOf40": 21,
+   "offscreenStops": 1,
+   "mainStopsUnderBottomNav": 0,
+   "skipLink": {
+    "label": "Skip to workspace",
+    "nextFocusInMain": true,
+    "next": "Portfolio",
+    "hash": "#workspace-content"
+   }
+  },
+  {
+   "path": "/settings/verification",
+   "final": "/settings/verification",
+   "h1": "Account setup",
+   "total": 25,
+   "menuIdx": 24,
+   "posTab": 0,
+   "fakeButtons": 0,
+   "tabNeg": [],
+   "fixedBars": [],
+   "forms": 0,
+   "scrollW": 375,
+   "stopsToMain": 5,
+   "first5": [
+    "Skip to workspace",
+    "ArdaNova home",
+    "Notifications",
+    "Nova",
+    "PROFILE"
+   ],
+   "noRing": [],
+   "bodyStops": 1,
+   "distinctOf40": 26,
+   "offscreenStops": 2,
+   "mainStopsUnderBottomNav": 2,
+   "skipLink": {
+    "label": "Skip to workspace",
+    "nextFocusInMain": true,
+    "next": "PROFILE",
+    "hash": "#workspace-content"
+   }
+  },
+  {
+   "path": "/settings/payouts",
+   "final": "/settings/payouts",
+   "h1": "Payouts & links",
+   "total": 23,
+   "menuIdx": 22,
+   "posTab": 0,
+   "fakeButtons": 0,
+   "tabNeg": [],
+   "fixedBars": [],
+   "forms": 0,
+   "scrollW": 375,
+   "stopsToMain": 5,
+   "first5": [
+    "Skip to workspace",
+    "ArdaNova home",
+    "Notifications",
+    "Nova",
+    "PROFILE"
+   ],
+   "noRing": [],
+   "bodyStops": 1,
+   "distinctOf40": 24,
+   "offscreenStops": 2,
+   "mainStopsUnderBottomNav": 0,
+   "skipLink": {
+    "label": "Skip to workspace",
+    "nextFocusInMain": true,
+    "next": "PROFILE",
+    "hash": "#workspace-content"
+   }
+  }
+ ]
+}

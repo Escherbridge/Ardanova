@@ -1,0 +1,216 @@
+{
+ "handle": "qa-worker-chidi",
+ "task": "b1-claimed-gold",
+ "audits": [
+  {
+   "path": "/settings/verification",
+   "title": "Verification — ArdaNova",
+   "h1": 1,
+   "hscroll": null,
+   "smallTargets": 2,
+   "smallTargetSamples": [
+    {
+     "l": "ArdaNova home",
+     "tag": "a",
+     "w": 40,
+     "h": 44
+    },
+    {
+     "l": "Notifications",
+     "tag": "button",
+     "w": 40,
+     "h": 40
+    }
+   ],
+   "controls": 42,
+   "imgsNoAlt": 0,
+   "imgsBroken": 0,
+   "imgs": 1,
+   "unnamedControls": [],
+   "spinners": 0,
+   "lang": "en",
+   "landmarks": [
+    1,
+    6,
+    1
+   ],
+   "name": "verification@375"
+  },
+  {
+   "path": "/portfolio",
+   "title": "Portfolio — ArdaNova",
+   "h1": 1,
+   "hscroll": null,
+   "smallTargets": 2,
+   "smallTargetSamples": [
+    {
+     "l": "ArdaNova home",
+     "tag": "a",
+     "w": 40,
+     "h": 44
+    },
+    {
+     "l": "Notifications",
+     "tag": "button",
+     "w": 40,
+     "h": 40
+    }
+   ],
+   "controls": 43,
+   "imgsNoAlt": 0,
+   "imgsBroken": 0,
+   "imgs": 1,
+   "unnamedControls": [],
+   "spinners": 0,
+   "lang": "en",
+   "landmarks": [
+    1,
+    5,
+    2
+   ],
+   "name": "/portfolio@375"
+  },
+  {
+   "path": "/portfolio/add-funds",
+   "title": "Add funds",
+   "h1": 1,
+   "hscroll": null,
+   "smallTargets": 2,
+   "smallTargetSamples": [
+    {
+     "l": "ArdaNova home",
+     "tag": "a",
+     "w": 40,
+     "h": 44
+    },
+    {
+     "l": "Notifications",
+     "tag": "button",
+     "w": 40,
+     "h": 40
+    }
+   ],
+   "controls": 38,
+   "imgsNoAlt": 0,
+   "imgsBroken": 0,
+   "imgs": 1,
+   "unnamedControls": [],
+   "spinners": 0,
+   "lang": "en",
+   "landmarks": [
+    1,
+    5,
+    1
+   ],
+   "name": "/portfolio/add-funds@375"
+  },
+  {
+   "path": "/portfolio/withdraw",
+   "title": "Withdraw money",
+   "h1": 1,
+   "hscroll": null,
+   "smallTargets": 2,
+   "smallTargetSamples": [
+    {
+     "l": "ArdaNova home",
+     "tag": "a",
+     "w": 40,
+     "h": 44
+    },
+    {
+     "l": "Notifications",
+     "tag": "button",
+     "w": 40,
+     "h": 40
+    }
+   ],
+   "controls": 40,
+   "imgsNoAlt": 0,
+   "imgsBroken": 0,
+   "imgs": 1,
+   "unnamedControls": [],
+   "spinners": 0,
+   "lang": "en",
+   "landmarks": [
+    1,
+    5,
+    1
+   ],
+   "name": "/portfolio/withdraw@375"
+  },
+  {
+   "path": "/settings/payouts",
+   "title": "Payouts — ArdaNova",
+   "h1": 1,
+   "hscroll": null,
+   "smallTargets": 2,
+   "smallTargetSamples": [
+    {
+     "l": "ArdaNova home",
+     "tag": "a",
+     "w": 40,
+     "h": 44
+    },
+    {
+     "l": "Notifications",
+     "tag": "button",
+     "w": 40,
+     "h": 40
+    }
+   ],
+   "controls": 39,
+   "imgsNoAlt": 0,
+   "imgsBroken": 0,
+   "imgs": 1,
+   "unnamedControls": [],
+   "spinners": 0,
+   "lang": "en",
+   "landmarks": [
+    1,
+    6,
+    1
+   ],
+   "name": "/settings/payouts@375"
+  }
+ ],
+ "notes": [
+  "[verification] Skip to workspace Home Tasks Post Chats Menu Nova PROFILE VERIFICATION PAYOUTS TEST NETWORK: FUNDS HERE HAVE NO REAL VALUE. Portfolio Account setup Identity verification Couldn't confirm right now We can't show your verification status right now. Check again soon. As of 10:04 AM Refresh Payment permission This app may manage payments for your account. Withdraw permission Check permission Return to your work Terms of use Privacy notice AN ESCHERBRIDGE PROJECT PrimusNeo, the technology innovation lab NEOS, a workspace for agreements and decisions AZOA, an engine for structured workflows Aevani, a marketplace for growing tools PlantGeo, a 3D map for planning a site OverseasGenAI, a venture shipyard Glitxz, an artist-led market for work in progress",
+  "[/portfolio] bad=[] :: Skip to workspace Home Tasks Post Chats Menu Nova TEST NETWORK: FUNDS HERE HAVE NO REAL VALUE. RECORDED POSITIONS PORTFOLIO Your money and units on ArdaNova, in one place. Units are what a project gives you for working on it or backing it; you can sell them for money in your balance. Holding units is not a share, ownership, or a vote in the project. Add funds Sell units Withdraw money PLATFORM RECORD PORTFOLIO SUMMARY YOUR BALANCE Not available ARDA is the unit ArdaNova keeps your balance in: $1 adds 100 ARDA. We couldn’t read your balance just now. This is not a zero balance — nothing has changed. Try again Add funds YOUR BALANCES 0 RECORDS No balance records were returned. STARTED IS NOT THE SAME AS FINISHED SALES OF YOUR UNITS STILL GOING THROUGH (USD) $0.00 0 sales have not finished ye",
+  "[/portfolio/add-funds] bad=[] :: Skip to workspace Home Tasks Post Chats Menu Nova TEST NETWORK: FUNDS HERE HAVE NO REAL VALUE. Portfolio Add funds Verify your identity Your identity is verified. Finish setting up your accountI finished — check again Account setup Terms of use Privacy notice AN ESCHERBRIDGE PROJECT PrimusNeo, the technology innovation lab NEOS, a workspace for agreements and decisions AZOA, an engine for structured workflows Aevani, a marketplace for growing tools PlantGeo, a 3D map for planning a site OverseasGenAI, a venture shipyard Glitxz, an artist-led market for work in progress",
+  "[/portfolio/withdraw] bad=[] :: Skip to workspace Home Tasks Post Chats Menu Nova TEST NETWORK: FUNDS HERE HAVE NO REAL VALUE. Portfolio Cash out Secure account access Set up account access and your payout account on the secure account page, or get a secure link directly from here. Continue secure setup Get a secure link Verify your identity Your identity is verified. Finish setting up your accountI finished — check again Account setup Terms of use Privacy notice AN ESCHERBRIDGE PROJECT PrimusNeo, the technology innovation lab NEOS, a workspace for agreements and decisions AZOA, an engine for structured workflows Aevani, a marketplace for growing tools PlantGeo, a 3D map for planning a site OverseasGenAI, a venture shipyard Glitxz, an artist-led market for work in progress",
+  "[/settings/payouts] bad=[] :: Skip to workspace Home Tasks Post Chats Menu Nova PROFILE VERIFICATION PAYOUTS TEST NETWORK: FUNDS HERE HAVE NO REAL VALUE. Payouts & links You set up where payouts go yourself, in your own AZOA account. Coming back to this site does not complete a payout. Continue to cash out Secure links & statements Terms of use Privacy notice AN ESCHERBRIDGE PROJECT PrimusNeo, the technology innovation lab NEOS, a workspace for agreements and decisions AZOA, an engine for structured workflows Aevani, a marketplace for growing tools PlantGeo, a 3D map for planning a site OverseasGenAI, a venture shipyard Glitxz, an artist-led market for work in progress"
+ ],
+ "goldPredicates": {
+  "gold-verify-attested": {
+   "ok": false,
+   "parts": {
+    "url": true,
+    "text": false,
+    "role": true
+   }
+  },
+  "verify-never-plain-Verified": {
+   "ok": true,
+   "sample": ""
+  },
+  "no-link_code-in-url": {
+   "ok": true
+  },
+  "gold-optin-arda-ui": {
+   "ok": true,
+   "parts": {
+    "url": true,
+    "text": true,
+    "role": true
+   }
+  },
+  "gold-account-setup-wallet": {
+   "ok": false,
+   "parts": {
+    "url": true,
+    "text": false,
+    "role": false
+   }
+  }
+ }
+}
