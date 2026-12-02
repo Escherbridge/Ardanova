@@ -184,13 +184,15 @@ export function resolveMemberVerificationInput({
     providerNotConnected,
     input: {
       ...common,
+      // An unavailable vendor leaves the member "not started": the link path still works.
       kycStatus: providerNotConnected
-        ? "PendingVendorCredentials"
+        ? "Unknown"
         : // The session alone never claims Verified; only the read confirms it.
           sessionStatus === "Approved"
           ? "Pending"
           : (sessionStatus ?? readStatus),
-      unconfirmed: !read || Boolean(read.unavailableReason),
+      // Only a failed read is unconfirmed; a node reason on an account with no status means not started.
+      unconfirmed: !providerNotConnected && !read,
     },
   };
 }
@@ -239,9 +241,9 @@ export function describeMemberVerification({
       );
     case "PendingVendorCredentials":
       return memberVerification(
-        "unconfirmed",
+        "not_started",
         VERIFICATION_UNAVAILABLE_SENTENCE,
-        "none",
+        "start",
       );
     default:
       return memberVerification("unconfirmed", UNCONFIRMED_SENTENCE, "none");

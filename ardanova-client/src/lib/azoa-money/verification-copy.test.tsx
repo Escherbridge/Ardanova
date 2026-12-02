@@ -113,47 +113,39 @@ const MACHINE_TEXT =
   /PendingVendorCredentials|IDENTOMAT|Identomat|vendor|credentials queued|UnderReview|_/iu;
 
 describe("identity verification on /settings/verification", () => {
-  it("says honestly that verification is not open yet and offers no way to start it", async () => {
-    edge.kycStatus = "PendingVendorCredentials";
-    edge.session = {
-      provider: "Identomat",
-      status: "PendingVendorCredentials",
-      deferralLogged: true,
-      deferredReason: "IDENTOMAT_VENDOR_CREDENTIALS_PENDING",
-      deferralLoggedAt: "2026-12-01T10:00:00Z",
-    };
-    render(<VerificationScreen />);
+  it.each([
+    ["the account and session both report it", "PendingVendorCredentials"],
+    ["only the session reports it", "Unknown"],
+  ])(
+    "an unlinked member is Not started with the link path open when the vendor is unavailable: %s",
+    async (_name, accountStatus) => {
+      edge.kycStatus = accountStatus;
+      edge.session = {
+        provider: "Identomat",
+        status: "PendingVendorCredentials",
+        deferralLogged: true,
+        deferredReason: "IDENTOMAT_VENDOR_CREDENTIALS_PENDING",
+      };
+      render(<VerificationScreen />);
 
-    await screen.findByText(
-      "Identity verification isn't available yet. Check back later.",
-    );
-    expect(document.body.textContent).not.toMatch(MACHINE_TEXT);
-    expect(
-      screen.queryByRole("button", {
-        name: /start verification|resume verification|continue verification|verify your identity/iu,
-      }),
-    ).toBeNull();
-  });
-
-  it("hides the account's own Verify your identity button when only the session reports the provider as not connected", async () => {
-    edge.kycStatus = "Unknown";
-    edge.session = {
-      provider: "Identomat",
-      status: "PendingVendorCredentials",
-      deferralLogged: true,
-    };
-    render(<VerificationScreen />);
-
-    await screen.findByText(
-      "Identity verification isn't available yet. Check back later.",
-    );
-    expect(
-      screen.queryByRole("button", { name: "Verify your identity" }),
-    ).toBeNull();
-    expect(document.body.textContent).not.toMatch(
-      /Verify your identity to add funds/,
-    );
-  });
+      await screen.findByText("Not started");
+      expect(screen.queryByText("Couldn't confirm right now")).toBeNull();
+      expect(
+        screen.getByRole("button", {
+          name: "Verify with AZOA",
+        }).disabled,
+      ).toBe(true);
+      const link = screen.getByRole("button", {
+        name: "I already have an AZOA account",
+      });
+      expect(link.disabled).toBe(false);
+      fireEvent.click(link);
+      expect(edge.beginHandoff).toHaveBeenCalledWith({
+        expectedSubject: "ada",
+      });
+      expect(document.body.textContent).not.toMatch(MACHINE_TEXT);
+    },
+  );
 
   it("shows Test verification for an Approved test account even when the vendor session is unavailable", async () => {
     edge.kycStatus = "Approved";
@@ -298,12 +290,12 @@ describe("the verification card's provenance and freshness", () => {
     }
   });
 
-  it("says it could not confirm when the node names no status and gave a reason", async () => {
+  it("reads a node reason on an account with no status as Not started, never printing the reason", async () => {
     edge.kycStatus = "Unknown";
     edge.provenance = { unavailableReason: "NODE_DOWN" };
     render(<VerificationScreen />);
     const card = await verificationCard();
-    expect(card.textContent).toContain("Couldn't confirm right now");
+    expect(card.textContent).toContain("Not started");
     expect(card.textContent).not.toContain("Verified");
     expect(document.body.textContent).not.toContain("NODE_DOWN");
   });

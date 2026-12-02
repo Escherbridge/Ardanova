@@ -37,13 +37,19 @@ describe("verification card state from the account read", () => {
       "not started, wallet not ready",
       { kycStatus: "Unknown", unavailableReason: "WALLET_NOT_READY" },
       undefined,
-      "unconfirmed",
+      "not_started",
+    ],
+    [
+      "unlinked, vendor unavailable (link action still offered)",
+      null,
+      vendorPending,
+      "not_started",
     ],
     [
       "not started, vendor not connected",
       { kycStatus: "Unknown" },
       vendorPending,
-      "unconfirmed",
+      "not_started",
     ],
   ])("%s", (_name, read, sessionStatus, state) => {
     const { input } = resolveMemberVerificationInput({
@@ -52,6 +58,15 @@ describe("verification card state from the account read", () => {
       accountKycStatus: sessionStatus,
     });
     expect(describeMemberVerification(input).state).toBe(state);
+  });
+
+  it("flags the vendor unavailable without turning the card into a failure", () => {
+    const resolved = resolveMemberVerificationInput({
+      read: { kycStatus: "Unknown" },
+      sessionStatus: vendorPending,
+    });
+    expect(resolved.providerNotConnected).toBe(true);
+    expect(describeMemberVerification(resolved.input).action).toBe("start");
   });
 
   it("an Approved account never reads as provider-not-connected", () => {

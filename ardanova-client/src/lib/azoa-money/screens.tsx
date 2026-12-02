@@ -306,6 +306,7 @@ function VerificationSteps({ onHandoffSaved }: { onHandoffSaved: () => void }) {
               verification={verification}
               checkedAt={read?.checkedAt}
               session={identomat.data ?? null}
+              vendorUnavailable={providerNotConnected}
               busy={
                 identomat.isFetching ||
                 verificationRead.isFetching ||

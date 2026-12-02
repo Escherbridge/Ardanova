@@ -34,6 +34,7 @@ export function IdentityVerification({
   checkedAt,
   session,
   busy,
+  vendorUnavailable = false,
   onStart,
   onRefresh,
   onExistingAccount,
@@ -43,6 +44,8 @@ export function IdentityVerification({
   checkedAt?: string | null;
   session: IdentomatSessionStatus | null;
   busy: boolean;
+  /** The identity vendor is not connected: only "Verify with AZOA" is disabled; linking an existing account still works. */
+  vendorUnavailable?: boolean;
   onStart: () => void;
   onRefresh: () => void;
   onExistingAccount: () => void;
@@ -72,9 +75,15 @@ export function IdentityVerification({
       ) : null}
       <div className="flex flex-wrap gap-2">
         {canStart ? (
-          <Button onClick={onStart} disabled={busy}>
+          <Button onClick={onStart} disabled={busy || vendorUnavailable}>
             Verify with AZOA
           </Button>
+        ) : null}
+        {canStart && vendorUnavailable ? (
+          <p className="text-muted-foreground w-full text-sm">
+            New verification isn&apos;t open yet. If you already have an AZOA
+            account, link it.
+          </p>
         ) : null}
         {canStart ? (
           <Button
