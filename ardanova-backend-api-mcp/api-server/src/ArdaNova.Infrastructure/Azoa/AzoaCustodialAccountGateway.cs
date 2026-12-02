@@ -231,9 +231,9 @@ public sealed class AzoaCustodialAccountGateway
             var existing = Checked(await ReadHandoffAsync(externalSubject, requestId, ct));
             if (existing.IsFailure || existing.Value!.Status == "approved") return existing; // approved is final
             if (!IsRestartable(existing.Value))
-                return Checked(ValidateHandoff(await _node.PostAsync<AccountHandoff>(
+                return Checked(ValidateHandoff(NotConfiguredWhenRejected(await _node.PostAsync<AccountHandoff>(
                     $"{AccountPath(externalSubject)}/handoff/{Uri.EscapeDataString(requestId)}/resend", body,
-                    $"ardanova-handoff:{externalSubject}:resend:{requestId}", ct), requestId));
+                    $"ardanova-handoff:{externalSubject}:resend:{requestId}", ct)), requestId));
             previous = requestId;
             last = existing.Value;
         }
@@ -241,7 +241,7 @@ public sealed class AzoaCustodialAccountGateway
         for (var step = 0; step < MaximumWalkSteps; step++)
         {
             var key = previous is null ? $"ardanova-handoff:{externalSubject}:first" : $"ardanova-handoff:{externalSubject}:after:{previous}";
-            var posted = await _node.PostAsync<AccountHandoff>($"{AccountPath(externalSubject)}/handoff", body, key, ct);
+            var posted = NotConfiguredWhenRejected(await _node.PostAsync<AccountHandoff>($"{AccountPath(externalSubject)}/handoff", body, key, ct));
             // AZOA still holding the previous one open is a resume, not an error.
             if (posted.IsFailure && previous is not null && posted.Type == ResultType.Conflict)
                 return Checked(await ReadHandoffAsync(externalSubject, previous, ct));
@@ -258,6 +258,15 @@ public sealed class AzoaCustodialAccountGateway
         // Bound reached: hand back the last handoff so the caller continues from its id on the next call.
         return Result<AccountHandoff>.Success(last!);
     }
+
+    // This BFF composes both fields the node validates (the member's stored email, its own return URL), so an INVALID_REQUEST
+    // here is a deployment fault (e.g. the return origin is not on the node's allowlist), never something the member can fix.
+    private static Result<AccountHandoff> NotConfiguredWhenRejected(Result<AccountHandoff> posted)
+        => posted.IsFailure && posted.Code == UpstreamFailureCodes.InvalidRequest
+            && posted.Type is ResultType.BadRequest or ResultType.ValidationError
+            ? Result<AccountHandoff>.Conflict("Account setup is not available yet. Try again later.")
+                .WithCode(UpstreamFailureCodes.HandoffNotConfigured)
+            : posted;
 
     // Restartable: AZOA reports declined, or the recorded deadline (plus leeway) passed while pending. Approved is final.
     private bool IsRestartable(AccountHandoff handoff)
