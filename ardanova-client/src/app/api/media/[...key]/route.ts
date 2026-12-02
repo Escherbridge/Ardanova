@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 
 import { env } from "~/env";
-import { overMediaBudget } from "~/lib/media-rate-limit";
+import { overMediaBudget, trustedClientIp } from "~/lib/media-rate-limit";
 
 export const dynamic = "force-dynamic";
 
@@ -16,8 +16,8 @@ export async function GET(
   request: Request,
   { params }: { params: Promise<{ key: string[] }> },
 ) {
-  const clientIp =
-    request.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ?? "unknown";
+  // Railway's edge sets X-Real-IP; the left of X-Forwarded-For is client-controlled.
+  const clientIp = trustedClientIp(request.headers);
   if (overMediaBudget(clientIp)) {
     return NextResponse.json(
       { error: "Too many requests" },
@@ -37,7 +37,7 @@ export async function GET(
     {
       headers: {
         "X-Api-Key": env.API_KEY,
-        "X-Forwarded-Client-Ip": clientIp,
+        ...(clientIp ? { "X-Forwarded-Client-Ip": clientIp } : {}),
       },
       redirect: "manual",
       cache: "no-store",

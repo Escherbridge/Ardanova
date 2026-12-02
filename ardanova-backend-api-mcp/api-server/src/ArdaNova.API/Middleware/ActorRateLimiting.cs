@@ -22,6 +22,8 @@ public static class ActorRateLimiting
     public const int AccountHandoffBeginPermitsPerHour = 3;
     public const string MediaReadPolicy = "media-read";
     public const int MediaReadPermitsPerMinute = 600;
+    public const int MediaUnknownReaderPermitsPerMinute = 120;
+    /// <summary>Total across every media reader, i.e. per service-key caller (the only caller there is).</summary>
     public const int MediaReadGlobalPermitsPerMinute = 60_000;
     /// <summary>End-user IP set by the client proxy; honoured only because every caller here already holds the service key.</summary>
     public const string ClientIpHeader = "X-Forwarded-Client-Ip";
@@ -102,14 +104,18 @@ public static class ActorRateLimiting
     /// <summary>One budget per reader: the actor when asserted, else the end-user IP the proxy forwarded, else a shared anonymous bucket.</summary>
     public static RateLimitPartition<string> MediaReadPartition(HttpContext context)
     {
+        // Only a service-key-authenticated caller (the client proxy) may name the end-user IP, and it must parse.
+        var forwarded = context.User.Identity?.IsAuthenticated == true
+            ? context.Request.Headers[ClientIpHeader].ToString()
+            : string.Empty;
         var reader = ActorAssertionMiddleware.TryGetActorId(context.User, out var actorId)
             ? "actor:" + actorId
-            : context.Request.Headers[ClientIpHeader].ToString() is { Length: > 0 } ip
+            : System.Net.IPAddress.TryParse(forwarded, out var ip)
                 ? "ip:" + ip
-                : "anonymous";
+                : "unknown";
         return RateLimitPartition.GetFixedWindowLimiter(reader, _ => new FixedWindowRateLimiterOptions
         {
-            PermitLimit = MediaReadPermitsPerMinute,
+            PermitLimit = reader == "unknown" ? MediaUnknownReaderPermitsPerMinute : MediaReadPermitsPerMinute,
             Window = TimeSpan.FromMinutes(1),
             QueueLimit = 0,
         });

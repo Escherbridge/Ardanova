@@ -15,7 +15,7 @@ function request(...key: string[]) {
 function requestFrom(ip: string, ...key: string[]) {
   return GET(
     new Request("http://client.test/api/media", {
-      headers: { "x-forwarded-for": ip },
+      headers: { "x-real-ip": ip },
     }),
     {
       params: Promise.resolve({ key }),
@@ -96,5 +96,41 @@ describe("GET /api/media/[...key]", () => {
     expect((await requestFrom("198.51.100.4", "projects", "x")).status).toBe(
       404,
     );
+  });
+
+  it("partitions on X-Real-IP and ignores a spoofed X-Forwarded-For", async () => {
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValue(new Response("{}", { status: 404 }));
+    vi.stubGlobal("fetch", fetchMock);
+
+    await GET(
+      new Request("http://client.test/api/media", {
+        headers: {
+          "x-forwarded-for": "6.6.6.6, 1.2.3.4",
+          "x-real-ip": "203.0.113.9",
+        },
+      }),
+      { params: Promise.resolve({ key: ["projects", "x"] }) },
+    );
+
+    const sent = fetchMock.mock.calls[0]![1] as {
+      headers: Record<string, string>;
+    };
+    expect(sent.headers["X-Forwarded-Client-Ip"]).toBe("203.0.113.9");
+  });
+
+  it("forwards no IP when X-Real-IP is not an address", async () => {
+    const fetchMock = vi
+      .fn()
+      .mockResolvedValue(new Response("{}", { status: 404 }));
+    vi.stubGlobal("fetch", fetchMock);
+
+    await requestFrom("not-an-ip", "projects", "x");
+
+    const sent = fetchMock.mock.calls[0]![1] as {
+      headers: Record<string, string>;
+    };
+    expect(sent.headers).not.toHaveProperty("X-Forwarded-Client-Ip");
   });
 });

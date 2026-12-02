@@ -59,7 +59,10 @@ public sealed class MediaControllerTests
             ArdaNova.API.Middleware.ActorRateLimiting.MediaReadPartition);
         static HttpContext ReaderAt(string ip)
         {
-            var context = new DefaultHttpContext();
+            var context = new DefaultHttpContext
+            {
+                User = new System.Security.Claims.ClaimsPrincipal(new System.Security.Claims.ClaimsIdentity("ApiKey"))
+            };
             context.Request.Headers[ArdaNova.API.Middleware.ActorRateLimiting.ClientIpHeader] = ip;
             return context;
         }
@@ -72,6 +75,27 @@ public sealed class MediaControllerTests
 
         (await limiter.AcquireAsync(noisy)).IsAcquired.Should().BeFalse("the noisy reader is over budget");
         (await limiter.AcquireAsync(ReaderAt("198.51.100.9"))).IsAcquired.Should().BeTrue("another reader has their own budget");
+    }
+
+    [Fact]
+    public async Task ForwardedIp_IsIgnoredWithoutServiceKeyAuthentication()
+    {
+        using var limiter = System.Threading.RateLimiting.PartitionedRateLimiter.Create<HttpContext, string>(
+            ArdaNova.API.Middleware.ActorRateLimiting.MediaReadPartition);
+        static HttpContext Unauthenticated(string ip)
+        {
+            var context = new DefaultHttpContext();
+            context.Request.Headers[ArdaNova.API.Middleware.ActorRateLimiting.ClientIpHeader] = ip;
+            return context;
+        }
+
+        for (var request = 0; request < ArdaNova.API.Middleware.ActorRateLimiting.MediaUnknownReaderPermitsPerMinute; request++)
+        {
+            (await limiter.AcquireAsync(Unauthenticated("203.0.113." + request % 200))).IsAcquired.Should().BeTrue();
+        }
+
+        // Rotating the claimed IP bought no fresh budget: spoofers share the unknown bucket.
+        (await limiter.AcquireAsync(Unauthenticated("198.51.100.77"))).IsAcquired.Should().BeFalse();
     }
 
     private static MediaController CreateController()
