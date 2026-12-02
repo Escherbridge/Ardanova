@@ -201,6 +201,28 @@ public sealed class SkillTaxonomyFlowTests : IAsyncLifetime
         links.Select(link => link.SkillNode!.slug).Should().Equal("figma");
     }
 
+    [PostgresFact]
+    public async Task ACustomSkillAddedWhileEditing_BelongsToTheEditor_NotThePoster()
+    {
+        var created = await Graph().Opportunities.CreateAsync(new CreateOpportunityDto
+        {
+            PosterId = Dee,
+            Title = "Mend the greenhouse",
+            Description = "Glazing and framing for the community greenhouse.",
+            Type = OpportunityType.FREELANCE,
+            ExperienceLevel = ExperienceLevel.MID,
+            IsOpenForApplications = true,
+            SkillSlugs = ["figma"],
+        });
+
+        var edited = await Graph().Opportunities.UpdateAsync(created.Value!.Id, new UpdateOpportunityDto { Skills = "Figma, Greenhouse Glazing", EditorId = Ada });
+
+        edited.IsSuccess.Should().BeTrue(edited.Error);
+        await using var context = NewContext();
+        var node = await context.SkillNodes.SingleAsync(n => n.slug == "greenhouse-glazing");
+        node.createdByUserId.Should().Be(Ada);
+    }
+
     private sealed record ServiceGraph(
         SkillService Skills, UserSkillService UserSkills, OpportunityService Opportunities);
 

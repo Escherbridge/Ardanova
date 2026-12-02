@@ -412,7 +412,7 @@ public class OpportunityService : IOpportunityService
         if (dto.Skills is not null) opportunity.skills = dto.Skills;
         if (dto.SkillSlugs is not null || dto.Skills is not null)
         {
-            var skillError = await AttachRequiredSkillsAsync(opportunity, opportunity.posterId, dto.SkillSlugs, dto.Skills, replace: true, ct);
+            var skillError = await AttachRequiredSkillsAsync(opportunity, dto.EditorId ?? opportunity.posterId, dto.SkillSlugs, dto.Skills, replace: true, ct);
             if (skillError is not null)
                 return Result<OpportunityDto>.ValidationError(skillError);
         }

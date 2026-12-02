@@ -161,7 +161,7 @@ public class OpportunitiesController : ControllerBase
         if (readinessFailure is not null)
             return readinessFailure;
 
-        var result = await _opportunityService.UpdateAsync(id, dto, ct);
+        var result = await _opportunityService.UpdateAsync(id, dto with { EditorId = ActorId }, ct);
         return ToActionResult(result);
     }
 

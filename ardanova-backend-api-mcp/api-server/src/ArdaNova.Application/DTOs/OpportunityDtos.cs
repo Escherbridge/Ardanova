@@ -97,6 +97,9 @@ public record CreateOpportunityDto
 
 public record UpdateOpportunityDto
 {
+    /// <summary>The signed editor; set by the controller, never read from the body. Skills the edit creates are attributed to this member.</summary>
+    [System.Text.Json.Serialization.JsonIgnore]
+    public string? EditorId { get; init; }
     public string? Title { get; init; }
     public string? Description { get; init; }
     public OpportunityType? Type { get; init; }
