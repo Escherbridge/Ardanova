@@ -67,6 +67,9 @@ public static class UpstreamFailureCodes
     /// <summary>The member has not finished the ArdaNova-side setup a handoff needs (verified email, bound account). Raised locally before any node call.</summary>
     public const string SetupRequired = "ARDANOVA_SETUP_REQUIRED";
 
+    /// <summary>The node refused a handoff the BFF built itself (INVALID_REQUEST): the deployment's return origin or delivery setup is wrong, not the member's input.</summary>
+    public const string HandoffNotConfigured = "ARDANOVA_HANDOFF_NOT_CONFIGURED";
+
     /// <summary>The node answered HTTP 429. The only failure this BFF calls "busy".</summary>
     public const string UpstreamRateLimited = "ARDANOVA_UPSTREAM_RATE_LIMITED";
 

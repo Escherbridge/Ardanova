@@ -235,7 +235,8 @@ public static class MoneyRefusal
         UpstreamFailureCodes.IntentNeedsReview => (MoneyRefusalCodes.NeedsReview, MoneyRefusalReasons.NeedsReview),
         UpstreamFailureCodes.PaymentsNotConfigured
             or UpstreamFailureCodes.RouteNotAllowed
-            or UpstreamFailureCodes.TransportNotConfigured => (MoneyRefusalCodes.PaymentsNotConfigured, null),
+            or UpstreamFailureCodes.TransportNotConfigured
+            or UpstreamFailureCodes.HandoffNotConfigured => (MoneyRefusalCodes.PaymentsNotConfigured, null),
         UpstreamFailureCodes.UpstreamRateLimited => (MoneyRefusalCodes.RailBusy, null),
         UpstreamFailureCodes.UnitsNotSellable => (MoneyRefusalCodes.NotSellable, null),
         _ => null,
