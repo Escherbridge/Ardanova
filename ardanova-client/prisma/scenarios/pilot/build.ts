@@ -12,6 +12,7 @@ import {
   PROPOSALS,
   REFERENCE_TAG_SLUGS,
 } from "./scenario";
+import { applyGeo } from "./geo";
 import type { ProjectSpec, TaskKind, TaskState } from "./types";
 
 /** Every row the seed writes has an id starting with this; removal deletes by it. */
@@ -43,8 +44,16 @@ const slugify = (text: string): string =>
     .replace(/[^a-z0-9]+/g, "-")
     .replace(/^-+|-+$/g, "");
 
+/** A skill a demo opportunity asks for; the database side resolves the text to a taxonomy node. */
+export interface OpportunitySkillSeed {
+  id: string;
+  opportunityId: string;
+  skill: string;
+}
+
 export interface ScenarioRows {
   anchor: Date;
+  places: Prisma.PlaceCreateManyInput[];
   users: Prisma.UserCreateManyInput[];
   userSkills: Prisma.UserSkillCreateManyInput[];
   userFollows: Prisma.UserFollowCreateManyInput[];
@@ -62,6 +71,7 @@ export interface ScenarioRows {
   projectFollows: Prisma.ProjectFollowCreateManyInput[];
   tokenConfigs: Prisma.ProjectTokenConfigCreateManyInput[];
   opportunities: Prisma.OpportunityCreateManyInput[];
+  opportunitySkills: OpportunitySkillSeed[];
   events: Prisma.EventCreateManyInput[];
   eventAttendees: Prisma.EventAttendeeCreateManyInput[];
   proposals: Prisma.ProposalCreateManyInput[];
@@ -152,6 +162,7 @@ export function buildScenario(anchor: Date = defaultAnchor()): ScenarioRows {
 
   const rows: ScenarioRows = {
     anchor,
+    places: [],
     users: [],
     userSkills: [],
     userFollows: [],
@@ -169,6 +180,7 @@ export function buildScenario(anchor: Date = defaultAnchor()): ScenarioRows {
     projectFollows: [],
     tokenConfigs: [],
     opportunities: [],
+    opportunitySkills: [],
     events: [],
     eventAttendees: [],
     proposals: [],
@@ -191,6 +203,8 @@ export function buildScenario(anchor: Date = defaultAnchor()): ScenarioRows {
       location: person.location,
       role: "INDIVIDUAL",
       userType: person.userType ?? "INNOVATOR",
+      // The member-facing "verified" tier (not PRO: that comes only from an AZOA-attested identity).
+      verificationLevel: "VERIFIED",
       totalXP: xp,
       level: 1 + Math.floor(Math.sqrt(xp / 40)),
       tier: xp > 1400 ? "GOLD" : xp > 700 ? "SILVER" : "BRONZE",
@@ -524,6 +538,13 @@ export function buildScenario(anchor: Date = defaultAnchor()): ScenarioRows {
         projectId: id,
         projectRole: opportunity.role ?? null,
       });
+      opportunity.skills.forEach((skill) => {
+        rows.opportunitySkills.push({
+          id: pilotId("oppskill", project.key, index, slugify(skill)),
+          opportunityId: oppId,
+          skill,
+        });
+      });
     });
 
     // Display-level funding only: a config row no worker selects (see README, "Why the money rows are inert").
@@ -791,6 +812,7 @@ export function buildScenario(anchor: Date = defaultAnchor()): ScenarioRows {
   });
 
   alignUserCreation(rows);
+  applyGeo(rows);
   return rows;
 }
 
