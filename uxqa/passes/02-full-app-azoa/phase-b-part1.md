@@ -55,3 +55,18 @@ Chidi's custodial wallet (public address from the status read, `MFISSOHP...RZMRD
 1. Node owner: confirm the handoff and link routes are live on `azoa-api-production` (what does `POST /api/user/accounts/<id>/handoff` answer?). If not, `gold-link-azoa-account` stays gated.
 2. Fund the reserve and create ARDA genesis, then chain checks and the opt-in task become runnable.
 3. Land the adapter fix (small PR from `uxqa/adapter-handoff-subject`), then retry one persona after the hourly quota resets.
+
+## Retry after the node return-origin fix (deployed commit d325f417, adapter fix #120 merged)
+
+| Step | Result |
+|---|---|
+| `azoa-link qa-worker-chidi` | `money.createHandoff` now succeeds (begin 400 root cause fixed). Next step fails: **`link-sign-in` 409 `CUSTODIAL_STATE_PRESENT`** |
+| `azoa-link qa-organizer-lena` (one begin, to discriminate) | identical 409 `CUSTODIAL_STATE_PRESENT` |
+
+Reading: begin provisions the member's own child custodial account (avatar + wallet + consent granted; `rows user-link` now shows an `azoaAvatarId` for both Chidi and Lena), and the node then refuses "link an existing account" because the member already holds custodial state. So the adapter's assumed order (pre-registered AZOA account, then link) cannot succeed once begin has run: the product's begin always provisions the child first (`AzoaAccountHandoffService.cs`, `ExpectedTargetAsync(create: true)`). Needs a decision from the node/BFF owner: either linking is allowed over an unused provisioned child (node side), or the link persona flow must be the claim path instead (member claims the provisioned child) and `gold-link-azoa-account` is redefined. I stopped here: no more begins were spent (Chidi and Lena each used 1 of 3 this hour besides earlier attempts; the other personas were not tried). No link, so `gold-verify-attested` ("Test verification") and `gold-account-setup-wallet` remain not run.
+
+Chain: Chidi's wallet `MFISSOHP...RZMRD45U` still absent from the indexer (reserve unfunded); `walletReady:true` in the status read regardless.
+
+### Money pages after #116 (qa-worker-chidi, 375px, live)
+
+Raw codes are gone: add-funds and withdraw now say "Choose how you want to pay or get paid in Account setup, then continue." (names the next step); "Mint signed access link" became "Get a secure link"; payouts copy dropped "signed in to your own ... AZOA account" wording ("in your own AZOA account" remains); `/portfolio` no longer prints `LIVE_BANK_PAYOUT_CREDENTIALS_PENDING` or `IDENTOMAT_VENDOR_CREDENTIALS_PENDING`. Still open: `/portfolio` shows "YOUR BALANCE Not available" next to $0.00 totals; verification still says "Couldn't confirm right now" (account has `kycStatus: Unknown`, `unavailableReason: SELECTION_REQUIRED`). T4 (raw codes) and the SELECTION_REQUIRED finding are resolved by #116 as observed; the 375px overflow was not rechecked in this run (see extras `qa-worker-chidi--b1-money-walk`).
