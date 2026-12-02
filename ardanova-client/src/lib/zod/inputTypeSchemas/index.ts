@@ -109,6 +109,8 @@ export { EconomicSettlementLegScalarFieldEnumSchema } from './EconomicSettlement
 export { SwapQuoteScalarFieldEnumSchema } from './SwapQuoteScalarFieldEnumSchema';
 export { SwapOrderScalarFieldEnumSchema } from './SwapOrderScalarFieldEnumSchema';
 export { TaxonomyTermScalarFieldEnumSchema } from './TaxonomyTermScalarFieldEnumSchema';
+export { SkillNodeScalarFieldEnumSchema } from './SkillNodeScalarFieldEnumSchema';
+export { OpportunitySkillScalarFieldEnumSchema } from './OpportunitySkillScalarFieldEnumSchema';
 export { CommercialInvoiceScalarFieldEnumSchema } from './CommercialInvoiceScalarFieldEnumSchema';
 export { OwnershipReceiptRecordScalarFieldEnumSchema } from './OwnershipReceiptRecordScalarFieldEnumSchema';
 export { AccountDocumentRecordScalarFieldEnumSchema } from './AccountDocumentRecordScalarFieldEnumSchema';
@@ -215,6 +217,8 @@ export { EligibilityDecisionStatusSchema } from './EligibilityDecisionStatusSche
 export { EconomicSettlementLegKindSchema } from './EconomicSettlementLegKindSchema';
 export { SwapOrderStatusSchema } from './SwapOrderStatusSchema';
 export { TaxonomyKindSchema } from './TaxonomyKindSchema';
+export { SkillTierSchema } from './SkillTierSchema';
+export { SkillStatusSchema } from './SkillStatusSchema';
 export { CashOutIntentStateSchema } from './CashOutIntentStateSchema';
 export { HoldOpenIntentStateSchema } from './HoldOpenIntentStateSchema';
 export { ReleaseMandateAttemptStateSchema } from './ReleaseMandateAttemptStateSchema';

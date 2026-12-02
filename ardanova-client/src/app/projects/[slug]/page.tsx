@@ -8,23 +8,12 @@ import { useParams, useSearchParams } from "next/navigation";
 import { useSession } from "next-auth/react";
 import { toast } from "sonner";
 import {
-  Activity,
   ArrowLeft,
-  CheckSquare,
-  Coins,
-  DollarSign,
   Eye,
-  FileText,
   Loader2,
-  Map,
-  MessageCircle,
   Pencil,
   Rocket,
   ShieldCheck,
-  Target,
-  Users,
-  Vote,
-  Zap,
 } from "lucide-react";
 
 import { ShareToFeedButton } from "~/components/feed/post-to-feed";
@@ -62,20 +51,6 @@ import type {
 } from "~/lib/contracts/project-contract";
 import { handleTabListKeyDown } from "~/lib/accessibility";
 import { cn } from "~/lib/utils";
-
-const tabIcons: Record<ProjectTab, ReactNode> = {
-  feed: <Activity />,
-  overview: <FileText />,
-  team: <Users />,
-  funding: <DollarSign />,
-  equity: <Coins />,
-  proposals: <Vote />,
-  opportunities: <Target />,
-  tasks: <CheckSquare />,
-  roadmap: <Map />,
-  sprints: <Zap />,
-  comments: <MessageCircle />,
-};
 
 /** Writes the open tab into `?tab=` without a navigation; Next syncs it into `useSearchParams`. */
 function replaceTabInUrl(tab: ProjectTab) {
@@ -203,7 +178,7 @@ export default function ProjectDetailPage() {
       <div className="flex min-h-[60vh] items-center justify-center p-6">
         <div className="flex items-center gap-3" role="status">
           <Loader2 className="text-primary size-5 animate-spin" />
-          <span className="font-mono text-sm">Loading project record...</span>
+          <span className="text-sm">Loading project</span>
         </div>
       </div>
     );
@@ -212,17 +187,24 @@ export default function ProjectDetailPage() {
   if (projectQuery.error || !project) {
     return (
       <div className="mx-auto flex min-h-[60vh] max-w-xl flex-col items-start justify-center gap-5 p-6">
-        <h1 className="text-3xl font-black">
+        <h1 className="text-2xl font-black">
           {projectQuery.error
             ? "This project didn't load."
             : "Project not found"}
         </h1>
-        <Button asChild variant="outline">
-          <Link href="/projects">
-            <ArrowLeft className="size-4" />
-            Back to projects
-          </Link>
-        </Button>
+        <div className="flex flex-wrap gap-2">
+          {projectQuery.error && (
+            <Button type="button" onClick={() => void projectQuery.refetch()}>
+              Try again
+            </Button>
+          )}
+          <Button asChild variant="outline">
+            <Link href="/projects">
+              <ArrowLeft className="size-4" />
+              Back to projects
+            </Link>
+          </Button>
+        </div>
       </div>
     );
   }
@@ -240,122 +222,105 @@ export default function ProjectDetailPage() {
 
   return (
     <div className="bg-background min-h-screen">
-      <header className="border-foreground border-b">
+      <header className="border-border border-b">
         <div className="mx-auto max-w-6xl px-4 py-6 sm:px-6 sm:py-8">
-          <Button variant="ghost" asChild className="mb-5 -ml-3">
+          <Button variant="ghost" asChild className="mb-4 -ml-3">
             <Link href="/projects">
               <ArrowLeft className="size-4" />
               Back to projects
             </Link>
           </Button>
 
-          <div className="grid gap-8 lg:grid-cols-[minmax(0,1fr)_18rem]">
-            <div>
-              <div className="flex flex-wrap items-center gap-2">
-                <Badge variant={statusVariants[project.status]}>
-                  {humanize(project.status)}
-                </Badge>
-                {project.duration && (
-                  <Badge variant="secondary">
-                    {durationLabels[project.duration]}
-                  </Badge>
-                )}
-              </div>
+          <div className="flex flex-wrap items-center gap-2">
+            <Badge variant={statusVariants[project.status]}>
+              {humanize(project.status)}
+            </Badge>
+            {project.duration && (
+              <Badge variant="secondary">
+                {durationLabels[project.duration]}
+              </Badge>
+            )}
+          </div>
 
-              <h1 className="mt-4 max-w-4xl text-4xl font-black tracking-tight sm:text-5xl">
-                {project.title}
-              </h1>
+          <h1 className="mt-3 max-w-3xl text-3xl font-black tracking-tight sm:text-4xl">
+            {project.title}
+          </h1>
 
-              {lede && (
-                <p className="text-muted-foreground mt-3 max-w-2xl text-lg leading-relaxed">
-                  {lede}
-                </p>
-              )}
+          {lede && (
+            <p className="text-muted-foreground mt-2 max-w-2xl text-base leading-relaxed">
+              {lede}
+            </p>
+          )}
 
-              {(projectTags.linked.length > 0 ||
-                projectTags.plain.length > 0) && (
-                <div className="mt-4 flex flex-wrap items-center gap-1.5">
-                  <HashtagList tags={projectTags.linked} />
-                  {projectTags.plain.map((text) => (
-                    <span
-                      key={text}
-                      className="border-border text-muted-foreground inline-flex min-h-8 items-center border border-dashed px-2 text-xs"
-                    >
-                      {text}
-                    </span>
-                  ))}
-                </div>
-              )}
-
-              <div className="mt-6 flex flex-wrap items-center gap-3">
-                <Link
-                  href={`/dashboard/profile/${project.createdById}`}
-                  className="border-border hover:border-foreground inline-flex min-h-11 items-center gap-3 border px-3 py-2"
+          {(projectTags.linked.length > 0 || projectTags.plain.length > 0) && (
+            <div className="mt-3 flex flex-wrap items-center gap-1.5">
+              <HashtagList tags={projectTags.linked} />
+              {projectTags.plain.map((text) => (
+                <span
+                  key={text}
+                  className="border-border text-muted-foreground inline-flex min-h-8 items-center border border-dashed px-2 text-xs"
                 >
-                  <Avatar className="border-border size-8 border">
-                    <AvatarImage src={project.createdBy?.image ?? undefined} />
-                    <AvatarFallback>{creatorInitial}</AvatarFallback>
-                  </Avatar>
-                  <span>
-                    <span className="block text-sm font-semibold">
-                      {creatorName}
-                    </span>
-                    <span className="text-muted-foreground block text-xs">
-                      Project creator
-                    </span>
-                  </span>
-                </Link>
-
-                {canManageProject && (
-                  <div className="flex items-center gap-2">
-                    <Button asChild variant="outline" size="sm">
-                      <Link href={`/projects/${canonicalRouteId}/edit`}>
-                        <Pencil className="size-4" />
-                        Edit
-                      </Link>
-                    </Button>
-                    {project.status === "DRAFT" && (
-                      <Button
-                        type="button"
-                        size="sm"
-                        onClick={() =>
-                          publishMutation.mutate({ id: project.id })
-                        }
-                        disabled={publishMutation.isPending}
-                      >
-                        {publishMutation.isPending ? (
-                          <Loader2 className="size-4 animate-spin" />
-                        ) : (
-                          <Rocket className="size-4" />
-                        )}
-                        Publish
-                      </Button>
-                    )}
-                  </div>
-                )}
-
-                <ProjectFollowButton
-                  follow={follow}
-                  projectTitle={project.title}
-                />
-                <ShareToFeedButton
-                  subjectKind="PROJECT"
-                  subjectId={project.id}
-                  canShare={
-                    Boolean(currentUserId) && (!membershipKnown || isMember)
-                  }
-                />
-                {isOwner ? (
-                  <Button asChild variant="outline">
-                    <Link href={feedRoutes.newProduct(canonicalRouteId)}>
-                      Add shop item
-                    </Link>
-                  </Button>
-                ) : null}
-              </div>
+                  {text}
+                </span>
+              ))}
             </div>
+          )}
 
-            <dl className="border-border grid grid-cols-2 border lg:grid-cols-1">
+          {/* Primary action first (Follow for readers, Publish for a draft), then Share, then management. */}
+          <div className="mt-5 flex flex-wrap items-center gap-2">
+            <ProjectFollowButton follow={follow} projectTitle={project.title} />
+            {canManageProject && project.status === "DRAFT" && (
+              <Button
+                type="button"
+                onClick={() => publishMutation.mutate({ id: project.id })}
+                disabled={publishMutation.isPending}
+              >
+                {publishMutation.isPending ? (
+                  <Loader2 className="size-4 animate-spin" />
+                ) : (
+                  <Rocket className="size-4" />
+                )}
+                Publish
+              </Button>
+            )}
+            <ShareToFeedButton
+              subjectKind="PROJECT"
+              subjectId={project.id}
+              canShare={
+                Boolean(currentUserId) && (!membershipKnown || isMember)
+              }
+            />
+            {canManageProject && (
+              <Button asChild variant="outline">
+                <Link href={`/projects/${canonicalRouteId}/edit`}>
+                  <Pencil className="size-4" />
+                  Edit
+                </Link>
+              </Button>
+            )}
+            {isOwner ? (
+              <Button asChild variant="outline">
+                <Link href={feedRoutes.newProduct(canonicalRouteId)}>
+                  Add shop item
+                </Link>
+              </Button>
+            ) : null}
+          </div>
+
+          <div className="border-border mt-6 flex flex-wrap items-center justify-between gap-x-8 gap-y-4 border-t pt-5">
+            <Link
+              href={`/dashboard/profile/${project.createdById}`}
+              aria-label={`Created by ${creatorName}`}
+              className="hover:text-primary inline-flex min-h-11 items-center gap-2.5 text-sm"
+            >
+              <Avatar className="border-border size-8 border">
+                <AvatarImage src={project.createdBy?.image ?? undefined} />
+                <AvatarFallback>{creatorInitial}</AvatarFallback>
+              </Avatar>
+              <span className="font-semibold">{creatorName}</span>
+            </Link>
+
+            <dl className="flex flex-wrap gap-x-8 gap-y-3">
               <Metric
                 label="Supporters"
                 value={project.supportersCount.toLocaleString()}
@@ -370,11 +335,11 @@ export default function ProjectDetailPage() {
                 icon={<Eye className="size-3.5" aria-hidden="true" />}
               />
               <Metric
-                label="Current funding"
+                label="Funding"
                 value={formatUSD(project.currentFunding)}
               />
               <Metric
-                label="Active credentials"
+                label="Credentials"
                 value={
                   credentialsQuery.isLoading
                     ? "Loading"
@@ -388,9 +353,9 @@ export default function ProjectDetailPage() {
           </div>
 
           {fundingProgress !== null && fundingGoal !== null && (
-            <div className="border-border mt-8 max-w-3xl border-t pt-5">
+            <div className="mt-5 max-w-xl">
               <div className="mb-2 flex flex-wrap justify-between gap-2 text-sm">
-                <span className="font-semibold">Funding record</span>
+                <span className="font-semibold">Funding goal</span>
                 <span className="text-muted-foreground font-mono">
                   {formatUSD(project.currentFunding)} of{" "}
                   {formatUSD(fundingGoal)}
@@ -405,17 +370,12 @@ export default function ProjectDetailPage() {
           )}
 
           {project.commerceEnabled && (
-            <div className="border-primary bg-primary/5 mt-6 max-w-3xl border-l-4 p-4">
-              <p className="text-primary font-mono text-xs font-bold tracking-widest uppercase">
-                Commerce enabled
-              </p>
-              <p className="text-muted-foreground mt-2 text-sm">
-                {project.storefrontDescription ??
-                  "This project can expose commerce workflows."}{" "}
-                Project units, membership credentials, and separately approved
-                ownership shares remain distinct records with distinct rights.
-              </p>
-            </div>
+            <p className="border-primary text-muted-foreground mt-5 max-w-2xl border-l-2 pl-3 text-sm">
+              {project.storefrontDescription ??
+                "This project has a storefront."}{" "}
+              Units, credentials, and approved ownership shares are separate
+              records with separate rights.
+            </p>
           )}
         </div>
       </header>
@@ -440,15 +400,12 @@ export default function ProjectDetailPage() {
                 tabIndex={selected ? 0 : -1}
                 onClick={() => selectTab(tab.id)}
                 className={cn(
-                  "border-border relative flex min-h-12 shrink-0 items-center gap-2 border-r px-4 text-sm font-semibold",
+                  "focus-visible:ring-ring -mb-px flex min-h-11 shrink-0 items-center border-b-2 px-3.5 text-sm font-semibold focus-visible:ring-2 focus-visible:outline-none focus-visible:ring-inset",
                   selected
-                    ? "bg-primary text-primary-foreground"
-                    : "text-muted-foreground hover:bg-secondary hover:text-foreground",
+                    ? "border-primary text-foreground"
+                    : "text-muted-foreground hover:text-foreground border-transparent",
                 )}
               >
-                <span className="size-4 [&>svg]:size-4" aria-hidden="true">
-                  {tabIcons[tab.id]}
-                </span>
                 {tab.label}
               </button>
             );
@@ -526,12 +483,12 @@ function Metric({
   icon?: ReactNode;
 }) {
   return (
-    <div className="border-border border-r border-b p-4 last:border-b-0 lg:border-r-0">
-      <dt className="text-muted-foreground flex items-center gap-2 text-xs">
+    <div>
+      <dt className="text-muted-foreground flex items-center gap-1.5 text-xs">
         {icon}
         {label}
       </dt>
-      <dd className="mt-1 font-mono text-lg font-bold">{value}</dd>
+      <dd className="mt-0.5 font-mono text-base font-bold">{value}</dd>
     </div>
   );
 }

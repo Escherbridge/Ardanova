@@ -90,6 +90,17 @@ They exist only in a migration file; this list is their record. Never drop one b
   picks one canonical card has not run, so running code could violate it. Ships only after the backfill and the projector change, with a
   guard that raises a readable error when a duplicate remains.
 
+## Manual rollback of a SUCCESSFUL apply: 20261207000000_skill_taxonomy
+
+Run in one transaction (`psql -1`). Loses the skill tree, every custom skill members added, and the skill-to-node links; the original text in `UserSkill.skill` and `Opportunity.skills` is untouched, so nothing a member typed is lost. Roll the backend back first if it already maps these tables:
+
+    ALTER TABLE "UserSkill" DROP COLUMN IF EXISTS "skillNodeId";
+    DROP TABLE IF EXISTS "OpportunitySkill";
+    DROP TABLE IF EXISTS "SkillNode";
+    DROP TYPE IF EXISTS "SkillStatus";
+    DROP TYPE IF EXISTS "SkillTier";
+    DELETE FROM _prisma_migrations WHERE migration_name = '20261207000000_skill_taxonomy';
+
 ## Manual rollback of a SUCCESSFUL apply: 20261206000000_azoa_status_checked_at
 
 Run in one transaction (`psql -1`). Loses only the cached "last read" times; the next status read rewrites them. Roll the backend back first if it already maps the column:
