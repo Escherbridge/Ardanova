@@ -4,6 +4,53 @@ type: runbook
 
 # ArdaNova Runbook
 
+## Update 2026-12-02 evening - read this first
+
+Supersedes the "Outstanding" list in the Handoff section below where they disagree.
+
+### State
+- AZOA node `azoa-api` runs Live on Algorand **testnet**: `Blockchain__Mode=Live`, `Blockchain__DefaultNetwork=Testnet`,
+  `CustodialAccounts__CustodyMode=Platform`. "Staging" is not a custody mode; valid values are Disabled, DevelopmentOnly,
+  Platform/Node, KmsHsm. Mainnet boot guard: AZOA #52 (`17df5ef`). Link over an unused child account: AZOA #53 (`cf2ebc5`).
+- Node return origin for the ArdaNova client: `Tenant__ClaimInvites__AllowedReturnOrigins__1=https://ardanova-client-production.up.railway.app`.
+- ArdaNova treats live testnet/devnet as practice (#111); BFF `/health` reports `economy: testnet`, `mismatch: false`.
+- Platform key `AZOA__Algorand__PlatformMnemonic` is set on `azoa-api` (never printed). Reserve address
+  `SY6ZI4LSZAOSQUVFV77T3ROL6L5YFLLOGCGDH5VJF6SDNV3MXPC4AH3JHI` (`Reserve__ExpectedAddresses__Algorand`) is **unfunded**.
+- Images: private Railway bucket `ardanova-media`; BFF `STORAGE_PROVIDER=S3` with `${{ardanova-media.*}}` references.
+  Reads via `/api/media/{key}` (302 to a signed GET, public folders projects|posts|avatars). Upload + read verified live.
+
+### Shipped 2026-12-02
+Wide home feed #105; project page #106; tag feed #109; shared FeedItemCard and FeedFilterToolbar #119; skills taxonomy
+#110/#113 (26 categories, 129 specialties, 910 skills, custom skills, one picker); media #107 and uploads in posts,
+avatars and project edit with server-chosen folders #118; geospatial #108/#115 (places, work mode, near search,
+MapLibre + OpenFreeMap, Nominatim server-side); money copy #116; flow fixes #117 (credential on accept, draft-role
+banner, treasury admin-only, event validation); handoff fault mapping #121; verification card #123/#124 (unlinked
+member sees Not started and "I already have an AZOA account"); pilot demo seed with places, skills and verified
+members #125/#126 (27 map pins, 20 cities).
+
+### UX study pass 02 (draft PR #112)
+Phase A: CHANGES_REQUESTED (gold 4/7); fixes shipped in #116-#119. Adapter: #114 (G1-G7), #120, #122 (claim mode).
+Phase B part 1: six qa personas attested and linked (4 claim, 2 existing account). Money tasks wait on the reserve
+and ARDA genesis.
+
+### Owner next steps, in order
+1. Fund the reserve with about 10 testnet ALGO (testnet dispenser; CAPTCHA).
+2. Approve ARDA testnet genesis (irreversible: unit ARDA, 2 decimals, 2,000,000,000 base units):
+   `POST /api/admin/platform-token/genesis {"expectedNetwork":"Testnet","confirmIrreversible":true}` with the node
+   operator login (`NodeOperator__Username` / `NodeOperator__Password` on `azoa-api`).
+3. Link the owner's AZOA account: `/settings/verification`, "I already have an AZOA account".
+4. Decide on the local dump `C:/tmp/ardanova-20261202T185859Z.dump` (personal data).
+Then rerun pass 02 Phase B money tasks (add-funds pricing, buy, sell-back, cash-out and payout, escrow) with chain
+checks (`uxqa/checks/chain.mjs`, https://testnet-idx.algonode.cloud), then a Phase A re-run for feeds and mobile.
+
+### Known issues
+- GitHub is not creating `pull_request` CI runs. Dispatch `gh workflow run ardanova-client-image.yml --ref <branch>`
+  and merge only when Validate .NET API and Validate Next.js client pass. #117 merged without CI (local checks only).
+- AZOA repo: the .NET integration step hangs to 1h on main; gitleaks, frontend audit and E2E fail on main (unexamined).
+- Verification card still shows the vendor session expiry line and "Open verification" while the vendor is unavailable.
+- Deferred: record-based `/api/media` visibility; credential grant not atomic with accept; people-by-area search;
+  guild and event maps; home and tag feeds on FeedItemCard; admin skill merge UI; escrow UI copy sweep; demo images.
+
 ## Handoff 2026-12-02 - read this first
 
 Written for a fresh session taking over ArdaNova. Where an older section below disagrees, this one wins.
