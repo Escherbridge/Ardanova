@@ -52,6 +52,28 @@ public sealed class MediaControllerTests
         result.Should().BeOfType<NotFoundObjectResult>("only public folders are served without an actor");
     }
 
+    [Fact]
+    public async Task OneReaderExhaustingTheirBudget_DoesNotThrottleAnotherReader()
+    {
+        using var limiter = System.Threading.RateLimiting.PartitionedRateLimiter.Create<HttpContext, string>(
+            ArdaNova.API.Middleware.ActorRateLimiting.MediaReadPartition);
+        static HttpContext ReaderAt(string ip)
+        {
+            var context = new DefaultHttpContext();
+            context.Request.Headers[ArdaNova.API.Middleware.ActorRateLimiting.ClientIpHeader] = ip;
+            return context;
+        }
+
+        var noisy = ReaderAt("203.0.113.7");
+        for (var request = 0; request < ArdaNova.API.Middleware.ActorRateLimiting.MediaReadPermitsPerMinute; request++)
+        {
+            (await limiter.AcquireAsync(noisy)).IsAcquired.Should().BeTrue();
+        }
+
+        (await limiter.AcquireAsync(noisy)).IsAcquired.Should().BeFalse("the noisy reader is over budget");
+        (await limiter.AcquireAsync(ReaderAt("198.51.100.9"))).IsAcquired.Should().BeTrue("another reader has their own budget");
+    }
+
     private static MediaController CreateController()
     {
         var options = Options.Create(new StorageConfiguration

@@ -4,16 +4,30 @@ vi.mock("~/env", () => ({
   env: { API_URL: "http://backend.test", API_KEY: "service-key" },
 }));
 
+import { resetMediaRateLimit } from "~/lib/media-rate-limit";
+
 import { GET } from "./route";
 
 function request(...key: string[]) {
-  return GET(new Request("http://client.test/api/media"), {
-    params: Promise.resolve({ key }),
-  });
+  return requestFrom("203.0.113.1", ...key);
+}
+
+function requestFrom(ip: string, ...key: string[]) {
+  return GET(
+    new Request("http://client.test/api/media", {
+      headers: { "x-forwarded-for": ip },
+    }),
+    {
+      params: Promise.resolve({ key }),
+    },
+  );
 }
 
 describe("GET /api/media/[...key]", () => {
-  afterEach(() => vi.unstubAllGlobals());
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    resetMediaRateLimit();
+  });
 
   it("relays the backend's signed redirect for a stored key", async () => {
     const fetchMock = vi.fn().mockResolvedValue(
@@ -38,7 +52,10 @@ describe("GET /api/media/[...key]", () => {
     expect(fetchMock).toHaveBeenCalledWith(
       "http://backend.test/api/media/projects/user_abc/20261202/photo_1a2b3c4d.png",
       expect.objectContaining({
-        headers: { "X-Api-Key": "service-key" },
+        headers: {
+          "X-Api-Key": "service-key",
+          "X-Forwarded-Client-Ip": "203.0.113.1",
+        },
         redirect: "manual",
       }),
     );
@@ -61,5 +78,23 @@ describe("GET /api/media/[...key]", () => {
     );
 
     expect((await request("projects", "x")).status).toBe(404);
+  });
+
+  it("429s one IP past its budget without affecting another", async () => {
+    vi.stubGlobal(
+      "fetch",
+      vi.fn().mockResolvedValue(new Response("{}", { status: 404 })),
+    );
+
+    for (let count = 0; count < 600; count += 1) {
+      await requestFrom("203.0.113.50", "projects", "x");
+    }
+
+    expect((await requestFrom("203.0.113.50", "projects", "x")).status).toBe(
+      429,
+    );
+    expect((await requestFrom("198.51.100.4", "projects", "x")).status).toBe(
+      404,
+    );
   });
 });

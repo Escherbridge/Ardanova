@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 
 import { env } from "~/env";
+import { overMediaBudget } from "~/lib/media-rate-limit";
 
 export const dynamic = "force-dynamic";
 
@@ -12,9 +13,18 @@ const REDIRECT_CACHE_CONTROL = "private, max-age=300";
  * presigned GET and relays it as a 302. See ardanova-backend-api-mcp Storage/AGENTS.md.
  */
 export async function GET(
-  _request: Request,
+  request: Request,
   { params }: { params: Promise<{ key: string[] }> },
 ) {
+  const clientIp =
+    request.headers.get("x-forwarded-for")?.split(",")[0]?.trim() ?? "unknown";
+  if (overMediaBudget(clientIp)) {
+    return NextResponse.json(
+      { error: "Too many requests" },
+      { status: 429, headers: { "Retry-After": "60" } },
+    );
+  }
+
   const { key: segments } = await params;
 
   // A dot segment would be collapsed by URL normalisation and could reach another backend route.
@@ -25,7 +35,10 @@ export async function GET(
   const upstream = await fetch(
     `${env.API_URL}/api/media/${segments.map(encodeURIComponent).join("/")}`,
     {
-      headers: { "X-Api-Key": env.API_KEY },
+      headers: {
+        "X-Api-Key": env.API_KEY,
+        "X-Forwarded-Client-Ip": clientIp,
+      },
       redirect: "manual",
       cache: "no-store",
     },
