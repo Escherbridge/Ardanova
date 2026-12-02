@@ -12,7 +12,7 @@ using Microsoft.Extensions.Options;
 public sealed class MediaControllerTests
 {
     [Fact]
-    public async Task ValidKey_RedirectsToSignedBucketUrl()
+    public async Task PublicProjectImage_RedirectsToSignedBucketUrl()
     {
         var result = await CreateController().Get(
             "projects/user_abc-123/20261202/photo_1a2b3c4d.png", CancellationToken.None);
@@ -39,6 +39,17 @@ public sealed class MediaControllerTests
         var result = await CreateController().Get(key, CancellationToken.None);
 
         result.Should().BeOfType<BadRequestObjectResult>();
+    }
+
+    [Theory]
+    [InlineData("user_abc-123/20261202/id-scan_1a2b3c4d5e6f.png")]
+    [InlineData("kyc/user_abc-123/20261202/id-scan_1a2b3c4d5e6f.png")]
+    [InlineData("receipts/user_abc-123/20261202/receipt_1a2b3c4d5e6f.pdf")]
+    public async Task PrivateUpload_IsNeverSigned_EvenWithAValidKey(string key)
+    {
+        var result = await CreateController().Get(key, CancellationToken.None);
+
+        result.Should().BeOfType<NotFoundObjectResult>("only public folders are served without an actor");
     }
 
     private static MediaController CreateController()

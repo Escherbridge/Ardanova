@@ -20,6 +20,8 @@ public static class ActorRateLimiting
     public const int AccountLinkConfirmPermitsPerMinute = 6;
     public const string AccountHandoffBeginPolicy = "account-handoff-begin";
     public const int AccountHandoffBeginPermitsPerHour = 3;
+    public const string MediaReadPolicy = "media-read";
+    public const int MediaReadPermitsPerMinute = 3000;
 
     public static IServiceCollection AddArdaNovaActorRateLimiting(this IServiceCollection services, IConfiguration configuration)
     {
@@ -68,6 +70,13 @@ public static class ActorRateLimiting
                         QueueLimit = 0,
                     })
                     : RateLimitPartition.GetNoLimiter(string.Empty));
+            // Media reads carry no actor (browsers arrive through the client proxy), so the budget is one shared window.
+            options.AddPolicy(MediaReadPolicy, _ => RateLimitPartition.GetFixedWindowLimiter(MediaReadPolicy, _ => new FixedWindowRateLimiterOptions
+            {
+                PermitLimit = MediaReadPermitsPerMinute,
+                Window = TimeSpan.FromMinutes(1),
+                QueueLimit = 0,
+            }));
             options.OnRejected = (rejection, _) =>
             {
                 if (rejection.Lease.TryGetMetadata(MetadataName.RetryAfter, out var retryAfter))

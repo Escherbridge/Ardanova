@@ -383,7 +383,7 @@ public class S3StorageService : IStorageService, IDisposable
     private static string GenerateBucketPath(string fileName, string? folder = null, string? userId = null)
     {
         var sanitizedFileName = SanitizeFileName(fileName);
-        var uniqueId = Guid.NewGuid().ToString("N")[..8];
+        var uniqueId = Guid.NewGuid().ToString("N");
         var timestamp = DateTime.UtcNow.ToString("yyyyMMdd");
         var extension = Path.GetExtension(fileName);
         var nameWithoutExt = Path.GetFileNameWithoutExtension(sanitizedFileName);
