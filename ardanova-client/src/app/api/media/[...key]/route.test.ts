@@ -8,6 +8,14 @@ import { resetMediaRateLimit } from "~/lib/media-rate-limit";
 
 import { GET } from "./route";
 
+/** Headers of the first backend call, read through a typed seam. */
+function sentHeaders(fetchMock: ReturnType<typeof vi.fn>): Headers {
+  const init = (fetchMock.mock.calls as unknown[][])[0]?.[1] as
+    | RequestInit
+    | undefined;
+  return new Headers(init?.headers);
+}
+
 function request(...key: string[]) {
   return requestFrom("203.0.113.1", ...key);
 }
@@ -114,10 +122,9 @@ describe("GET /api/media/[...key]", () => {
       { params: Promise.resolve({ key: ["projects", "x"] }) },
     );
 
-    const sent = fetchMock.mock.calls[0]![1] as {
-      headers: Record<string, string>;
-    };
-    expect(sent.headers["X-Forwarded-Client-Ip"]).toBe("203.0.113.9");
+    expect(sentHeaders(fetchMock).get("X-Forwarded-Client-Ip")).toBe(
+      "203.0.113.9",
+    );
   });
 
   it("forwards no IP when X-Real-IP is not an address", async () => {
@@ -128,9 +135,6 @@ describe("GET /api/media/[...key]", () => {
 
     await requestFrom("not-an-ip", "projects", "x");
 
-    const sent = fetchMock.mock.calls[0]![1] as {
-      headers: Record<string, string>;
-    };
-    expect(sent.headers).not.toHaveProperty("X-Forwarded-Client-Ip");
+    expect(sentHeaders(fetchMock).has("X-Forwarded-Client-Ip")).toBe(false);
   });
 });
