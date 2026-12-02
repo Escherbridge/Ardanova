@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 
+import { HomeAreaCard } from "~/components/geo/home-area-card";
 import { ProfileDataCard } from "~/components/profile/profile-data-card";
 import { ProfileEditor } from "~/components/profile/profile-editor";
 
@@ -18,6 +19,7 @@ export default function ProfileSettingsPage() {
         </p>
       </div>
       <ProfileEditor />
+      <HomeAreaCard />
       <ProfileDataCard />
     </div>
   );

@@ -25,6 +25,10 @@ import { api } from "~/trpc/react";
 
 import OpportunitiesPage from "./page";
 
+// Edge: place search talks to tRPC; the list itself is what is under test.
+vi.mock("~/components/geo/geo-filter-bar", () => ({
+  GeoFilterBar: () => null,
+}));
 vi.mock("server-only", () => ({}));
 vi.mock("~/server/auth", () => ({ auth: async () => null }));
 

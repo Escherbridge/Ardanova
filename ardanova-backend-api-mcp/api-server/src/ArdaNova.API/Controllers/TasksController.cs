@@ -4,6 +4,7 @@ using System.Security.Claims;
 using ArdaNova.API.Middleware;
 using ArdaNova.Application.Common.Results;
 using ArdaNova.Application.DTOs;
+using ArdaNova.Application.Geo;
 using ArdaNova.Application.Services.Implementations;
 using ArdaNova.Application.Services.Interfaces;
 using ArdaNova.Domain.Models.Enums;
@@ -73,9 +74,16 @@ public class TasksController : ControllerBase
         [FromQuery] int page = 1,
         [FromQuery] int pageSize = 10,
         [FromQuery] bool askable = false,
-        CancellationToken ct = default)
+        CancellationToken ct = default,
+        [FromQuery] double? lat = null,
+        [FromQuery] double? lng = null,
+        [FromQuery] double? radiusKm = null,
+        [FromQuery] bool includeRemote = true,
+        [FromQuery] WorkMode? workMode = null)
     {
-        var result = await _taskService.SearchAsync(Viewer, searchTerm, status, priority, taskType, projectId, page, pageSize, askable, ct);
+        var result = await _taskService.SearchAsync(
+            Viewer, searchTerm, status, priority, taskType, projectId, page, pageSize, askable, ct,
+            GeoQuery.From(lat, lng, radiusKm, includeRemote), workMode);
         return ToActionResult(result);
     }
 

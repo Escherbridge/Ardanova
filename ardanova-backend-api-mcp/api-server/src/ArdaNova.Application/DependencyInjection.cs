@@ -1,5 +1,6 @@
 namespace ArdaNova.Application;
 
+using ArdaNova.Application.Geo;
 using ArdaNova.Application.Mappings;
 using ArdaNova.Application.Services.Implementations;
 using ArdaNova.Application.Services.Interfaces;
@@ -122,6 +123,10 @@ public static class DependencyInjection
 
         // Event services
         services.AddScoped<IEventService, EventService>();
+
+        // Geospatial plane: the one place writer/reader and the member home area (Geo/AGENTS.md)
+        services.AddScoped<PlaceCatalog>();
+        services.AddScoped<MemberAreaService>();
 
         // Opportunity services
         services.AddScoped<IOpportunityService, OpportunityService>();

@@ -1,6 +1,11 @@
 "use client";
 
 import { useState } from "react";
+import {
+  WorkModeFields,
+  workModePayload,
+  type WorkModeValue,
+} from "~/components/geo/work-mode-fields";
 import { useRouter } from "next/navigation";
 import { useSession } from "next-auth/react";
 import Link from "next/link";
@@ -59,6 +64,10 @@ export function GuildForm({ mode, guild }: GuildFormProps) {
   });
 
   const [errors, setErrors] = useState<Record<string, string>>({});
+  const [where, setWhere] = useState<WorkModeValue>({
+    workMode: guild?.workMode ?? "REMOTE",
+    place: null,
+  });
 
   const postToFeed = usePostToFeed("GUILD");
   const createMutation = api.guild.create.useMutation({
@@ -135,6 +144,7 @@ export function GuildForm({ mode, guild }: GuildFormProps) {
 
     if (mode === "create") {
       createMutation.mutate({
+        ...workModePayload(where),
         name: formData.name,
         description: formData.description,
         email: formData.email,
@@ -145,6 +155,9 @@ export function GuildForm({ mode, guild }: GuildFormProps) {
       updateMutation.mutate({
         id: guild.id,
         data: {
+          ...(where.place || where.workMode !== (guild.workMode ?? "REMOTE")
+            ? workModePayload(where)
+            : {}),
           name: formData.name,
           description: formData.description,
           email: formData.email,
@@ -402,6 +415,12 @@ export function GuildForm({ mode, guild }: GuildFormProps) {
                       className="bg-muted/50 border-border focus:ring-neon/50 w-full resize-none rounded-lg border-2 px-4 py-3 focus:ring-2 focus:outline-none"
                     />
                   </div>
+                  <WorkModeFields
+                    idPrefix="guild"
+                    value={where}
+                    onChange={setWhere}
+                    savedPlace={guild?.place}
+                  />
                 </CardContent>
               </Card>
 

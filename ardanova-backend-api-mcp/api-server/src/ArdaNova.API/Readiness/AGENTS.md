@@ -54,4 +54,4 @@ has not applied fails every query on those tables with `42703`.
 
 Bump `RequiredMigration` in the same change that maps a new migration's columns in the EF model.
 
-Currently `20261207000000_skill_taxonomy` (`SkillNode`, `OpportunitySkill`, `UserSkill.skillNodeId`); it follows `20261206000000_azoa_status_checked_at` (`User.azoaStatusCheckedAt`) in migration order.
+Currently `20261207010000_geospatial_place` (`Place`, `WorkMode`, `placeId` and `workMode` on Project, ProjectTask, Opportunity, Guild, Event, `User.homePlaceId`); it follows `20261206000000_azoa_status_checked_at` (`User.azoaStatusCheckedAt`) in migration order.

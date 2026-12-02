@@ -1,6 +1,11 @@
 "use client";
 
 import {
+  WorkModeFields,
+  workModePayload,
+  type WorkModeValue,
+} from "~/components/geo/work-mode-fields";
+import {
   useEffect,
   useRef,
   useState,
@@ -240,6 +245,10 @@ export default function CreateProjectPage() {
   );
 
   const [currentStep, setCurrentStep] = useState(0);
+  const [where, setWhere] = useState<WorkModeValue>({
+    workMode: "REMOTE",
+    place: null,
+  });
   // The declaration is deliberately NOT part of the saved draft: its shape belongs to the
   // project-create contract, which this step does not own. A reload sends the owner to the
   // project's Funding tab, which offers the same declaration and the same server job.
@@ -973,7 +982,11 @@ export default function CreateProjectPage() {
             .filter((item) => item.kind === kind && item.url)
             .map((item) => item.url)
             .join(",") || undefined;
+        if (where.workMode !== "REMOTE" && !where.place) {
+          throw new Error("Choose where on-site or hybrid work happens.");
+        }
         const projectResult: unknown = await createMutation.mutateAsync({
+          ...workModePayload(where),
           title: formData.title,
           // The public one-liner. It carries the summary rather than a second copy of
           // the solution, which is what a card, a search result and a share preview
@@ -1651,6 +1664,19 @@ export default function CreateProjectPage() {
                       </SelectContent>
                     </Select>
                   </div>
+                </CardContent>
+              </Card>
+
+              <Card className="bg-card border-border">
+                <CardHeader className="pb-3">
+                  <CardTitle className="text-lg">Location</CardTitle>
+                </CardHeader>
+                <CardContent>
+                  <WorkModeFields
+                    idPrefix="project"
+                    value={where}
+                    onChange={setWhere}
+                  />
                 </CardContent>
               </Card>
 

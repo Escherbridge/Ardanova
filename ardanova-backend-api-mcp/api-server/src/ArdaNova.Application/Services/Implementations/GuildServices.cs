@@ -4,6 +4,7 @@ using System.Data.Common;
 using ArdaNova.Application.Common.Interfaces;
 using ArdaNova.Application.Common.Results;
 using ArdaNova.Application.DTOs;
+using ArdaNova.Application.Geo;
 using ArdaNova.Application.Services.Interfaces;
 using ArdaNova.Domain.Models.Entities;
 using ArdaNova.Domain.Models.Enums;
@@ -91,6 +92,7 @@ public class GuildService : IGuildService
     private readonly IRepository<GuildWallet>? _walletRepository;
     private readonly IUnitOfWork _unitOfWork;
     private readonly IMapper _mapper;
+    private readonly PlaceCatalog? _places;
 
     public GuildService(
         IRepository<Guild> repository,
@@ -104,8 +106,10 @@ public class GuildService : IGuildService
         IRepository<GuildApplication>? applicationRepository = null,
         IRepository<GuildUpdate>? updateRepository = null,
         IRepository<GuildFollow>? followRepository = null,
-        IRepository<GuildWallet>? walletRepository = null)
+        IRepository<GuildWallet>? walletRepository = null,
+        PlaceCatalog? places = null)
     {
+        _places = places;
         _repository = repository;
         _memberRepository = memberRepository;
         _taskRepository = taskRepository;
@@ -164,12 +168,30 @@ public class GuildService : IGuildService
     private async Task<GuildDto> WithProjectCountAsync(GuildDto guild, CancellationToken ct)
         => (await WithProjectCountsAsync(new[] { guild }, ct))[0];
 
+    /// <summary>Resolves the requested place and mode; without a place catalog the mode is taken as given and no place is stored.</summary>
+    private async Task<Result<PlaceChoice>> ChoosePlaceAsync(
+        PlaceInput? place, WorkMode? requested, string? currentPlaceId, WorkMode currentMode, CancellationToken ct)
+        => _places is null
+            ? Result<PlaceChoice>.Success(new PlaceChoice(currentPlaceId, requested ?? currentMode))
+            : await _places.ChooseAsync(place, requested, currentPlaceId, currentMode, ct);
+
+    private async Task<IReadOnlyList<GuildDto>> WithPlacesAsync(IReadOnlyList<GuildDto> guilds, CancellationToken ct)
+    {
+        if (_places is null)
+            return guilds;
+        var places = await _places.GetManyAsync(guilds.Select(guild => guild.PlaceId), ct);
+        return guilds.Select(guild => guild.PlaceId is { } placeId && places.TryGetValue(placeId, out var place) ? guild with { Place = place } : guild).ToList();
+    }
+
+    private async Task<GuildDto> WithPlaceAsync(GuildDto guild, CancellationToken ct)
+        => _places is null || guild.PlaceId is null ? guild : guild with { Place = await _places.GetAsync(guild.PlaceId, ct) };
+
     public async Task<Result<GuildDto>> GetByIdAsync(string id, CancellationToken ct = default)
     {
         var guild = await _repository.GetByIdAsync(id, ct);
         if (guild is null)
             return Result<GuildDto>.NotFound($"Guild with id {id} not found");
-        return Result<GuildDto>.Success(await WithProjectCountAsync(_mapper.Map<GuildDto>(guild), ct));
+        return Result<GuildDto>.Success(await WithPlaceAsync(await WithProjectCountAsync(_mapper.Map<GuildDto>(guild), ct), ct));
     }
 
     public async Task<Result<GuildDto>> GetBySlugAsync(string slug, CancellationToken ct = default)
@@ -177,19 +199,19 @@ public class GuildService : IGuildService
         var guild = await _repository.FindOneAsync(g => g.slug == slug, ct);
         if (guild is null)
             return Result<GuildDto>.NotFound($"Guild with slug {slug} not found");
-        return Result<GuildDto>.Success(await WithProjectCountAsync(_mapper.Map<GuildDto>(guild), ct));
+        return Result<GuildDto>.Success(await WithPlaceAsync(await WithProjectCountAsync(_mapper.Map<GuildDto>(guild), ct), ct));
     }
 
     public async Task<Result<IReadOnlyList<GuildDto>>> GetAllAsync(CancellationToken ct = default)
     {
         var guilds = await _repository.GetAllAsync(ct);
-        return Result<IReadOnlyList<GuildDto>>.Success(await WithProjectCountsAsync(_mapper.Map<IReadOnlyList<GuildDto>>(guilds), ct));
+        return Result<IReadOnlyList<GuildDto>>.Success(await WithPlacesAsync(await WithProjectCountsAsync(_mapper.Map<IReadOnlyList<GuildDto>>(guilds), ct), ct));
     }
 
     public async Task<Result<PagedResult<GuildDto>>> GetPagedAsync(int page, int pageSize, CancellationToken ct = default)
     {
         var result = await _repository.GetPagedAsync(page, pageSize, null, ct);
-        var items = await WithProjectCountsAsync(result.Items.Select(_mapper.Map<GuildDto>).ToList(), ct);
+        var items = await WithPlacesAsync(await WithProjectCountsAsync(result.Items.Select(_mapper.Map<GuildDto>).ToList(), ct), ct);
         return Result<PagedResult<GuildDto>>.Success(new PagedResult<GuildDto>(items.ToList(), result.TotalCount, result.Page, result.PageSize));
     }
 
@@ -244,9 +266,15 @@ public class GuildService : IGuildService
         if (await _repository.ExistsAsync(g => g.ownerId == ownerId, ct))
             return Result<GuildDto>.Conflict("You already own a guild");
 
+        var where = await ChoosePlaceAsync(dto.Place, dto.WorkMode, null, WorkMode.REMOTE, ct);
+        if (!where.IsSuccess)
+            return Result<GuildDto>.ValidationError(where.Error!);
+
         var guild = new Guild
         {
             id = Guid.NewGuid().ToString(),
+            workMode = where.Value!.Mode,
+            placeId = where.Value.PlaceId,
             ownerId = ownerId,
             name = dto.Name.Trim(),
             slug = GenerateSlug(dto.Name.Trim()),
@@ -279,7 +307,7 @@ public class GuildService : IGuildService
         await _memberRepository.AddAsync(ownerMembership, ct);
 
         await _unitOfWork.SaveChangesAsync(ct);
-        return Result<GuildDto>.Success(_mapper.Map<GuildDto>(guild));
+        return Result<GuildDto>.Success(await WithPlaceAsync(_mapper.Map<GuildDto>(guild), ct));
     }
 
     public async Task<Result<GuildDto>> UpdateAsync(string id, GuildActor actor, UpdateGuildDto dto, CancellationToken ct = default)
@@ -299,11 +327,19 @@ public class GuildService : IGuildService
         if (dto.Logo is not null) guild.logo = dto.Logo;
         if (dto.Portfolio is not null) guild.portfolio = dto.Portfolio;
         if (dto.Specialties is not null) guild.specialties = dto.Specialties;
+        if (dto.Place is not null || dto.WorkMode.HasValue)
+        {
+            var where = await ChoosePlaceAsync(dto.Place, dto.WorkMode, guild.placeId, guild.workMode, ct);
+            if (!where.IsSuccess)
+                return Result<GuildDto>.ValidationError(where.Error!);
+            guild.workMode = where.Value!.Mode;
+            guild.placeId = where.Value.PlaceId;
+        }
         guild.updatedAt = DateTime.UtcNow;
 
         await _repository.UpdateAsync(guild, ct);
         await _unitOfWork.SaveChangesAsync(ct);
-        return Result<GuildDto>.Success(_mapper.Map<GuildDto>(guild));
+        return Result<GuildDto>.Success(await WithPlaceAsync(_mapper.Map<GuildDto>(guild), ct));
     }
 
     public async Task<Result<bool>> DeleteAsync(string id, GuildActor actor, CancellationToken ct = default)

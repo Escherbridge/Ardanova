@@ -19,6 +19,7 @@ import { ChatEndpoint } from "./endpoints/chat";
 import { EnumsEndpoint } from "./endpoints/enums";
 import { TaxonomyEndpoint } from "./endpoints/taxonomy";
 import { SkillsEndpoint } from "./endpoints/skills";
+import { PlacesEndpoint } from "./endpoints/places";
 import { StreaksEndpoint } from "./endpoints/streaks";
 import { XPEventsEndpoint } from "./endpoints/xp-events";
 import { AchievementsEndpoint } from "./endpoints/achievements";
@@ -369,6 +370,7 @@ export class ArdaNovaApiClient extends BaseApiClient {
   readonly enums: EnumsEndpoint;
   readonly taxonomy: TaxonomyEndpoint;
   readonly skills: SkillsEndpoint;
+  readonly places: PlacesEndpoint;
   readonly streaks: StreaksEndpoint;
   readonly xpEvents: XPEventsEndpoint;
   readonly achievements: AchievementsEndpoint;
@@ -414,6 +416,7 @@ export class ArdaNovaApiClient extends BaseApiClient {
     this.enums = new EnumsEndpoint(this);
     this.taxonomy = new TaxonomyEndpoint(this);
     this.skills = new SkillsEndpoint(this);
+    this.places = new PlacesEndpoint(this);
     this.streaks = new StreaksEndpoint(this);
     this.xpEvents = new XPEventsEndpoint(this);
     this.achievements = new AchievementsEndpoint(this);

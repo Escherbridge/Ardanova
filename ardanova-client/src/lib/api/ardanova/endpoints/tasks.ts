@@ -1,4 +1,11 @@
 import { apiPath } from "../../path";
+import { appendNear } from "~/lib/geo/near-query";
+import type {
+  NearInput,
+  PlaceDto,
+  PlaceInput,
+  WorkMode,
+} from "~/lib/geo/types";
 import {
   type BaseApiClient,
   type ApiResponse,
@@ -61,6 +68,8 @@ export interface Task {
   title: string;
   description?: string | null;
   opportunityId?: string | null;
+  workMode?: WorkMode;
+  place?: PlaceDto | null;
   status: TaskStatus;
   priority: TaskPriority;
   taskType: TaskType;
@@ -118,9 +127,13 @@ export interface CreateTaskDto {
   estimatedHours?: number;
   dueDate?: string;
   equityReward?: number;
+  workMode?: WorkMode;
+  place?: PlaceInput;
 }
 
 export interface UpdateTaskDto {
+  workMode?: WorkMode;
+  place?: PlaceInput;
   title?: string;
   description?: string;
   priority?: TaskPriority;
@@ -142,6 +155,7 @@ export interface SearchTasksParams {
   askable?: boolean;
   page?: number;
   pageSize?: number;
+  near?: NearInput;
 }
 
 export class TasksEndpoint {
@@ -171,6 +185,7 @@ export class TasksEndpoint {
     if (params.askable) sp.set("askable", "true");
     sp.set("page", String(params.page ?? 1));
     sp.set("pageSize", String(params.pageSize ?? 10));
+    appendNear(sp, params.near);
     return this.client.get<PagedResult<Task>>(apiPath`/api/tasks/search?${sp}`);
   }
 

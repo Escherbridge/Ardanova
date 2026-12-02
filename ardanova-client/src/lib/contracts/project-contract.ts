@@ -1,4 +1,9 @@
 import { z } from "zod";
+import {
+  placeDtoSchema,
+  placeInputSchema,
+  workModeSchema,
+} from "~/lib/geo/types";
 
 export const PROJECT_STATUSES = [
   "DRAFT",
@@ -123,6 +128,9 @@ export const projectDtoSchema = z.object({
   createdById: z.string().min(1),
   createdBy: projectCreatorDtoSchema.nullable(),
   assignedGuildId: z.string().nullable(),
+  /** Optional on read: an API from before the geospatial plane sends neither. */
+  workMode: workModeSchema.optional(),
+  place: placeDtoSchema.nullable().optional(),
 });
 
 /** .NET ProjectMembershipDto: one row of GET /api/projects/mine (the composer's attach picker), no long text. */
@@ -161,6 +169,8 @@ export const createProjectDtoSchema = z.object({
   duration: projectDurationSchema.nullable().optional(),
   commerceEnabled: z.boolean().optional(),
   storefrontDescription: z.string().nullable().optional(),
+  workMode: workModeSchema.optional(),
+  place: placeInputSchema.optional(),
 });
 
 export const updateProjectDtoSchema = createProjectDtoSchema

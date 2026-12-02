@@ -3,6 +3,7 @@ namespace ArdaNova.Application.Services.Implementations;
 using ArdaNova.Application.Common.Interfaces;
 using ArdaNova.Application.Common.Results;
 using ArdaNova.Application.DTOs;
+using ArdaNova.Application.Geo;
 using ArdaNova.Application.Services.Interfaces;
 using ArdaNova.Domain.Models.Entities;
 using ArdaNova.Domain.Models.Enums;
@@ -15,14 +16,17 @@ public class EventService : IEventService
     private readonly IRepository<User> _userRepository;
     private readonly IUnitOfWork _unitOfWork;
     private readonly IMapper _mapper;
+    private readonly PlaceCatalog? _places;
 
     public EventService(
         IRepository<Event> repository,
         IRepository<EventAttendee> attendeeRepository,
         IRepository<User> userRepository,
         IUnitOfWork unitOfWork,
-        IMapper mapper)
+        IMapper mapper,
+        PlaceCatalog? places = null)
     {
+        _places = places;
         _repository = repository;
         _attendeeRepository = attendeeRepository;
         _userRepository = userRepository;
@@ -139,9 +143,14 @@ public class EventService : IEventService
 
     public async Task<Result<EventDto>> CreateAsync(CreateEventDto dto, CancellationToken ct = default)
     {
+        var place = _places is null ? Result<Place?>.Success(null) : await _places.CreateAsync(dto.Place, ct);
+        if (!place.IsSuccess)
+            return Result<EventDto>.ValidationError(place.Error!);
+
         var evt = new Event
         {
             id = Guid.NewGuid().ToString(),
+            placeId = place.Value?.id,
             title = dto.Title,
             slug = GenerateSlug(dto.Title),
             description = dto.Description,
@@ -192,6 +201,13 @@ public class EventService : IEventService
         if (dto.Location is not null) evt.location = dto.Location;
         if (dto.LocationUrl is not null) evt.locationUrl = dto.LocationUrl;
         if (dto.IsOnline.HasValue) evt.isOnline = dto.IsOnline.Value;
+        if (dto.Place is not null && _places is not null)
+        {
+            var place = await _places.CreateAsync(dto.Place, ct);
+            if (!place.IsSuccess)
+                return Result<EventDto>.ValidationError(place.Error!);
+            evt.placeId = place.Value?.id;
+        }
         if (dto.MeetingUrl is not null) evt.meetingUrl = dto.MeetingUrl;
         if (dto.Timezone is not null) evt.timezone = dto.Timezone;
         if (dto.StartDate.HasValue) evt.startDate = dto.StartDate.Value;
@@ -302,7 +318,11 @@ public class EventService : IEventService
 
     private async Task<EventDto> EnrichEventDtoAsync(Event evt, CancellationToken ct)
     {
-        var dto = _mapper.Map<EventDto>(evt);
+        var dto = _mapper.Map<EventDto>(evt) with
+        {
+            WorkMode = !evt.isOnline ? WorkMode.ON_SITE : evt.placeId is null ? WorkMode.REMOTE : WorkMode.HYBRID,
+            Place = _places is null ? null : await _places.GetAsync(evt.placeId, ct),
+        };
 
         var organizer = await _userRepository.GetByIdAsync(evt.organizerId, ct);
         if (organizer is not null)

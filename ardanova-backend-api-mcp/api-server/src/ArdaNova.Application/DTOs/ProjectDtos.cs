@@ -1,6 +1,7 @@
 namespace ArdaNova.Application.DTOs;
 
 using System.Text.Json.Serialization;
+using ArdaNova.Application.Geo;
 using ArdaNova.Domain.Models.Entities;
 using ArdaNova.Domain.Models.Enums;
 
@@ -14,6 +15,10 @@ public record ProjectCreatorDto
 public record ProjectDto
 {
     public string Id { get; init; } = null!;
+    public WorkMode WorkMode { get; init; }
+    public string? PlaceId { get; init; }
+    /// <summary>The shared place shape; present for on-site and hybrid projects.</summary>
+    public PlaceDto? Place { get; init; }
     public string Title { get; init; } = null!;
     public string Slug { get; init; } = null!;
     public string Description { get; init; } = null!;
@@ -74,6 +79,9 @@ public record ProjectMembershipDto
 
 public record CreateProjectDto
 {
+    /// <summary>Omit for remote work; on-site and hybrid need <see cref="Place"/>.</summary>
+    public WorkMode? WorkMode { get; init; }
+    public PlaceInput? Place { get; init; }
     [JsonIgnore]
     public string CreatedById { get; init; } = string.Empty;
     public required string Title { get; init; }
@@ -115,6 +123,8 @@ public record CreateProjectDto
 
 public record UpdateProjectDto
 {
+    public WorkMode? WorkMode { get; init; }
+    public PlaceInput? Place { get; init; }
     public string? Title { get; init; }
     public string? Description { get; init; }
     /// <summary>The one-line public ask.</summary>

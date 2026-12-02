@@ -7,6 +7,9 @@ import ProfileSettingsPage from "./page";
 vi.mock("~/components/profile/profile-editor", () => ({
   ProfileEditor: () => <div>editor</div>,
 }));
+vi.mock("~/components/geo/home-area-card", () => ({
+  HomeAreaCard: () => <div>home area</div>,
+}));
 vi.mock("~/components/profile/profile-data-card", () => ({
   ProfileDataCard: () => <div>data</div>,
 }));

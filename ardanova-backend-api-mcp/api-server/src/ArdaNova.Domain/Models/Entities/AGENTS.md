@@ -467,3 +467,7 @@ Expand, then use: the EF mappings are in the model and `RequiredMigrationReadine
 ## AZOA status cache age (migration `20261206000000_azoa_status_checked_at`)
 
 `User.azoaStatusCheckedAt` (nullable `timestamp(3)`, UTC) is when ArdaNova last read the member's AZOA verification status. Written by `AzoaCustodialAccountService` at most once a minute per member and read by the last-known status fallback. NULL means never read. The column was added schema-only first (expand); this slice maps it and moves `RequiredMigrationReadiness.RequiredMigration` here.
+
+## Geospatial plane (migration `20261207010000_geospatial_place`)
+
+`Place` is the shared place shape; `Project`, `ProjectTask`, `Opportunity`, `Guild` carry `workMode` (REMOTE default) and `placeId`, `Event` carries `placeId`, `User` carries `homePlaceId` and `travelRadiusKm`. No foreign keys: `PlaceCatalog` is the only writer and the (latitude, longitude) index serves the near query. The columns were added schema-only first (expand); this slice maps them and moves `RequiredMigrationReadiness.RequiredMigration` here. Rules, member coarsening and the geocoder policy: `ArdaNova.Application/Geo/AGENTS.md`.

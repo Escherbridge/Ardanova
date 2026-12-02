@@ -12,6 +12,10 @@ const listQuery = vi.hoisted(() => ({
   current: {} as Record<string, unknown>,
 }));
 
+// Edge: place search talks to tRPC; the list itself is what is under test.
+vi.mock("~/components/geo/geo-filter-bar", () => ({
+  GeoFilterBar: () => null,
+}));
 vi.mock("~/trpc/react", () => ({
   api: { opportunity: { getAll: { useQuery: () => listQuery.current } } },
 }));

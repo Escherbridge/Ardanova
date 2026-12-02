@@ -1,5 +1,7 @@
 "use client";
 
+import { PlaceSummary } from "~/components/geo/place-map";
+import type { PlaceDto, WorkMode } from "~/lib/geo/types";
 import { safeExternalUrl } from "~/lib/utils";
 import {
   Target,
@@ -19,6 +21,9 @@ import {
 /** The project brief. The lede and tags sit in the page header (see ./AGENTS.md §Project page). */
 interface OverviewTabProps {
   project: {
+    title?: string;
+    workMode?: WorkMode;
+    place?: PlaceDto | null;
     problemStatement?: string | null;
     solution?: string | null;
     expectedImpact?: string | null;
@@ -114,6 +119,12 @@ export default function OverviewTab({ project }: OverviewTabProps) {
           </ul>
         </section>
       )}
+
+      <PlaceSummary
+        place={project.place}
+        workMode={project.workMode}
+        title={project.title ?? "Project"}
+      />
 
       <Card className="bg-card border-border border-2">
         <CardHeader>

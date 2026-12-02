@@ -9,6 +9,7 @@ import {
   publicProcedure,
 } from "~/server/api/trpc";
 import { apiClient } from "~/lib/api";
+import { nearInputSchema, placeFieldsSchema } from "~/lib/geo/types";
 import type { ProjectFollowState } from "~/lib/api/ardanova";
 import { runWithActorAssertion } from "~/server/actor-assertion";
 import {
@@ -35,6 +36,7 @@ const ProjectStatus = projectStatusSchema;
 
 // Project creation input schema
 const createProjectSchema = z.object({
+  ...placeFieldsSchema.shape,
   title: z.string().min(1, "Project title is required").max(200),
   description: z
     .string()
@@ -78,6 +80,7 @@ const createProjectSchema = z.object({
 
 // Project update input schema
 const updateProjectSchema = z.object({
+  ...placeFieldsSchema.shape,
   id: z.string().max(100),
   title: z.string().min(1).max(200).optional(),
   description: z.string().min(10).max(20_000).optional(),
@@ -363,10 +366,12 @@ export const projectRouter = createTRPCRouter({
         projectType: ProjectType.optional(),
         status: ProjectStatus.optional(),
         search: z.string().optional(),
+        ...nearInputSchema.shape,
       }),
     )
     .query(async ({ input, ctx }) => {
-      const { limit, page, category, projectType, status, search } = input;
+      const { limit, page, category, projectType, status, search, ...near } =
+        input;
 
       // Use search endpoint for all queries (handles filters and pagination)
       const response = await readAsViewer(ctx.session?.user, () =>
@@ -377,6 +382,7 @@ export const projectRouter = createTRPCRouter({
           projectType,
           page: page,
           pageSize: limit,
+          near,
         }),
       );
 

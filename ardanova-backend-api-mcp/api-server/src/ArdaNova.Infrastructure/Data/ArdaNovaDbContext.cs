@@ -257,13 +257,6 @@ public class ArdaNovaDbContext : DbContext
         modelBuilder.Entity<FeedActivity>().Property(f => f.occurredAt).HasColumnType("timestamp(3)").HasConversion(utcTimestamp);
         modelBuilder.Entity<FeedActivity>().Property(f => f.createdAt).HasColumnType("timestamp(3)").HasConversion(utcTimestamp);
         modelBuilder.Entity<User>().Property(u => u.introDismissedAt).HasColumnType("timestamp(3)").HasConversion(utcTimestamp);
-        // Geospatial expand step: these columns exist in Prisma but are not mapped yet, so the backend never selects them (the follow-up PR maps them).
-        modelBuilder.Entity<Project>().Ignore(e => e.workMode).Ignore(e => e.placeId);
-        modelBuilder.Entity<ProjectTask>().Ignore(e => e.workMode).Ignore(e => e.placeId);
-        modelBuilder.Entity<Opportunity>().Ignore(e => e.workMode).Ignore(e => e.placeId);
-        modelBuilder.Entity<Guild>().Ignore(e => e.workMode).Ignore(e => e.placeId);
-        modelBuilder.Entity<Event>().Ignore(e => e.placeId);
-        modelBuilder.Entity<User>().Ignore(e => e.homePlaceId).Ignore(e => e.travelRadiusKm);
         modelBuilder.Entity<User>().Property(u => u.azoaStatusCheckedAt).HasColumnType("timestamp(3)").HasConversion(utcTimestamp);
         // Skill taxonomy (Services/Implementations/AGENTS.md section Skills): UTC timestamps like the other hand-written rows.
         modelBuilder.Entity<SkillNode>().Property(n => n.createdAt).HasColumnType("timestamp(3)").HasConversion(utcTimestamp);

@@ -16,6 +16,7 @@ import { chatRouter } from "~/server/api/routers/chat";
 import { enumRouter } from "~/server/api/routers/enum";
 import { taxonomyRouter } from "~/server/api/routers/taxonomy";
 import { skillRouter } from "~/server/api/routers/skill";
+import { placeRouter } from "~/server/api/routers/place";
 import { tagRouter } from "~/server/api/routers/tag";
 import { featureRouter } from "~/server/api/routers/feature";
 import { productRouter } from "~/server/api/routers/product";
@@ -71,6 +72,7 @@ export const appRouter = createTRPCRouter({
   enum: enumRouter,
   taxonomy: taxonomyRouter,
   skill: skillRouter,
+  place: placeRouter,
   tag: tagRouter,
   feature: featureRouter,
   product: productRouter,

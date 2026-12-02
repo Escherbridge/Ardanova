@@ -4,6 +4,7 @@ using System.Security.Claims;
 using ArdaNova.API.Middleware;
 using ArdaNova.Application.Common.Results;
 using ArdaNova.Application.DTOs;
+using ArdaNova.Application.Geo;
 using ArdaNova.Application.Services.Implementations;
 using ArdaNova.Application.Services.Interfaces;
 using ArdaNova.Domain.Models.Enums;
@@ -60,9 +61,16 @@ public class OpportunitiesController : ControllerBase
         [FromQuery] string? skillSlug,
         [FromQuery] int page = 1,
         [FromQuery] int pageSize = 10,
-        CancellationToken ct = default)
+        CancellationToken ct = default,
+        [FromQuery] double? lat = null,
+        [FromQuery] double? lng = null,
+        [FromQuery] double? radiusKm = null,
+        [FromQuery] bool includeRemote = true,
+        [FromQuery] WorkMode? workMode = null)
     {
-        var result = await _opportunityService.SearchAsync(Viewer, searchTerm, type, status, experienceLevel, skills, sourceType, page, pageSize, skillSlug, ct);
+        var result = await _opportunityService.SearchAsync(
+            Viewer, searchTerm, type, status, experienceLevel, skills, sourceType, page, pageSize, skillSlug, ct,
+            GeoQuery.From(lat, lng, radiusKm, includeRemote), workMode);
         return ToActionResult(result);
     }
 

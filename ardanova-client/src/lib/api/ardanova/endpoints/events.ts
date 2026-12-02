@@ -1,4 +1,5 @@
 import { apiPath } from "../../path";
+import type { PlaceDto, PlaceInput, WorkMode } from "~/lib/geo/types";
 import {
   type BaseApiClient,
   type ApiResponse,
@@ -7,6 +8,9 @@ import {
 
 export interface Event {
   id: string;
+  /** Derived by the API: online only is REMOTE, online with a place is HYBRID, otherwise ON_SITE. */
+  workMode?: WorkMode;
+  place?: PlaceDto | null;
   title: string;
   slug?: string | null;
   description?: string | null;
@@ -46,6 +50,7 @@ export interface EventAttendee {
 }
 
 export interface CreateEventDto {
+  place?: PlaceInput;
   organizerId: string;
   title: string;
   description?: string;
@@ -66,6 +71,7 @@ export interface CreateEventDto {
 }
 
 export interface UpdateEventDto {
+  place?: PlaceInput;
   title?: string;
   description?: string;
   type?: string;

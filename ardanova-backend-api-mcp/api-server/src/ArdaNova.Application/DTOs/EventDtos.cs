@@ -1,9 +1,15 @@
 namespace ArdaNova.Application.DTOs;
 
+using ArdaNova.Application.Geo;
 using ArdaNova.Domain.Models.Enums;
 
 public record EventDto
 {
+    public string? PlaceId { get; init; }
+    /// <summary>The shared place shape for an in-person or hybrid event.</summary>
+    public PlaceDto? Place { get; init; }
+    /// <summary>Derived from the stored format: online only is REMOTE, online with a place is HYBRID, otherwise ON_SITE.</summary>
+    public WorkMode WorkMode { get; init; }
     public string Id { get; init; } = null!;
     public string Title { get; init; } = null!;
     public string Slug { get; init; } = null!;
@@ -38,6 +44,8 @@ public record EventOrganizerDto
 
 public record CreateEventDto
 {
+    /// <summary>Where an in-person or hybrid event happens; the format stays IsOnline plus Location.</summary>
+    public PlaceInput? Place { get; init; }
     public required string OrganizerId { get; init; }
     public required string Title { get; init; }
     public string? Description { get; init; }
@@ -58,6 +66,7 @@ public record CreateEventDto
 
 public record UpdateEventDto
 {
+    public PlaceInput? Place { get; init; }
     public string? Title { get; init; }
     public string? Description { get; init; }
     public EventType? Type { get; init; }

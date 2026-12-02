@@ -1,4 +1,6 @@
 import { apiPath, query } from "../../path";
+import { nearQueryEntries } from "~/lib/geo/near-query";
+import type { NearInput } from "~/lib/geo/types";
 import {
   type BaseApiClient,
   type ApiResponse,
@@ -43,6 +45,7 @@ export interface SearchProjectsParams {
   projectType?: ProjectType;
   page?: number;
   pageSize?: number;
+  near?: NearInput;
 }
 
 export interface ProjectResource {
@@ -385,6 +388,7 @@ export class ProjectsEndpoint {
       projectType: params.projectType || undefined,
       page: params.page ?? 1,
       pageSize: params.pageSize ?? 10,
+      ...nearQueryEntries(params.near),
     });
     return this.client.get<PagedResult<Project>>(
       apiPath`/api/projects/search?${queryString}`,

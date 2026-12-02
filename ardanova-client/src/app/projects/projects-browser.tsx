@@ -38,6 +38,10 @@ import {
 } from "~/lib/contracts/project-contract";
 import { categoryLabel, projectTypeLabel } from "~/lib/taxonomy/labels";
 import { cn } from "~/lib/utils";
+import { GeoFilterBar } from "~/components/geo/geo-filter-bar";
+import { DiscoveryMap } from "~/components/geo/place-map";
+import { useGeoFilter } from "~/components/geo/use-geo-filter";
+import { pinsFromItems } from "~/lib/geo/map-features";
 
 const projectTabs = [
   { id: "all", label: "All" },
@@ -128,6 +132,10 @@ export default function ProjectsPage() {
     setPage(1);
   }, [debouncedSearch, selectedCategory, selectedProjectType, selectedStatus]);
 
+  const geo = useGeoFilter();
+  // The map shows one wide page of pins; the list pages as before.
+  const mapView = geo.view === "map";
+
   const categoryQuery = useEnumOptions("ProjectCategory");
   // Offer only types the API reports, so a filter never names a value an older API rejects.
   const projectTypeQuery = useEnumOptions("ProjectType");
@@ -136,8 +144,9 @@ export default function ProjectsPage() {
     .filter(isProjectType)
     .map((value) => ({ value, label: projectTypeLabel(value) }));
   const projectsQuery = api.project.getAll.useQuery({
-    limit: PROJECTS_PAGE_SIZE,
-    page,
+    ...geo.input,
+    limit: mapView ? 100 : PROJECTS_PAGE_SIZE,
+    page: mapView ? 1 : page,
     search: debouncedSearch.trim() || undefined,
     category: selectedCategory !== "all" ? selectedCategory : undefined,
     projectType:
@@ -356,6 +365,16 @@ export default function ProjectsPage() {
           )}
         </div>
 
+        <GeoFilterBar
+          filter={geo.filter}
+          onFilterChange={(next) => {
+            setPage(1);
+            geo.setFilter(next);
+          }}
+          view={geo.view}
+          onViewChange={geo.setView}
+        />
+
         <div
           className="border-border mt-4 grid grid-cols-4 border-b"
           role="tablist"
@@ -393,77 +412,92 @@ export default function ProjectsPage() {
           aria-labelledby={`projects-tab-${activeTab}`}
           aria-live="polite"
         >
-          <QueryRegion
-            query={projectsQuery}
-            label="projects"
-            isEmpty={(data) => data.items.length === 0}
-            empty={{
-              title: hasFilters ? "No matches" : "No projects yet",
-              action: hasFilters ? (
-                <Button type="button" variant="outline" onClick={clearFilters}>
-                  Clear filters
-                </Button>
-              ) : (
-                <Button variant="outline" asChild>
-                  <Link href="/projects/create">Define a project</Link>
-                </Button>
-              ),
-            }}
-          >
-            {() => (
-              <div>
-                {viewProjects.length === 0 ? (
-                  <p className="text-muted-foreground p-6 text-sm">
-                    {activeTab === "funded"
-                      ? "Nothing on this page is funded or complete."
-                      : "Nothing on this page."}
-                  </p>
+          {mapView ? (
+            <DiscoveryMap
+              pins={pinsFromItems(projects, (project) => ({
+                id: project.id,
+                title: project.title,
+                href: `/projects/${project.slug}`,
+                place: project.place,
+              }))}
+            />
+          ) : (
+            <QueryRegion
+              query={projectsQuery}
+              label="projects"
+              isEmpty={(data) => data.items.length === 0}
+              empty={{
+                title: hasFilters ? "No matches" : "No projects yet",
+                action: hasFilters ? (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    onClick={clearFilters}
+                  >
+                    Clear filters
+                  </Button>
                 ) : (
-                  <div className="divide-border divide-y">
-                    {viewProjects.map((project) => (
-                      <ProjectRecord key={project.id} project={project} />
-                    ))}
-                  </div>
-                )}
-                <div className="border-border flex flex-wrap items-center justify-between gap-3 border-t p-4 text-xs">
-                  <span className="text-muted-foreground">
-                    {viewProjects.length === projects.length
-                      ? `${projects.length} on this page`
-                      : `${viewProjects.length} of ${projects.length} on this page`}
-                    {totalCount > 0 ? ` · ${totalCount} total` : ""}
-                  </span>
-                  <div className="flex items-center gap-2">
-                    <Button
-                      type="button"
-                      variant="outline"
-                      size="sm"
-                      onClick={() =>
-                        setPage((current) => Math.max(1, current - 1))
-                      }
-                      disabled={!canGoPrevious}
-                    >
-                      <ChevronLeft className="size-4" />
-                      Prev
-                    </Button>
-                    <span className="font-mono">
-                      Page {page}
-                      {totalPages > 0 ? ` of ${totalPages}` : ""}
+                  <Button variant="outline" asChild>
+                    <Link href="/projects/create">Define a project</Link>
+                  </Button>
+                ),
+              }}
+            >
+              {() => (
+                <div>
+                  {viewProjects.length === 0 ? (
+                    <p className="text-muted-foreground p-6 text-sm">
+                      {activeTab === "funded"
+                        ? "Nothing on this page is funded or complete."
+                        : "Nothing on this page."}
+                    </p>
+                  ) : (
+                    <div className="divide-border divide-y">
+                      {viewProjects.map((project) => (
+                        <ProjectRecord key={project.id} project={project} />
+                      ))}
+                    </div>
+                  )}
+                  <div className="border-border flex flex-wrap items-center justify-between gap-3 border-t p-4 text-xs">
+                    <span className="text-muted-foreground">
+                      {viewProjects.length === projects.length
+                        ? `${projects.length} on this page`
+                        : `${viewProjects.length} of ${projects.length} on this page`}
+                      {totalCount > 0 ? ` · ${totalCount} total` : ""}
                     </span>
-                    <Button
-                      type="button"
-                      variant="outline"
-                      size="sm"
-                      onClick={() => setPage((current) => current + 1)}
-                      disabled={!canGoNext}
-                    >
-                      Next
-                      <ChevronRight className="size-4" />
-                    </Button>
+                    <div className="flex items-center gap-2">
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        onClick={() =>
+                          setPage((current) => Math.max(1, current - 1))
+                        }
+                        disabled={!canGoPrevious}
+                      >
+                        <ChevronLeft className="size-4" />
+                        Prev
+                      </Button>
+                      <span className="font-mono">
+                        Page {page}
+                        {totalPages > 0 ? ` of ${totalPages}` : ""}
+                      </span>
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        onClick={() => setPage((current) => current + 1)}
+                        disabled={!canGoNext}
+                      >
+                        Next
+                        <ChevronRight className="size-4" />
+                      </Button>
+                    </div>
                   </div>
                 </div>
-              </div>
-            )}
-          </QueryRegion>
+              )}
+            </QueryRegion>
+          )}
         </div>
       </PageFrame>
     </FeedLayout>

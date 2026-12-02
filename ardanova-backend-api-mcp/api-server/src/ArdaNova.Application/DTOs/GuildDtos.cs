@@ -1,9 +1,14 @@
 namespace ArdaNova.Application.DTOs;
 
+using ArdaNova.Application.Geo;
 using ArdaNova.Domain.Models.Enums;
 
 public record GuildDto
 {
+    public WorkMode WorkMode { get; init; }
+    public string? PlaceId { get; init; }
+    /// <summary>The shared place shape; present when the guild works on site or hybrid.</summary>
+    public PlaceDto? Place { get; init; }
     public string Id { get; init; }
     public string Name { get; init; } = null!;
     public string Slug { get; init; } = null!;
@@ -69,6 +74,9 @@ public sealed record GuildActor(string Id, bool IsPlatformAdmin = false);
 /// <summary>A new guild; the owner is the signed actor, so no body field names one.</summary>
 public record CreateGuildDto
 {
+    /// <summary>Omit for a remote guild; on-site and hybrid need <see cref="Place"/>.</summary>
+    public WorkMode? WorkMode { get; init; }
+    public PlaceInput? Place { get; init; }
     public required string Name { get; init; }
     public required string Description { get; init; }
     public required string Email { get; init; }
@@ -82,6 +90,8 @@ public record CreateGuildDto
 
 public record UpdateGuildDto
 {
+    public WorkMode? WorkMode { get; init; }
+    public PlaceInput? Place { get; init; }
     public string? Name { get; init; }
     public string? Description { get; init; }
     public string? Email { get; init; }

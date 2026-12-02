@@ -1,4 +1,5 @@
 import type { Opportunity } from "~/lib/api/ardanova/endpoints/opportunities";
+import type { PlaceDto, WorkMode } from "~/lib/geo/types";
 
 /** View contract shared by the opportunity server pages and client views. */
 export interface OpportunityPageData {
@@ -17,6 +18,8 @@ export interface OpportunityPageData {
   compensationDetails?: string;
   location?: string;
   isRemote: boolean;
+  workMode?: WorkMode;
+  place?: PlaceDto | null;
   deadline?: string;
   maxApplications?: number;
   applicationsCount: number;
@@ -48,6 +51,8 @@ export function toOpportunityPageData(
     compensationDetails: opportunity.compensationDetails ?? undefined,
     location: opportunity.location ?? undefined,
     isRemote: opportunity.isRemote ?? false,
+    workMode: opportunity.workMode,
+    place: opportunity.place ?? undefined,
     deadline: opportunity.deadline ?? undefined,
     maxApplications: opportunity.maxApplications ?? undefined,
     applicationsCount: opportunity.applicationsCount ?? 0,

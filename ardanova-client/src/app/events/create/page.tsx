@@ -34,6 +34,8 @@ import {
 import { api } from "~/trpc/react";
 import { toast } from "sonner";
 import { feedRoutes } from "~/lib/feed/routes";
+import { PlacePicker } from "~/components/geo/place-picker";
+import type { PlaceInput } from "~/lib/geo/types";
 import {
   browserZone,
   eventZoneOptions,
@@ -122,6 +124,7 @@ export default function CreateEventPage() {
   const [newTag, setNewTag] = useState("");
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [place, setPlace] = useState<PlaceInput | null>(null);
 
   const handleChange = <Key extends keyof EventFormData>(
     field: Key,
@@ -223,6 +226,7 @@ export default function CreateEventPage() {
         endTime: formData.endTime || undefined,
         timezone: formData.timezone,
         location: formData.location.trim() || undefined,
+        place: formData.format === "virtual" ? undefined : (place ?? undefined),
         virtualLink: formData.virtualLink.trim() || undefined,
         maxAttendees: /^\d+$/.test(formData.maxAttendees)
           ? parseInt(formData.maxAttendees, 10)
@@ -439,6 +443,18 @@ export default function CreateEventPage() {
                       {errors.location}
                     </p>
                   )}
+                  <div className="mt-3">
+                    <PlacePicker
+                      id="event-place"
+                      label="Pin it on the map (optional)"
+                      selectedLabel={place?.label}
+                      onSelect={(picked) => {
+                        setPlace(picked);
+                        if (!formData.location.trim())
+                          handleChange("location", picked.label);
+                      }}
+                    />
+                  </div>
                 </div>
               )}
 

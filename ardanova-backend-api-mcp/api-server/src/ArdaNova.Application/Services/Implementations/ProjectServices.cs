@@ -5,6 +5,7 @@ using ArdaNova.Application.Common.Interfaces;
 using ArdaNova.Application.Common.Results;
 using ArdaNova.Application.DTOs;
 using ArdaNova.Application.Feed;
+using ArdaNova.Application.Geo;
 using ArdaNova.Application.Services.Interfaces;
 using ArdaNova.Domain.Models.Entities;
 using ArdaNova.Domain.Models.Enums;
@@ -54,7 +55,9 @@ public interface IProjectVisibility
         ProjectType? projectType,
         int page,
         int pageSize,
-        CancellationToken ct = default);
+        CancellationToken ct = default,
+        GeoQuery? near = null,
+        WorkMode? workMode = null);
 
     Task<Result<ProjectDto>> GetVisibleByIdAsync(
         ProjectViewer viewer,
@@ -319,6 +322,7 @@ public class ProjectService : IProjectService, IProjectVisibility
     private readonly IUnitOfWork _unitOfWork;
     private readonly IMapper _mapper;
     private readonly ITaxonomyService? _taxonomyService;
+    private readonly PlaceCatalog? _places;
 
     public ProjectService(
         IProjectRepository repository,
@@ -328,8 +332,10 @@ public class ProjectService : IProjectService, IProjectVisibility
         IMapper mapper,
         // Optional and trailing so every existing `new ProjectService(...)` test call keeps
         // compiling; the container always supplies the real ITaxonomyService in production.
-        ITaxonomyService? taxonomyService = null)
+        ITaxonomyService? taxonomyService = null,
+        PlaceCatalog? places = null)
     {
+        _places = places;
         _repository = repository;
         _userRepository = userRepository;
         _deletionBlockers = deletionBlockers;
@@ -430,13 +436,25 @@ public class ProjectService : IProjectService, IProjectVisibility
         ProjectType? projectType,
         int page,
         int pageSize,
-        CancellationToken ct = default)
+        CancellationToken ct = default,
+        GeoQuery? near = null,
+        WorkMode? workMode = null)
     {
-        var result = await _repository.GetPagedAsync(
-            page,
-            pageSize,
-            ProjectQueryFilters.Build(viewer, searchTerm, status, category, projectType),
-            ct);
+        var filter = ProjectQueryFilters.Build(viewer, searchTerm, status, category, projectType);
+        if (near is not null && _places is not null)
+        {
+            var geo = await _places.ResolveAsync(near with { WorkMode = workMode ?? near.WorkMode }, ct);
+            if (!geo.IsSuccess)
+                return Result<PagedResult<ProjectDto>>.ValidationError(geo.Error!);
+            filter = filter.And(geo.Value!.Where<Project>(project => project.placeId, project => project.workMode));
+        }
+        else if (workMode.HasValue)
+        {
+            var requestedMode = workMode.Value;
+            filter = filter.And(project => project.workMode == requestedMode);
+        }
+
+        var result = await _repository.GetPagedAsync(page, pageSize, filter, ct);
 
         return Result<PagedResult<ProjectDto>>.Success(await EnrichPageAsync(result, ct));
     }
@@ -605,9 +623,15 @@ public class ProjectService : IProjectService, IProjectVisibility
             tags = resolved.Tags;
         }
 
+        var where = await ChoosePlaceAsync(dto.Place, dto.WorkMode, null, WorkMode.REMOTE, ct);
+        if (!where.IsSuccess)
+            return Result<ProjectDto>.ValidationError(where.Error!);
+
         var project = new Project
         {
             id = Guid.NewGuid().ToString(),
+            workMode = where.Value!.Mode,
+            placeId = where.Value.PlaceId,
             createdById = dto.CreatedById,
             title = dto.Title,
             slug = GenerateSlug(dto.Title),
@@ -639,7 +663,7 @@ public class ProjectService : IProjectService, IProjectVisibility
         };
         await _repository.AddAsync(project, ct);
         await _unitOfWork.SaveChangesAsync(ct);
-        return Result<ProjectDto>.Success(_mapper.Map<ProjectDto>(project));
+        return Result<ProjectDto>.Success(await WithPlaceAsync(_mapper.Map<ProjectDto>(project), ct));
     }
 
     public async Task<Result<ProjectDto>> UpdateAsync(string id, UpdateProjectDto dto, CancellationToken ct = default)
@@ -708,12 +732,31 @@ public class ProjectService : IProjectService, IProjectVisibility
         // changes nothing. Absent still means "leave it alone"; a project may carry no ask at all.
         if (dto.FundingGoal.HasValue) project.fundingGoal = dto.FundingGoal.Value;
 
+        if (dto.Place is not null || dto.WorkMode.HasValue)
+        {
+            var where = await ChoosePlaceAsync(dto.Place, dto.WorkMode, project.placeId, project.workMode, ct);
+            if (!where.IsSuccess)
+                return Result<ProjectDto>.ValidationError(where.Error!);
+            project.workMode = where.Value!.Mode;
+            project.placeId = where.Value.PlaceId;
+        }
+
         project.updatedAt = DateTime.UtcNow;
 
         await _repository.UpdateAsync(project, ct);
         await _unitOfWork.SaveChangesAsync(ct);
-        return Result<ProjectDto>.Success(_mapper.Map<ProjectDto>(project));
+        return Result<ProjectDto>.Success(await WithPlaceAsync(_mapper.Map<ProjectDto>(project), ct));
     }
+
+    /// <summary>Resolves the requested place and mode; without a place catalog the mode is taken as given and no place is stored.</summary>
+    private async Task<Result<PlaceChoice>> ChoosePlaceAsync(
+        PlaceInput? place, WorkMode? requested, string? currentPlaceId, WorkMode currentMode, CancellationToken ct)
+        => _places is null
+            ? Result<PlaceChoice>.Success(new PlaceChoice(currentPlaceId, requested ?? currentMode))
+            : await _places.ChooseAsync(place, requested, currentPlaceId, currentMode, ct);
+
+    private async Task<ProjectDto> WithPlaceAsync(ProjectDto dto, CancellationToken ct)
+        => _places is null || dto.PlaceId is null ? dto : dto with { Place = await _places.GetAsync(dto.PlaceId, ct) };
 
     public async Task<Result<bool>> DeleteAsync(string id, CancellationToken ct = default)
     {
@@ -800,7 +843,7 @@ public class ProjectService : IProjectService, IProjectVisibility
 
     private async Task<ProjectDto> WithCreatorAsync(Project project, CancellationToken ct)
     {
-        var dto = _mapper.Map<ProjectDto>(project);
+        var dto = await WithPlaceAsync(_mapper.Map<ProjectDto>(project), ct);
         var creator = await _userRepository.GetByIdAsync(project.createdById, ct);
         return creator is null ? dto : dto with { CreatedBy = _mapper.Map<ProjectCreatorDto>(creator) };
     }
@@ -814,6 +857,16 @@ public class ProjectService : IProjectService, IProjectVisibility
         var dtos = _mapper.Map<List<ProjectDto>>(materialized);
         if (dtos.Count != materialized.Count)
             return dtos;
+
+        if (_places is not null)
+        {
+            var places = await _places.GetManyAsync(dtos.Select(dto => dto.PlaceId), ct);
+            for (var index = 0; index < dtos.Count; index++)
+            {
+                if (dtos[index].PlaceId is { } placeId && places.TryGetValue(placeId, out var place))
+                    dtos[index] = dtos[index] with { Place = place };
+            }
+        }
 
         var creators = new Dictionary<string, User>(StringComparer.Ordinal);
         foreach (var creatorId in materialized.Select(project => project.createdById).Distinct(StringComparer.Ordinal))

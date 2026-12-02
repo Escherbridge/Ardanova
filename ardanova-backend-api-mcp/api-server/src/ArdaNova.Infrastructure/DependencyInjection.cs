@@ -23,6 +23,7 @@ using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
+using ArdaNova.Infrastructure.Geo;
 using Npgsql;
 using Npgsql.NameTranslation;
 
@@ -53,6 +54,9 @@ public static class DependencyInjection
         }
 
         var dataSource = dataSourceBuilder.Build();
+
+        // Place search: provider-swappable geocoder plus one cached, throttled search service (Application/Geo/AGENTS.md).
+        services.AddGeocoding(configuration["Geocoding:BaseUrl"]);
 
         // DbContext - Note: Prisma manages schema/migrations, EF Core only reads/writes
         services.AddDbContext<ArdaNovaDbContext>(options =>

@@ -6,6 +6,7 @@ import {
 } from "~/server/api/trpc";
 import { TRPCError } from "@trpc/server";
 import { apiClient } from "~/lib/api";
+import { placeInputSchema } from "~/lib/geo/types";
 import { deleteRefusal } from "~/server/api/lib/delete-refusal";
 import { resolveEventZone, wallTimeToInstant } from "~/lib/events/event-time";
 
@@ -24,6 +25,7 @@ const EventFormat = z.enum(["virtual", "in-person", "hybrid"]);
 
 // Event creation input schema
 const createEventSchema = z.object({
+  place: placeInputSchema.optional(),
   title: z.string().min(1, "Event title is required"),
   description: z.string().min(20, "Description must be at least 20 characters"),
   type: EventType,
@@ -42,6 +44,7 @@ const createEventSchema = z.object({
 
 // Event update input schema
 const updateEventSchema = z.object({
+  place: placeInputSchema.optional(),
   id: z.string(),
   title: z.string().min(1).optional(),
   description: z.string().min(20).optional(),
@@ -93,6 +96,7 @@ export const eventRouter = createTRPCRouter({
         maxAttendees: input.maxAttendees,
         projectId: input.projectId,
         guildId: input.guildId,
+        place: input.place,
       });
 
       if (response.error || !response.data) {
@@ -267,6 +271,7 @@ export const eventRouter = createTRPCRouter({
         meetingUrl: data.virtualLink,
         timezone: data.timezone,
         maxAttendees: data.maxAttendees,
+        place: data.place,
       };
 
       // Handle date/time updates
