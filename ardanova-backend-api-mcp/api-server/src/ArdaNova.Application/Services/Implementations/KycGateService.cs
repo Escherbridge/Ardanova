@@ -11,13 +11,16 @@ public class KycGateService : IKycGateService
 {
     private readonly IRepository<User> _userRepository;
     private readonly IAzoaCustodialAccountService _azoaAccounts;
+    private readonly IAzoaVerificationPosture _posture;
 
     public KycGateService(
         IRepository<User> userRepository,
-        IAzoaCustodialAccountService azoaAccounts)
+        IAzoaCustodialAccountService azoaAccounts,
+        IAzoaVerificationPosture posture)
     {
         _userRepository = userRepository;
         _azoaAccounts = azoaAccounts;
+        _posture = posture ?? throw new ArgumentNullException(nameof(posture));
     }
 
     /// <summary>
@@ -46,8 +49,21 @@ public class KycGateService : IKycGateService
         if (status.Value.KycStatus == AzoaKycStatus.UnderReview)
             return Result<bool>.Forbidden(ValueEligibilityMessages.UnderReview(status.Value.ReviewDueAt));
 
+        // Same provenance rule as the value gate (AzoaValueEligibilityService): a test verification stands only in a practice economy,
+        // and outside one only a vendor verdict passes. An unreadable posture is not practice.
+        var practice = false;
+        try { practice = await _posture.IsPracticeEconomyAsync(ct); }
+        catch (Exception) when (!ct.IsCancellationRequested) { }
+
+        if (status.Value.IsTestVerification && !practice)
+            return Result<bool>.Forbidden(ValueEligibilityMessages.TestVerification).WithCode(UpstreamFailureCodes.TestVerification);
+
         if (status.Value is { IdentityReady: true, KycStatus: AzoaKycStatus.Approved })
-            return Result<bool>.Success(true);
+        {
+            return !practice && status.Value.VerificationSource != "vendor"
+                ? Result<bool>.Conflict(ValueEligibilityMessages.ServiceUnavailable)
+                : Result<bool>.Success(true);
+        }
 
         // This gate does not know which action it is guarding, so the shared copy falls back
         // to its generic phrasing rather than inventing a specific one.

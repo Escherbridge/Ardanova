@@ -147,6 +147,10 @@ below. The node's `RAIL_REFUSED` is a 400 raised AFTER it claimed the key, so it
 treats even `definite` as "ask the void route" when it holds no server id (client
 `lib/commerce/AGENTS.md` §Persisted request keys).
 
+`test_verification` is the BFF's own TEST_VERIFICATION (`AzoaValueEligibilityService`): the member's, or the tenant's, verdict is an operator attestation made
+for testing and this economy is not practice-only. Nothing was moved; the key is kept like any `refused`. Sentence (member): "Your account was verified for testing only, so it
+cannot be used with real money. Complete identity verification to continue." (tenant): "This app's business verification is for testing only, so it cannot be used with real money yet."
+
 `needs_review` (round 4 #3) is the node's INTENT_NEEDS_REVIEW on begin AND void: a payment held for a
 manual check. It releases nothing, and unlike `unconfirmed` it must not invite a resend (the same key
 only meets the same hold). Its body carries `intentId` - the compact id of the held payment, kept from
@@ -289,3 +293,36 @@ behind the service key but not ActorAssertion: signed out reads as anonymous, si
 the projects list's own `ProjectQueryFilters.VisibleTo`, evaluated in the query; the response carries no user identity and a
 holder count only. Bad sort, stage, search length or cursor answer 400. Field sources, paging and cost:
 `ArdaNova.Application/Market/AGENTS.md`. No new rate-limit policy: it rides the global per-actor limiter like the other reads.
+
+## Connect an existing AZOA account (client contract)
+
+For the verification UI. All routes are under `api/azoa/custodial-account`, actor-signed like the rest of the controller.
+
+| Step        | Route               | Notes                                                                                                                                                                                                                                                                                                                                                                                                                                                                  |
+| ----------- | ------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Read status | `GET status`        | Adds `verificationSource` ("vendor" or "operator-attested", null when no verdict), `verifiedAt`, `checkedAt`, `isTestVerification`, `stale`, `verificationLevel` (display only). When the node cannot answer and a previous read is on record, answers 200 with `ready:false`, `stale` per age and `unavailableReason`; with no record it fails as before. Show "Test verification" on `isTestVerification`; show "as of `checkedAt`" when `unavailableReason` is set. |
+| Begin       | `POST handoff`      | Now allowed with no AZOA account bound; `handoff/eligibility` is `eligible:true` for any member with a verified email (`setupStep` is `"email"` or null). The page opens the node link as before; the return URL is still `/portfolio/withdraw`.                                                                                                                                                                                                                       |
+| Finish      | `POST link/confirm` | Call it from the return page when the URL carries `?link_code=...`, then drop the code from the URL. Body `{ "code": "<link_code>" }` and nothing else (any subject in the body is ignored: the signed-in member is always the subject). Rate limit: 6 a minute per member, in its own bucket (resends and reads do not use it).                                                                                                                                       |
+
+`link/confirm` answers 200 `{ linked, alreadyLinked, status }` (`alreadyLinked:true` is a replay and is success; `status` is the refreshed status or null, then call `GET status`).
+Errors are `{ error, code, message }`; classify on `code` and show `message` (already a plain sentence):
+
+| code                      | HTTP                                    | sentence                                                                                                                                           |
+| ------------------------- | --------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `link_code_invalid`       | 409 (400 for a blank or malformed code) | This link has expired or was already used. Start again from the beginning.                                                                         |
+| `custodial_state_present` | 409                                     | Your ArdaNova account already holds funds or activity, so it cannot be connected to another AZOA account. Contact support.                         |
+| `operator_not_linkable`   | 409                                     | This kind of account cannot be connected to an AZOA account.                                                                                       |
+| `subject_already_linked`  | 409                                     | Your ArdaNova account is already connected to an AZOA account.                                                                                     |
+| `account_already_linked`  | 409                                     | That AZOA account is already connected to another ArdaNova member.                                                                                 |
+| `account_not_linkable`    | 409                                     | That AZOA account cannot be connected here.                                                                                                        |
+| `link_binding_mismatch`   | 409                                     | Your ArdaNova account is already tied to a different AZOA account. Contact support to change it.                                                   |
+| `link_refused`            | 409                                     | AZOA could not connect this account.                                                                                                               |
+| `link_expired`            | 409                                     | This link took too long or the account changed. Start again from the beginning.                                                                    |
+| `link_busy`               | 409                                     | AZOA is busy. Try again in a moment.                                                                                                               |
+| `link_unavailable`        | 409                                     | Connecting an AZOA account is not available right now.                                                                                             |
+| `setup_required`          | 403                                     | Verify your email address first, then continue here.                                                                                               |
+| `unconfirmed`             | 503                                     | We could not finish connecting your account just now. Try again shortly. (Sending the same code again is safe and completes a half-finished link.) |
+| `unauthenticated`         | 401                                     | Sign in again.                                                                                                                                     |
+
+Linking is possible only within 30 minutes of the handoff being created (the node refuses later with `link_code_invalid`; begin again).
+Value routes now also answer `TEST_VERIFICATION`: money routes as `test_verification` (see Money refusal codes), task and opportunity routes as `{ error, code: "TEST_VERIFICATION" }` with the same plain sentence, `403`. A tenant business that is not verified, approved and current answers `kyb_required`; outside a practice economy a ready status without vendor provenance answers `409` "could not confirm" (not a setup problem).

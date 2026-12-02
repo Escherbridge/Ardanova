@@ -200,6 +200,7 @@ public static class DependencyInjection
         // Each AZOA track registers its own service on its own line below.
         services.AddScoped<IAzoaCustodialAccountService, AzoaCustodialAccountService>();
         services.AddScoped<IAzoaAccountHandoffService, AzoaAccountHandoffService>();
+        services.AddScoped<IAzoaAccountLinkService, AzoaAccountLinkService>();
         services.AddScoped<IAzoaValueEligibilityService, AzoaValueEligibilityService>();
         services.AddScoped<IAzoaQuestAuthoringService, AzoaQuestAuthoringService>(); // azoa-quest-authoring
         services.AddScoped<IAzoaQuestSignalService, AzoaQuestSignalService>(); // azoa-quest-authoring

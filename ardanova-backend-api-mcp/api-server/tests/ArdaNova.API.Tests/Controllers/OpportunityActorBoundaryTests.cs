@@ -137,6 +137,32 @@ public class OpportunityActorBoundaryTests
     }
 
     [Fact]
+    public async Task Create_TestVerificationRefusalCarriesItsCodeAndPlainSentence()
+    {
+        var hierarchy = new Mock<IHierarchyAuthorizationService>();
+        hierarchy.Setup(service => service.CanManageProjectAsync("actor-1", "project-1", It.IsAny<CancellationToken>())).ReturnsAsync(true);
+        var eligibility = new Mock<IAzoaValueEligibilityService>();
+        eligibility.Setup(service => service.RequireReadyAsync("actor-1", It.IsAny<string>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(Result<AzoaCustodialAccountStatusDto>.Forbidden(ValueEligibilityMessages.TestVerification)
+                .WithCode(UpstreamFailureCodes.TestVerification));
+        var controller = WithActor(
+            CreateController(new Mock<IOpportunityService>(MockBehavior.Strict).Object, hierarchy.Object, valueEligibility: eligibility.Object),
+            "actor-1");
+
+        var result = await controller.Create(
+            new CreateOpportunityDto
+            {
+                ProjectId = "project-1", Title = "Paid research role", Description = "Help organize research for the project.",
+                Type = OpportunityType.TASK_BOUNTY, ExperienceLevel = ExperienceLevel.MID, Compensation = 100m,
+            },
+            CancellationToken.None);
+
+        var body = System.Text.Json.JsonSerializer.SerializeToElement(result.Should().BeOfType<ObjectResult>().Subject.Value);
+        body.GetProperty("code").GetString().Should().Be("TEST_VERIFICATION");
+        body.GetProperty("error").GetString().Should().Be(ValueEligibilityMessages.TestVerification);
+    }
+
+    [Fact]
     public async Task Create_AllowsGuildManagersAndStillDerivesPoster()
     {
         var opportunities = new Mock<IOpportunityService>();

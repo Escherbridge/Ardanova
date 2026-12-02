@@ -73,6 +73,9 @@ public static class UpstreamFailureCodes
     /// <summary>No transport to the node is configured on this deployment, so nothing was sent.</summary>
     public const string TransportNotConfigured = "ARDANOVA_TRANSPORT_NOT_CONFIGURED";
 
+    /// <summary>The member's (or the tenant's) verdict is an operator attestation and this economy is not practice-only. Raised locally; see Azoa/AGENTS.md section Verification provenance.</summary>
+    public const string TestVerification = "TEST_VERIFICATION";
+
     /// <summary>
     /// A unit sale was refused before any node call because the units are held or not sellable.
     /// Not an account-setup failure, and not proof a later attempt is impossible.

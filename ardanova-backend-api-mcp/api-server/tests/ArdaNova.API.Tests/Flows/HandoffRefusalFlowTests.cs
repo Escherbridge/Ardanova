@@ -65,7 +65,6 @@ public sealed class HandoffRefusalFlowTests : IAsyncLifetime
 
     [PostgresTheory]
     [InlineData("unverified", "email", "Verify your email address first, then continue here.")]
-    [InlineData("unbound", "account", "Finish account setup first, then continue here.")]
     public async Task MemberNotYetSetUp_GetsAPlainTypedRefusal_AndAzoaIsNeverCalled(string member, string step, string sentence)
     {
         var rig = Rig(member);
@@ -82,6 +81,19 @@ public sealed class HandoffRefusalFlowTests : IAsyncLifetime
         var eligible = Json(eligibility.Should().BeOfType<OkObjectResult>().Subject.Value);
         eligible.GetProperty("eligible").GetBoolean().Should().BeFalse();
         eligible.GetProperty("setupStep").GetString().Should().Be(step);
+        rig.Azoa.Calls.Should().Be(0);
+    }
+
+    [PostgresFact]
+    public async Task MemberWithNoAzoaAccountYet_IsEligible_BecauseBeginProvisionsOrConnectsOne()
+    {
+        var rig = Rig("unbound");
+
+        var eligibility = await rig.Controller.HandoffEligibility(default);
+
+        var eligible = Json(eligibility.Should().BeOfType<OkObjectResult>().Subject.Value);
+        eligible.GetProperty("eligible").GetBoolean().Should().BeTrue();
+        eligible.GetProperty("setupStep").ValueKind.Should().Be(JsonValueKind.Null);
         rig.Azoa.Calls.Should().Be(0);
     }
 

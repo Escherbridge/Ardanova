@@ -1106,3 +1106,28 @@ that subtracts them: an award with a hold id is restricted unless its window has
   the units reached the wallet, never at mandate time.
 - **Deploy check:** no sale should be admitted-but-unsettled at deploy. Query `"PayoutRequest"` for `status IN ('PENDING','PROCESSING')` with a
   `sourceProjectTokenConfigId`, and `"TokenBalance"` for `lockedBalance > 0`; both should be empty.
+
+## Connect an existing AZOA account
+
+A member with NO bound `azoaAvatarId` may begin a handoff (`AzoaAccountHandoffService`): the child is converged with the same `PUT` (stable
+idempotency key) but NOT bound, `memberLabel` is the display name cleaned by `AzoaMemberLabel` (letters, digits, spaces and a few
+punctuation marks, at most 80 characters, none when nothing usable), and every handoff read is checked against the node's child id for that
+member. The node page then offers "claim" or "I already have an account"; a bound member's flow is unchanged.
+
+`AzoaAccountLinkService.ConfirmAsync(userId, code)` finishes the link. **The session binding is the security property:** the subject sent to the
+node is the signed-in member's own id, the route has no subject parameter and the body type has only `code`. The node binds each code to the
+subject its handoff was minted for, so a code posted by anyone else is refused (`LINK_CODE_INVALID`) and links nothing to either member
+(`AzoaAccountLinkFlowTests`, `AccountLinkRouteFlowTests`).
+
+- Order: read the node status for this member first. Already `claimed` with an id: this is a replay, bind if still unbound and answer success
+  without calling the node. Otherwise a bound avatar that is not the node's current child is refused (`link_binding_mismatch`) BEFORE the node
+  links, so the node never links what ArdaNova cannot bind. Then confirm, re-read, bind.
+- Binding: once the node says this member's subject is linked to an id, that id is bound: unbound gets it, and a different bound id is the
+  retired child (ArdaNova only ever binds ids the node returned for that subject) and is replaced, child wallet fields cleared. Idempotent. A
+  bound id that is not the node's current child is refused (`link_binding_mismatch`) only BEFORE the node links. The unique index on
+  `azoaAvatarId` (SQLSTATE 23505) is the second line (`account_already_linked`); any other save failure is `unconfirmed`.
+- If the node linked but the re-read or the save failed, the answer is `unconfirmed`; sending any well-formed code again finishes it from the
+  node's own state (the replay path never calls the node), so the member is never locked out behind the status-read binding check.
+- Node codes HANDOFF_EXPIRED, HANDOFF_TOO_OLD, HANDOFF_NOT_PENDING, REAUTH_REQUIRED and LINK_CONFLICT all map to `link_expired`.
+- The code is never logged, stored or put in an error. The node client logs method, path, status and the node's machine code; for the
+  confirm call the node's message is withheld because it may echo the code.

@@ -1682,6 +1682,7 @@ public class ProjectTokenServiceTests
             _loggerMock.Object,
             new AzoaValueEligibilityService(
                 _awardAccountsMock.Object,
+                new ArdaNova.Application.Tests.Support.FixedVerificationPosture(practice: true),
                 NullLogger<AzoaValueEligibilityService>.Instance),
             _awardProjectRepoMock.Object,
             assets: null,

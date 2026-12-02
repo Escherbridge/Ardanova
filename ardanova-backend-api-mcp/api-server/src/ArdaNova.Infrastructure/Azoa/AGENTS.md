@@ -372,3 +372,32 @@ all report simulated with `mismatch: true` (except: unreadable or unproven while
 Logging: Warning once per change of (economy, mismatch, reason) for a mismatch, Information for other changes; the startup
 guard in Program.cs logs Critical when `Azoa:Mode=Live` is not backed by the node and keeps serving. Deprecated /ready fields
 `nodeValueMovesAreReal`, `chainValueMovesAreReal`, `partiallyReal` now mean "observed live mainnet" (remove next release).
+
+## Verification provenance (AZOA is the single source of truth for KYC and KYB)
+
+ArdaNova never decides who is verified; the node does, and ArdaNova reads its verdict. `GET .../custodial-accounts/{subject}` carries
+`verification: { status, level, source, verifiedAt, expiresAt, attestedInTestPosture } | null` and `GET /api/tenant/business-verification`
+carries `source` and `attestedInTestPosture` (node `docs/TENANT-CUSTODIAL-ONBOARDING.md`, "Verification provenance").
+
+- **Tolerant reader** (`AzoaVerificationReader`): an absent or null block is "no verdict". A block that is present and not exactly the
+  documented shape (unknown `source`, unknown `status`, non-string, bad date, non-boolean flag) fails the whole status read as a
+  Conflict, so a value gate reports "could not confirm" and never reads it as ready. A missing `attestedInTestPosture` reads false.
+  The KYB reader additionally requires `source` and `verified`; a body without them is a failure.
+- **KYB route.** `/api/tenant/business-verification` is allowed to the custody credential by `AzoaNodeRoutePolicy.IsBusinessVerificationPath`
+  (read-only, exact path). It is read only when the economy is not practice (below), so the live simulated deployment makes no extra call.
+- **Posture** (`EconomyStateVerificationPosture`): practice only when the node was READ, states `blockchainMode` as exactly `simulated`, is not
+  proven live, and `Azoa:Mode` is not Live. A missing or unrecognised mode, an unreadable node, a test or live chain are NOT practice. `Disabled` is
+  NOT practice either: it only says no rail is switched on, it does not prove cash-out, payout or on-ramp switches are off, and with custody off no
+  member status can be read, so the attested rule is never reached there. ArdaNova holds no Stripe credentials; the fiat rails are the node's, and
+  its posture is that `blockchainMode`. `Algorand:Provider=Azoa` is delegation, not a claim, so it is not read. A node that omits `blockchainMode`
+  therefore makes attested verdicts unusable (fail closed).
+- **The rule** (`AzoaValueEligibilityService.RequireReadyAsync`): when the member's verdict `source` is `operator-attested`, or the tenant's
+  KYB `source` is, and the economy is not practice, refuse with code `TEST_VERIFICATION` (`test_verification` on money routes). It runs
+  before the readiness check so a member whose attestation the node already dropped hears why instead of "finish setup". Outside practice a
+  ready status without vendor provenance (an absent block) is "could not confirm" (409), and the tenant business must be verified, APPROVED and
+  unexpired (else `KYB_REQUIRED`) before its source is looked at. `KycGateService.RequireProAsync` applies the same source and posture rule. The node stays the
+  primary enforcer (an attested verdict is dropped in a real-value posture); this is the re-check.
+- **Display cache.** `User.azoaStatusCheckedAt` is written at most once a minute per member (not on every gate read). The member status read
+  reports `verificationSource`, `verifiedAt`, `checkedAt`, `isTestVerification`, `stale`; `stale` is true only for the last-known fallback
+  (`GetDisplayStatusAsync`, node unreachable) when the stored time is older than `Azoa:StatusStaleAfterMinutes` (default 10).
+  `verificationLevel` stays a display cache: an attested approval promotes it only while `attestedInTestPosture` is true.

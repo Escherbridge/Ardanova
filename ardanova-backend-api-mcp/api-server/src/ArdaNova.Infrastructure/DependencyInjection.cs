@@ -259,6 +259,7 @@ public static class DependencyInjection
             _ => throw new InvalidOperationException("Unsupported Algorand provider selection."),
         };
         services.AddSingleton(providerCapabilities);
+        services.AddSingleton<IAzoaVerificationPosture, EconomyStateVerificationPosture>();
 
         if (algorandProvider == AlgorandProvider.Azoa)
         {

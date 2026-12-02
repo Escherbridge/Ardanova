@@ -19,6 +19,7 @@ public class AzoaValueEligibilityServiceTests
     {
         _sut = new AzoaValueEligibilityService(
             _custodialAccounts.Object,
+            new ArdaNova.Application.Tests.Support.FixedVerificationPosture(practice: true),
             NullLogger<AzoaValueEligibilityService>.Instance);
     }
 

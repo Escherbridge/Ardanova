@@ -26,7 +26,7 @@ public class KycGateServiceTests
             {
                 KycStatus = AzoaKycStatus.Pending,
             }));
-        _sut = new KycGateService(_userRepositoryMock.Object, _azoaAccountsMock.Object);
+        _sut = new KycGateService(_userRepositoryMock.Object, _azoaAccountsMock.Object, new ArdaNova.Application.Tests.Support.FixedVerificationPosture(practice: true));
     }
 
     #region RequireProAsync

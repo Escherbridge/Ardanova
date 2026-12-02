@@ -156,7 +156,8 @@ public sealed class AzoaNodeClient : IAzoaNodeClient
                     msg.RequestUri,
                     (int)response.StatusCode,
                     envelope?.Code,
-                    envelope?.Message);
+                    // The link-confirm refusal may echo the one-time code; log its machine code only.
+                    IsLinkConfirm(msg) ? "(withheld)" : envelope?.Message);
 
                 // A proxy page or an unrouted path also answers 404; only the node's own envelope
                 // is an absence the caller may act on (see AGENTS.md, "Settlement gateway").
@@ -214,6 +215,9 @@ public sealed class AzoaNodeClient : IAzoaNodeClient
     /// <paramref name="nodeCode"/>, which is what MoneyRefusal reads first. A 429 is labelled by its
     /// status, because only a real rate limit may be called busy. See Azoa/AGENTS.md §Failure codes.
     /// </summary>
+    private static bool IsLinkConfirm(HttpRequestMessage msg)
+        => msg.RequestUri?.OriginalString.EndsWith("/link/confirm", StringComparison.Ordinal) == true;
+
     private static Result<T> MapError<T>(HttpStatusCode status, string? providerMessage, string? nodeCode)
     {
         var code = status == (HttpStatusCode)429
@@ -410,6 +414,11 @@ internal static class AzoaNodeRoutePolicy
     public static bool IsProvisionedConsentPath(string? path)
         => AzoaNodePathPolicy.IsSafeApiPath(path)
             && string.Equals(path, ProvisionedConsentPath, StringComparison.Ordinal);
+
+    /// <summary>Exactly <c>GET /api/tenant/business-verification</c>, read by the custodial gateway with the custody key.</summary>
+    public static bool IsBusinessVerificationPath(string? path)
+        => AzoaNodePathPolicy.IsSafeApiPath(path)
+            && string.Equals(path, "/api/tenant/business-verification", StringComparison.Ordinal);
 
     /// <summary>
     /// One path segment that names a thing: letters, digits, '-' and '_' and nothing else. A dot

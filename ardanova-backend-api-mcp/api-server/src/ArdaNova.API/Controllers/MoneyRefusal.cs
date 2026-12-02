@@ -14,6 +14,9 @@ public static class MoneyRefusalCodes
     public const string ConsentRevoked = "consent_revoked";
     public const string AccountHolderRequired = "account_holder_required";
     public const string KybRequired = "kyb_required";
+
+    /// <summary>The verdict is an operator attestation made for testing and this economy is not practice-only; nothing was moved.</summary>
+    public const string TestVerification = "test_verification";
     public const string PaymentsNotConfigured = "payments_not_configured";
     public const string RailBusy = "rail_busy";
 
@@ -222,6 +225,7 @@ public static class MoneyRefusal
         UpstreamFailureCodes.InvalidRequest or UpstreamFailureCodes.RequestDeclined
             when type is ResultType.BadRequest or ResultType.ValidationError => (MoneyRefusalCodes.Definite, null),
         UpstreamFailureCodes.KybRequired => (MoneyRefusalCodes.KybRequired, null),
+        UpstreamFailureCodes.TestVerification => (MoneyRefusalCodes.TestVerification, null),
         // Both are sent only as a 409 (node) or a local Conflict (FundingIntent/PayoutService sale admission).
         UpstreamFailureCodes.RequestVoided when type is ResultType.Conflict => (MoneyRefusalCodes.Definite, MoneyRefusalReasons.Voided),
         UpstreamFailureCodes.IntentExpired when type is ResultType.Conflict => (MoneyRefusalCodes.Definite, MoneyRefusalReasons.Expired),

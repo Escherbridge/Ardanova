@@ -16,6 +16,8 @@ public static class ActorRateLimiting
     public const string TooManyRequestsMessage = "Too many requests. Try again shortly.";
     public const string AccountHandoffPolicy = "account-handoff";
     public const int AccountHandoffPermitsPerMinute = 6;
+    public const string AccountLinkConfirmPolicy = "account-link-confirm";
+    public const int AccountLinkConfirmPermitsPerMinute = 6;
     public const string AccountHandoffBeginPolicy = "account-handoff-begin";
     public const int AccountHandoffBeginPermitsPerHour = 3;
 
@@ -42,6 +44,16 @@ public static class ActorRateLimiting
                     ? RateLimitPartition.GetFixedWindowLimiter(actorId, _ => new FixedWindowRateLimiterOptions
                     {
                         PermitLimit = AccountHandoffPermitsPerMinute,
+                        Window = TimeSpan.FromMinutes(1),
+                        QueueLimit = 0,
+                    })
+                    : RateLimitPartition.GetNoLimiter(string.Empty));
+            // Its own bucket so resends and reads cannot starve the member's confirm (and the reverse).
+            options.AddPolicy(AccountLinkConfirmPolicy, context =>
+                ActorAssertionMiddleware.TryGetActorId(context.User, out var actorId)
+                    ? RateLimitPartition.GetFixedWindowLimiter(actorId, _ => new FixedWindowRateLimiterOptions
+                    {
+                        PermitLimit = AccountLinkConfirmPermitsPerMinute,
                         Window = TimeSpan.FromMinutes(1),
                         QueueLimit = 0,
                     })

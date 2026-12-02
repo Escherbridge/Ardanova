@@ -10,7 +10,7 @@ using Microsoft.Extensions.Logging.Abstractions;
 
 /// <summary>Tenant-scoped transport for AZOA-owned identity, custody, and KYC.</summary>
 public sealed class AzoaCustodialAccountGateway
-    : IAzoaCustodialAccountGateway, IAzoaConsentRevocationGateway, IAzoaTargetedHandoffGateway
+    : IAzoaCustodialAccountGateway, IAzoaConsentRevocationGateway, IAzoaTargetedHandoffGateway, IAzoaMemberLinkGateway
 {
     /// <summary>The node's offboard route for the implied provisioning grant; a constant, never caller-supplied.</summary>
     /// <remarks>Allowed by <c>AzoaNodeRoutePolicy.IsProvisionedConsentPath</c>, which names this gateway as its consumer.</remarks>
@@ -206,13 +206,14 @@ public sealed class AzoaCustodialAccountGateway
 
     public Task<Result<AccountHandoff>> BeginHandoffAsync(string externalSubject, string email,
         string returnUrl, string? requestId, CancellationToken ct)
-        => BeginHandoffAsync(externalSubject, email, returnUrl, requestId, null, ct);
+        => BeginHandoffAsync(externalSubject, email, returnUrl, requestId, null, null, ct);
 
     // Attempt keys: first, then one per previous request id. No stored state; AZOA replays each key.
     public async Task<Result<AccountHandoff>> BeginHandoffAsync(string externalSubject, string email,
-        string returnUrl, string? requestId, string? expectedTarget, CancellationToken ct)
+        string returnUrl, string? requestId, string? expectedTarget, string? memberLabel, CancellationToken ct)
     {
-        var body = new { deliveryEmail = email, returnUrl };
+        // memberLabel is optional on the node; omitted entirely when there is none.
+        object body = memberLabel is null ? new { deliveryEmail = email, returnUrl } : new { deliveryEmail = email, returnUrl, memberLabel };
         var pinned = expectedTarget; // every handoff reached must name this member; first seen when none is given
         Result<AccountHandoff> Checked(Result<AccountHandoff> result)
         {
@@ -270,6 +271,38 @@ public sealed class AzoaCustodialAccountGateway
             $"{AccountPath(externalSubject)}/handoff/{Uri.EscapeDataString(requestId)}", ct), requestId);
     }
 
+    /// <summary>Confirms the one-time code the member's browser carried back; the subject is the caller's own member id.</summary>
+    public async Task<Result<bool>> ConfirmMemberLinkAsync(string externalSubject, string code, CancellationToken ct = default)
+    {
+        if (string.IsNullOrWhiteSpace(externalSubject) || string.IsNullOrEmpty(code))
+            return Result<bool>.ValidationError("A member and a link code are required.");
+        // A fresh key per call: the key never derives from the code, and a replay is resolved by reading the account, not by the key.
+        return await _node.PostAsync<bool>(
+            $"{AccountPath(externalSubject)}/link/confirm", new { code }, $"ardanova-link-confirm:{Guid.NewGuid():N}", ct);
+    }
+
+    /// <summary>The tenant's business verdict; an unknown source or a malformed body is a failure so no caller can read it as a pass.</summary>
+    public async Task<Result<AzoaBusinessVerification>> GetBusinessVerificationAsync(CancellationToken ct = default)
+    {
+        var transport = ResolveCustodyTransport();
+        if (transport is null)
+            return Result<AzoaBusinessVerification>.Failure("The business verification could not be read.")
+                .WithCode(UpstreamFailureCodes.TransportNotConfigured);
+        if (!AzoaNodeRoutePolicy.IsBusinessVerificationPath(BusinessVerificationPath))
+            return Result<AzoaBusinessVerification>.Forbidden("The AZOA custody credential is restricted to tenant custody endpoints.")
+                .WithCode(UpstreamFailureCodes.RouteNotAllowed);
+
+        var result = await AzoaNodeClient.SendAsync<System.Text.Json.JsonElement>(
+            transport, _logger, new HttpRequestMessage(HttpMethod.Get, BusinessVerificationPath), ct);
+        if (result.IsFailure)
+            return MapFailure<System.Text.Json.JsonElement, AzoaBusinessVerification>(result);
+        return AzoaVerificationReader.ParseBusiness(result.Value) is { } business
+            ? Result<AzoaBusinessVerification>.Success(business)
+            : Result<AzoaBusinessVerification>.Conflict("AZOA returned an unrecognised business verification.");
+    }
+
+    private const string BusinessVerificationPath = "/api/tenant/business-verification";
+
     private static Result<AccountHandoff> ValidateHandoff(Result<AccountHandoff> result, string? requestId)
     {
         if (result.IsFailure) return result;
@@ -291,6 +324,10 @@ public sealed class AzoaCustodialAccountGateway
         if (value.Ownership is not (null or "custodial" or "claimed")
             || value.Consent is not (null or "granted" or "none"))
             return Result<AzoaCustodialAccountStatus>.Conflict("The account permission state was not recognized.");
+
+        // Absent or null is "no verdict"; present but unreadable or from an unknown source is refused outright (deny by default).
+        if (!AzoaVerificationReader.TryParseIdentity(value.Verification, out var verification))
+            return Result<AzoaCustodialAccountStatus>.Conflict("AZOA returned an unrecognised verification verdict.");
 
         var claimed = value.Ownership == "claimed";
         if (claimed && value.Consent is not ("granted" or "none"))
@@ -331,7 +368,8 @@ public sealed class AzoaCustodialAccountGateway
             value.Ready,
             value.UnavailableReason,
             value.ReviewDueAt,
-            value.Ownership ?? "custodial", value.Consent ?? "granted", scopes, value.ConsentExpiresAt));
+            value.Ownership ?? "custodial", value.Consent ?? "granted", scopes, value.ConsentExpiresAt,
+            Verification: verification));
     }
 
     private static bool TryParseKycStatus(string? value, out AzoaKycStatus status)
@@ -405,6 +443,9 @@ public sealed class AzoaCustodialAccountGateway
 
         /// <summary>Null unless KycStatus is UnderReview; when the operator's decision is due.</summary>
         public DateTimeOffset? ReviewDueAt { get; init; }
+
+        /// <summary>The node's verdict with provenance, kept raw so a malformed block is refused by <see cref="AzoaVerificationReader"/> instead of throwing.</summary>
+        public System.Text.Json.JsonElement? Verification { get; init; }
     }
 
     private sealed record KycSessionWire
