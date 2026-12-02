@@ -85,6 +85,7 @@ Table User {
   azoaWalletId varchar [note: 'Cached AZOA wallet id once bound. Chain is source of truth.']
   azoaWalletAddress varchar [note: 'Cached AZOA wallet address once bound.']
   introDismissedAt datetime [note: 'When the member dismissed the "introduce yourself" feed prompt. NULL = not dismissed']
+  azoaStatusCheckedAt datetime [note: 'When the AZOA verification status was last read for this member (display cache age). NULL = never read']
   createdAt datetime [not null, default: `now()`]
   updatedAt datetime [not null, note: 'Updated at']
 }

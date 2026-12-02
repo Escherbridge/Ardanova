@@ -90,6 +90,13 @@ They exist only in a migration file; this list is their record. Never drop one b
   picks one canonical card has not run, so running code could violate it. Ships only after the backfill and the projector change, with a
   guard that raises a readable error when a duplicate remains.
 
+## Manual rollback of a SUCCESSFUL apply: 20261206000000_azoa_status_checked_at
+
+Run in one transaction (`psql -1`). Loses only the cached "last read" times; the next status read rewrites them. Roll the backend back first if it already maps the column:
+
+    ALTER TABLE "User" DROP COLUMN IF EXISTS "azoaStatusCheckedAt";
+    DELETE FROM _prisma_migrations WHERE migration_name = '20261206000000_azoa_status_checked_at';
+
 ## Manual rollback of a SUCCESSFUL apply: 20261205000000_feed_intro_and_activity_text
 
 Run in one transaction (`psql -1`). Loses only what members wrote into these two columns (intro-prompt dismissal times and activity text). Roll the backend back first if it already maps them:
