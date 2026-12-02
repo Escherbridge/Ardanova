@@ -430,7 +430,7 @@ function OpportunitiesBrowser() {
           />
 
           {/* Search and filters */}
-          <div className="pt-4 pb-3">
+          <div className="pb-3 pt-4">
             <FeedFilterToolbar
               idPrefix="opportunities"
               searchLabel="Search opportunities"
@@ -562,7 +562,7 @@ function OpportunitiesBrowser() {
                   aria-controls={`opportunities-panel-${tab.id}`}
                   tabIndex={activeTab === tab.id ? 0 : -1}
                   className={cn(
-                    "focus-visible:outline-ring relative flex min-h-11 min-w-0 flex-1 items-center justify-center px-2 py-3 text-center text-sm leading-tight font-medium transition-colors focus-visible:outline-2 focus-visible:-outline-offset-2",
+                    "focus-visible:outline-ring relative flex min-h-11 min-w-0 flex-1 items-center justify-center px-2 py-3 text-center text-sm font-medium leading-tight transition-colors focus-visible:outline-2 focus-visible:-outline-offset-2",
                     activeTab === tab.id
                       ? "text-primary"
                       : "text-muted-foreground hover:text-foreground hover:bg-card",
@@ -572,7 +572,7 @@ function OpportunitiesBrowser() {
                   {activeTab === tab.id && (
                     <span
                       aria-hidden="true"
-                      className="bg-primary absolute right-0 bottom-0 left-0 h-0.5"
+                      className="bg-primary absolute bottom-0 left-0 right-0 h-0.5"
                     />
                   )}
                 </button>
