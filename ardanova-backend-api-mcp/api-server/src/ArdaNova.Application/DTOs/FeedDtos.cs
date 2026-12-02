@@ -16,6 +16,7 @@ public sealed record FeedPageDto(IReadOnlyList<FeedCardDto> Items, string? NextC
 /// <param name="Activity">Count and latest three events, only when the viewer may read the object; else empty.</param>
 /// <param name="Detail">Per-kind facts the object's own page shows publicly, read from the re-read object; null when none.</param>
 /// <param name="Tags">Labels for the hashtags the Tag table knows; unknown slugs are absent.</param>
+/// <param name="Media">A note's images, only from a person's own post; null when none.</param>
 /// <param name="Priority"><see cref="FeedPriority.Raised"/> while a significant transition is inside the boost window.</param>
 public sealed record FeedCardDto(
     string Id,
@@ -43,7 +44,11 @@ public sealed record FeedCardDto(
     FeedActivityDto? Activity = null,
     string Priority = FeedPriority.Normal,
     FeedDetailDto? Detail = null,
-    IReadOnlyList<FeedTagDto>? Tags = null);
+    IReadOnlyList<FeedTagDto>? Tags = null,
+    IReadOnlyList<FeedMediaDto>? Media = null);
+
+/// <summary>One image on a note: a public posts/ storage key (the client reads it through /api/media) and alt text.</summary>
+public sealed record FeedMediaDto(string BucketPath, string? Alt);
 
 /// <summary>
 /// The reader's standing toward the card's subject, computed server-side; clients pick the primary action from

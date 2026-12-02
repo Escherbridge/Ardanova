@@ -6,6 +6,8 @@ import {
   protectedProcedure,
 } from "~/server/api/trpc";
 import { apiClient } from "~/lib/api";
+import { env } from "~/env";
+import { isOwnUpload, mediaUrl } from "~/lib/contracts/media-upload";
 import type { ApiResponse } from "~/lib/api/base-client";
 import { recordIdSchema, requireRequestedUser, toPublicUser } from "./user";
 
@@ -169,6 +171,42 @@ export const profileRouter = createTRPCRouter({
         throw backendFailure(response, "Failed to update image");
       return response.data;
     }),
+
+  /**
+   * Set the profile photo to an image the caller just uploaded for the "avatar" purpose. Only
+   * their own `avatars/` key is accepted; the stored value is the absolute `/api/media` URL the
+   * .NET profile rules require.
+   */
+  updateAvatar: protectedProcedure
+    .input(z.object({ bucketPath: z.string().min(1).max(512) }).strict())
+    .mutation(async ({ input, ctx }) => {
+      const userId = ctx.session.user.id;
+      if (!isOwnUpload(input.bucketPath, "avatar", userId)) {
+        throw new TRPCError({
+          code: "BAD_REQUEST",
+          message: "That is not one of your avatar uploads.",
+        });
+      }
+      const origin =
+        env.AUTH_URL ??
+        new URL(ctx.headers.get("origin") ?? "http://localhost:3000").origin;
+      const response = await apiClient.users.update(userId, {
+        image: new URL(mediaUrl(input.bucketPath), origin).toString(),
+      });
+      if (!response.data)
+        throw backendFailure(response, "Failed to update photo");
+      return response.data;
+    }),
+
+  /** Clear the profile photo; readers fall back to initials. */
+  removeAvatar: protectedProcedure.mutation(async ({ ctx }) => {
+    const response = await apiClient.users.update(ctx.session.user.id, {
+      image: "",
+    });
+    if (!response.data)
+      throw backendFailure(response, "Failed to remove photo");
+    return response.data;
+  }),
 
   // ---- Skills ----
 

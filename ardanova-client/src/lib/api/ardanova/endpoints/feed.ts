@@ -43,6 +43,8 @@ export interface FeedPublishParams {
   /** NOTE only: attach the note to a project or guild you belong to. */
   projectId?: string;
   guildId?: string;
+  /** NOTE only: up to six images of the author's own under `posts/`; the API checks every key. */
+  media?: { bucketPath: string; alt?: string }[];
 }
 
 export type FeedPublishOutcome =

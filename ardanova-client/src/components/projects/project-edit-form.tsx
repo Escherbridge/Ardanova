@@ -33,6 +33,15 @@ import {
   type ProjectDuration,
 } from "~/lib/contracts/project-contract";
 
+import {
+  classifyProjectMediaKind,
+  parseProjectMediaItems,
+  serializeProjectMediaItems,
+  type ProjectMediaItem,
+} from "~/lib/contracts/project-create-contract";
+import { useMediaUpload } from "~/components/media/use-media-upload";
+
+import { ProjectImagesCard } from "./project-images-card";
 import { projectHashtagFieldOf } from "./project-page-model";
 
 const durationLabels: Record<ProjectDuration, string> = {
@@ -133,6 +142,23 @@ function ProjectEditFormFields({
     initialData.hashtags,
   );
   const [hashtagInput, setHashtagInput] = useState("");
+  // Same precedence as the overview: the typed manifest, else the legacy location columns merged.
+  const [initialMedia] = useState(() => {
+    const canonical = parseProjectMediaItems(project.mediaPaths);
+    if (canonical.length > 0) return canonical;
+    const merged = [
+      ...parseProjectMediaItems(project.images),
+      ...parseProjectMediaItems(project.videos),
+      ...parseProjectMediaItems(project.documents),
+    ];
+    return Array.from(
+      new Map(merged.map((item) => [item.bucketPath, item])).values(),
+    );
+  });
+  const [keptMedia, setKeptMedia] = useState<ProjectMediaItem[]>(initialMedia);
+  const imageUpload = useMediaUpload("project");
+  const mediaChanged =
+    keptMedia.length !== initialMedia.length || imageUpload.uploaded.length > 0;
   const [errors, setErrors] = useState<Record<string, string>>({});
 
   const updateMutation = api.project.update.useMutation({
@@ -264,6 +290,23 @@ function ProjectEditFormFields({
       solution: formData.solution,
       // A full replacement of categories/projectType/tags, so sent only when edited: ./AGENTS.md §Edit form.
       ...(hashtagsChanged ? { hashtags: formData.hashtags } : {}),
+      // The whole manifest is rewritten, so it is sent only when images were added or removed.
+      ...(mediaChanged
+        ? {
+            mediaPaths: serializeProjectMediaItems([
+              ...keptMedia,
+              ...imageUpload.uploaded.map(
+                (image): ProjectMediaItem => ({
+                  bucketPath: image.bucketPath,
+                  url: image.publicUrl ?? "",
+                  fileName: image.fileName,
+                  contentType: image.contentType,
+                  kind: classifyProjectMediaKind(image.contentType) ?? "image",
+                }),
+              ),
+            ]),
+          }
+        : {}),
       duration: formData.duration || undefined,
       targetAudience: formData.targetAudience || undefined,
       expectedImpact: formData.expectedImpact || undefined,
@@ -570,6 +613,16 @@ function ProjectEditFormFields({
         </CardContent>
       </Card>
 
+      <ProjectImagesCard
+        kept={keptMedia}
+        onRemove={(bucketPath) =>
+          setKeptMedia((current) =>
+            current.filter((item) => item.bucketPath !== bucketPath),
+          )
+        }
+        upload={imageUpload}
+      />
+
       <div className="flex flex-col-reverse gap-3 pb-4 sm:flex-row sm:items-center sm:justify-end">
         <Button variant="outline" className="min-h-11 w-full sm:w-auto" asChild>
           <Link href={`/projects/${project.slug}`}>Cancel</Link>
@@ -577,7 +630,7 @@ function ProjectEditFormFields({
         <Button
           type="submit"
           className="min-h-11 w-full sm:w-auto"
-          disabled={updateMutation.isPending}
+          disabled={updateMutation.isPending || imageUpload.isUploading}
         >
           {updateMutation.isPending ? (
             <>

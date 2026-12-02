@@ -12,6 +12,7 @@ export interface OpportunityPageData {
   experienceLevel: string;
   requirements?: string;
   skills?: string;
+  requiredSkills?: { slug: string; label: string }[];
   compensation?: number;
   compensationDetails?: string;
   location?: string;
@@ -42,6 +43,7 @@ export function toOpportunityPageData(
     experienceLevel: opportunity.experienceLevel ?? "UNSPECIFIED",
     requirements: opportunity.requirements ?? undefined,
     skills: opportunity.skills ?? undefined,
+    requiredSkills: opportunity.requiredSkills,
     compensation: opportunity.compensation ?? undefined,
     compensationDetails: opportunity.compensationDetails ?? undefined,
     location: opportunity.location ?? undefined,

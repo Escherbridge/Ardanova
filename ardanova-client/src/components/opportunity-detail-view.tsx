@@ -15,6 +15,7 @@ import {
 import { ShareToFeedButton } from "~/components/feed/post-to-feed";
 import { Button } from "~/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "~/components/ui/card";
+import { MembersWithSkills } from "~/components/opportunities/members-with-skills";
 import { Badge } from "~/components/ui/badge";
 import { OpportunityBidsPanel } from "~/components/opportunities/opportunity-bids-panel";
 import { BidForm } from "~/components/opportunities/bid-form";
@@ -31,6 +32,7 @@ interface OpportunityData {
   experienceLevel: string;
   requirements?: string;
   skills?: string;
+  requiredSkills?: { slug: string; label: string }[];
   benefits?: string;
   location?: string;
   isRemote: boolean;
@@ -191,6 +193,8 @@ export function OpportunityDetailView({
               </CardContent>
             </Card>
           )}
+
+          <MembersWithSkills skills={opportunity.requiredSkills ?? []} />
 
           {/* Compensation */}
           {(opportunity.compensationDetails || opportunity.compensation) && (

@@ -52,6 +52,7 @@ import {
   afterCreateHref,
   usePostToFeed,
 } from "~/components/feed/post-to-feed";
+import { TRPCClientError } from "@trpc/client";
 import { api } from "~/trpc/react";
 import { useEnumOptions } from "~/hooks/use-enum";
 import { toast } from "sonner";
@@ -404,7 +405,7 @@ export default function CreateProjectPage() {
           fileName: file.name,
           contentType: file.type,
           fileSize: file.size,
-          folder: "projects",
+          purpose: "project",
         })),
       });
 
@@ -440,10 +441,17 @@ export default function CreateProjectPage() {
         });
       }
     } catch (error) {
+      // Storage down or not set up: say so plainly; the rest of the form is unaffected.
+      const unavailable =
+        error instanceof TRPCClientError &&
+        (error.data as { code?: string } | null)?.code ===
+          "SERVICE_UNAVAILABLE";
       problems.push(
-        error instanceof Error
-          ? error.message
-          : "The files could not be uploaded.",
+        unavailable
+          ? "Photo upload isn't available right now. You can keep going without photos and add them later from Edit project."
+          : error instanceof Error
+            ? error.message
+            : "The files could not be uploaded.",
       );
     } finally {
       setIsUploadingMedia(false);

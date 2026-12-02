@@ -1101,7 +1101,8 @@ public sealed class FeedService : IFeedService
                     reason.About?.ToString().ToUpperInvariant(),
                     reason.AboutId))
                 .ToList(),
-            task is null ? null : new FeedTaskDto(task.Id, task.State.ToString(), NameVisibleTo(viewer.UserId, task.AssigneeName), Paid: task.EquityReward is > 0m));
+            task is null ? null : new FeedTaskDto(task.Id, task.State.ToString(), NameVisibleTo(viewer.UserId, task.AssigneeName), Paid: task.EquityReward is > 0m),
+            Media: row.SourceType is null ? FeedPostMedia.Read(row.Metadata, row.AuthorId) : null);
     }
 
     /// <summary>

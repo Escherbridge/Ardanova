@@ -22,6 +22,7 @@ import {
   reseedProfileForm,
   type ProfileFormValues,
 } from "./profile-form";
+import { AvatarEditor } from "./avatar-editor";
 import { ProfileIdentityBadges } from "./profile-identity-badges";
 import { dateOnlyToInstant } from "~/lib/utils";
 
@@ -203,6 +204,13 @@ export function ProfileEditor() {
           </p>
         </CardHeader>
         <CardContent>
+          <div className="mb-6">
+            <AvatarEditor
+              image={profile.data.image}
+              name={profile.data.name}
+              onChanged={refresh}
+            />
+          </div>
           <form onSubmit={submitProfile} className="space-y-4">
             <div className="space-y-2">
               <Label htmlFor="profile-bio">Bio</Label>
