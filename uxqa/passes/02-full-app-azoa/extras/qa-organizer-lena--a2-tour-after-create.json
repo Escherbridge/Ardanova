@@ -1,0 +1,217 @@
+{
+ "handle": "qa-organizer-lena",
+ "task": "a2-tour-after-create",
+ "audits": [
+  {
+   "path": "/opportunities",
+   "title": "Solutionary action and shared ownership — ArdaNova",
+   "h1": 1,
+   "hscroll": null,
+   "smallTargets": 87,
+   "smallTargetSamples": [
+    {
+     "l": "ArdaNova home",
+     "tag": "a",
+     "w": 40,
+     "h": 44
+    },
+    {
+     "l": "Notifications",
+     "tag": "button",
+     "w": 40,
+     "h": 40
+    },
+    {
+     "l": "View Lena Ostrowski's profile",
+     "tag": "a",
+     "w": 40,
+     "h": 40
+    },
+    {
+     "l": "Lena Ostrowski",
+     "tag": "a",
+     "w": 118,
+     "h": 24
+    },
+    {
+     "l": "View Pavel Kovalenko's profile",
+     "tag": "a",
+     "w": 40,
+     "h": 40
+    },
+    {
+     "l": "Pavel Kovalenko",
+     "tag": "a",
+     "w": 125,
+     "h": 24
+    },
+    {
+     "l": "View Yasmin Farouk's profile",
+     "tag": "a",
+     "w": 40,
+     "h": 40
+    },
+    {
+     "l": "Yasmin Farouk",
+     "tag": "a",
+     "w": 112,
+     "h": 24
+    }
+   ],
+   "controls": 234,
+   "imgsNoAlt": 0,
+   "imgsBroken": 0,
+   "imgs": 1,
+   "unnamedControls": [],
+   "spinners": 0,
+   "lang": "en",
+   "landmarks": [
+    1,
+    5,
+    2
+   ],
+   "name": "opportunities-list"
+  },
+  {
+   "path": "/opportunities/uxqa-p2-hall-volunteers-b997320a",
+   "title": "Solutionary action and shared ownership — ArdaNova",
+   "h1": 1,
+   "hscroll": null,
+   "smallTargets": 2,
+   "smallTargetSamples": [
+    {
+     "l": "ArdaNova home",
+     "tag": "a",
+     "w": 40,
+     "h": 44
+    },
+    {
+     "l": "Notifications",
+     "tag": "button",
+     "w": 40,
+     "h": 40
+    }
+   ],
+   "controls": 39,
+   "imgsNoAlt": 0,
+   "imgsBroken": 0,
+   "imgs": 1,
+   "unnamedControls": [],
+   "spinners": 0,
+   "lang": "en",
+   "landmarks": [
+    1,
+    5,
+    1
+   ],
+   "name": "/opportunities/uxqa-p2-hall-volunteers-b997320a"
+  },
+  {
+   "path": "/opportunities/uxqa-p2-hall-volunteers-b997320a/edit",
+   "title": "Solutionary action and shared ownership — ArdaNova",
+   "h1": 1,
+   "hscroll": null,
+   "smallTargets": 6,
+   "smallTargetSamples": [
+    {
+     "l": "ArdaNova home",
+     "tag": "a",
+     "w": 40,
+     "h": 44
+    },
+    {
+     "l": "Notifications",
+     "tag": "button",
+     "w": 40,
+     "h": 40
+    },
+    {
+     "l": "Guild Position Project Role Task Bounty ",
+     "tag": "select",
+     "w": 1,
+     "h": 44
+    },
+    {
+     "l": "Entry Level Junior Mid Senior Lead Exper",
+     "tag": "select",
+     "w": 1,
+     "h": 44
+    },
+    {
+     "l": "Founder Leader Core Contributor Contribu",
+     "tag": "select",
+     "w": 1,
+     "h": 44
+    },
+    {
+     "l": "Fixed Shares Project stake percentage Hy",
+     "tag": "select",
+     "w": 1,
+     "h": 44
+    }
+   ],
+   "controls": 45,
+   "imgsNoAlt": 0,
+   "imgsBroken": 0,
+   "imgs": 1,
+   "unnamedControls": [],
+   "spinners": 0,
+   "lang": "en",
+   "landmarks": [
+    1,
+    5,
+    1
+   ],
+   "name": "opp edit"
+  },
+  {
+   "path": "/settings/profile",
+   "title": "Profile settings — ArdaNova",
+   "h1": 1,
+   "hscroll": null,
+   "smallTargets": 2,
+   "smallTargetSamples": [
+    {
+     "l": "ArdaNova home",
+     "tag": "a",
+     "w": 40,
+     "h": 44
+    },
+    {
+     "l": "Notifications",
+     "tag": "button",
+     "w": 40,
+     "h": 40
+    }
+   ],
+   "controls": 42,
+   "imgsNoAlt": 0,
+   "imgsBroken": 0,
+   "imgs": 1,
+   "unnamedControls": [
+    "input"
+   ],
+   "spinners": 0,
+   "lang": "en",
+   "landmarks": [
+    1,
+    6,
+    1
+   ],
+   "name": "settings-profile"
+  }
+ ],
+ "notes": [
+  "/opportunities: Skip to workspace Nova Opportunities Post opportunity Search opportunities Filters All Bounties Task Bounties Freelance Roles L Lena Ostrowski · Today PROJECT ROLE uxqa-p2 Hall volunteers Two helpers to build shelves for the tool library at the hall on Saturday morning. Bring gloves. CARPENTRY SHELVING CARPENTRY Negotiable Hall Road, Brightwater Open 0 applicants View opportunity P Pavel Kovalenko · 5d ago FREELANCE Machine learning engineer, defect marking Improve the defect marker and the way it is evaluated. A wrong flag costs a reviewer a minute; a missed defect costs a street. PYTORCH EVALUATION Negotiable Remote 7 weeks left 0 applicants View opportunity Y Yasmin Farouk · 6d ago FREELANCE Plain-language reviewer, Arabic and English Read every label and error message and tell us where a resident would stumble. TRANSLATION PLAIN LANGUAGE Negotiable Remote 3 weeks left 0 applicants View opportunity D Desmond Oyelaran · 6d ago MENTORSHIP Insurance and handling advisor Help the members write loan rules an insurer would recognise. We do not need legal advice, only experience with lending equipment. RISK CONTRACTS Negotiable Remote 7 weeks left 0 applicants View opportunity C Callum Fraser · 11/25/2026 COLLABORATION Pilot foreman, residential remodels Use the diary on a live job for eight weeks and give us a weekly 15-minute review of what slowed you down. SITE MANAGEMENT Negotiable Glasgow and surrounding area 5 weeks left 0 applicants View opportunity W Wren Castellanos · 11/25/2026 PROJECT ROLE Documentation editor Edit the getting-started guide until a new developer can complete it without asking us a question. TECHNICAL WRITING Negotiable Remote 4 weeks left 0 applicants View opportunity S Santiago Bermudez · 11/24/2026 COLLABORATION Hub host Host a shaded drop-off point at your nursery or garden centre for two days a week. HORTICULTURE INVENTORY Negotiable Atlanta area, Georgia 6 weeks left 0 applicants View opportunity T Tomas Herrera · 11/24/2026 COLLABORATION Greenhouse crew tester Try the robot on a real shift and tell us what annoys you. Four sessions of two hours each. GREENHOUSE OPERATIONS Negotiable Salinas, California 3 weeks left 0 applicants View",
+  "opp card frames: [{\"t\":\"uxqa-p2 Hall volunteers\",\"w\":354,\"h\":402,\"r\":\"0px\",\"bw\":\"0px\",\"pad\":\"0px\"},{\"t\":\"Machine learning engineer, defect markin\",\"w\":354,\"h\":368,\"r\":\"0px\",\"bw\":\"0px\",\"pad\":\"0px\"},{\"t\":\"Plain-language reviewer, Arabic and Engl\",\"w\":354,\"h\":368,\"r\":\"0px\",\"bw\":\"0px\",\"pad\":\"0px\"},{\"t\":\"Insurance and handling advisor\",\"w\":354,\"h\":340,\"r\":\"0px\",\"bw\":\"0px\",\"pad\":\"0px\"},{\"t\":\"Pilot foreman, residential remodels\",\"w\":354,\"h\":404,\"r\":\"0px\",\"bw\":\"0px\",\"pad\":\"0px\"},{\"t\":\"Documentation editor\",\"w\":354,\"h\":340,\"r\":\"0px\",\"bw\":\"0px\",\"pad\":\"0px\"},{\"t\":\"Hub host\",\"w\":354,\"h\":364,\"r\":\"0px\",\"bw\":\"0px\",\"pad\":\"0px\"},{\"t\":\"Greenhouse crew tester\",\"w\":354,\"h\":340,\"r\":\"0px\",\"bw\":\"0px\",\"pad\":\"0px\"}]",
+  "my card visible in /opportunities: true",
+  "opportunity path /opportunities/uxqa-p2-hall-volunteers-b997320a",
+  "opp detail: Skip to workspace Nova Back to opportunities OPEN uxqa-p2 Hall volunteers Posted by Lena Ostrowski Edit Share to feed Project Role Entry Hall Road, Brightwater Contributor Description Two helpers to build shelves for the tool library at the hall on Saturday morning. Bring gloves. Required Skills CARPENTRY SHELVING CARPENTRY Compensation Model Fixed Shares Details Applications 0 Posted 12/2/2026 Open: anyone who can see this role can apply. Pause Close Applications No applications yet. Paid proposals No paid proposals yet. Terms of use Privacy notice AN ESCHERBRIDGE PROJECT PrimusNeo, the technology innovation lab NEOS, a workspace for agreements and decisions AZOA, an engine for structured workflows Aevani, a marketplace for growing tools PlantGeo, a 3D map for planning a site OverseasGenAI, a venture shipyard Glitxz, an artist-led market for work in progress Home Tasks Post Chats Menu",
+  "opp detail shows: carpentry=true shelving=true HallRoad=true onsite=false",
+  "opp edit (/opportunities/uxqa-p2-hall-volunteers-b997320a/edit): Skip to workspace Nova Back to position Edit position Details Job Title * Description * Job Type * Project Role Guild Position Project Role Task Bounty Freelance Mentorship Collaboration Experience Level Entry Level Entry Level Junior Mid Senior Lead Expert Team Role Contributor Founder Leader Core Contributor Contributor Observer Shows under this role in the team view. Required skills Add a required skill CARPENTRY SHELVING CARPENTRY Compensation Compensation Model Fixed Shares Fixed Shares Project stake percentage Hybrid Bounty Milestone Amount Location Application Deadline Save changes Cancel Terms of use Privacy notice AN ESCHERBRIDGE PROJECT PrimusNeo, the technology innovation lab NEOS, a workspace for agreements and decisions AZOA, an engine for structured workflows Aevani, a marketplace for growing tools PlantGeo, a 3D map for planning a site OverseasGenAI, a venture shipyard Glitxz, an artist-led market for work in progress Home Tasks Post Chats Menu",
+  "/settings/profile: Skip to workspace Nova PROFILE VERIFICATION PAYOUTS PROFILE How other members see you. Identity verification is a separate step under Verification. Public profile INNOVATOR VERIFIED Everything here except phone is visible to anyone who opens your profile. Your email comes from your sign-in account and is never shown to other members. Bio Display name Location Website LinkedIn Twitter / X Phone Only you can see this; it is never shown on your public profile. Save profile Skills Add skills project leads can find you by. Skill Level (1–10) Add skill Experience Role Organization Started Ended I still work here What you did Add experience Your data Download your profile, skills and experience, including the private fields only you can see, as a JSON file. Download my profile data Closing an account is not available yet. Projects, guilds and stakes you hold have to be handed over or settled first, and that closure process is still being built. Terms of use Privacy notice AN ESCHERBRIDGE PROJECT PrimusNeo, the technology innovation lab NEOS, a workspace for agreements and decisions AZOA, an engine for structured workflows Aevani, a marketplace for growing tools PlantGeo, a 3D map for planning a site OverseasGenAI, a venture shipyard Glitxz, an artist-led market for work in progress Home Tasks Post Chats Menu",
+  "avatar upload present: {\"file\":0,\"btn\":[]}",
+  "cleanup rows: project \"uxqa-p2 Tool Hall\" (/projects/uxqa-p2-tool-hall-a24bd3c5), opportunity \"uxqa-p2 Hall volunteers\" (/opportunities/uxqa-p2-hall-volunteers-b997320a)"
+ ],
+ "goldPredicates": null
+}

@@ -1,0 +1,371 @@
+{
+ "handle": "qa-guild-ivo",
+ "task": "gold-create-guild-and-announce",
+ "audits": [
+  {
+   "path": "/guilds/create",
+   "title": "Solutionary action and shared ownership — ArdaNova",
+   "h1": 1,
+   "hscroll": null,
+   "smallTargets": 2,
+   "smallTargetSamples": [
+    {
+     "l": "ArdaNova home",
+     "tag": "a",
+     "w": 40,
+     "h": 44
+    },
+    {
+     "l": "Notifications",
+     "tag": "button",
+     "w": 40,
+     "h": 40
+    }
+   ],
+   "controls": 38,
+   "imgsNoAlt": 0,
+   "imgsBroken": 0,
+   "imgs": 1,
+   "unnamedControls": [
+    "input"
+   ],
+   "spinners": 0,
+   "lang": "en",
+   "landmarks": [
+    1,
+    5,
+    1
+   ],
+   "name": "/guilds/create"
+  },
+  {
+   "path": "/guilds/create",
+   "title": "Solutionary action and shared ownership — ArdaNova",
+   "h1": 1,
+   "hscroll": null,
+   "smallTargets": 2,
+   "smallTargetSamples": [
+    {
+     "l": "ArdaNova home",
+     "tag": "a",
+     "w": 40,
+     "h": 44
+    },
+    {
+     "l": "Notifications",
+     "tag": "button",
+     "w": 40,
+     "h": 40
+    }
+   ],
+   "controls": 38,
+   "imgsNoAlt": 0,
+   "imgsBroken": 0,
+   "imgs": 1,
+   "unnamedControls": [
+    "input"
+   ],
+   "spinners": 0,
+   "lang": "en",
+   "landmarks": [
+    1,
+    5,
+    1
+   ],
+   "name": "guild detail /guilds/create"
+  },
+  {
+   "path": "/guilds/uxqa-p2-llllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllll-aa895b8e/edit",
+   "title": "Solutionary action and shared ownership — ArdaNova",
+   "h1": 1,
+   "hscroll": null,
+   "smallTargets": 2,
+   "smallTargetSamples": [
+    {
+     "l": "ArdaNova home",
+     "tag": "a",
+     "w": 40,
+     "h": 44
+    },
+    {
+     "l": "Notifications",
+     "tag": "button",
+     "w": 40,
+     "h": 40
+    }
+   ],
+   "controls": 38,
+   "imgsNoAlt": 0,
+   "imgsBroken": 0,
+   "imgs": 1,
+   "unnamedControls": [],
+   "spinners": 0,
+   "lang": "en",
+   "landmarks": [
+    1,
+    5,
+    1
+   ],
+   "name": "/guilds/<slug>/edit"
+  },
+  {
+   "path": "/guilds/uxqa-p2-llllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllll-aa895b8e",
+   "title": "Solutionary action and shared ownership — ArdaNova",
+   "h1": 1,
+   "hscroll": null,
+   "smallTargets": 2,
+   "smallTargetSamples": [
+    {
+     "l": "ArdaNova home",
+     "tag": "a",
+     "w": 40,
+     "h": 44
+    },
+    {
+     "l": "Notifications",
+     "tag": "button",
+     "w": 40,
+     "h": 40
+    }
+   ],
+   "controls": 45,
+   "imgsNoAlt": 0,
+   "imgsBroken": 0,
+   "imgs": 1,
+   "unnamedControls": [],
+   "spinners": 0,
+   "lang": "en",
+   "landmarks": [
+    1,
+    5,
+    1
+   ],
+   "name": "guild detail after rename"
+  },
+  {
+   "path": "/guilds/uxqa-p2-llllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllll-aa895b8e/edit",
+   "title": "Solutionary action and shared ownership — ArdaNova",
+   "h1": 1,
+   "hscroll": null,
+   "smallTargets": 2,
+   "smallTargetSamples": [
+    {
+     "l": "ArdaNova home",
+     "tag": "a",
+     "w": 40,
+     "h": 44
+    },
+    {
+     "l": "Notifications",
+     "tag": "button",
+     "w": 40,
+     "h": 40
+    }
+   ],
+   "controls": 38,
+   "imgsNoAlt": 0,
+   "imgsBroken": 0,
+   "imgs": 1,
+   "unnamedControls": [],
+   "spinners": 0,
+   "lang": "en",
+   "landmarks": [
+    1,
+    5,
+    1
+   ],
+   "name": "/guilds/<slug>/edit"
+  },
+  {
+   "path": "/guilds/uxqa-p2-llllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllll-aa895b8e",
+   "title": "Solutionary action and shared ownership — ArdaNova",
+   "h1": 1,
+   "hscroll": null,
+   "smallTargets": 2,
+   "smallTargetSamples": [
+    {
+     "l": "ArdaNova home",
+     "tag": "a",
+     "w": 40,
+     "h": 44
+    },
+    {
+     "l": "Notifications",
+     "tag": "button",
+     "w": 40,
+     "h": 40
+    }
+   ],
+   "controls": 45,
+   "imgsNoAlt": 0,
+   "imgsBroken": 0,
+   "imgs": 1,
+   "unnamedControls": [],
+   "spinners": 0,
+   "lang": "en",
+   "landmarks": [
+    1,
+    5,
+    1
+   ],
+   "name": "guild detail after rename"
+  },
+  {
+   "path": "/guilds/uxqa-p2-llllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllll-aa895b8e",
+   "title": "Solutionary action and shared ownership — ArdaNova",
+   "h1": 1,
+   "hscroll": null,
+   "smallTargets": 4,
+   "smallTargetSamples": [
+    {
+     "l": "ArdaNova home",
+     "tag": "a",
+     "w": 40,
+     "h": 44
+    },
+    {
+     "l": "Notifications",
+     "tag": "button",
+     "w": 40,
+     "h": 40
+    },
+    {
+     "l": "user@example.com",
+     "tag": "input",
+     "w": 420,
+     "h": 42
+    },
+    {
+     "l": "MEMBERStandard access ADMINManagement ac",
+     "tag": "select",
+     "w": 1,
+     "h": 1
+    }
+   ],
+   "controls": 48,
+   "imgsNoAlt": 0,
+   "imgsBroken": 0,
+   "imgs": 1,
+   "unnamedControls": [],
+   "spinners": 0,
+   "lang": "en",
+   "landmarks": [
+    1,
+    5,
+    1
+   ],
+   "name": "guild invite open"
+  },
+  {
+   "path": "/chats",
+   "title": "Solutionary action and shared ownership — ArdaNova",
+   "h1": 1,
+   "hscroll": null,
+   "smallTargets": 2,
+   "smallTargetSamples": [
+    {
+     "l": "ArdaNova home",
+     "tag": "a",
+     "w": 40,
+     "h": 44
+    },
+    {
+     "l": "Notifications",
+     "tag": "button",
+     "w": 40,
+     "h": 40
+    }
+   ],
+   "controls": 40,
+   "imgsNoAlt": 0,
+   "imgsBroken": 0,
+   "imgs": 1,
+   "unnamedControls": [],
+   "spinners": 0,
+   "lang": "en",
+   "landmarks": [
+    1,
+    5,
+    2
+   ],
+   "name": "/chats"
+  }
+ ],
+ "notes": [
+  {
+   "route": "/guilds/create",
+   "note": "empty submit -> {\"focus\":\"guild-name\",\"alerts\":[\"\"],\"path\":\"/guilds/create\"}"
+  },
+  {
+   "route": "/guilds/create",
+   "note": "200-char name (len 200) -> {\"focus\":\"BODY\",\"alerts\":[\"\"],\"path\":\"/guilds/uxqa-p2-llllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllll-aa895b8e\"}"
+  },
+  {
+   "route": "/guilds/uxqa-p2-llllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllll-aa895b8e",
+   "note": "FIXTURE: 200-char guild accepted"
+  },
+  {
+   "route": "/guilds/uxqa-p2-llllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllll-aa895b8e",
+   "note": "long-name guild page scrollWidth/innerWidth 3265/640 h1 box {\"x\":152,\"y\":142,\"width\":297.515625,\"height\":72}"
+  },
+  {
+   "route": "/guilds/uxqa-p2-llllllllllllllllllllllll...",
+   "note": "renamed guild keeps its slug (200-char slug from the first name); URL does not follow the rename"
+  },
+  {
+   "route": "/guilds/uxqa-p2-llllllllllllllllllllllll...",
+   "note": "after \"New update\" click, focus on BODY"
+  },
+  {
+   "route": "/guilds/uxqa-p2-llllllllllllllllllllllll...",
+   "note": "renamed guild keeps its slug (200-char slug from the first name); URL does not follow the rename"
+  },
+  {
+   "route": "/guilds/uxqa-p2-llllllllllllllllllllllll...",
+   "note": "after Post Update live regions: [\"\",\"\"]"
+  },
+  {
+   "route": "/guilds/uxqa-p2-llllllllllllllllllllllll...",
+   "note": "announcement visible to Ivo after reload: 1"
+  },
+  {
+   "route": "/guilds/uxqa-p2-llllllllllllllllllllllll...",
+   "note": "invite: dialogs=1 focus sweep [\"button:MEMBER Standard access\",\"button:Cancel\",\"button:Send Invitation\",\"button:Close\",\"input:\",\"button:MEMBER Standard access\"]"
+  },
+  {
+   "route": "/chats",
+   "note": "Ivo has no conversations: \"No conversations yet.\" + \"Start a conversation\"; nothing to answer (FEATURE_ABSENT for the answer-a-chat step). Console: 8x \"[RealtimeClient] Connection error\" / \"Realtime connection reported an error\" on /chats"
+  },
+  {
+   "route": "/guilds/create",
+   "note": "ORDER/LIMIT: one guild per owner - after the 200-char test guild was accepted, creating \"uxqa-p2 Hall guild\" returned alert \"You already own a guild\" (no pointer to the existing guild or to rename). Recovery: Edit Guild rename."
+  },
+  {
+   "route": "/guilds/<200-char slug>",
+   "note": "200-char name accepted with no length limit or counter; page h1 overflows: scrollWidth 3265 vs 640 viewport (unbroken string, no wrap) -> horizontal scroll at zoom 200; slug is 200 chars and does not change on rename"
+  },
+  {
+   "route": "guild Updates tab",
+   "note": "Posted update shows age \"-1h ago\" immediately after posting (clock/timezone skew in relative time). Update posted OK, visible after reload. Focus after \"New update\" click stays on BODY (no move into the form). Post Update gives no status/alert text (live regions empty)."
+  },
+  {
+   "route": "guild Members tab",
+   "note": "Invite Member opens dialog \"Invite a member\": Email Address, Role (MEMBER/ADMIN), Send Invitation, Cancel, Close; invite is by email only (people search hides qa- accounts). Dialog present; tab order inside dialog includes the Role combobox first; not sent."
+  },
+  {
+   "route": "guild detail",
+   "note": "axe color-contrast serious x1 on the guild page"
+  }
+ ],
+ "goldPredicates": {
+  "ok": true,
+  "parts": {
+   "url": true,
+   "text": true,
+   "role": true
+  },
+  "verifyUi": [
+   "announcement visible to Miriam within one reload: see a3-announcement-visible run"
+  ]
+ }
+}

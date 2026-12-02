@@ -1,0 +1,106 @@
+{
+ "handle": "qa-organizer-lena",
+ "task": "a2-form-edges",
+ "audits": [
+  {
+   "path": "/projects/create",
+   "title": "Projects — ArdaNova",
+   "h1": 1,
+   "hscroll": null,
+   "smallTargets": 3,
+   "smallTargetSamples": [
+    {
+     "l": "ArdaNova home",
+     "tag": "a",
+     "w": 40,
+     "h": 44
+    },
+    {
+     "l": "Notifications",
+     "tag": "button",
+     "w": 40,
+     "h": 40
+    },
+    {
+     "l": "INPUT",
+     "tag": "input",
+     "w": 1,
+     "h": 44
+    }
+   ],
+   "controls": 46,
+   "imgsNoAlt": 0,
+   "imgsBroken": 0,
+   "imgs": 1,
+   "unnamedControls": [
+    "input.sr-only"
+   ],
+   "spinners": 0,
+   "lang": "en",
+   "landmarks": [
+    1,
+    6,
+    1
+   ],
+   "name": "projects/create step1"
+  },
+  {
+   "path": "/projects/create",
+   "title": "Projects — ArdaNova",
+   "h1": 1,
+   "hscroll": null,
+   "smallTargets": 3,
+   "smallTargetSamples": [
+    {
+     "l": "ArdaNova home",
+     "tag": "a",
+     "w": 40,
+     "h": 44
+    },
+    {
+     "l": "Notifications",
+     "tag": "button",
+     "w": 40,
+     "h": 40
+    },
+    {
+     "l": "INPUT",
+     "tag": "input",
+     "w": 1,
+     "h": 44
+    }
+   ],
+   "controls": 46,
+   "imgsNoAlt": 0,
+   "imgsBroken": 0,
+   "imgs": 1,
+   "unnamedControls": [
+    "input.sr-only"
+   ],
+   "spinners": 0,
+   "lang": "en",
+   "landmarks": [
+    1,
+    6,
+    1
+   ],
+   "name": "projects/create step1 after uploads"
+  }
+ ],
+ "notes": [
+  "empty-submit: {\"alerts\":[\"Title is required\",\"Min 10 characters\",\"Min 10 characters\"],\"active\":\"BUTTON\",\"invalid\":[\"project-title\",\"project-problem\",\"project-solution\"]}",
+  "title typed 230 chars -> field holds 200 ; counter: 0/200",
+  "funding 1,50: {\"val\":\"1,50\",\"step\":\"Step 1 of 6: Basic Info\"}",
+  "funding -1: {\"val\":\"-1\",\"err\":\"Funding goal must be a positive dollar amount\",\"step\":\"Step 1 of 6: Basic Info\"}",
+  "funding 1e9: {\"val\":\"1e9\",\"step\":\"Step 1 of 6: Basic Info\"}",
+  "funding abc: {\"val\":\"abc\",\"err\":\"Funding goal must be a positive dollar amount\",\"step\":\"Step 1 of 6: Basic Info\"}",
+  "funding 0: {\"val\":\"0\",\"err\":\"Funding goal must be a positive dollar amount\",\"step\":\"Step 1 of 6: Basic Info\"}",
+  "upload txt: {\"attached\":\"Back to projects\\nNew project\\n\\nDRAFT SAVED IN THIS TAB\\n\\n1\\nBas\",\"errs\":[\"Min 10 characters\",\"An error occurred processing your request.\",\"Funding goal must be a positive dollar amount\"],\"imgs\":[]}",
+  "upload huge26: {\"attached\":\"Back to projects\\nNew project\\n\\nDRAFT SAVED IN THIS TAB\\n\\n1\\nBas\",\"errs\":[\"Min 10 characters\",\"huge.jpg: larger than 25MB.\",\"Funding goal must be a positive dollar amount\"],\"imgs\":[]}",
+  "12MB: uploading indicator text during upload: [\"DRAFT SAVED IN THIS TAB\"]",
+  "upload big12: {\"attached\":\"Back to projects\\nNew project\\n\\nDRAFT SAVED IN THIS TAB\\n\\n1\\nBas\",\"errs\":[\"Min 10 characters\",\"An error occurred processing your request.\",\"Funding goal must be a positive dollar amount\"],\"imgs\":[]}",
+  "12MB upload settled ms ~3169",
+  "upload hall: {\"attached\":\"Back to projects\\nNew project\\n\\nDRAFT SAVED IN THIS TAB\\n\\n1\\nBas\",\"errs\":[\"Min 10 characters\",\"An error occurred processing your request.\",\"Funding goal must be a positive dollar amount\"],\"imgs\":[]}"
+ ],
+ "goldPredicates": null
+}
