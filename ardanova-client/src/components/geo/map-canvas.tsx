@@ -96,7 +96,8 @@ export function MapCanvas({
       map.on("click", "clusters", (event) => {
         const feature = event.features?.[0];
         const clusterId = feature?.properties?.cluster_id as number | undefined;
-        const source = map.getSource(SOURCE) as maplibregl.GeoJSONSource;
+        const source = map.getSource<maplibregl.GeoJSONSource>(SOURCE);
+        if (!source) return;
         if (clusterId === undefined || feature?.geometry.type !== "Point")
           return;
         const [longitude, latitude] = feature.geometry.coordinates as [
@@ -150,9 +151,7 @@ export function MapCanvas({
 
   useEffect(() => {
     const map = mapRef.current;
-    const source = map?.getSource(SOURCE) as
-      | maplibregl.GeoJSONSource
-      | undefined;
+    const source = map?.getSource<maplibregl.GeoJSONSource>(SOURCE);
     if (!map || !source) return;
     source.setData(toFeatureCollection(pins));
     fit(map, pins, interactive);

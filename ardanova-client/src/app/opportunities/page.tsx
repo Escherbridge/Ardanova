@@ -609,139 +609,141 @@ function OpportunitiesBrowser() {
               }))}
             />
           ) : (
-          <QueryRegion
-            query={opportunitiesQuery}
-            label="opportunities"
-            isEmpty={(result) => result.items.length === 0}
-            empty={{
-              title: hasActiveFilters ? "No matches" : "No opportunities yet",
-              action: hasActiveFilters ? (
-                <Button variant="outline" onClick={clearFilters}>
-                  Clear filters
-                </Button>
-              ) : (
-                <Button asChild>
-                  <Link href="/opportunities/create">
-                    <Plus className="size-4" />
-                    Post opportunity
-                  </Link>
-                </Button>
-              ),
-            }}
-          >
-            {() =>
-              filteredOpportunities.length === 0 ? (
-                <EmptyState
-                  title="No matches"
-                  action={
-                    <Button variant="outline" onClick={clearFilters}>
-                      Clear filters
-                    </Button>
-                  }
-                />
-              ) : (
-                filteredOpportunities.map((opp) => {
-                  const skillsList = opp.skills
-                    ? opp.skills.split(",").map((s) => s.trim())
-                    : [];
-                  const isUrgent = isOpportunityUrgent(
-                    opp.deadline,
-                    opp.status,
-                  );
-                  const posterName = opp.poster?.name ?? "Unknown";
-                  const posterImage = opp.poster?.image ?? undefined;
+            <QueryRegion
+              query={opportunitiesQuery}
+              label="opportunities"
+              isEmpty={(result) => result.items.length === 0}
+              empty={{
+                title: hasActiveFilters ? "No matches" : "No opportunities yet",
+                action: hasActiveFilters ? (
+                  <Button variant="outline" onClick={clearFilters}>
+                    Clear filters
+                  </Button>
+                ) : (
+                  <Button asChild>
+                    <Link href="/opportunities/create">
+                      <Plus className="size-4" />
+                      Post opportunity
+                    </Link>
+                  </Button>
+                ),
+              }}
+            >
+              {() =>
+                filteredOpportunities.length === 0 ? (
+                  <EmptyState
+                    title="No matches"
+                    action={
+                      <Button variant="outline" onClick={clearFilters}>
+                        Clear filters
+                      </Button>
+                    }
+                  />
+                ) : (
+                  filteredOpportunities.map((opp) => {
+                    const skillsList = opp.skills
+                      ? opp.skills.split(",").map((s) => s.trim())
+                      : [];
+                    const isUrgent = isOpportunityUrgent(
+                      opp.deadline,
+                      opp.status,
+                    );
+                    const posterName = opp.poster?.name ?? "Unknown";
+                    const posterImage = opp.poster?.image ?? undefined;
 
-                  return (
-                    <FeedItemCard
-                      key={opp.id}
-                      author={{
-                        name: posterName,
-                        href: `/dashboard/profile/${opp.posterId}`,
-                        image: posterImage,
-                      }}
-                      byline={
-                        <>
-                          <FeedBylineDot />
-                          <span className="text-muted-foreground text-sm">
-                            {formatRelativeTime(opp.createdAt)}
-                          </span>
-                        </>
-                      }
-                      badges={
-                        <>
-                          {isUrgent && (
-                            <Badge variant="destructive" size="sm">
-                              Urgent
+                    return (
+                      <FeedItemCard
+                        key={opp.id}
+                        author={{
+                          name: posterName,
+                          href: `/dashboard/profile/${opp.posterId}`,
+                          image: posterImage,
+                        }}
+                        byline={
+                          <>
+                            <FeedBylineDot />
+                            <span className="text-muted-foreground text-sm">
+                              {formatRelativeTime(opp.createdAt)}
+                            </span>
+                          </>
+                        }
+                        badges={
+                          <>
+                            {isUrgent && (
+                              <Badge variant="destructive" size="sm">
+                                Urgent
+                              </Badge>
+                            )}
+                            <Badge
+                              variant={
+                                opp.type
+                                  ? (typeVariants[opp.type] ?? "secondary")
+                                  : "secondary"
+                              }
+                              size="sm"
+                            >
+                              {(opp.type && typeLabels[opp.type]) ??
+                                "Opportunity"}
                             </Badge>
-                          )}
+                          </>
+                        }
+                        title={opp.title}
+                        href={`/opportunities/${opp.slug}`}
+                        summary={opp.description}
+                        chips={skillsList.map((skill, i) => (
                           <Badge
-                            variant={
-                              opp.type
-                                ? (typeVariants[opp.type] ?? "secondary")
-                                : "secondary"
-                            }
+                            key={i}
+                            variant={skillVariants[skill] ?? "secondary"}
                             size="sm"
                           >
-                            {(opp.type && typeLabels[opp.type]) ??
-                              "Opportunity"}
+                            {skill}
                           </Badge>
-                        </>
-                      }
-                      title={opp.title}
-                      href={`/opportunities/${opp.slug}`}
-                      summary={opp.description}
-                      chips={skillsList.map((skill, i) => (
-                        <Badge
-                          key={i}
-                          variant={skillVariants[skill] ?? "secondary"}
-                          size="sm"
-                        >
-                          {skill}
-                        </Badge>
-                      ))}
-                      meta={
-                        <>
-                          <div className="text-success flex items-center gap-1 font-medium">
-                            <DollarSign className="size-4 shrink-0" />
-                            <span>
-                              {formatCompensation(
-                                opp.compensation,
-                                opp.compensationDetails,
-                              )}
-                            </span>
-                          </div>
-                          {(opp.location || opp.isRemote) && (
-                            <div className="flex items-center gap-1">
-                              <MapPin className="size-4 shrink-0" />
+                        ))}
+                        meta={
+                          <>
+                            <div className="text-success flex items-center gap-1 font-medium">
+                              <DollarSign className="size-4 shrink-0" />
                               <span>
-                                {opp.isRemote ? "Remote" : opp.location}
+                                {formatCompensation(
+                                  opp.compensation,
+                                  opp.compensationDetails,
+                                )}
                               </span>
                             </div>
-                          )}
-                          <div className="flex items-center gap-1">
-                            <Calendar className="size-4 shrink-0" />
-                            <span>{formatDeadline(opp.deadline)}</span>
-                          </div>
-                          <div className="flex items-center gap-1">
-                            <Users className="size-4 shrink-0" />
-                            <span>{opp.applicationsCount || 0} applicants</span>
-                          </div>
-                        </>
-                      }
-                      action={
-                        <Button variant="outline" size="sm" asChild>
-                          <Link href={`/opportunities/${opp.slug}`}>
-                            View opportunity
-                            <ArrowUpRight className="ml-2 size-4" />
-                          </Link>
-                        </Button>
-                      }
-                    />
-                  );
-                })
-              )
-            }
-          </QueryRegion>
+                            {(opp.location || opp.isRemote) && (
+                              <div className="flex items-center gap-1">
+                                <MapPin className="size-4 shrink-0" />
+                                <span>
+                                  {opp.isRemote ? "Remote" : opp.location}
+                                </span>
+                              </div>
+                            )}
+                            <div className="flex items-center gap-1">
+                              <Calendar className="size-4 shrink-0" />
+                              <span>{formatDeadline(opp.deadline)}</span>
+                            </div>
+                            <div className="flex items-center gap-1">
+                              <Users className="size-4 shrink-0" />
+                              <span>
+                                {opp.applicationsCount || 0} applicants
+                              </span>
+                            </div>
+                          </>
+                        }
+                        action={
+                          <Button variant="outline" size="sm" asChild>
+                            <Link href={`/opportunities/${opp.slug}`}>
+                              View opportunity
+                              <ArrowUpRight className="ml-2 size-4" />
+                            </Link>
+                          </Button>
+                        }
+                      />
+                    );
+                  })
+                )
+              }
+            </QueryRegion>
           )}
         </div>
       </PageFrame>
