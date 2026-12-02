@@ -131,14 +131,14 @@ describe("identity verification on /settings/verification", () => {
       await screen.findByText("Not started");
       expect(screen.queryByText("Couldn't confirm right now")).toBeNull();
       expect(
-        screen.getByRole("button", {
-          name: "Verify with AZOA",
-        }).disabled,
+        screen
+          .getByRole("button", { name: "Verify with AZOA" })
+          .hasAttribute("disabled"),
       ).toBe(true);
       const link = screen.getByRole("button", {
         name: "I already have an AZOA account",
       });
-      expect(link.disabled).toBe(false);
+      expect(link.hasAttribute("disabled")).toBe(false);
       fireEvent.click(link);
       expect(edge.beginHandoff).toHaveBeenCalledWith({
         expectedSubject: "ada",
