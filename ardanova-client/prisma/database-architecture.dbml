@@ -88,6 +88,12 @@ Table User {
   azoaStatusCheckedAt datetime [note: 'When the AZOA verification status was last read for this member (display cache age). NULL = never read']
   createdAt datetime [not null, default: `now()`]
   updatedAt datetime [not null, note: 'Updated at']
+  homePlaceId varchar [note: 'Coarse home area (Place with isApproximate = true). Never a precise point. No FK']
+  travelRadiusKm int [note: 'How far the member will travel for on-site work, km']
+
+  indexes {
+    (homePlaceId)
+  }
 }
 
 Table UserSkill {
@@ -583,6 +589,12 @@ Enum ProjectRole {
   OBSERVER
 }
 
+Enum WorkMode {
+  REMOTE
+  ON_SITE
+  HYBRID
+}
+
 Enum CompensationModel {
   FIXED_SHARES
   HOURLY_SHARES
@@ -659,6 +671,12 @@ Table Project {
   storefrontDescription text
   createdById varchar [not null]
   assignedGuildId varchar
+  workMode WorkMode [not null, default: 'REMOTE', note: 'Remote, on-site or hybrid. A Place is only meaningful for ON_SITE and HYBRID']
+  placeId varchar [note: 'Place row (shared place shape) for on-site and hybrid work. No FK: Place is written only by the place service']
+
+  indexes {
+    (placeId)
+  }
 }
 Ref: Project.createdById > User.id
 Ref: Project.assignedGuildId > Guild.id
@@ -688,6 +706,12 @@ Table ProjectTask {
   updatedAt datetime [not null, note: 'Updated at']
   assignedToId varchar
   opportunityId varchar [unique, note: 'Auto-generated opportunity for this task']
+  workMode WorkMode [not null, default: 'REMOTE', note: 'Remote, on-site or hybrid. A Place is only meaningful for ON_SITE and HYBRID']
+  placeId varchar [note: 'Place row (shared place shape) for on-site and hybrid work. No FK: Place is written only by the place service']
+
+  indexes {
+    (placeId)
+  }
 }
 Ref: ProjectTask.projectId > Project.id
 Ref: ProjectTask.assignedToId > User.id
@@ -1112,6 +1136,12 @@ Table Guild {
   createdAt datetime [not null, default: `now()`]
   updatedAt datetime [not null, note: 'Updated at']
   ownerId varchar [not null, unique]
+  workMode WorkMode [not null, default: 'REMOTE', note: 'Remote, on-site or hybrid. A Place is only meaningful for ON_SITE and HYBRID']
+  placeId varchar [note: 'Place row (shared place shape) for on-site and hybrid work. No FK: Place is written only by the place service']
+
+  indexes {
+    (placeId)
+  }
 }
 Ref: Guild.ownerId > User.id
 
@@ -1979,6 +2009,11 @@ Table Event {
   organizerId varchar [not null]
   projectId varchar
   guildId varchar
+  placeId varchar [note: 'Place row for an in-person or hybrid event (format stays isOnline + location). No FK']
+
+  indexes {
+    (placeId)
+  }
 }
 Ref: Event.organizerId > User.id
 Ref: Event.projectId > Project.id
@@ -2134,6 +2169,12 @@ Table Opportunity {
   projectId varchar
   taskId varchar
   projectRole ProjectRole
+  workMode WorkMode [not null, default: 'REMOTE', note: 'Remote, on-site or hybrid. A Place is only meaningful for ON_SITE and HYBRID']
+  placeId varchar [note: 'Place row (shared place shape) for on-site and hybrid work. No FK: Place is written only by the place service']
+
+  indexes {
+    (placeId)
+  }
 }
 Ref: Opportunity.posterId > User.id
 Ref: Opportunity.guildId > Guild.id
@@ -3493,3 +3534,22 @@ Table ProjectTag {
 }
 Ref: ProjectTag.projectId > Project.id [delete: cascade]
 Ref: ProjectTag.tagId > Tag.id [delete: cascade]
+
+Table Place {
+  id varchar [not null, pk, default: `cuid()`]
+  label varchar [not null, note: 'Display name as picked from place search, e.g. "Denver, Colorado, United States"']
+  latitude float [not null, note: 'WGS84 degrees. For a member home area this is a snapped cell centre, never a precise point']
+  longitude float [not null, note: 'WGS84 degrees. See latitude']
+  locality varchar [note: 'City, town or village']
+  region varchar [note: 'State, province or county']
+  country varchar [note: 'Country name']
+  countryCode varchar [note: 'ISO 3166-1 alpha-2, upper case']
+  serviceRadiusKm float [note: 'Optional: how far from this point the work or guild serves']
+  isApproximate boolean [not null, default: false, note: 'True when the coordinates were coarsened (member home areas)']
+  source varchar [not null, default: 'manual', note: 'Geocoder that produced it (nominatim, manual, ...)']
+  createdAt datetime [not null, default: `now()`]
+
+  indexes {
+    (latitude, longitude) [note: 'bounding-box prefilter for near-place queries']
+  }
+}

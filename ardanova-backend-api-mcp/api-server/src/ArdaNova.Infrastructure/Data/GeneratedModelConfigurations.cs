@@ -87,6 +87,7 @@ public static class GeneratedModelConfigurations
         modelBuilder.Entity<AccountHandoffAttempt>().HasIndex(e => new { e.userId, e.createdAt });
         modelBuilder.Entity<Tag>().HasIndex(e => new { e.kind, e.sortOrder });
         modelBuilder.Entity<ProjectTag>().HasIndex(e => new { e.projectId, e.tagId }).IsUnique();
+        modelBuilder.Entity<Place>().HasIndex(e => new { e.latitude, e.longitude });
 
         // Bidirectional FK disambiguation
         // ProjectTask.opportunityId -> Opportunity

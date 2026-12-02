@@ -5,6 +5,7 @@ import { OpportunityOriginSchema } from '../inputTypeSchemas/OpportunityOriginSc
 import { OpportunityStatusSchema } from '../inputTypeSchemas/OpportunityStatusSchema'
 import { ExperienceLevelSchema } from '../inputTypeSchemas/ExperienceLevelSchema'
 import { ProjectRoleSchema } from '../inputTypeSchemas/ProjectRoleSchema'
+import { WorkModeSchema } from '../inputTypeSchemas/WorkModeSchema'
 
 /////////////////////////////////////////
 // OPPORTUNITY SCHEMA
@@ -16,6 +17,7 @@ export const OpportunitySchema = z.object({
   status: OpportunityStatusSchema,
   experienceLevel: ExperienceLevelSchema,
   projectRole: ProjectRoleSchema.nullable(),
+  workMode: WorkModeSchema,
   id: z.cuid(),
   title: z.string(),
   slug: z.string(),
@@ -39,6 +41,7 @@ export const OpportunitySchema = z.object({
   guildId: z.string().nullable(),
   projectId: z.string().nullable(),
   taskId: z.string().nullable(),
+  placeId: z.string().nullable(),
 })
 
 export type Opportunity = z.infer<typeof OpportunitySchema>

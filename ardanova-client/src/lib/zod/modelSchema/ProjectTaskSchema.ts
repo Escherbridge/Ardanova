@@ -5,6 +5,7 @@ import { TaskPrioritySchema } from '../inputTypeSchemas/TaskPrioritySchema'
 import { TaskTypeSchema } from '../inputTypeSchemas/TaskTypeSchema'
 import { EffortEstimateSchema } from '../inputTypeSchemas/EffortEstimateSchema'
 import { EscrowStatusSchema } from '../inputTypeSchemas/EscrowStatusSchema'
+import { WorkModeSchema } from '../inputTypeSchemas/WorkModeSchema'
 
 /////////////////////////////////////////
 // PROJECT TASK SCHEMA
@@ -16,6 +17,7 @@ export const ProjectTaskSchema = z.object({
   taskType: TaskTypeSchema,
   effortEstimate: EffortEstimateSchema.nullable(),
   escrowStatus: EscrowStatusSchema,
+  workMode: WorkModeSchema,
   id: z.cuid(),
   projectId: z.string(),
   pbiId: z.string().nullable(),
@@ -35,6 +37,7 @@ export const ProjectTaskSchema = z.object({
   updatedAt: z.coerce.date(),
   assignedToId: z.string().nullable(),
   opportunityId: z.string().nullable(),
+  placeId: z.string().nullable(),
 })
 
 export type ProjectTask = z.infer<typeof ProjectTaskSchema>

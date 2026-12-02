@@ -81,6 +81,10 @@ public partial class User
     [Required]
     public DateTime updatedAt { get; set; }
 
+    public string? homePlaceId { get; set; }
+
+    public int? travelRadiusKm { get; set; }
+
     public virtual ICollection<Account> Accounts { get; set; } = new List<Account>();
 
     public virtual ICollection<Session> Sessions { get; set; } = new List<Session>();

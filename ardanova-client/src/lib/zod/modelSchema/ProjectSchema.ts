@@ -3,6 +3,7 @@ import { Prisma } from '@prisma/client'
 import { ProjectTypeSchema } from '../inputTypeSchemas/ProjectTypeSchema'
 import { ProjectDurationSchema } from '../inputTypeSchemas/ProjectDurationSchema'
 import { ProjectStatusSchema } from '../inputTypeSchemas/ProjectStatusSchema'
+import { WorkModeSchema } from '../inputTypeSchemas/WorkModeSchema'
 
 /////////////////////////////////////////
 // PROJECT SCHEMA
@@ -12,6 +13,7 @@ export const ProjectSchema = z.object({
   projectType: ProjectTypeSchema,
   duration: ProjectDurationSchema.nullable(),
   status: ProjectStatusSchema,
+  workMode: WorkModeSchema,
   id: z.cuid(),
   title: z.string(),
   slug: z.string(),
@@ -48,6 +50,7 @@ export const ProjectSchema = z.object({
   storefrontDescription: z.string().nullable(),
   createdById: z.string(),
   assignedGuildId: z.string().nullable(),
+  placeId: z.string().nullable(),
 })
 
 export type Project = z.infer<typeof ProjectSchema>
