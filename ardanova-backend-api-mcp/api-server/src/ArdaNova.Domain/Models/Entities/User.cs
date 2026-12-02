@@ -73,6 +73,8 @@ public partial class User
 
     public DateTime? introDismissedAt { get; set; }
 
+    public DateTime? azoaStatusCheckedAt { get; set; }
+
     [Required]
     public DateTime createdAt { get; set; }
 

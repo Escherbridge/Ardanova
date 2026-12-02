@@ -903,6 +903,7 @@ model User {
   azoaWalletId                   String?
   azoaWalletAddress              String?
   introDismissedAt               DateTime?
+  azoaStatusCheckedAt            DateTime?
   createdAt                      DateTime                        @default(now())
   updatedAt                      DateTime                        @updatedAt
   accounts                       Account[]                       @relation("Account_userId")
