@@ -3,18 +3,12 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
-import {
-  ArrowLeft,
-  Loader2,
-  Plus,
-  X,
-  Briefcase,
-  DollarSign,
-} from "lucide-react";
+import { ArrowLeft, Loader2, Briefcase, DollarSign } from "lucide-react";
 
 import { Button } from "~/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "~/components/ui/card";
-import { Badge } from "~/components/ui/badge";
+import { SkillPicker } from "~/components/skills/skill-picker";
+import type { SelectedSkill } from "~/lib/contracts/skill-contract";
 import {
   Select,
   SelectContent,
@@ -62,6 +56,7 @@ interface OpportunityData {
   status: string;
   experienceLevel: string;
   skills?: string;
+  requiredSkills?: SelectedSkill[];
   compensation?: number;
   compensationDetails?: string;
   location?: string;
@@ -85,7 +80,7 @@ interface OpportunityFormState {
   title: string;
   description: string;
   type: string;
-  skills: string[];
+  skills: SelectedSkill[];
   compensationModel: string;
   compensationAmount: string;
   location: string;
@@ -147,12 +142,7 @@ export function OpportunityForm({
     title: opportunity?.title ?? "",
     description: opportunity?.description ?? "",
     type: opportunity?.type ?? "",
-    skills: opportunity?.skills
-      ? opportunity.skills
-          .split(",")
-          .map((s) => s.trim())
-          .filter(Boolean)
-      : [],
+    skills: opportunity?.requiredSkills ?? [],
     compensationModel: opportunity?.compensationDetails ?? "",
     compensationAmount: opportunity?.compensation
       ? String(opportunity.compensation)
@@ -162,7 +152,6 @@ export function OpportunityForm({
     deadline: dateOnlyKey(opportunity?.deadline) ?? "",
     projectRole: opportunity?.projectRole ?? defaultProjectRole ?? "",
   });
-  const [newSkill, setNewSkill] = useState("");
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [isSubmitting, setIsSubmitting] = useState(false);
 
@@ -211,23 +200,6 @@ export function OpportunityForm({
     }
   };
 
-  const addSkill = () => {
-    if (newSkill.trim() && !formData.skills.includes(newSkill.trim())) {
-      setFormData((prev) => ({
-        ...prev,
-        skills: [...prev.skills, newSkill.trim()],
-      }));
-      setNewSkill("");
-    }
-  };
-
-  const removeSkill = (skill: string) => {
-    setFormData((prev) => ({
-      ...prev,
-      skills: prev.skills.filter((s) => s !== skill),
-    }));
-  };
-
   const validateForm = () => {
     const newErrors: Record<string, string> = {};
     if (!formData.title.trim()) newErrors.title = "Title is required";
@@ -254,7 +226,8 @@ export function OpportunityForm({
         title: formData.title,
         description: formData.description,
         type: formData.type,
-        skills: formData.skills,
+        skills: formData.skills.map((skill) => skill.label),
+        skillSlugs: formData.skills.map((skill) => skill.slug),
         experienceLevel: formData.experienceLevel || undefined,
         compensationModel: formData.compensationModel || undefined,
         compensationAmount: formData.compensationAmount
@@ -290,7 +263,8 @@ export function OpportunityForm({
         title: formData.title,
         description: formData.description,
         type: formData.type,
-        skills: formData.skills,
+        skills: formData.skills.map((skill) => skill.label),
+        skillSlugs: formData.skills.map((skill) => skill.slug),
         experienceLevel: formData.experienceLevel || undefined,
         compensationModel: formData.compensationModel || undefined,
         compensationAmount: formData.compensationAmount
@@ -583,56 +557,22 @@ export function OpportunityForm({
               <label htmlFor="opportunity-skill" className="sr-only">
                 Add a required skill
               </label>
-              <div className="flex gap-2">
-                <input
-                  type="text"
-                  id="opportunity-skill"
-                  aria-invalid={Boolean(errors.skills)}
-                  aria-describedby={
-                    errors.skills ? "opportunity-skills-error" : undefined
-                  }
-                  value={newSkill}
-                  onChange={(e) => setNewSkill(e.target.value)}
-                  placeholder="e.g., React, TypeScript, Node.js"
-                  onKeyDown={(e) => {
-                    if (e.key === "Enter") {
-                      e.preventDefault();
-                      addSkill();
-                    }
-                  }}
-                  className="bg-muted/50 border-border focus:ring-neon/50 flex-1 rounded-lg border-2 px-4 py-3 focus:ring-2 focus:outline-none"
-                />
-                <Button
-                  type="button"
-                  variant="outline"
-                  onClick={addSkill}
-                  className="min-h-11 min-w-11 px-4"
-                  aria-label="Add skill"
-                >
-                  <Plus className="h-4 w-4" />
-                </Button>
-              </div>
-              {formData.skills.length > 0 && (
-                <div className="flex flex-wrap gap-2">
-                  {formData.skills.map((skill) => (
-                    <Badge
-                      key={skill}
-                      variant="secondary"
-                      className="gap-1 pr-0 pl-3"
-                    >
-                      {skill}
-                      <button
-                        type="button"
-                        onClick={() => removeSkill(skill)}
-                        aria-label={`Remove ${skill} skill`}
-                        className="focus-visible:ring-ring hover:bg-destructive/20 flex min-h-11 min-w-11 items-center justify-center focus-visible:ring-2 focus-visible:outline-none"
-                      >
-                        <X className="h-3 w-3" aria-hidden="true" />
-                      </button>
-                    </Badge>
-                  ))}
-                </div>
-              )}
+              <SkillPicker
+                id="opportunity-skill"
+                value={formData.skills}
+                onChange={(skills) => {
+                  setFormData((prev) => ({ ...prev, skills }));
+                  setErrors((prev) => {
+                    const rest = { ...prev };
+                    delete rest.skills;
+                    return rest;
+                  });
+                }}
+                invalid={Boolean(errors.skills)}
+                describedBy={
+                  errors.skills ? "opportunity-skills-error" : undefined
+                }
+              />
               {errors.skills && (
                 <p
                   id="opportunity-skills-error"

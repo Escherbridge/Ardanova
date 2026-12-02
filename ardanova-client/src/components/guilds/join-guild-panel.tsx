@@ -6,7 +6,8 @@ import { Bell, BellOff, Loader2, LogOut, Send, Undo2 } from "lucide-react";
 import { api } from "~/trpc/react";
 import { Button } from "~/components/ui/button";
 import { Textarea } from "~/components/ui/textarea";
-import { Input } from "~/components/ui/input";
+import { SkillPicker } from "~/components/skills/skill-picker";
+import type { SelectedSkill } from "~/lib/contracts/skill-contract";
 import {
   Dialog,
   DialogContent,
@@ -62,7 +63,7 @@ export function JoinGuildPanel({
   const [showLeave, setShowLeave] = useState(false);
   const [requestedRole, setRequestedRole] = useState<RequestableRole>("MEMBER");
   const [message, setMessage] = useState("");
-  const [skills, setSkills] = useState("");
+  const [skills, setSkills] = useState<SelectedSkill[]>([]);
 
   const refreshFollow = () =>
     void utils.guild.isFollowing.invalidate({ guildId });
@@ -79,7 +80,7 @@ export function JoinGuildPanel({
     onSuccess: () => {
       setShowApply(false);
       setMessage("");
-      setSkills("");
+      setSkills([]);
       refreshApplications();
     },
   });
@@ -193,7 +194,8 @@ export function JoinGuildPanel({
                 guildId,
                 requestedRole,
                 message: message.trim(),
-                skills: skills.trim() || undefined,
+                skills:
+                  skills.map((skill) => skill.label).join(", ") || undefined,
               });
             }}
             className="space-y-4"
@@ -254,10 +256,11 @@ export function JoinGuildPanel({
               >
                 Skills (optional)
               </label>
-              <Input
+              <SkillPicker
                 id="guild-apply-skills"
                 value={skills}
-                onChange={(event) => setSkills(event.target.value)}
+                onChange={setSkills}
+                maxSelected={10}
                 placeholder="e.g. roofing, permits, solar"
                 disabled={apply.isPending}
               />

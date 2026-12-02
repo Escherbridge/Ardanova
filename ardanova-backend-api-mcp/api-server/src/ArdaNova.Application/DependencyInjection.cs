@@ -217,6 +217,8 @@ public static class DependencyInjection
         // Taxonomy (the domain-neutral vocabulary surface: a suggestion list and filter facets,
         // never a stored constraint; see Services/Implementations/AGENTS.md §Taxonomy).
         services.AddScoped<ITaxonomyService, TaxonomyService>();
+        // The three-tier skill tree, custom skills and member matching (Services/Implementations/AGENTS.md section Skills).
+        services.AddScoped<ISkillService, SkillService>();
 
         // API pipeline: record-level authorization and request validators (backend lane).
         services.AddScoped<Common.Security.IResourceAuthority, Common.Security.ResourceAuthority>();

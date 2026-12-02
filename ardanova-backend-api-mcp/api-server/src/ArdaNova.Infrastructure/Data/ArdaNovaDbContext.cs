@@ -257,10 +257,10 @@ public class ArdaNovaDbContext : DbContext
         modelBuilder.Entity<FeedActivity>().Property(f => f.createdAt).HasColumnType("timestamp(3)").HasConversion(utcTimestamp);
         modelBuilder.Entity<User>().Property(u => u.introDismissedAt).HasColumnType("timestamp(3)").HasConversion(utcTimestamp);
         modelBuilder.Entity<User>().Property(u => u.azoaStatusCheckedAt).HasColumnType("timestamp(3)").HasConversion(utcTimestamp);
-        // Expand step (skill taxonomy): UserSkill.skillNodeId exists in Prisma but is not mapped yet, so the backend never selects it; the follow-up PR maps it.
-        modelBuilder.Entity<UserSkill>().Ignore(u => u.skillNodeId);
-        modelBuilder.Entity<UserSkill>().Ignore(u => u.SkillNode);
-        modelBuilder.Entity<SkillNode>().Ignore(n => n.UserSkills);
+        // Skill taxonomy (Services/Implementations/AGENTS.md section Skills): UTC timestamps like the other hand-written rows.
+        modelBuilder.Entity<SkillNode>().Property(n => n.createdAt).HasColumnType("timestamp(3)").HasConversion(utcTimestamp);
+        modelBuilder.Entity<SkillNode>().Property(n => n.updatedAt).HasColumnType("timestamp(3)").HasConversion(utcTimestamp);
+        modelBuilder.Entity<OpportunitySkill>().Property(l => l.createdAt).HasColumnType("timestamp(3)").HasConversion(utcTimestamp);
 
         // Money records (Domain/Models/Entities/AGENTS.md, "Money records"): every timestamp is UTC in timestamp(3).
         foreach (var moneyRecord in new[] { typeof(CashOutIntent), typeof(DisclosureVersion), typeof(DisclosureAcknowledgement), typeof(HoldOpenIntent),

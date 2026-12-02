@@ -13,6 +13,8 @@ public record OpportunityDto
     public ExperienceLevel ExperienceLevel { get; init; }
     public string? Requirements { get; init; }
     public string? Skills { get; init; }
+    /// <summary>The taxonomy skills this asks for; <see cref="Skills"/> keeps the same labels as text for older readers.</summary>
+    public IReadOnlyList<SkillRefDto> RequiredSkills { get; init; } = [];
     public string? Benefits { get; init; }
     public string? Location { get; init; }
     public bool IsRemote { get; init; }
@@ -74,6 +76,8 @@ public record CreateOpportunityDto
     public required ExperienceLevel ExperienceLevel { get; init; }
     public string? Requirements { get; init; }
     public string? Skills { get; init; }
+    /// <summary>Picked taxonomy skills; when set they replace <see cref="Skills"/>.</summary>
+    public IReadOnlyList<string>? SkillSlugs { get; init; }
     public string? Benefits { get; init; }
     public string? Location { get; init; }
     public bool IsRemote { get; init; } = true;
@@ -100,6 +104,8 @@ public record UpdateOpportunityDto
     public ExperienceLevel? ExperienceLevel { get; init; }
     public string? Requirements { get; init; }
     public string? Skills { get; init; }
+    /// <summary>Picked taxonomy skills; null leaves the skills alone, an empty list clears them.</summary>
+    public IReadOnlyList<string>? SkillSlugs { get; init; }
     public string? Benefits { get; init; }
     public string? Location { get; init; }
     public bool? IsRemote { get; init; }
