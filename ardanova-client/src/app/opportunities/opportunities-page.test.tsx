@@ -1,7 +1,13 @@
 // @vitest-environment jsdom
 import type { ReactNode } from "react";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import {
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react";
 import { httpLink } from "@trpc/client";
 import { fetchRequestHandler } from "@trpc/server/adapters/fetch";
 import superjson from "superjson";
@@ -190,5 +196,14 @@ describe("Opportunities page type filter and bounty tab (P8-16)", () => {
       expect(freelanceCardHeading()).toBeNull();
     });
     expect(await bountyCardHeading()).not.toBeNull();
+  });
+
+  it("renders each opportunity through the shared feed card with View opportunity reachable", async () => {
+    renderSignedOut(<OpportunitiesPage />);
+    const card = (await bountyCardHeading()).closest("article")!;
+    expect(card.hasAttribute("data-feed-item-card")).toBe(true);
+    expect(
+      within(card).getByRole("link", { name: /view opportunity/i }),
+    ).toBeTruthy();
   });
 });

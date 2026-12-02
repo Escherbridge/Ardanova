@@ -199,4 +199,17 @@ describe("EventsPage states", () => {
     const place = row.getByText(/The old mill/);
     expect(place.className).not.toMatch(/truncate|line-clamp/);
   });
+
+  it("renders each event through the shared feed card with its register action reachable", () => {
+    state.events = loaded([meetupEvent]);
+    render(<EventsPage />);
+    const card = screen.getByRole("article");
+    expect(card.hasAttribute("data-feed-item-card")).toBe(true);
+    expect(
+      within(card)
+        .getByRole("link", { name: "Forge night" })
+        .getAttribute("href"),
+    ).toBe("/events/event-meetup");
+    expect(within(card).getByRole("button", { name: "Register" })).toBeTruthy();
+  });
 });

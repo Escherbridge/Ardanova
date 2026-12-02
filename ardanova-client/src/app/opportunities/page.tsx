@@ -3,7 +3,6 @@
 import { useState } from "react";
 import Link from "next/link";
 import {
-  Search,
   Filter,
   Plus,
   ArrowUpRight,
@@ -13,16 +12,18 @@ import {
   MapPin,
   Calendar,
   Users,
-  SlidersHorizontal,
-  X,
 } from "lucide-react";
 
 import { Button } from "~/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "~/components/ui/card";
 import { Badge } from "~/components/ui/badge";
-import { Avatar, AvatarFallback, AvatarImage } from "~/components/ui/avatar";
 import { EmptyState } from "~/components/ui/empty-state";
-import { FilterBar, FilterChip } from "~/components/ui/filter-bar";
+import { FilterChip } from "~/components/ui/filter-bar";
+import {
+  FeedFilterSelect,
+  FeedFilterToolbar,
+} from "~/components/feed/feed-filter-toolbar";
+import { FeedBylineDot, FeedItemCard } from "~/components/feed/feed-item-card";
 import { PageFrame } from "~/components/ui/page-frame";
 import { PageHeader } from "~/components/ui/page-header";
 import { QueryRegion } from "~/components/ui/query-region";
@@ -459,235 +460,110 @@ export default function OpportunitiesPage() {
 
           {/* Search and filters */}
           <div className="pt-4 pb-3">
-            <FilterBar
-              trailing={
-                hasActiveFilters ? (
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    onClick={clearFilters}
-                    className="text-muted-foreground"
-                  >
-                    Clear all
-                  </Button>
-                ) : null
+            <FeedFilterToolbar
+              idPrefix="opportunities"
+              searchLabel="Search opportunities"
+              query={searchQuery}
+              onQueryChange={setSearchQuery}
+              expanded={showFilters}
+              onExpandedChange={setShowFilters}
+              activeFilterCount={activeFilterCount}
+              isFiltered={Boolean(hasActiveFilters)}
+              onClearAll={clearFilters}
+              chips={
+                <>
+                  {searchQuery && (
+                    <FilterChip
+                      label={`Search: ${searchQuery}`}
+                      onClear={() => setSearchQuery("")}
+                    />
+                  )}
+                  {selectedType !== "all" && (
+                    <FilterChip
+                      label={
+                        typeFilters.find((f) => f.id === selectedType)?.label ??
+                        selectedType
+                      }
+                      onClear={() => setSelectedType("all")}
+                    />
+                  )}
+                  {selectedSkill !== "all" && (
+                    <FilterChip
+                      label={
+                        skillFilters.find((f) => f.id === selectedSkill)
+                          ?.label ?? selectedSkill
+                      }
+                      onClear={() => setSelectedSkill("all")}
+                    />
+                  )}
+                  {selectedCompensation !== "all" && (
+                    <FilterChip
+                      label={
+                        compensationFilters.find(
+                          (f) => f.id === selectedCompensation,
+                        )?.label ?? selectedCompensation
+                      }
+                      onClear={() => setSelectedCompensation("all")}
+                    />
+                  )}
+                  {selectedLocation !== "all" && (
+                    <FilterChip
+                      label={
+                        locationFilters.find((f) => f.id === selectedLocation)
+                          ?.label ?? selectedLocation
+                      }
+                      onClear={() => setSelectedLocation("all")}
+                    />
+                  )}
+                  {selectedOrigin !== "all" && (
+                    <FilterChip
+                      label={
+                        originFilters.find((f) => f.id === selectedOrigin)
+                          ?.label ?? selectedOrigin
+                      }
+                      onClear={() => setSelectedOrigin("all")}
+                    />
+                  )}
+                </>
               }
             >
-              <label className="relative block w-full sm:w-80">
-                <span className="sr-only">Search opportunities</span>
-                <Search className="text-muted-foreground absolute top-1/2 left-3 size-4 -translate-y-1/2" />
-                <input
-                  type="text"
-                  id="opportunities-search"
-                  value={searchQuery}
-                  onChange={(e) => setSearchQuery(e.target.value)}
-                  placeholder="Search opportunities..."
-                  className="bg-card border-border text-foreground placeholder:text-muted-foreground focus-visible:outline-ring w-full border-2 py-2 pr-4 pl-10 text-sm focus-visible:outline-2"
-                />
-                {searchQuery && (
-                  <button
-                    type="button"
-                    onClick={() => setSearchQuery("")}
-                    aria-label="Clear opportunity search"
-                    className="text-muted-foreground hover:text-foreground focus-visible:outline-ring absolute top-1/2 right-0 flex min-h-11 min-w-11 -translate-y-1/2 items-center justify-center focus-visible:outline-2"
-                  >
-                    <X className="size-4" />
-                  </button>
-                )}
-              </label>
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={() => setShowFilters(!showFilters)}
-                aria-expanded={showFilters}
-                aria-controls="opportunity-filters"
-                className="gap-1.5"
-              >
-                <SlidersHorizontal className="size-4" />
-                Filters
-                {activeFilterCount > 0 && (
-                  <Badge variant="secondary" size="sm" className="ml-1">
-                    {activeFilterCount}
-                  </Badge>
-                )}
-              </Button>
-              {searchQuery && (
-                <FilterChip
-                  label={`Search: ${searchQuery}`}
-                  onClear={() => setSearchQuery("")}
-                />
-              )}
-              {selectedType !== "all" && (
-                <FilterChip
-                  label={
-                    typeFilters.find((f) => f.id === selectedType)?.label ??
-                    selectedType
-                  }
-                  onClear={() => setSelectedType("all")}
-                />
-              )}
-              {selectedSkill !== "all" && (
-                <FilterChip
-                  label={
-                    skillFilters.find((f) => f.id === selectedSkill)?.label ??
-                    selectedSkill
-                  }
-                  onClear={() => setSelectedSkill("all")}
-                />
-              )}
-              {selectedCompensation !== "all" && (
-                <FilterChip
-                  label={
-                    compensationFilters.find(
-                      (f) => f.id === selectedCompensation,
-                    )?.label ?? selectedCompensation
-                  }
-                  onClear={() => setSelectedCompensation("all")}
-                />
-              )}
-              {selectedLocation !== "all" && (
-                <FilterChip
-                  label={
-                    locationFilters.find((f) => f.id === selectedLocation)
-                      ?.label ?? selectedLocation
-                  }
-                  onClear={() => setSelectedLocation("all")}
-                />
-              )}
-              {selectedOrigin !== "all" && (
-                <FilterChip
-                  label={
-                    originFilters.find((f) => f.id === selectedOrigin)?.label ??
-                    selectedOrigin
-                  }
-                  onClear={() => setSelectedOrigin("all")}
-                />
-              )}
-            </FilterBar>
+              <FeedFilterSelect
+                id="opportunities-type-filter"
+                label="Job Type"
+                value={selectedType}
+                onChange={setSelectedType}
+                options={typeFilters}
+              />
+              <FeedFilterSelect
+                id="opportunities-skill-filter"
+                label="Required Skill"
+                value={selectedSkill}
+                onChange={setSelectedSkill}
+                options={skillFilters}
+              />
+              <FeedFilterSelect
+                id="opportunities-origin-filter"
+                label="Origin"
+                value={selectedOrigin}
+                onChange={setSelectedOrigin}
+                options={originFilters}
+              />
+              <FeedFilterSelect
+                id="opportunities-budget-filter"
+                label="Budget Range"
+                value={selectedCompensation}
+                onChange={setSelectedCompensation}
+                options={compensationFilters}
+              />
+              <FeedFilterSelect
+                id="opportunities-location-filter"
+                label="Location"
+                value={selectedLocation}
+                onChange={setSelectedLocation}
+                options={locationFilters}
+              />
+            </FeedFilterToolbar>
           </div>
-
-          {/* Expanded Filters */}
-          {showFilters && (
-            <div
-              id="opportunity-filters"
-              className="border-border space-y-3 border-t px-4 pt-3 pb-4"
-            >
-              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
-                {/* Type Filter */}
-                <div>
-                  <label
-                    htmlFor="opportunities-type-filter"
-                    className="text-muted-foreground mb-1.5 block text-xs"
-                  >
-                    Job Type
-                  </label>
-                  <select
-                    id="opportunities-type-filter"
-                    value={selectedType}
-                    onChange={(e) => setSelectedType(e.target.value)}
-                    className="bg-card border-border text-foreground focus-visible:outline-ring min-h-11 w-full cursor-pointer appearance-none border-2 px-3 py-2 text-sm focus-visible:outline-2"
-                  >
-                    {typeFilters.map((filter) => (
-                      <option key={filter.id} value={filter.id}>
-                        {filter.label}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-
-                {/* Skill Filter */}
-                <div>
-                  <label
-                    htmlFor="opportunities-skill-filter"
-                    className="text-muted-foreground mb-1.5 block text-xs"
-                  >
-                    Required Skill
-                  </label>
-                  <select
-                    id="opportunities-skill-filter"
-                    value={selectedSkill}
-                    onChange={(e) => setSelectedSkill(e.target.value)}
-                    className="bg-card border-border text-foreground focus-visible:outline-ring min-h-11 w-full cursor-pointer appearance-none border-2 px-3 py-2 text-sm focus-visible:outline-2"
-                  >
-                    {skillFilters.map((filter) => (
-                      <option key={filter.id} value={filter.id}>
-                        {filter.label}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-
-                {/* Origin Filter */}
-                <div>
-                  <label
-                    htmlFor="opportunities-origin-filter"
-                    className="text-muted-foreground mb-1.5 block text-xs"
-                  >
-                    Origin
-                  </label>
-                  <select
-                    id="opportunities-origin-filter"
-                    value={selectedOrigin}
-                    onChange={(e) => setSelectedOrigin(e.target.value)}
-                    className="bg-card border-border text-foreground focus-visible:outline-ring min-h-11 w-full cursor-pointer appearance-none border-2 px-3 py-2 text-sm focus-visible:outline-2"
-                  >
-                    {originFilters.map((filter) => (
-                      <option key={filter.id} value={filter.id}>
-                        {filter.label}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-              </div>
-
-              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                {/* Compensation Filter */}
-                <div>
-                  <label
-                    htmlFor="opportunities-budget-filter"
-                    className="text-muted-foreground mb-1.5 block text-xs"
-                  >
-                    Budget Range
-                  </label>
-                  <select
-                    id="opportunities-budget-filter"
-                    value={selectedCompensation}
-                    onChange={(e) => setSelectedCompensation(e.target.value)}
-                    className="bg-card border-border text-foreground focus-visible:outline-ring min-h-11 w-full cursor-pointer appearance-none border-2 px-3 py-2 text-sm focus-visible:outline-2"
-                  >
-                    {compensationFilters.map((filter) => (
-                      <option key={filter.id} value={filter.id}>
-                        {filter.label}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-
-                {/* Location Filter */}
-                <div>
-                  <label
-                    htmlFor="opportunities-location-filter"
-                    className="text-muted-foreground mb-1.5 block text-xs"
-                  >
-                    Location
-                  </label>
-                  <select
-                    id="opportunities-location-filter"
-                    value={selectedLocation}
-                    onChange={(e) => setSelectedLocation(e.target.value)}
-                    className="bg-card border-border text-foreground focus-visible:outline-ring min-h-11 w-full cursor-pointer appearance-none border-2 px-3 py-2 text-sm focus-visible:outline-2"
-                  >
-                    {locationFilters.map((filter) => (
-                      <option key={filter.id} value={filter.id}>
-                        {filter.label}
-                      </option>
-                    ))}
-                  </select>
-                </div>
-              </div>
-            </div>
-          )}
-
           {/* Tabs */}
           <div
             className="border-border flex border-b-2"
@@ -775,132 +651,91 @@ export default function OpportunitiesPage() {
                   const posterImage = opp.poster?.image ?? undefined;
 
                   return (
-                    <article
+                    <FeedItemCard
                       key={opp.id}
-                      className="border-border bg-card hover:bg-card/80 border-b-2 transition-colors"
-                    >
-                      <div className="p-4">
-                        {/* Header */}
-                        <div className="flex items-start gap-3">
-                          <Link
-                            href={`/dashboard/profile/${opp.posterId}`}
-                            className="shrink-0"
-                            aria-label={`View ${posterName}'s profile`}
-                          >
-                            <Avatar className="border-border hover:border-primary size-10 border-2 transition-colors">
-                              <AvatarImage src={posterImage} />
-                              <AvatarFallback>
-                                {posterName.charAt(0)}
-                              </AvatarFallback>
-                            </Avatar>
-                          </Link>
-
-                          <div className="min-w-0 flex-1">
-                            <div className="flex flex-wrap items-center gap-2">
-                              <Link
-                                href={`/dashboard/profile/${opp.posterId}`}
-                                className="text-foreground hover:text-primary font-medium transition-colors"
-                              >
-                                {posterName}
-                              </Link>
-                              <span className="text-muted-foreground text-sm">
-                                ·
-                              </span>
-                              <span className="text-muted-foreground text-sm">
-                                {formatRelativeTime(opp.createdAt)}
-                              </span>
-                            </div>
-                          </div>
-
-                          <div className="flex items-center gap-2">
-                            {isUrgent && (
-                              <Badge variant="destructive" size="sm">
-                                Urgent
-                              </Badge>
-                            )}
-                            <Badge
-                              variant={
-                                opp.type
-                                  ? (typeVariants[opp.type] ?? "secondary")
-                                  : "secondary"
-                              }
-                              size="sm"
-                            >
-                              {(opp.type && typeLabels[opp.type]) ??
-                                "Opportunity"}
+                      author={{
+                        name: posterName,
+                        href: `/dashboard/profile/${opp.posterId}`,
+                        image: posterImage,
+                      }}
+                      byline={
+                        <>
+                          <FeedBylineDot />
+                          <span className="text-muted-foreground text-sm">
+                            {formatRelativeTime(opp.createdAt)}
+                          </span>
+                        </>
+                      }
+                      badges={
+                        <>
+                          {isUrgent && (
+                            <Badge variant="destructive" size="sm">
+                              Urgent
                             </Badge>
-                          </div>
-                        </div>
-
-                        {/* Opportunity Content */}
-                        <Link
-                          href={`/opportunities/${opp.slug}`}
-                          className="mt-3 block pl-13"
+                          )}
+                          <Badge
+                            variant={
+                              opp.type
+                                ? (typeVariants[opp.type] ?? "secondary")
+                                : "secondary"
+                            }
+                            size="sm"
+                          >
+                            {(opp.type && typeLabels[opp.type]) ??
+                              "Opportunity"}
+                          </Badge>
+                        </>
+                      }
+                      title={opp.title}
+                      href={`/opportunities/${opp.slug}`}
+                      summary={opp.description}
+                      chips={skillsList.map((skill, i) => (
+                        <Badge
+                          key={i}
+                          variant={skillVariants[skill] ?? "secondary"}
+                          size="sm"
                         >
-                          <h3 className="text-foreground hover:text-primary text-lg font-semibold transition-colors">
-                            {opp.title}
-                          </h3>
-                          <p className="text-foreground mt-2 line-clamp-2">
-                            {opp.description}
-                          </p>
-
-                          {/* Skills */}
-                          {skillsList.length > 0 && (
-                            <div className="mt-3 flex flex-wrap gap-2">
-                              {skillsList.map((skill, i) => (
-                                <Badge
-                                  key={i}
-                                  variant={skillVariants[skill] ?? "secondary"}
-                                  size="sm"
-                                >
-                                  {skill}
-                                </Badge>
-                              ))}
+                          {skill}
+                        </Badge>
+                      ))}
+                      meta={
+                        <>
+                          <div className="text-success flex items-center gap-1 font-medium">
+                            <DollarSign className="size-4 shrink-0" />
+                            <span>
+                              {formatCompensation(
+                                opp.compensation,
+                                opp.compensationDetails,
+                              )}
+                            </span>
+                          </div>
+                          {(opp.location || opp.isRemote) && (
+                            <div className="flex items-center gap-1">
+                              <MapPin className="size-4 shrink-0" />
+                              <span>
+                                {opp.isRemote ? "Remote" : opp.location}
+                              </span>
                             </div>
                           )}
-
-                          {/* Meta Info */}
-                          <div className="text-muted-foreground mt-3 flex flex-wrap items-center gap-4 text-sm">
-                            <div className="text-success flex items-center gap-1 font-medium">
-                              <DollarSign className="size-4" />
-                              <span>
-                                {formatCompensation(
-                                  opp.compensation,
-                                  opp.compensationDetails,
-                                )}
-                              </span>
-                            </div>
-                            {(opp.location || opp.isRemote) && (
-                              <div className="flex items-center gap-1">
-                                <MapPin className="size-4" />
-                                <span>
-                                  {opp.isRemote ? "Remote" : opp.location}
-                                </span>
-                              </div>
-                            )}
-                            <div className="flex items-center gap-1">
-                              <Calendar className="size-4" />
-                              <span>{formatDeadline(opp.deadline)}</span>
-                            </div>
-                            <div className="flex items-center gap-1">
-                              <Users className="size-4" />
-                              <span>
-                                {opp.applicationsCount || 0} applicants
-                              </span>
-                            </div>
+                          <div className="flex items-center gap-1">
+                            <Calendar className="size-4 shrink-0" />
+                            <span>{formatDeadline(opp.deadline)}</span>
                           </div>
-                        </Link>
-
-                        <div className="mt-4 flex justify-end pl-13">
-                          <Button variant="outline" size="sm" asChild>
-                            <Link href={`/opportunities/${opp.slug}`}>
-                              View opportunity
-                              <ArrowUpRight className="ml-2 size-4" />
-                            </Link>
-                          </Button>
-                        </div>
-                      </div>
-                    </article>
+                          <div className="flex items-center gap-1">
+                            <Users className="size-4 shrink-0" />
+                            <span>{opp.applicationsCount || 0} applicants</span>
+                          </div>
+                        </>
+                      }
+                      action={
+                        <Button variant="outline" size="sm" asChild>
+                          <Link href={`/opportunities/${opp.slug}`}>
+                            View opportunity
+                            <ArrowUpRight className="ml-2 size-4" />
+                          </Link>
+                        </Button>
+                      }
+                    />
                   );
                 })
               )

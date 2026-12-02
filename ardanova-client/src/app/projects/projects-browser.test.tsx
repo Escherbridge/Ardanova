@@ -171,4 +171,16 @@ describe("/projects: one filled primary", () => {
       screen.getAllByRole("link", { name: "Define a project" }),
     ).toHaveLength(2);
   });
+
+  it("renders each project through the shared feed card with Open project reachable", () => {
+    setQuery({
+      data: { items: [projectFixture()], totalCount: 1, totalPages: 1 },
+    });
+    render(<ProjectsBrowser />);
+    const card = screen.getByRole("article");
+    expect(card.hasAttribute("data-feed-item-card")).toBe(true);
+    expect(
+      within(card).getByRole("link", { name: "Open project" }),
+    ).toBeTruthy();
+  });
 });
