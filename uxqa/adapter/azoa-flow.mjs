@@ -52,7 +52,7 @@ export async function linkMember({ handle, node, trpc, sessionCookieValue, store
   if (!entry?.userId) throw new Refusal(`no registered AZOA account for ${handle}`);
   if (entry.linked === true) return log(`AZOA-LINKED ${handle} (already)`);
 
-  const handoff = await trpc("money.createHandoff", "mutation", undefined, sessionCookieValue);
+  const handoff = await trpc("money.createHandoff", "mutation", { expectedSubject: handle }, sessionCookieValue);
   if (!handoff?.requestId) throw new Refusal(`ArdaNova handoff for ${handle} returned no request id`);
   const { accessToken: operatorToken } = await node.operatorLogin(operator);
   const parsed = parseHandoffDelivery(await node.readHandoffDelivery(operatorToken, handoff.requestId));

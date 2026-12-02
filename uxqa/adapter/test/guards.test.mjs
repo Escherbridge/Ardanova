@@ -117,3 +117,14 @@ test("rows: unknown query or non-qa handle refused; script is a single findMany 
   assert.match(script, /findMany/);
   assert.doesNotMatch(script, /email|\$executeRaw|\.(create|update|delete|upsert)\(/);
 });
+
+test("link: createHandoff carries expectedSubject (the product's subjectProcedure rejects a bare mutation with 400)", async () => {
+  const seen = [];
+  const node = { ...recordingNode(), readHandoffDelivery: async () => ({ text: "x\nhttps://h/c#requestId=r1&targetUserId=t1" }) };
+  const trpc = async (procedure, _kind, input) => (seen.push([procedure, input]), { requestId: "r1", ownership: "claimed" });
+  await assert.rejects(linkMember({
+    handle: "qa-amara", node, trpc, sessionCookieValue: "x", operator: { username: "u", password: "p" }, saveEntry() {}, log() {},
+    store: { "qa-amara": { userId: "u1", email: "qa-amara@qa.ardanova.test", password: "pw" } },
+  }), /no claim token/);
+  assert.deepEqual(seen[0], ["money.createHandoff", { expectedSubject: "qa-amara" }]);
+});
