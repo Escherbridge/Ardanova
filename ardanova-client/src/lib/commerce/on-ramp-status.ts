@@ -168,10 +168,11 @@ export function addFundsFallbackMessage(
     case "rail_busy":
       return "The payment service is busy right now. Your payment stays saved - try again in a moment and it picks up the same one.";
     case "setup_required":
+      return "Verify your identity or link your AZOA account in Account setup, then add funds.";
     case "kyb_required":
-      return "Finish setting up your account before adding funds.";
+      return "Your business needs to be verified before you can add funds.";
     case "account_holder_required":
-      return "Only you can continue this, signed in to your own AZOA account.";
+      return "Only the account holder can continue this, from their own AZOA account.";
     case "under_review":
       return "Your account is being reviewed, so adding funds is paused until that check is done.";
     case "consent_revoked":
@@ -319,9 +320,9 @@ export function getAddFundsReadiness(
       return {
         state: "needs-setup",
         canContinue: false,
-        heading: "Finish setting up your account first",
+        heading: "Your account needs one more step",
         detail:
-          "Adding money needs your account set up and your identity confirmed. It takes a few minutes and you only do it once.",
+          "Adding money needs your identity verified and your AZOA account linked. It takes a few minutes and you only do it once.",
         action: { label: "Set up my account", href: ACCOUNT_SETUP_HREF },
         canRetry: false,
       };

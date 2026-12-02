@@ -44,7 +44,7 @@ export const ardaMoneySlots: MoneySlots = {
   Alert: ({ tone, children, className }) => (
     <div
       role={tone === "error" || tone === "warning" ? "alert" : "status"}
-      className={`${alertTone[tone]} p-3 text-sm ${className ?? ""}`}
+      className={`${alertTone[tone]} min-w-0 p-3 text-sm break-words ${className ?? ""}`}
     >
       {children}
     </div>
