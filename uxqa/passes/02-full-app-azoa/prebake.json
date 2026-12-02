@@ -1,0 +1,31 @@
+{
+ "pass": "02-full-app-azoa",
+ "marker": "uxqa-p2",
+ "status": "PLANNED",
+ "note": "Nothing has been created. Run only after guard OK and a fresh seed. Fixtures are owned by qa-* personas, carry the marker in their title, and are never demo-* or solar-micro-grid-commons.",
+ "preconditions": {
+  "guard": "node uxqa/adapter/adapter.mjs guard -> OK (last seen OK at 25fbdc82)",
+  "seed": "node uxqa/adapter/adapter.mjs seed uxqa/passes/02-full-app-azoa/personas.json uxqa/.secrets/sessions.json -> SEEDED 10",
+  "phaseA": ["BFF /health reachable", "project.getAll returns 200 for a member (pass 01 saw 500 from a missing migration; confirm fixed)"],
+  "phaseB": ["BFF economy state reports blockchain mode live testnet (not simulated)", "testnet reserve funded (public address balance >= pass budget)", "ARDA genesis on testnet (asset id readable from node health)", "node CustodyMode enabled", "PR 111 merged so attestation is allowed on testnet", "adapter G1-G7 shipped", "off-ramp configured for cash-out lanes"]
+ },
+ "fixtures": [
+  { "name": "uxqa-p2 Tool Hall", "kind": "project", "owner": "qa-organizer-lena", "usedBy": ["gold-buy-project-units", "gold-sell-back-units", "A2"], "phase": "B for minted units; A for the page", "state": "NOT CREATED" },
+  { "name": "uxqa-p2 Hall volunteers", "kind": "opportunity", "owner": "qa-organizer-lena", "usedBy": ["gold-find-nearby-work", "gold-denied-location-recovery"], "state": "CREATED BY gold-post-opportunity-with-skills when it runs first; otherwise prebake creates it", "ordering": "A2 before A1's nearby tasks, so A1 is wave 2" },
+  { "name": "uxqa-p2 Open Proposal", "kind": "governance proposal", "owner": "qa-guild-ivo", "usedBy": ["gold-vote-by-screen-reader"], "state": "NOT CREATED; created in lane A3 step 1" },
+  { "name": "uxqa-p2 Flyer job", "kind": "task, reward $10.00", "owner": "qa-poster-hana", "usedBy": ["gold-fund-task-escrow", "gold-get-paid-release"], "state": "created in lane B4 step 1 (it is the journey, not prebake)" },
+  { "name": "uxqa-p2 Test dispute", "kind": "escrow dispute", "owner": "qa-poster-hana vs qa-worker-chidi", "usedBy": ["gold-admin-treasury-reconcile"], "state": "created at end of B4" },
+  { "name": "test image set", "kind": "3 JPEGs (1x 4000px photo, 1x 200KB, 1x 12MB over-limit) + 1 non-image", "path": "uxqa/passes/02-full-app-azoa/fixtures/ (to be generated, not committed if large)", "usedBy": ["gold-create-project-photo-place", "image-limit probe"], "state": "NOT CREATED" }
+ ],
+ "cleanup": {
+  "ownerCleanupList": ["guild: uxqa-p2 Hall guild", "event: uxqa-p2 Hall meetup", "projects/opportunities/tasks titled uxqa-p2 *"],
+  "rule": "Nothing is deleted by the lanes. The list is written to synthesis.md at pass end; the owner or a later explicit pass removes qa rows."
+ },
+ "concurrency": { "maxBrowserLanes": 3, "reason": "owner machine constraint; probe lanes use no browser" },
+ "risks": [
+  "/people hides qa- accounts (#100): persona hand-offs must go through shared links, not people search",
+  "Sessions last 7 days; re-seed on expiry",
+  "Stripe test amounts <= $25, card 4242, Link save UNTICKED",
+  "Testnet indexer has no SLA: classify indexer outage as INFRA, rerun the verify only"
+ ]
+}
