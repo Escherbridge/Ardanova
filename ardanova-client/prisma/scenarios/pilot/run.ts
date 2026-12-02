@@ -50,6 +50,7 @@ async function main() {
         dryRun ? "Planned (nothing written)" : "Inserted this run",
         dryRun ? result.planned : result.inserted,
       );
+      if (!dryRun) print("Filled in on existing rows", result.updated);
     } else {
       print("Removed", await removePilot(prisma));
     }

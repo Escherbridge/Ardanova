@@ -7,6 +7,7 @@ import {
   PILOT_ID_PREFIX,
   type ScenarioRows,
 } from "./build";
+import { resolveSkillSlug } from "./skills";
 
 type Client = PrismaClient | Prisma.TransactionClient;
 
@@ -15,6 +16,7 @@ const startsWith = { startsWith: PREFIX };
 
 /** Insert order is dependency order; removal walks it backwards. */
 const TABLES = [
+  ["places", "place"],
   ["users", "user"],
   ["userSkills", "userSkill"],
   ["guilds", "guild"],
@@ -29,6 +31,7 @@ const TABLES = [
   ["projectUpdates", "projectUpdate"],
   ["tokenConfigs", "projectTokenConfig"],
   ["opportunities", "opportunity"],
+  ["opportunitySkills", "opportunitySkill"],
   ["events", "event"],
   ["eventAttendees", "eventAttendee"],
   ["proposals", "proposal"],
@@ -141,6 +144,129 @@ export async function preflight(
 export interface SeedResult {
   inserted: TableCounts;
   planned: TableCounts;
+  /** Existing pilot rows that gained a place, a skill link or the verified tier this run. */
+  updated: TableCounts;
+}
+
+/** Taxonomy node ids by slug, for the slugs the scenario's skill words resolve to. */
+async function skillNodeIds(
+  client: Client,
+  words: readonly string[],
+): Promise<Map<string, string>> {
+  const slugs = [
+    ...new Set(words.flatMap((word) => resolveSkillSlug(word) ?? [])),
+  ];
+  const nodes = await client.skillNode.findMany({
+    where: { slug: { in: slugs }, isActive: true },
+    select: { id: true, slug: true },
+  });
+  return new Map(nodes.map((node) => [node.slug, node.id]));
+}
+
+/** One link per (opportunity, node): two words that map to the same node collapse to the first. */
+function opportunitySkillRows(
+  rows: ScenarioRows,
+  nodeIds: ReadonlyMap<string, string>,
+) {
+  const seen = new Set<string>();
+  const data: { id: string; opportunityId: string; skillNodeId: string }[] = [];
+  for (const row of rows.opportunitySkills) {
+    const slug = resolveSkillSlug(row.skill);
+    const skillNodeId = slug ? nodeIds.get(slug) : undefined;
+    if (!skillNodeId) continue;
+    const key = `${row.opportunityId}:${skillNodeId}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    data.push({ id: row.id, opportunityId: row.opportunityId, skillNodeId });
+  }
+  return data;
+}
+
+interface Updatable {
+  findMany(args: unknown): Promise<{ id: string }[]>;
+  update(args: unknown): Promise<unknown>;
+}
+
+/** Hosts whose place (and work mode) is filled in on pilot rows seeded before places existed. */
+const GEO_HOSTS = [
+  ["projects", "project", "placeId", ["workMode", "placeId"]],
+  ["projectTasks", "projectTask", "placeId", ["workMode", "placeId"]],
+  ["guilds", "guild", "placeId", ["workMode", "placeId"]],
+  [
+    "opportunities",
+    "opportunity",
+    "placeId",
+    ["workMode", "placeId", "isRemote"],
+  ],
+  ["events", "event", "placeId", ["placeId"]],
+  ["users", "user", "homePlaceId", ["homePlaceId", "travelRadiusKm"]],
+] as const;
+
+/**
+ * Pilot rows seeded before places existed keep their ids and createMany never updates, so the place,
+ * work mode, verified tier and skill links are filled in here, only where still empty. Nothing already
+ * set is overwritten, so a second run finds nothing to fill.
+ */
+async function fillEmpty(
+  client: Client,
+  rows: ScenarioRows,
+): Promise<TableCounts> {
+  const updated: TableCounts = {};
+  for (const [table, model, gate, write] of GEO_HOSTS) {
+    const host = delegate(client, model) as unknown as Updatable;
+    const wanted = (rows[table] as unknown as Record<string, unknown>[]).filter(
+      (row) => row[gate] != null,
+    );
+    const empty = await host.findMany({
+      where: {
+        id: { in: wanted.map((row) => row.id as string) },
+        [gate]: null,
+      },
+      select: { id: true },
+    });
+    const byId = new Map(wanted.map((row) => [row.id as string, row]));
+    for (const { id } of empty) {
+      const row = byId.get(id)!;
+      await host.update({
+        where: { id },
+        data: Object.fromEntries(
+          (write as readonly string[]).map((name) => [name, row[name]]),
+        ),
+      });
+    }
+    updated[table] = empty.length;
+  }
+
+  // The verified tier on demo members that predate it; a member already above ANONYMOUS is left alone.
+  updated.verified = (
+    await client.user.updateMany({
+      where: { id: startsWith, verificationLevel: "ANONYMOUS" },
+      data: { verificationLevel: "VERIFIED" },
+    })
+  ).count;
+
+  // The structured skill link on demo members' free-text skills, where the word has a taxonomy node.
+  const nodeIds = await skillNodeIds(
+    client,
+    rows.userSkills.map((row) => row.skill),
+  );
+  const idsBySlug = new Map<string, string[]>();
+  for (const row of rows.userSkills) {
+    const slug = resolveSkillSlug(row.skill);
+    if (!slug || !nodeIds.has(slug)) continue;
+    idsBySlug.set(slug, [...(idsBySlug.get(slug) ?? []), row.id!]);
+  }
+  let linked = 0;
+  for (const [slug, ids] of idsBySlug) {
+    linked += (
+      await client.userSkill.updateMany({
+        where: { id: { in: ids }, skillNodeId: null },
+        data: { skillNodeId: nodeIds.get(slug)! },
+      })
+    ).count;
+  }
+  updated.userSkillLinks = linked;
+  return updated;
 }
 
 /** Insert whatever is missing, never update: a second run writes nothing. */
@@ -162,22 +288,31 @@ export async function seedPilot(
     );
   }
   const inserted: TableCounts = {};
-  if (options.dryRun) return { inserted, planned };
+  if (options.dryRun) return { inserted, planned, updated: {} };
 
+  let updated: TableCounts = {};
   await prisma.$transaction(
     async (transaction) => {
+      const nodeIds = await skillNodeIds(
+        transaction,
+        rows.opportunitySkills.map((row) => row.skill),
+      );
       for (const [table, model] of TABLES) {
-        const data = rows[table as keyof ScenarioRows] as unknown[];
+        const data =
+          table === "opportunitySkills"
+            ? opportunitySkillRows(rows, nodeIds)
+            : (rows[table as keyof ScenarioRows] as unknown[]);
         const result = await delegate(transaction, model).createMany({
           data,
           skipDuplicates: true,
         });
         inserted[table] = result.count;
       }
+      updated = await fillEmpty(transaction, rows);
     },
-    { timeout: 180_000, maxWait: 30_000 },
+    { timeout: 300_000, maxWait: 30_000 },
   );
-  return { inserted, planned };
+  return { inserted, planned, updated };
 }
 
 /** Delete exactly the pilot rows, children first. Other rows are never selected. */

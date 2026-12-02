@@ -104,14 +104,22 @@ describe.skipIf(!server)("the pilot scenario on a migrated Postgres", () => {
     const planned = countRows(buildScenario(anchor));
 
     const first = await seedPilot(prisma, { anchor });
-    expect(first.inserted).toEqual(planned);
-    expect(await countPilotRows(prisma)).toEqual(planned);
+    // Skill links only exist for words the taxonomy knows; every other table is written whole.
+    const linked = first.inserted.opportunitySkills;
+    expect(linked).toBeGreaterThan(0);
+    expect(linked).toBeLessThanOrEqual(planned.opportunitySkills);
+    const expected = { ...planned, opportunitySkills: linked };
+    expect(first.inserted).toEqual(expected);
+    expect(await countPilotRows(prisma)).toEqual(expected);
 
     const second = await seedPilot(prisma, { anchor });
     expect(Object.values(second.inserted).every((count) => count === 0)).toBe(
       true,
     );
-    expect(await countPilotRows(prisma)).toEqual(planned);
+    expect(Object.values(second.updated).every((count) => count === 0)).toBe(
+      true,
+    );
+    expect(await countPilotRows(prisma)).toEqual(expected);
 
     // The object counts the pilot promises.
     expect(planned).toMatchObject({
@@ -182,6 +190,59 @@ describe.skipIf(!server)("the pilot scenario on a migrated Postgres", () => {
     // Removal is repeatable.
     const again = await removePilot(prisma);
     expect(Object.values(again).every((count) => count === 0)).toBe(true);
+  }, 240_000);
+
+  it("fills places, work mode, the verified tier and skill links into rows seeded before they existed, once", async () => {
+    await seedPilot(prisma, { anchor });
+    // Put the rows back as the first pilot seed left them: no place, remote, anonymous, no skill node.
+    await prisma.project.updateMany({
+      where: { id: { startsWith: "pilot-" } },
+      data: { placeId: null, workMode: "REMOTE" },
+    });
+    await prisma.projectTask.updateMany({
+      where: { id: { startsWith: "pilot-" } },
+      data: { placeId: null, workMode: "REMOTE" },
+    });
+    await prisma.user.updateMany({
+      where: { id: { startsWith: "pilot-" } },
+      data: { homePlaceId: null, verificationLevel: "ANONYMOUS" },
+    });
+    await prisma.userSkill.updateMany({
+      where: { id: { startsWith: "pilot-" } },
+      data: { skillNodeId: null },
+    });
+    // A member who has since moved on keeps what they have.
+    await prisma.user.update({
+      where: { id: "pilot-user-marisol-vance" },
+      data: { verificationLevel: "PRO" },
+    });
+
+    const filled = await seedPilot(prisma, { anchor });
+    const scenario = buildScenario(anchor);
+    const wantedProjects = scenario.projects.filter((row) => row.placeId);
+    expect(filled.updated.projects).toBe(wantedProjects.length);
+    expect(filled.updated.users).toBe(scenario.users.length);
+    expect(filled.updated.verified).toBe(scenario.users.length - 1);
+    expect(filled.updated.userSkillLinks).toBeGreaterThan(0);
+    expect(
+      await prisma.project.count({
+        where: { id: { startsWith: "pilot-" }, workMode: "ON_SITE" },
+      }),
+    ).toBe(wantedProjects.filter((row) => row.workMode === "ON_SITE").length);
+    expect(
+      (
+        await prisma.user.findUniqueOrThrow({
+          where: { id: "pilot-user-marisol-vance" },
+        })
+      ).verificationLevel,
+    ).toBe("PRO");
+
+    const again = await seedPilot(prisma, { anchor });
+    expect(Object.values(again.updated).every((count) => count === 0)).toBe(
+      true,
+    );
+    await removePilot(prisma);
+    expect(await prisma.place.count()).toBe(0);
   }, 240_000);
 
   it("refuses to seed over a real project that already owns one of the scenario's slugs", async () => {
