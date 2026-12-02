@@ -260,7 +260,11 @@ async function fillEmpty(
   for (const [slug, ids] of idsBySlug) {
     linked += (
       await client.userSkill.updateMany({
-        where: { id: { in: ids }, skillNodeId: null },
+        // Empty, or parked on a custom (UNREVIEWED) node by the taxonomy migration's backfill of the free text.
+        where: {
+          id: { in: ids },
+          OR: [{ skillNodeId: null }, { skillNode: { status: "UNREVIEWED" } }],
+        },
         data: { skillNodeId: nodeIds.get(slug)! },
       })
     ).count;
