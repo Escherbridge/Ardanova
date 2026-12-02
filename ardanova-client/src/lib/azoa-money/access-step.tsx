@@ -326,12 +326,12 @@ export function AccountAccessStep({
                     ? "This access request expired. Start a new setup request."
                     : stage === "declined"
                       ? "Permission was declined. Review account status before continuing."
-                      : "Your access link is saved. Open or copy a signed ride-along link below whenever you are ready."}
+                      : "Your access link is saved. Open or copy your secure link below whenever you are ready."}
           </p>
           {status.data?.delivery === "operator_stub" && !safeDirectUrl ? (
             <p className="text-muted-foreground text-sm">
-              Direct email dispatch is queued locally. Mint a signed ride-along
-              link below for immediate secure access, and keep it private.
+              Direct email dispatch is queued locally. Use the secure link below
+              to continue now, and keep it private.
             </p>
           ) : null}
           {safeDirectUrl ? (
@@ -342,7 +342,7 @@ export function AccountAccessStep({
                 rel="noopener noreferrer"
                 className="font-mono text-xs underline"
               >
-                Open signed access link
+                Open secure link
               </a>
               <Button
                 variant="outline"
@@ -401,7 +401,7 @@ export function AccountAccessStep({
                 })
               }
             >
-              Mint signed access link
+              Get a secure link
             </Button>
             <Button
               variant="outline"
@@ -418,8 +418,8 @@ export function AccountAccessStep({
       ) : (
         <>
           <p>
-            Set up account access and your payout destination on the secure
-            account page, or mint a scoped ride-along link directly from here.
+            Set up account access and your payout account on the secure account
+            page, or get a secure link directly from here.
           </p>
           <div className="flex flex-wrap gap-2">
             {setupStep ? (
@@ -455,7 +455,7 @@ export function AccountAccessStep({
                 })
               }
             >
-              Mint signed access link
+              Get a secure link
             </Button>
           </div>
           {safeDirectUrl ? (
@@ -466,7 +466,7 @@ export function AccountAccessStep({
                 rel="noopener noreferrer"
                 className="font-mono text-xs underline"
               >
-                Open signed access link
+                Open secure link
               </a>
               <Button
                 variant="outline"

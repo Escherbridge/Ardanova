@@ -45,7 +45,7 @@ vi.mock("~/trpc/react", () => {
   };
 });
 
-const SETUP = "Finish setting up your account to continue.";
+const SETUP = "Verify your identity to continue.";
 const accountFor = (over: Record<string, unknown>) => ({
   kycStatus: "Unknown",
   identityReady: false,
@@ -78,6 +78,18 @@ describe.each(pages)("%s for a member", (_name, Page) => {
     render(<Page />);
     await screen.findByText(SETUP);
     expect(screen.queryByText(/Payments are not available/)).toBeNull();
+    expect(screen.getAllByRole("link", { name: "Account setup" })).toHaveLength(
+      1,
+    );
+  });
+
+  it("who is verified is told to link their AZOA account, not to finish setup", async () => {
+    edge.accountStatus.mockResolvedValue(
+      accountFor({ kycStatus: "Approved", kycReady: true }),
+    );
+    render(<Page />);
+    await screen.findByText("Link your AZOA account to continue.");
+    expect(screen.queryByText(/Finish setting up/)).toBeNull();
     expect(screen.getAllByRole("link", { name: "Account setup" })).toHaveLength(
       1,
     );

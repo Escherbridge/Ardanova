@@ -261,7 +261,7 @@ describe("account setup step tells the member what happened", () => {
     const keyStore = renderStep();
     await pressContinue();
     const link = await screen.findByRole("link", {
-      name: "Open signed access link",
+      name: "Open secure link",
     });
     expect(link.getAttribute("href")).toBe(
       "https://azoa.example/claim/abc?t=1",
@@ -279,7 +279,7 @@ describe("account setup step tells the member what happened", () => {
       await pressContinue();
       await screen.findByText(/access link is saved/iu);
       expect(
-        screen.queryByRole("link", { name: "Open signed access link" }),
+        screen.queryByRole("link", { name: "Open secure link" }),
       ).toBeNull();
     },
   );

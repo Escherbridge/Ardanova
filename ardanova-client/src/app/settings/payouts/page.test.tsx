@@ -19,7 +19,7 @@ describe("payouts settings", () => {
     ).toBe("/portfolio/withdraw");
     expect(
       screen
-        .getByRole("link", { name: "Access links & statements" })
+        .getByRole("link", { name: "Secure links & statements" })
         .getAttribute("href"),
     ).toBe("/portfolio#commercial-center");
     expect(screen.queryByRole("main")).toBeNull();

@@ -123,7 +123,7 @@ export default function PortfolioPage() {
     <div className="bg-background min-h-screen">
       <div className="mx-auto max-w-5xl space-y-8 px-4 py-8">
         <header className="border-foreground grid gap-5 border-b-2 pb-6 md:grid-cols-[1fr_auto] md:items-end">
-          <div>
+          <div className="min-w-0">
             <p className="text-primary font-mono text-xs tracking-[0.22em] uppercase">
               Recorded positions
             </p>
@@ -191,7 +191,8 @@ export default function PortfolioPage() {
                 claims are shown.
               </p>
             </div>
-          ) : (
+          ) : ardaError ? null : (
+            // No totals while the balance read fails: a $0.00 beside "Not available" reads as a zero balance.
             <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
               <SummaryCard
                 label="Balance records"
@@ -202,9 +203,9 @@ export default function PortfolioPage() {
               <SummaryCard
                 label="Recorded total USD"
                 value={
-                  portfolioLoading
+                  portfolioLoading || !portfolio
                     ? "—"
-                    : formatUsd(portfolio?.totalPortfolioValueUsd ?? 0)
+                    : formatUsd(portfolio.totalPortfolioValueUsd)
                 }
                 icon={<CircleDollarSign className="h-4 w-4" />}
                 detail="The platform's total figure; not a sum of the cards below."
@@ -212,9 +213,9 @@ export default function PortfolioPage() {
               <SummaryCard
                 label="Recorded liquid USD"
                 value={
-                  portfolioLoading
+                  portfolioLoading || !portfolio
                     ? "—"
-                    : formatUsd(portfolio?.totalLiquidValueUsd ?? 0)
+                    : formatUsd(portfolio.totalLiquidValueUsd)
                 }
                 icon={<Banknote className="h-4 w-4" />}
                 detail="Value currently marked as available to use."
@@ -222,9 +223,9 @@ export default function PortfolioPage() {
               <SummaryCard
                 label="Recorded locked USD"
                 value={
-                  portfolioLoading
+                  portfolioLoading || !portfolio
                     ? "—"
-                    : formatUsd(portfolio?.totalLockedValueUsd ?? 0)
+                    : formatUsd(portfolio.totalLockedValueUsd)
                 }
                 icon={<Lock className="h-4 w-4" />}
                 detail="Value currently marked as locked."
@@ -240,7 +241,7 @@ export default function PortfolioPage() {
             }`}
           >
             <div className="flex flex-wrap items-end justify-between gap-4">
-              <div>
+              <div className="min-w-0 break-words">
                 <p className="text-muted-foreground font-mono text-[10px] tracking-[0.2em] uppercase">
                   Your balance
                 </p>

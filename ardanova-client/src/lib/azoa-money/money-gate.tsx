@@ -2,12 +2,10 @@
 import type { ComponentProps } from "react";
 import { MoneyGate, useCustodialAccount } from "azoa-sdk/react";
 import { ardaMoneySlots } from "./slots";
+import { setupStepMessage } from "./setup-step";
 import { VERIFICATION_UNAVAILABLE_SENTENCE } from "./verification-status";
 
-export const SETUP_NEEDED_MESSAGE =
-  "Finish setting up your account to continue.";
-
-/** SDK gate, except a not-ready account with no unavailableReason is setup-needed (see AGENTS.md). */
+/** SDK gate, except a not-ready account with no unavailableReason names its missing setup step (see AGENTS.md). */
 export function ArdaMoneyGate(props: ComponentProps<typeof MoneyGate>) {
   const { gate, account, refusal } = useCustodialAccount();
   const setupNeeded =
@@ -27,7 +25,7 @@ export function ArdaMoneyGate(props: ComponentProps<typeof MoneyGate>) {
   }
   if (setupNeeded) {
     const { Alert } = ardaMoneySlots;
-    return <Alert tone="info">{SETUP_NEEDED_MESSAGE}</Alert>;
+    return <Alert tone="info">{setupStepMessage(account)}</Alert>;
   }
   return <MoneyGate {...props} />;
 }
