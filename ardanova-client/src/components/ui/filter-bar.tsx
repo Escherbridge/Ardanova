@@ -44,7 +44,7 @@ export function FilterChip({
         type="button"
         onClick={onClear}
         aria-label={`Clear ${label} filter`}
-        className="focus-visible:ring-ring hover:bg-border inline-flex size-7 items-center justify-center focus-visible:ring-2 focus-visible:outline-none"
+        className="focus-visible:ring-ring hover:bg-border inline-flex min-h-11 min-w-11 items-center justify-center focus-visible:ring-2 focus-visible:outline-none"
       >
         <X className="size-3.5" aria-hidden="true" />
       </button>

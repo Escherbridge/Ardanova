@@ -11,6 +11,7 @@ using Microsoft.Extensions.Configuration;
 /// <param name="Ask">TASK only: mark the task card as asking for help.</param>
 /// <param name="ProjectId">NOTE only: attach the note to a project the author belongs to.</param>
 /// <param name="GuildId">NOTE only: attach the note to a guild the author belongs to.</param>
+/// <param name="Media">NOTE only: up to <see cref="FeedPostMedia.MaxItems"/> images the author uploaded under posts/.</param>
 public sealed record FeedPublishRequest(
     FeedSubjectKind SubjectKind,
     string? SubjectId = null,
@@ -18,7 +19,8 @@ public sealed record FeedPublishRequest(
     PostVisibility? Visibility = null,
     bool? Ask = null,
     string? ProjectId = null,
-    string? GuildId = null);
+    string? GuildId = null,
+    IReadOnlyList<FeedPublishMedia>? Media = null);
 
 /// <summary>What a publish did to the card.</summary>
 public enum FeedPublishOutcome

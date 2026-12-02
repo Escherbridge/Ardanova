@@ -224,6 +224,7 @@ export function GuildForm({ mode, guild }: GuildFormProps) {
                   type="text"
                   id="guild-name"
                   required
+                  maxLength={80}
                   aria-invalid={Boolean(errors.name)}
                   aria-describedby={
                     errors.name ? "guild-name-error" : undefined

@@ -139,6 +139,11 @@ export default function ProjectDetailPage() {
     { projectId: project?.id ?? "" },
     { enabled: Boolean(project?.id) },
   );
+  // The header's funding stat must agree with the Funding tab: both follow `isFundable`.
+  const fundingStateQuery = api.projectTokens.getFunding.useQuery(
+    { projectId: project?.id ?? "" },
+    { enabled: Boolean(project?.id) },
+  );
   const credentialsQuery =
     api.membershipCredential.getActiveByProjectId.useQuery(
       { projectId: project?.id ?? "" },
@@ -352,22 +357,24 @@ export default function ProjectDetailPage() {
             </dl>
           </div>
 
-          {fundingProgress !== null && fundingGoal !== null && (
-            <div className="mt-5 max-w-xl">
-              <div className="mb-2 flex flex-wrap justify-between gap-2 text-sm">
-                <span className="font-semibold">Funding goal</span>
-                <span className="text-muted-foreground font-mono">
-                  {formatUSD(project.currentFunding)} of{" "}
-                  {formatUSD(fundingGoal)}
-                </span>
+          {fundingProgress !== null &&
+            fundingGoal !== null &&
+            fundingStateQuery.data?.isFundable === true && (
+              <div className="mt-5 max-w-xl">
+                <div className="mb-2 flex flex-wrap justify-between gap-2 text-sm">
+                  <span className="font-semibold">Funding goal</span>
+                  <span className="text-muted-foreground font-mono">
+                    {formatUSD(project.currentFunding)} of{" "}
+                    {formatUSD(fundingGoal)}
+                  </span>
+                </div>
+                <Progress
+                  value={fundingProgress}
+                  variant="neon"
+                  aria-label={`Funding progress for ${project.title}`}
+                />
               </div>
-              <Progress
-                value={fundingProgress}
-                variant="neon"
-                aria-label={`Funding progress for ${project.title}`}
-              />
-            </div>
-          )}
+            )}
 
           {project.commerceEnabled && (
             <p className="border-primary text-muted-foreground mt-5 max-w-2xl border-l-2 pl-3 text-sm">

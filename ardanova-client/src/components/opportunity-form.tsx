@@ -158,10 +158,8 @@ export function OpportunityForm({
   const postToFeed = usePostToFeed("OPPORTUNITY");
   const createOpportunity = api.opportunity.create.useMutation({
     onSuccess: (created) => {
-      const next =
-        resolvedEntitySlug && resolvedEntityType === "project"
-          ? `/projects/${resolvedEntitySlug}`
-          : "/opportunities";
+      // Land on the new role itself, so a draft-project owner sees the "hidden until published" banner.
+      const next = `/opportunities/${created.slug ?? created.id}`;
       void postToFeed.afterCreate(created.id, () =>
         router.push(afterCreateHref(next)),
       );

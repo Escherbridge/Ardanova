@@ -142,4 +142,16 @@ describe("GovernancePage states", () => {
     const browse = screen.getByRole("link", { name: "Browse projects" });
     expect(browse.className).not.toContain("bg-primary");
   });
+
+  it("renders each proposal through the shared feed card with Open proposal reachable", () => {
+    state.proposals = loaded([treasuryProposal]);
+    render(<GovernancePage />);
+    const card = screen.getByRole("article");
+    expect(card.hasAttribute("data-feed-item-card")).toBe(true);
+    expect(
+      within(card)
+        .getByRole("link", { name: "Open proposal" })
+        .getAttribute("href"),
+    ).toMatch(/^\/governance\//);
+  });
 });

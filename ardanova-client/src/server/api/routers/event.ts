@@ -76,6 +76,9 @@ export const eventRouter = createTRPCRouter({
             new Date(startDate).getTime() + 2 * 60 * 60 * 1000,
           ).toISOString();
 
+      assertEndAfterStart(startDate, endDate);
+      assertNotInPast(startDate);
+
       const response = await apiClient.events.create({
         organizerId: userId,
         title: input.title,
@@ -282,6 +285,10 @@ export const eventRouter = createTRPCRouter({
         );
       }
 
+      if (updateData.startDate && updateData.endDate) {
+        assertEndAfterStart(updateData.startDate, updateData.endDate);
+      }
+
       const response = await apiClient.events.update(id, updateData);
 
       if (response.error || !response.data) {
@@ -316,6 +323,24 @@ export const eventRouter = createTRPCRouter({
       return { success: true };
     }),
 });
+
+function assertEndAfterStart(startDate: string, endDate: string) {
+  if (Date.parse(endDate) <= Date.parse(startDate)) {
+    throw new TRPCError({
+      code: "BAD_REQUEST",
+      message: "The end time must be after the start time.",
+    });
+  }
+}
+
+function assertNotInPast(startDate: string) {
+  if (Date.parse(startDate) < Date.now()) {
+    throw new TRPCError({
+      code: "BAD_REQUEST",
+      message: "The start time is already past. Choose a later date or time.",
+    });
+  }
+}
 
 /** The instant a wall-clock date and time names in the organiser's zone; never the server's zone. */
 function combineDateTime(date: string, time: string, timezone: string): string {

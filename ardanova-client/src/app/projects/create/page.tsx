@@ -52,6 +52,7 @@ import {
   afterCreateHref,
   usePostToFeed,
 } from "~/components/feed/post-to-feed";
+import { TRPCClientError } from "@trpc/client";
 import { api } from "~/trpc/react";
 import { useEnumOptions } from "~/hooks/use-enum";
 import { toast } from "sonner";
@@ -184,7 +185,7 @@ interface FundingDeclarationDraft {
 }
 
 const emptyFundingDeclaration: FundingDeclarationDraft = {
-  enabled: true,
+  enabled: false,
   stakeName: "",
   unitLabel: "",
   totalUnits: "1000",
@@ -346,7 +347,7 @@ export default function CreateProjectPage() {
   // The live platform-unit rate behind the goal's derived caption. The ask itself is in
   // dollars and needs no rate; a failure here only softens the caption to the launch
   // reference, which it says out loud.
-  const treasuryStatus = api.treasury.getStatus.useQuery(undefined, {
+  const treasuryStatus = api.treasury.getArdaUsdRate.useQuery(undefined, {
     enabled: Boolean(session?.user?.id),
     retry: false,
     staleTime: 5 * 60_000,
@@ -404,7 +405,7 @@ export default function CreateProjectPage() {
           fileName: file.name,
           contentType: file.type,
           fileSize: file.size,
-          folder: "projects",
+          purpose: "project",
         })),
       });
 
@@ -440,10 +441,17 @@ export default function CreateProjectPage() {
         });
       }
     } catch (error) {
+      // Storage down or not set up: say so plainly; the rest of the form is unaffected.
+      const unavailable =
+        error instanceof TRPCClientError &&
+        (error.data as { code?: string } | null)?.code ===
+          "SERVICE_UNAVAILABLE";
       problems.push(
-        error instanceof Error
-          ? error.message
-          : "The files could not be uploaded.",
+        unavailable
+          ? "Photo upload isn't available right now. You can keep going without photos and add them later from Edit project."
+          : error instanceof Error
+            ? error.message
+            : "The files could not be uploaded.",
       );
     } finally {
       setIsUploadingMedia(false);
@@ -3078,10 +3086,6 @@ export default function CreateProjectPage() {
                     <span>
                       Let people sponsor this project and earn stake for working
                       on it.
-                      <span className="text-muted-foreground block text-xs">
-                        Leave this off to publish without funding. You can set
-                        it up later from the project&rsquo;s Funding tab.
-                      </span>
                     </span>
                   </label>
 

@@ -9,6 +9,10 @@ import { runWithActorAssertion } from "~/server/actor-assertion";
 import { errorWithRetryAfter } from "~/server/api/retry-after-error";
 import { apiClient } from "~/lib/api";
 import {
+  POST_MEDIA_MAX_ITEMS,
+  postMediaItemSchema,
+} from "~/lib/contracts/media-upload";
+import {
   FEED_SUBJECT_KINDS,
   feedNewSinceSchema,
   feedPageSchema,
@@ -117,6 +121,10 @@ export const feedRouter = createTRPCRouter({
         ask: z.boolean().optional(),
         projectId: z.string().min(1).optional(),
         guildId: z.string().min(1).optional(),
+        media: z
+          .array(postMediaItemSchema)
+          .max(POST_MEDIA_MAX_ITEMS)
+          .optional(),
       }),
     )
     .mutation(async ({ input }) => {

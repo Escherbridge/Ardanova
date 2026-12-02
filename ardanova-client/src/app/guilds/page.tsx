@@ -3,7 +3,6 @@
 import { useState } from "react";
 import Link from "next/link";
 import {
-  Search,
   Filter,
   Star,
   Briefcase,
@@ -13,14 +12,18 @@ import {
   ArrowUpRight,
   Sparkles,
   Award,
-  SlidersHorizontal,
 } from "lucide-react";
 
 import { Button } from "~/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "~/components/ui/card";
 import { Badge } from "~/components/ui/badge";
 import { Avatar, AvatarFallback, AvatarImage } from "~/components/ui/avatar";
-import { FilterBar, FilterChip } from "~/components/ui/filter-bar";
+import { FilterChip } from "~/components/ui/filter-bar";
+import {
+  FeedFilterSelect,
+  FeedFilterToolbar,
+} from "~/components/feed/feed-filter-toolbar";
+import { FeedBylineDot, FeedItemCard } from "~/components/feed/feed-item-card";
 import { PageFrame } from "~/components/ui/page-frame";
 import { PageHeader } from "~/components/ui/page-header";
 import { QueryRegion } from "~/components/ui/query-region";
@@ -413,181 +416,80 @@ export default function GuildsPage() {
           }
         />
 
-        <FilterBar
-          trailing={
-            hasActiveFilters ? (
-              <Button
-                variant="ghost"
-                size="sm"
-                onClick={clearFilters}
-                className="text-muted-foreground"
-              >
-                Clear all
-              </Button>
-            ) : undefined
+        <FeedFilterToolbar
+          idPrefix="guilds"
+          searchLabel="Search guilds"
+          query={searchQuery}
+          onQueryChange={setSearchQuery}
+          expanded={showFilters}
+          onExpandedChange={setShowFilters}
+          activeFilterCount={activeFilterCount}
+          isFiltered={Boolean(hasActiveFilters)}
+          onClearAll={clearFilters}
+          chips={
+            <>
+              {searchQuery ? (
+                <FilterChip
+                  label={`Search: ${searchQuery}`}
+                  onClear={() => setSearchQuery("")}
+                />
+              ) : null}
+              {selectedSpecialty !== "all" ? (
+                <FilterChip
+                  label={labelFor(specialtyFilters, selectedSpecialty)}
+                  onClear={() => setSelectedSpecialty("all")}
+                />
+              ) : null}
+              {selectedRating !== "all" ? (
+                <FilterChip
+                  label={labelFor(ratingFilters, selectedRating)}
+                  onClear={() => setSelectedRating("all")}
+                />
+              ) : null}
+              {selectedProjects !== "all" ? (
+                <FilterChip
+                  label={labelFor(projectsFilters, selectedProjects)}
+                  onClear={() => setSelectedProjects("all")}
+                />
+              ) : null}
+              {selectedTime !== "all" ? (
+                <FilterChip
+                  label={labelFor(timeFilters, selectedTime)}
+                  onClear={() => setSelectedTime("all")}
+                />
+              ) : null}
+            </>
           }
         >
-          <div className="relative min-w-0 flex-1 basis-64">
-            <label htmlFor="guilds-search" className="sr-only">
-              Search guilds
-            </label>
-            <Search
-              aria-hidden="true"
-              className="text-muted-foreground absolute top-1/2 left-3 size-4 -translate-y-1/2"
-            />
-            <input
-              type="text"
-              id="guilds-search"
-              value={searchQuery}
-              onChange={(e) => setSearchQuery(e.target.value)}
-              placeholder="Search guilds..."
-              className="bg-card border-border text-foreground placeholder:text-muted-foreground focus:border-primary focus-visible:ring-ring w-full border-2 py-2 pr-4 pl-10 text-sm focus-visible:ring-2 focus-visible:outline-none"
-            />
-          </div>
-          <Button
-            variant={showFilters ? "neon" : "outline"}
-            size="sm"
-            onClick={() => setShowFilters(!showFilters)}
-            aria-expanded={showFilters}
-            aria-controls="guild-filters"
-            className="gap-1.5"
-          >
-            <SlidersHorizontal className="size-4" />
-            Filters
-            {activeFilterCount > 0 && !showFilters && (
-              <Badge variant="neon" size="sm" className="ml-1">
-                {activeFilterCount}
-              </Badge>
-            )}
-          </Button>
-          {searchQuery ? (
-            <FilterChip
-              label={`Search: ${searchQuery}`}
-              onClear={() => setSearchQuery("")}
-            />
-          ) : null}
-          {selectedSpecialty !== "all" ? (
-            <FilterChip
-              label={labelFor(specialtyFilters, selectedSpecialty)}
-              onClear={() => setSelectedSpecialty("all")}
-            />
-          ) : null}
-          {selectedRating !== "all" ? (
-            <FilterChip
-              label={labelFor(ratingFilters, selectedRating)}
-              onClear={() => setSelectedRating("all")}
-            />
-          ) : null}
-          {selectedProjects !== "all" ? (
-            <FilterChip
-              label={labelFor(projectsFilters, selectedProjects)}
-              onClear={() => setSelectedProjects("all")}
-            />
-          ) : null}
-          {selectedTime !== "all" ? (
-            <FilterChip
-              label={labelFor(timeFilters, selectedTime)}
-              onClear={() => setSelectedTime("all")}
-            />
-          ) : null}
-        </FilterBar>
-
-        {/* Expanded Filters */}
-        {showFilters && (
-          <div
-            id="guild-filters"
-            className="border-border grid grid-cols-1 gap-3 border-2 p-4 sm:grid-cols-2"
-          >
-            {/* Specialty Filter */}
-            <div>
-              <label
-                htmlFor="guild-specialty-filter"
-                className="text-muted-foreground mb-1.5 block text-xs"
-              >
-                Specialty
-              </label>
-              <select
-                id="guild-specialty-filter"
-                value={selectedSpecialty}
-                onChange={(e) => setSelectedSpecialty(e.target.value)}
-                className="bg-card border-border text-foreground focus:border-primary focus-visible:ring-ring min-h-11 w-full cursor-pointer appearance-none border-2 px-3 py-2 text-sm focus-visible:ring-2 focus-visible:outline-none"
-              >
-                {specialtyFilters.map((filter) => (
-                  <option key={filter.id} value={filter.id}>
-                    {filter.label}
-                  </option>
-                ))}
-              </select>
-            </div>
-
-            {/* Rating Filter */}
-            <div>
-              <label
-                htmlFor="guild-rating-filter"
-                className="text-muted-foreground mb-1.5 block text-xs"
-              >
-                Minimum Rating
-              </label>
-              <select
-                id="guild-rating-filter"
-                value={selectedRating}
-                onChange={(e) => setSelectedRating(e.target.value)}
-                className="bg-card border-border text-foreground focus:border-primary focus-visible:ring-ring min-h-11 w-full cursor-pointer appearance-none border-2 px-3 py-2 text-sm focus-visible:ring-2 focus-visible:outline-none"
-              >
-                {ratingFilters.map((filter) => (
-                  <option key={filter.id} value={filter.id}>
-                    {filter.label}
-                  </option>
-                ))}
-              </select>
-            </div>
-
-            {/* Projects Filter */}
-            <div>
-              <label
-                htmlFor="guild-projects-filter"
-                className="text-muted-foreground mb-1.5 block text-xs"
-              >
-                Projects Completed
-              </label>
-              <select
-                id="guild-projects-filter"
-                value={selectedProjects}
-                onChange={(e) => setSelectedProjects(e.target.value)}
-                className="bg-card border-border text-foreground focus:border-primary focus-visible:ring-ring min-h-11 w-full cursor-pointer appearance-none border-2 px-3 py-2 text-sm focus-visible:ring-2 focus-visible:outline-none"
-              >
-                {projectsFilters.map((filter) => (
-                  <option key={filter.id} value={filter.id}>
-                    {filter.label}
-                  </option>
-                ))}
-              </select>
-            </div>
-
-            {/* Time Filter */}
-            <div>
-              <label
-                htmlFor="guild-time-filter"
-                className="text-muted-foreground mb-1.5 block text-xs"
-              >
-                Created
-              </label>
-              <select
-                id="guild-time-filter"
-                value={selectedTime}
-                onChange={(e) => setSelectedTime(e.target.value)}
-                className="bg-card border-border text-foreground focus:border-primary focus-visible:ring-ring min-h-11 w-full cursor-pointer appearance-none border-2 px-3 py-2 text-sm focus-visible:ring-2 focus-visible:outline-none"
-              >
-                {timeFilters.map((filter) => (
-                  <option key={filter.id} value={filter.id}>
-                    {filter.label}
-                  </option>
-                ))}
-              </select>
-            </div>
-          </div>
-        )}
-
+          <FeedFilterSelect
+            id="guild-specialty-filter"
+            label="Specialty"
+            value={selectedSpecialty}
+            onChange={setSelectedSpecialty}
+            options={specialtyFilters}
+          />
+          <FeedFilterSelect
+            id="guild-rating-filter"
+            label="Minimum Rating"
+            value={selectedRating}
+            onChange={setSelectedRating}
+            options={ratingFilters}
+          />
+          <FeedFilterSelect
+            id="guild-projects-filter"
+            label="Projects Completed"
+            value={selectedProjects}
+            onChange={setSelectedProjects}
+            options={projectsFilters}
+          />
+          <FeedFilterSelect
+            id="guild-time-filter"
+            label="Created"
+            value={selectedTime}
+            onChange={setSelectedTime}
+            options={timeFilters}
+          />
+        </FeedFilterToolbar>
         {/* Tabs */}
         <div
           className="border-border -mx-4 flex overflow-x-auto border-b-2"
@@ -641,113 +543,87 @@ export default function GuildsPage() {
           {() => (
             <div className="-mx-4">
               {filteredGuilds.map((guild) => (
-                <article
+                <FeedItemCard
                   key={guild.id}
-                  className="border-border bg-card hover:bg-card/80 border-b-2 transition-colors"
-                >
-                  <div className="p-4">
-                    {/* Header */}
-                    <div className="flex items-start gap-3">
-                      <Link
-                        href={`/guilds/${guild.slug}`}
-                        aria-label={`Open ${guild.name} guild profile`}
-                        className="shrink-0"
-                      >
-                        <Avatar className="border-border hover:border-primary size-12 border-2 transition-colors">
-                          {guild.logo ? (
-                            <AvatarImage src={guild.logo} alt={guild.name} />
-                          ) : null}
-                          <AvatarFallback className="bg-primary/20 text-primary">
-                            <Briefcase className="size-6" />
-                          </AvatarFallback>
-                        </Avatar>
-                      </Link>
-
-                      <div className="min-w-0 flex-1">
-                        <div className="flex flex-wrap items-center gap-2">
-                          <Link
-                            href={`/guilds/${guild.slug}`}
-                            className="text-foreground hover:text-primary font-medium transition-colors"
-                          >
-                            {guild.name}
-                          </Link>
-                          {guild.isVerified && (
-                            <CheckCircle className="text-success size-4" />
-                          )}
-                          <Badge variant="neon-pink" size="sm">
-                            Guild
-                          </Badge>
-                          <span className="text-muted-foreground text-sm">
-                            ·
-                          </span>
-                          <span className="text-muted-foreground text-sm">
-                            {formatRelativeTime(new Date(guild.createdAt))}
-                          </span>
-                        </div>
-                        <div className="mt-1 flex items-center gap-3">
-                          {renderRating(guild.rating)}
-                          <span className="text-muted-foreground text-sm">
-                            {guild.projectsCount ?? 0} projects
-                          </span>
-                        </div>
-                      </div>
-                    </div>
-
-                    {/* Guild Content */}
+                  leading={
                     <Link
                       href={`/guilds/${guild.slug}`}
-                      className="mt-3 block pl-15"
+                      aria-label={`Open ${guild.name} guild profile`}
+                      className="focus-visible:outline-ring shrink-0 focus-visible:outline-2"
                     >
-                      <p className="text-foreground line-clamp-3">
-                        {guild.description}
-                      </p>
-
-                      {/* Specialties */}
-                      {guild.specialties && (
-                        <div className="mt-3 flex flex-wrap gap-2">
-                          {guild.specialties
-                            .split(",")
-                            .slice(0, 4)
-                            .map((specialty, i) => {
-                              const trimmed = specialty.trim();
-                              return (
-                                <Badge
-                                  key={i}
-                                  variant={
-                                    specialtyVariants[trimmed] ?? "secondary"
-                                  }
-                                  size="sm"
-                                >
-                                  {trimmed}
-                                </Badge>
-                              );
-                            })}
-                        </div>
-                      )}
-
-                      {/* Stats */}
-                      <div className="text-muted-foreground mt-3 flex items-center gap-4 text-sm">
-                        <div className="flex items-center gap-1">
-                          <Briefcase className="size-4" />
-                          <span>{guild.projectsCount ?? 0} projects</span>
-                        </div>
-                        <div className="flex items-center gap-1">
-                          <MessageCircle className="size-4" />
-                          <span>{guild.reviewsCount ?? 0} reviews</span>
-                        </div>
-                      </div>
+                      <Avatar className="border-border size-11 border-2">
+                        {guild.logo ? (
+                          <AvatarImage src={guild.logo} alt="" />
+                        ) : null}
+                        <AvatarFallback className="bg-primary/20 text-primary">
+                          <Briefcase className="size-5" />
+                        </AvatarFallback>
+                      </Avatar>
                     </Link>
-
-                    <div className="mt-4 flex justify-end pl-15">
-                      <Button variant="outline" size="sm" asChild>
-                        <Link href={`/guilds/${guild.slug}`}>
-                          Open guild
-                          <ArrowUpRight className="ml-2 size-4" />
-                        </Link>
-                      </Button>
-                    </div>
-                  </div>
-                </article>
+                  }
+                  byline={
+                    <>
+                      <Badge variant="neon-pink" size="sm">
+                        Guild
+                      </Badge>
+                      {guild.isVerified && (
+                        <CheckCircle
+                          className="text-success size-4"
+                          aria-label="Verified"
+                        />
+                      )}
+                      <FeedBylineDot />
+                      <span className="text-muted-foreground text-sm">
+                        {formatRelativeTime(new Date(guild.createdAt))}
+                      </span>
+                      {renderRating(guild.rating)}
+                    </>
+                  }
+                  title={guild.name}
+                  href={`/guilds/${guild.slug}`}
+                  summary={guild.description}
+                  chips={
+                    guild.specialties
+                      ? guild.specialties
+                          .split(",")
+                          .slice(0, 4)
+                          .map((specialty, i) => {
+                            const trimmed = specialty.trim();
+                            return (
+                              <Badge
+                                key={i}
+                                variant={
+                                  specialtyVariants[trimmed] ?? "secondary"
+                                }
+                                size="sm"
+                              >
+                                {trimmed}
+                              </Badge>
+                            );
+                          })
+                      : undefined
+                  }
+                  meta={
+                    <>
+                      <div className="flex items-center gap-1">
+                        <Briefcase className="size-4 shrink-0" />
+                        <span>{guild.projectsCount ?? 0} projects</span>
+                      </div>
+                      <div className="flex items-center gap-1">
+                        <MessageCircle className="size-4 shrink-0" />
+                        <span>{guild.reviewsCount ?? 0} reviews</span>
+                      </div>
+                    </>
+                  }
+                  action={
+                    <Button variant="outline" size="sm" asChild>
+                      <Link href={`/guilds/${guild.slug}`}>
+                        Open guild
+                        <ArrowUpRight className="ml-2 size-4" />
+                      </Link>
+                    </Button>
+                  }
+                />
               ))}
             </div>
           )}

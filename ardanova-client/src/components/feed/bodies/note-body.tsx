@@ -1,6 +1,8 @@
 import { HashtagText } from "~/components/hashtags";
 import { cn } from "~/lib/utils";
 
+import { PostMediaStrip } from "~/components/media/post-media-strip";
+
 import { ActivityStrip } from "./activity-strip";
 import type { FeedBodyProps } from "./types";
 
@@ -34,6 +36,7 @@ export function NoteBody({ card }: FeedBodyProps) {
       >
         <HashtagText text={card.body} />
       </div>
+      <PostMediaStrip media={card.media} />
       <ActivityStrip card={card} />
     </>
   );

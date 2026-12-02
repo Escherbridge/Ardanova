@@ -8,6 +8,7 @@ import {
 } from "azoa-sdk/react";
 import { api } from "~/trpc/react";
 import { ardaMoneySlots } from "~/lib/azoa-money/slots";
+import { memberDeferralNotices } from "~/lib/azoa-money/deferral-copy";
 
 /** Invoicing, ownership receipts, and account reports for an authenticated member. */
 export function CommercialCenter({
@@ -93,9 +94,15 @@ export function CommercialCenter({
         </p>
       ) : null}
 
+      {memberDeferralNotices(deferrals.data ?? []).map((notice) => (
+        <ardaMoneySlots.Alert key={notice} tone="warning">
+          {notice}
+        </ardaMoneySlots.Alert>
+      ))}
+
       <AccountDocumentsAndReportsPanel
         documents={accountDocuments.data ?? []}
-        deferrals={deferrals.data ?? []}
+        deferrals={[]}
         onGenerateDocument={(draft) =>
           runAction(
             () =>

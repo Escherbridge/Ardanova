@@ -38,7 +38,7 @@ function PageFrame({
   children: ReactNode;
 }) {
   return (
-    <div className="mx-auto max-w-3xl space-y-6 py-6">
+    <div className="mx-auto max-w-3xl min-w-0 space-y-6 py-6 break-words">
       <Link
         className="inline-flex min-h-11 items-center text-sm underline"
         href="/portfolio"

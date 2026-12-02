@@ -34,7 +34,12 @@ import {
 import { api } from "~/trpc/react";
 import { toast } from "sonner";
 import { feedRoutes } from "~/lib/feed/routes";
-import { browserZone, eventZoneOptions } from "~/lib/events/event-time";
+import {
+  browserZone,
+  eventZoneOptions,
+  resolveEventZone,
+  wallTimeToInstant,
+} from "~/lib/events/event-time";
 
 type EventFormat = "virtual" | "in-person" | "hybrid";
 
@@ -165,7 +170,39 @@ export default function CreateEventPage() {
     ) {
       newErrors.location = "Location is required for in-person/hybrid events";
     }
+    const zone = resolveEventZone(formData.timezone);
+    if (zone && formData.date && formData.startTime) {
+      try {
+        const start = Date.parse(
+          wallTimeToInstant(formData.date, formData.startTime, zone),
+        );
+        if (start < Date.now()) {
+          newErrors.date = "Choose a date and start time that have not passed.";
+        } else if (formData.endTime) {
+          const end = Date.parse(
+            wallTimeToInstant(formData.date, formData.endTime, zone),
+          );
+          if (end <= start) {
+            newErrors.endTime = "End time must be after the start time.";
+          }
+        }
+      } catch {
+        newErrors.date = "Enter a valid date and time.";
+      }
+    }
     setErrors(newErrors);
+    const firstInvalid = (
+      [
+        ["title", "event-title"],
+        ["description", "event-description"],
+        ["type", "event-type"],
+        ["location", "event-location"],
+        ["date", "event-date"],
+        ["startTime", "event-start-time"],
+        ["endTime", "event-end-time"],
+      ] as const
+    ).find(([field]) => newErrors[field]);
+    if (firstInvalid) document.getElementById(firstInvalid[1])?.focus();
     return Object.keys(newErrors).length === 0;
   };
 
@@ -542,9 +579,24 @@ export default function CreateEventPage() {
                     type="time"
                     id="event-end-time"
                     value={formData.endTime}
+                    aria-invalid={Boolean(errors.endTime)}
+                    aria-describedby={
+                      errors.endTime ? "event-end-time-error" : undefined
+                    }
                     onChange={(e) => handleChange("endTime", e.target.value)}
-                    className="bg-muted/50 border-border focus-visible:ring-ring/50 w-full rounded-none border-2 px-4 py-3 focus:ring-2 focus:outline-none"
+                    className={`bg-muted/50 focus-visible:ring-ring/50 w-full rounded-none border-2 px-4 py-3 focus:ring-2 focus:outline-none ${
+                      errors.endTime ? "border-destructive" : "border-border"
+                    }`}
                   />
+                  {errors.endTime && (
+                    <p
+                      id="event-end-time-error"
+                      role="alert"
+                      className="text-destructive mt-1 text-sm"
+                    >
+                      {errors.endTime}
+                    </p>
+                  )}
                 </div>
               </div>
             </CardContent>

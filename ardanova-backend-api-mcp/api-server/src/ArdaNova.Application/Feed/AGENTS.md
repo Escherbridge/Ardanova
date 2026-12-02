@@ -831,3 +831,10 @@ EVENT or GUILD has nothing the read side re-reads, so a deleted object left its 
 `FeedService.ServableAsync` now also requires the object to exist (`IFeedReadStore.ReadExistingSubjectsAsync`, one query per
 kind); a failed read drops those cards (fail closed). Source-keyed cards were already dropped by the source re-read, and MEMBER,
 PROPOSAL and PRODUCT cards by the subject re-read. Test: `FeedReadFlowTests.DeletedObjects`.
+
+## Note images
+
+A NOTE publish may carry up to `FeedPostMedia.MaxItems` images (`FeedPublishRequest.Media`). Each key must be the author's
+own upload under `posts/` (`FeedPostMedia.IsAllowedKey`: well formed, public folder, owner segment); anything else is a 400.
+They are stored in `Post.metadata` as `{"media":[{"bucketPath","alt"}]}` and read back into `FeedCardDto.Media` for a person's
+own post only, re-checked on read. Clients render them through `/api/media/<key>`.

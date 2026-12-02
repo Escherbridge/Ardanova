@@ -198,3 +198,7 @@ approval, so a card carries a quiet "Like" toggle beside its counters and never 
 - Reply authors other than you and the asker show no name: `PostComment` carries only `authorId`. Revisit when the
   comment DTO carries a display name.
 - No virtualisation; plan §10 trigger: sessions past ~200 cards.
+
+## Feed item card
+
+`FeedItemCard` (`feed-item-card.tsx`) is the one card for the list pages (Governance, Guilds, Events, Opportunities, Projects): author row, wrapping badges, title link, summary, chips, facts, footer action (full width on mobile, 44px targets). `FeedFilterToolbar` + `FeedFilterSelect` (`feed-filter-toolbar.tsx`) are the matching search / Filters / chips bar. They carry layout only; each page keeps its own data calls, filters and action. `FeedCardFrame` stays the data-bound card for the home/tag stream. Projects keeps its always-visible server-side filter row (no expand toggle) and adopts the card only.

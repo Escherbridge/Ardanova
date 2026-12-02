@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import {
   ArrowRight,
@@ -16,10 +16,10 @@ import {
 } from "lucide-react";
 
 import { api } from "~/trpc/react";
-import { Avatar, AvatarFallback, AvatarImage } from "~/components/ui/avatar";
 import { Badge } from "~/components/ui/badge";
 import { Button } from "~/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "~/components/ui/card";
+import { FeedItemCard, FeedBylineDot } from "~/components/feed/feed-item-card";
 import { FeedLayout } from "~/components/layouts/feed-layout";
 import { FilterBar, FilterChip } from "~/components/ui/filter-bar";
 import { PageFrame } from "~/components/ui/page-frame";
@@ -258,6 +258,7 @@ export default function ProjectsPage() {
                   type="button"
                   variant="ghost"
                   size="sm"
+                  className="min-h-11"
                   onClick={clearFilters}
                 >
                   Clear all
@@ -478,118 +479,107 @@ function ProjectRecord({ project }: { project: Project }) {
     project.fundingGoal && project.fundingGoal > 0
       ? Math.min((project.currentFunding / project.fundingGoal) * 100, 100)
       : null;
+  const tags =
+    project.tags
+      ?.split(",")
+      .map((tag) => tag.trim())
+      .filter(Boolean)
+      .slice(0, 3) ?? [];
 
   return (
-    <article className="bg-card p-4 sm:p-6">
-      <div className="flex flex-wrap items-start justify-between gap-4">
-        <Link
-          href={`/dashboard/profile/${project.createdById}`}
-          className="flex min-h-11 items-center gap-3"
-        >
-          <Avatar className="border-border size-10 border">
-            <AvatarImage src={project.createdBy?.image ?? undefined} />
-            <AvatarFallback>{creatorInitial}</AvatarFallback>
-          </Avatar>
-          <span>
-            <span className="block text-sm font-semibold">{creatorName}</span>
-            <span className="text-muted-foreground block text-xs">
-              {formatRelativeTime(project.createdAt)}
-            </span>
+    <FeedItemCard
+      author={{
+        name: creatorName,
+        href: `/dashboard/profile/${project.createdById}`,
+        image: project.createdBy?.image,
+        fallback: creatorInitial,
+      }}
+      byline={
+        <>
+          <FeedBylineDot />
+          <span className="text-muted-foreground text-sm">
+            {formatRelativeTime(project.createdAt)}
           </span>
-        </Link>
-        <div className="flex flex-wrap gap-2">
+        </>
+      }
+      badges={
+        <>
           <Badge variant="secondary">{humanize(project.status)}</Badge>
           <Badge variant="secondary">
             {projectTypeLabel(project.projectType)}
           </Badge>
           {project.featured && <Badge variant="warning">Featured</Badge>}
+        </>
+      }
+      title={project.title}
+      href={`/projects/${routeId}`}
+      chips={[
+        ...project.categories.map((category) => (
+          <Badge key={category} variant="secondary">
+            {categoryLabel(category)}
+          </Badge>
+        )),
+        ...tags.map((tag) => (
+          <Badge key={tag} variant="secondary">
+            {tag}
+          </Badge>
+        )),
+      ]}
+      meta={
+        <>
+          <span className="flex items-center gap-1.5">
+            <Users className="size-4 shrink-0" aria-hidden="true" />
+            {project.supportersCount.toLocaleString()} supporters
+          </span>
+          <span className="flex items-center gap-1.5">
+            <Vote className="size-4 shrink-0" aria-hidden="true" />
+            {project.votesCount.toLocaleString()} votes
+          </span>
+        </>
+      }
+      action={
+        <Button asChild variant="outline">
+          <Link href={`/projects/${routeId}`}>
+            Open project
+            <ArrowRight className="size-4" />
+          </Link>
+        </Button>
+      }
+    >
+      <div className="mt-3 grid gap-4 md:grid-cols-2">
+        <div className="border-accent border-l-4 pl-3">
+          <p className="text-muted-foreground font-mono text-xs font-bold tracking-widest uppercase">
+            Problem
+          </p>
+          <p className="mt-1 line-clamp-3 text-sm leading-relaxed">
+            {project.problemStatement}
+          </p>
+        </div>
+        <div className="border-primary border-l-4 pl-3">
+          <p className="text-muted-foreground font-mono text-xs font-bold tracking-widest uppercase">
+            Solution
+          </p>
+          <p className="mt-1 line-clamp-3 text-sm leading-relaxed">
+            {project.solution}
+          </p>
         </div>
       </div>
-
-      <div className="mt-5 grid gap-5 sm:grid-cols-[minmax(0,1fr)_14rem]">
-        <div>
-          <h2 className="text-2xl font-black tracking-tight">
-            <Link
-              href={`/projects/${routeId}`}
-              className="hover:text-primary inline-flex min-h-11 items-center"
-            >
-              {project.title}
-            </Link>
-          </h2>
-          <div className="mt-4 grid gap-4 md:grid-cols-2">
-            <div className="border-accent border-l-4 pl-3">
-              <p className="text-muted-foreground font-mono text-xs font-bold tracking-widest uppercase">
-                Problem
-              </p>
-              <p className="mt-2 line-clamp-3 text-sm leading-relaxed">
-                {project.problemStatement}
-              </p>
-            </div>
-            <div className="border-primary border-l-4 pl-3">
-              <p className="text-muted-foreground font-mono text-xs font-bold tracking-widest uppercase">
-                Solution
-              </p>
-              <p className="mt-2 line-clamp-3 text-sm leading-relaxed">
-                {project.solution}
-              </p>
-            </div>
+      {fundingProgress !== null && project.fundingGoal !== null && (
+        <div className="mt-4">
+          <div className="mb-2 flex justify-between gap-3 font-mono text-xs">
+            <span>{formatUSD(project.currentFunding)}</span>
+            <span className="text-muted-foreground">
+              {formatUSD(project.fundingGoal)} goal
+            </span>
           </div>
-          <div className="mt-4 flex flex-wrap gap-2">
-            {project.categories.map((category) => (
-              <Badge key={category} variant="secondary">
-                {categoryLabel(category)}
-              </Badge>
-            ))}
-            {project.tags
-              ?.split(",")
-              .map((tag) => tag.trim())
-              .filter(Boolean)
-              .slice(0, 3)
-              .map((tag) => (
-                <Badge key={tag} variant="secondary">
-                  {tag}
-                </Badge>
-              ))}
-          </div>
+          <Progress
+            value={fundingProgress}
+            variant="neon"
+            aria-label={`Funding progress for ${project.title}`}
+          />
         </div>
-
-        <div className="border-border border p-4">
-          <dl className="space-y-3">
-            <CompactStat
-              icon={<Users className="size-3.5" aria-hidden="true" />}
-              label="Supporters"
-              value={project.supportersCount}
-            />
-            <CompactStat
-              icon={<Vote className="size-3.5" aria-hidden="true" />}
-              label="Votes"
-              value={project.votesCount}
-            />
-          </dl>
-          {fundingProgress !== null && project.fundingGoal !== null && (
-            <div className="border-border mt-4 border-t pt-4">
-              <div className="mb-2 flex justify-between gap-3 font-mono text-xs">
-                <span>{formatUSD(project.currentFunding)}</span>
-                <span className="text-muted-foreground">
-                  {formatUSD(project.fundingGoal)} goal
-                </span>
-              </div>
-              <Progress
-                value={fundingProgress}
-                variant="neon"
-                aria-label={`Funding progress for ${project.title}`}
-              />
-            </div>
-          )}
-          <Button asChild variant="outline" className="mt-5 w-full">
-            <Link href={`/projects/${routeId}`}>
-              Open project
-              <ArrowRight className="size-4" />
-            </Link>
-          </Button>
-        </div>
-      </div>
-    </article>
+      )}
+    </FeedItemCard>
   );
 }
 
@@ -621,25 +611,5 @@ function FilterSelect({
         ))}
       </select>
     </label>
-  );
-}
-
-function CompactStat({
-  icon,
-  label,
-  value,
-}: {
-  icon: ReactNode;
-  label: string;
-  value: number;
-}) {
-  return (
-    <div className="flex items-center justify-between gap-3">
-      <dt className="text-muted-foreground flex items-center gap-2 text-xs">
-        {icon}
-        {label}
-      </dt>
-      <dd className="font-mono text-sm font-bold">{value.toLocaleString()}</dd>
-    </div>
   );
 }

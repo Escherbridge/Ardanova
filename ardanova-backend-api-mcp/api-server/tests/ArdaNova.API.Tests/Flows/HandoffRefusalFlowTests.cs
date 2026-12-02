@@ -111,6 +111,21 @@ public sealed class HandoffRefusalFlowTests : IAsyncLifetime
         rig.Azoa.Calls.Should().BePositive();
     }
 
+    [PostgresFact]
+    public async Task NodeRefusingTheReturnDestination_IsADeploymentFault_NotARejectedRequest()
+    {
+        var rig = Rig("ready", rejectReturnDestination: true);
+
+        var begin = await rig.Controller.BeginHandoff(default);
+
+        // Live: azoa-api's Tenant:ClaimInvites:AllowedReturnOrigins lacked the client origin, so every begin was a 400 "definite".
+        var refusal = begin.Should().BeAssignableTo<ObjectResult>().Subject;
+        refusal.StatusCode.Should().Be(409);
+        var body = Json(refusal.Value);
+        body.GetProperty("code").GetString().Should().Be("payments_not_configured");
+        body.GetProperty("message").GetString().Should().Be("Account setup is not available yet. Try again later.");
+    }
+
     private static JsonElement Json(object? value) => JsonSerializer.SerializeToElement(value,
         new JsonSerializerOptions(JsonSerializerDefaults.Web));
 
@@ -120,9 +135,9 @@ public sealed class HandoffRefusalFlowTests : IAsyncLifetime
         createdAt = DateTime.UtcNow, updatedAt = DateTime.UtcNow,
     };
 
-    private Rigging Rig(string member)
+    private Rigging Rig(string member, bool rejectReturnDestination = false)
     {
-        var azoa = new FakeAzoa(_avatar);
+        var azoa = new FakeAzoa(_avatar) { RejectReturnDestination = rejectReturnDestination };
         var gateway = new AzoaCustodialAccountGateway(new AzoaCustodialNodeClient(
             new HttpClient(azoa) { BaseAddress = new Uri("https://node.example") },
             NullLogger<AzoaCustodialNodeClient>.Instance));
@@ -149,10 +164,18 @@ public sealed class HandoffRefusalFlowTests : IAsyncLifetime
     {
         private readonly string _requestId = Guid.NewGuid().ToString();
         public int Calls { get; private set; }
+        public bool RejectReturnDestination { get; init; }
 
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken ct)
         {
             Calls++;
+            if (RejectReturnDestination && request.Method == HttpMethod.Post)
+                return Task.FromResult(new HttpResponseMessage(HttpStatusCode.BadRequest)
+                {
+                    Content = new StringContent(
+                        "{\"isError\":true,\"code\":\"INVALID_REQUEST\",\"message\":\"A valid delivery address and configured return destination are required.\"}",
+                        Encoding.UTF8, "application/json"),
+                });
             var snapshot = JsonSerializer.Serialize(new
             {
                 requestId = _requestId, targetUserId = avatar, ownership = "custodial", status = "pending",

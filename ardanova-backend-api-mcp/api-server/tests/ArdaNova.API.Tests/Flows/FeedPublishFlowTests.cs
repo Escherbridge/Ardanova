@@ -379,6 +379,30 @@ public sealed class FeedPublishFlowTests : IAsyncLifetime
     }
 
     [PostgresFact]
+    public async Task ANoteCarriesTheAuthorsOwnPublicImages_NeverAnotherMembersOrAPrivateFolders()
+    {
+        Task<IActionResult> PublishWith(string actor, FeedSubjectKind kind, string? subjectId, params string[] keys)
+            => AsAsync<FeedItemsController>(actor, items => items.Publish(
+                new FeedPublishRequest(kind, subjectId, "With pictures", null, null, null, null,
+                    keys.Select(key => new FeedPublishMedia(key, "A barn")).ToList()), CancellationToken.None));
+
+        var own = "posts/user_user-lee/20261202/barn.png";
+        var published = await PublishWith(Lee, FeedSubjectKind.NOTE, null, own);
+        StatusOf(published).Should().Be(200);
+        var card = ((OkObjectResult)published).Value.Should().BeOfType<FeedPublishResponse>().Subject;
+        (await ReadCardAsync(card.CardId)).metadata.Should().Contain(own);
+
+        StatusOf(await PublishWith(Lee, FeedSubjectKind.NOTE, null, "posts/user_user-cy/20261202/barn.png"))
+            .Should().Be(400, "another member's upload");
+        StatusOf(await PublishWith(Lee, FeedSubjectKind.NOTE, null, "attachments/user_user-lee/20261202/plan.pdf"))
+            .Should().Be(400, "a private folder");
+        StatusOf(await PublishWith(Lee, FeedSubjectKind.NOTE, null, "projects/user_user-lee/20261202/barn.png"))
+            .Should().Be(400, "a public folder that is not posts/");
+        StatusOf(await PublishWith(Fern, FeedSubjectKind.PROJECT, BarnId, "posts/user_user-fern/20261202/barn.png"))
+            .Should().Be(400, "only a note carries images");
+    }
+
+    [PostgresFact]
     public async Task AMemberCanWithdrawTheirOwnWords_NeverAnotherMembers()
     {
         var card = await PublishOkAsync(Lee, FeedSubjectKind.PROJECT, BarnId, "Lee says hello");

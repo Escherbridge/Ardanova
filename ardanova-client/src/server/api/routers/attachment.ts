@@ -3,36 +3,58 @@ import { TRPCError } from "@trpc/server";
 import { createTRPCRouter, protectedProcedure } from "~/server/api/trpc";
 import { apiClient } from "~/lib/api";
 import {
-  PROJECT_MEDIA_MAX_FILES,
-  PROJECT_MEDIA_MAX_FILE_BYTES,
-  isSupportedProjectMediaType,
-} from "~/lib/contracts/project-create-contract";
-import { uploadFolderSchema } from "~/lib/contracts/upload-folders";
+  MEDIA_UPLOAD_RULES,
+  mediaFileProblem,
+  mediaUploadPurposeSchema,
+} from "~/lib/contracts/media-upload";
+import { PROJECT_MEDIA_MAX_FILES } from "~/lib/contracts/project-create-contract";
 
 /**
- * Every presigned upload passes this shape. The type allow-list and the size cap are
- * enforced here, on the server, for both the single and bulk entry points - a client
- * that skips the wizard gets the same answer as one that does not.
+ * Every presigned upload passes this shape. The caller names a PURPOSE, never a folder: the
+ * server maps it to the storage folder and enforces that purpose's type allow-list and size
+ * cap (MEDIA_UPLOAD_RULES), so a document cannot be filed under a public prefix by asking for
+ * one. Applies to the single and bulk entry points alike.
  */
 const uploadFileSchema = z
   .object({
     fileName: z.string().min(1).max(256),
-    contentType: z
-      .string()
-      .min(1)
-      .max(128)
-      .refine(isSupportedProjectMediaType, "Unsupported file type"),
-    fileSize: z
-      .number()
-      .int()
-      .positive()
-      .max(
-        PROJECT_MEDIA_MAX_FILE_BYTES,
-        `Files must be ${Math.floor(PROJECT_MEDIA_MAX_FILE_BYTES / 1_000_000)}MB or smaller`,
-      ),
-    folder: uploadFolderSchema.optional(),
+    contentType: z.string().min(1).max(128),
+    fileSize: z.number().int().positive(),
+    purpose: mediaUploadPurposeSchema,
   })
-  .strict();
+  .strict()
+  .superRefine((file, context) => {
+    const problem = mediaFileProblem(file.purpose, {
+      name: file.fileName,
+      type: file.contentType,
+      size: file.fileSize,
+    });
+    if (problem) context.addIssue({ code: "custom", message: problem });
+  });
+
+/**
+ * Maps a refused presign onto a tRPC error with a message a person can read. Storage not set
+ * up (409) or failing (5xx) is SERVICE_UNAVAILABLE with a fixed sentence, never the API's
+ * generic "An error occurred"; a validation refusal keeps the API's own reason.
+ */
+const STORAGE_UNAVAILABLE_MESSAGE = "Photo upload isn't available right now.";
+
+export function uploadUrlFailure(response: {
+  status?: number;
+  error?: string | null;
+}): TRPCError {
+  const status = response.status ?? 500;
+  if (status === 400 || status === 422) {
+    return new TRPCError({
+      code: "BAD_REQUEST",
+      message: response.error ?? "That file can't be uploaded.",
+    });
+  }
+  return new TRPCError({
+    code: "SERVICE_UNAVAILABLE",
+    message: STORAGE_UNAVAILABLE_MESSAGE,
+  });
+}
 
 export const attachmentRouter = createTRPCRouter({
   getUploadUrl: protectedProcedure
@@ -43,13 +65,10 @@ export const attachmentRouter = createTRPCRouter({
         fileName: input.fileName,
         contentType: input.contentType,
         fileSize: input.fileSize,
-        folder: input.folder,
+        folder: MEDIA_UPLOAD_RULES[input.purpose].folder,
       });
       if (response.error || !response.data) {
-        throw new TRPCError({
-          code: "INTERNAL_SERVER_ERROR",
-          message: response.error ?? "Failed to get upload URL",
-        });
+        throw uploadUrlFailure(response);
       }
       return response.data;
     }),
@@ -68,16 +87,13 @@ export const attachmentRouter = createTRPCRouter({
         fileName: file.fileName,
         contentType: file.contentType,
         fileSize: file.fileSize,
-        folder: file.folder,
+        folder: MEDIA_UPLOAD_RULES[file.purpose].folder,
       }));
       const response = await apiClient.attachments.getUploadUrls(userId, {
         files,
       });
       if (response.error || !response.data) {
-        throw new TRPCError({
-          code: "INTERNAL_SERVER_ERROR",
-          message: response.error ?? "Failed to get upload URLs",
-        });
+        throw uploadUrlFailure(response);
       }
       return response.data;
     }),
