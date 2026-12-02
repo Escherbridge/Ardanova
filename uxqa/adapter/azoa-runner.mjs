@@ -5,7 +5,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { createNodeClient, readNetwork } from "./azoa-node.mjs";
-import { attestMember, linkMember, registerMember, seedAzoa } from "./azoa-flow.mjs";
+import { attestClaimed, attestMember, claimMember, linkMember, registerMember, seedAzoa } from "./azoa-flow.mjs";
 import { readStore, updateEntry } from "./azoa-store.mjs";
 import { createTrpcCaller } from "./ardanova-trpc.mjs";
 import { Refusal, assertQaHandle, evaluateNodePosture } from "./guards.mjs";
@@ -49,11 +49,17 @@ async function main() {
       linkMember({ handle, ...common(), trpc, sessionCookieValue: sessionCookieFor(handle), operator: operatorFromEnv() }),
   };
 
+  perHandle.claim = (handle) =>
+    claimMember({ handle, ...common(), trpc, sessionCookieValue: sessionCookieFor(handle), operator: operatorFromEnv() });
+  perHandle["attest-claimed"] = (handle) =>
+    attestClaimed({ handle, ...common(), posture, adapterGuardOk: guard.ok, operator: operatorFromEnv() });
+
   if (cmd === "seed-azoa") {
+    const mode = process.env.UXQA_AZOA_MODE === "claim" ? "claim" : "link";
     const spec = JSON.parse(fs.readFileSync(rest[0], "utf8"));
     const personas = Array.isArray(spec) ? spec : spec.personas;
     personas.forEach((p) => assertQaHandle(p.handle));
-    await seedAzoa({ personas, posture, log, run: (step, handle) => perHandle[step](handle) });
+    await seedAzoa({ personas, posture, log, mode, run: (step, handle) => perHandle[step](handle) });
     return;
   }
   if (!perHandle[cmd]) throw new Refusal(`unknown azoa command ${JSON.stringify(cmd)}`);

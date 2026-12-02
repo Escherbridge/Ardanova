@@ -71,7 +71,9 @@ export function assertMayAttest({ handle, avatarEmail, posture, adapterGuardOk }
 }
 
 /** Maps the persona seed.azoa flags to the ordered steps G5 runs. */
-export function azoaStepsFor(persona) {
+export function azoaStepsFor(persona, mode = "link") {
   const flags = persona?.seed?.azoa ?? {};
+  // claim mode: the provisioned child is claimed and attested instead of registering/linking a separate account.
+  if (mode === "claim") return flags.link === true ? ["claim", "attest-claimed"] : [];
   return ["register", "attest", "link"].filter((step) => flags[step] === true);
 }

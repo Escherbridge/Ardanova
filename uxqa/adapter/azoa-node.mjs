@@ -49,6 +49,11 @@ export function createNodeClient({ baseUrl, fetchImpl = fetch, timeoutMs = 30_00
       call("attest-read", "GET", `/api/operator/users/${userId}/kyc-attestation`, { bearer }),
     readHandoffDelivery: (bearer, requestId) =>
       call("handoff-delivery", "GET", `/api/operator/member-handoff-deliveries/${requestId}`, { bearer }),
+    // Claim path: the account holder sets a password for the provisioned child (anonymous; the claim token proves the handoff).
+    claim: ({ targetUserId, claimToken, newPassword }) =>
+      call("claim", "POST", "/api/user/claim", { body: { targetUserId, claimToken, newPassword } }),
+    handoffApprove: (bearer, requestId) =>
+      call("handoff-approve", "POST", `/api/user/handoffs/${requestId}/approve`, { bearer, body: {} }),
     linkSignIn: ({ requestId, claimToken, email, password }) =>
       call("link-sign-in", "POST", "/api/user/handoffs/link/sign-in", {
         body: { requestId, claimToken, email, password },
@@ -80,5 +85,5 @@ export function parseHandoffDelivery(delivery) {
   const requestId = params.get("requestId");
   const token = params.get("token");
   if (!requestId) return null;
-  return { requestId, claimToken: token };
+  return { requestId, claimToken: token, targetUserId: params.get("targetUserId") };
 }

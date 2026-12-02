@@ -291,12 +291,21 @@ async function seed(personasPath, outPath, flags = []) {
     /* pre-existing looser file on exotic fs */
   }
   console.log(`SEEDED ${sessionsOut.length}`);
-  if (flags.includes("--azoa")) azoaCommand("seed-azoa", [personasPath], { withOperator: true, sessionsPath: path.resolve(outPath) });
+  if (flags.includes("--azoa")) {
+    const modeIndex = flags.indexOf("--mode");
+    const mode = modeIndex >= 0 ? flags[modeIndex + 1] : "link";
+    if (!["link", "claim"].includes(mode)) {
+      console.log("REFUSED --mode must be link or claim");
+      process.exitCode = 2;
+      return;
+    }
+    azoaCommand("seed-azoa", [personasPath], { withOperator: true, sessionsPath: path.resolve(outPath), mode });
+  }
 }
 
 // G2-G5: runs azoa-runner.mjs. Operator-credentialed commands run under `railway run` against the
 // azoa-api service, so the credential reaches the child's environment only (never argv/stdout/disk).
-function azoaCommand(runnerCmd, args, { withOperator, sessionsPath }) {
+function azoaCommand(runnerCmd, args, { withOperator, sessionsPath, mode }) {
   const runner = path.join(adapterDir, "azoa-runner.mjs");
   const handleArgs = runnerCmd === "seed-azoa" ? [] : args;
   if (handleArgs.length === 0 && runnerCmd !== "seed-azoa") {
@@ -316,7 +325,7 @@ function azoaCommand(runnerCmd, args, { withOperator, sessionsPath }) {
   const res = withOperator
     ? spawnSync(`railway run --service ${AZOA_SERVICE} --environment ${AZOA_RAILWAY_ENVIRONMENT} -- ${tokens}`, {
         cwd: RAILWAY_RUN_DIR,
-        env: sessionsPath ? { ...process.env, UXQA_SESSIONS: sessionsPath } : process.env,
+        env: { ...process.env, ...(sessionsPath ? { UXQA_SESSIONS: sessionsPath } : {}), ...(mode ? { UXQA_AZOA_MODE: mode } : {}) },
         stdio: "inherit",
         timeout: 15 * 60_000,
         shell: true,
@@ -383,6 +392,8 @@ async function main() {
   else if (cmd === "azoa-register") azoaCommand("register", azoaHandles, { withOperator: false });
   else if (cmd === "azoa-attest") azoaCommand("attest", azoaHandles, { withOperator: true });
   else if (cmd === "azoa-link") azoaCommand("link", azoaHandles, { withOperator: true });
+  else if (cmd === "azoa-claim") azoaCommand("claim", azoaHandles, { withOperator: true });
+  else if (cmd === "azoa-attest-claimed") azoaCommand("attest-claimed", azoaHandles, { withOperator: true });
   else {
     console.log("REFUSED unknown command");
     process.exitCode = 2;
