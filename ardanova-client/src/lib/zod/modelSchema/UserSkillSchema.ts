@@ -9,6 +9,7 @@ export const UserSkillSchema = z.object({
   userId: z.string(),
   skill: z.string(),
   level: z.number().int(),
+  skillNodeId: z.string().nullable(),
 })
 
 export type UserSkill = z.infer<typeof UserSkillSchema>

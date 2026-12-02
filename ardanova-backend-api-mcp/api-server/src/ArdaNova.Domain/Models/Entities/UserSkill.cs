@@ -25,7 +25,12 @@ public partial class UserSkill
     [Required]
     public int level { get; set; }
 
+    public string? skillNodeId { get; set; }
+
     [ForeignKey("userId")]
     public virtual User? User { get; set; }
+
+    [ForeignKey("skillNodeId")]
+    public virtual SkillNode? SkillNode { get; set; }
 
 }

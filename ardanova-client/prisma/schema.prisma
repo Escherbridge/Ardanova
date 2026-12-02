@@ -820,6 +820,18 @@ enum TaxonomyKind {
   PROJECT_TYPE
 }
 
+enum SkillTier {
+  CATEGORY
+  SPECIALTY
+  SKILL
+}
+
+enum SkillStatus {
+  CURATED
+  UNREVIEWED
+  MERGED
+}
+
 enum CashOutIntentState {
   PENDING
   SUBMITTED
@@ -999,6 +1011,7 @@ model User {
   eligibilityDecisions1          EligibilityDecision[]           @relation("EligibilityDecision_decidedByUserId")
   swapQuotes                     SwapQuote[]                     @relation("SwapQuote_actorUserId")
   swapOrders                     SwapOrder[]                     @relation("SwapOrder_actorUserId")
+  skillNodes                     SkillNode[]                     @relation("SkillNode_createdByUserId")
   cashOutIntents                 CashOutIntent[]                 @relation("CashOutIntent_userId")
   disclosureAcknowledgements     DisclosureAcknowledgement[]     @relation("DisclosureAcknowledgement_userId")
   releaseMandateAcknowledgements ReleaseMandateAcknowledgement[] @relation("ReleaseMandateAcknowledgement_acknowledgedByUserId")
@@ -1008,11 +1021,15 @@ model User {
 }
 
 model UserSkill {
-  id     String @id @default(cuid())
-  userId String
-  skill  String
-  level  Int    @default(1)
-  user   User   @relation("UserSkill_userId", fields: [userId], references: [id])
+  id          String     @id @default(cuid())
+  userId      String
+  skill       String
+  level       Int        @default(1)
+  skillNodeId String?
+  user        User       @relation("UserSkill_userId", fields: [userId], references: [id])
+  skillNode   SkillNode? @relation("UserSkill_skillNodeId", fields: [skillNodeId], references: [id], onDelete: SetNull)
+
+  @@index([skillNodeId])
 }
 
 model UserExperience {
@@ -2449,6 +2466,7 @@ model Opportunity {
   opportunityUpdates      OpportunityUpdate[]      @relation("OpportunityUpdate_opportunityId")
   opportunityComments     OpportunityComment[]     @relation("OpportunityComment_opportunityId")
   opportunityBids         OpportunityBid[]         @relation("OpportunityBid_opportunityId")
+  opportunitySkills       OpportunitySkill[]       @relation("OpportunitySkill_opportunityId")
 }
 
 model OpportunityApplication {
@@ -3150,6 +3168,44 @@ model TaxonomyTerm {
   parentChildren TaxonomyTerm[] @relation("TaxonomyTerm_parentId")
 
   @@unique([kind, slug])
+}
+
+model SkillNode {
+  id                 String             @id @default(cuid())
+  slug               String             @unique
+  label              String
+  tier               SkillTier
+  parentId           String?
+  sortOrder          Int                @default(0)
+  aliases            String?            @db.Text
+  status             SkillStatus        @default(CURATED)
+  mergedIntoId       String?
+  createdByUserId    String?
+  isActive           Boolean            @default(true)
+  createdAt          DateTime           @default(now())
+  updatedAt          DateTime           @updatedAt
+  userSkills         UserSkill[]        @relation("UserSkill_skillNodeId")
+  parent             SkillNode?         @relation("SkillNode_parentId", fields: [parentId], references: [id], onDelete: SetNull)
+  parentChildren     SkillNode[]        @relation("SkillNode_parentId")
+  mergedInto         SkillNode?         @relation("SkillNode_mergedIntoId", fields: [mergedIntoId], references: [id], onDelete: SetNull)
+  mergedIntoChildren SkillNode[]        @relation("SkillNode_mergedIntoId")
+  createdByUser      User?              @relation("SkillNode_createdByUserId", fields: [createdByUserId], references: [id], onDelete: SetNull)
+  opportunitySkills  OpportunitySkill[] @relation("OpportunitySkill_skillNodeId")
+
+  @@index([parentId, sortOrder])
+  @@index([tier, status])
+}
+
+model OpportunitySkill {
+  id            String      @id @default(cuid())
+  opportunityId String
+  skillNodeId   String
+  createdAt     DateTime    @default(now())
+  opportunity   Opportunity @relation("OpportunitySkill_opportunityId", fields: [opportunityId], references: [id], onDelete: Cascade)
+  skillNode     SkillNode   @relation("OpportunitySkill_skillNodeId", fields: [skillNodeId], references: [id], onDelete: Cascade)
+
+  @@unique([opportunityId, skillNodeId])
+  @@index([skillNodeId])
 }
 
 model CommercialInvoice {

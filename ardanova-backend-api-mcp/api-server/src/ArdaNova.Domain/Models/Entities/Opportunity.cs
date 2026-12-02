@@ -113,4 +113,6 @@ public partial class Opportunity
 
     public virtual ICollection<OpportunityBid> OpportunityBids { get; set; } = new List<OpportunityBid>();
 
+    public virtual ICollection<OpportunitySkill> OpportunitySkills { get; set; } = new List<OpportunitySkill>();
+
 }
