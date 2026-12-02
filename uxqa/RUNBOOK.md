@@ -17,6 +17,7 @@ Newest block first. Each pass appends one block; nothing here is deleted.
 - **Plan fixes landed here:** gold URL predicates now exclude /create; apply control is "Send application"; study.md goldTasks replaced by the Phase A set.
 - **Harness notes:** run with UXQA_PLAYWRIGHT=<abs path to a playwright index.mjs> (worktree has no .omc/qa-harness); MSYS_NO_PATHCONV=1 under Git Bash; post-create a role is invisible to others until its project is published, so prebake must publish the fixture project; flows and sidecar captures live in passes/02-full-app-azoa/{flows,extras}.
 - **Next:** fix lane (order in verdict.md), re-observe T1-T4/T6-T9, adversarial review; Phase B stays gated (G1-G7, node live testnet).
+- **Phase B part 1 (2026-12-02):** register/attest OK for 6 personas; link blocked at money.createHandoff (400 after the adapter input fix); see phase-b-part1.md. Handoff begin is limited to 3 per hour per member.
 - **Cleanup:** owner list of uxqa-p2 rows is at the end of synthesis.md; nothing deleted.
 
 ## Ready member: first-party claim (G-18, AN-1 live check) - procedure written 2026-11-30, NOT YET PERFORMED

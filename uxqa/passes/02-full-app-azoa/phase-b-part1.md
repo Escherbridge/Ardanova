@@ -1,0 +1,57 @@
+---
+type: UX Pass Phase B Part 1
+pass: "02-full-app-azoa"
+timestamp: "2026-12-02"
+status: PARTIAL (link blocked at handoff begin; no-funds money walk done)
+---
+
+# Phase B part 1: seed `--azoa` smoke and no-funds checks
+
+Gate state at start: node `blockchainMode=live`, `defaultNetwork=testnet`, custody Platform, BFF economy=testnet; reserve unfunded and no ARDA genesis (money-moving tasks not attempted). Guard OK (commit `708b467d`). Adapter G1-G7 merged from main (PR #114) into this branch.
+
+## Seed smoke, per persona (counts only; no secrets printed)
+
+| Persona | register | attest | link | Stopped at |
+|---|---|---|---|---|
+| qa-backer-tomas | ok | ok (until 2027-01-01) | FAIL | `money.createHandoff`: 400 (envelope), then 403 `setup_required`, then 429 |
+| qa-worker-chidi | ok | ok | FAIL | `money.createHandoff` 400 BAD_REQUEST, moneyCode `definite`: "We could not confirm the result. Your saved request stays available." |
+| qa-organizer-lena | ok | ok | FAIL | same 400 |
+| qa-reader-miriam | ok | ok | FAIL | same 400 |
+| qa-poster-hana | ok | ok | FAIL | same 400 |
+| qa-operator-sven | ok | ok | FAIL | same 400 |
+| qa-newbie-amara, qa-nearby-joao, qa-guild-ivo | not flagged for azoa in personas.json | | | skipped by design |
+
+No persona linked, so the gold tasks that need a link (`gold-verify-attested`, `gold-link-azoa-account`, `gold-account-setup-wallet`) were NOT run. Per the brief, the failing step was captured and not worked around.
+
+## The three unverified assumptions
+
+1. **Register/attest wire shapes: VALID.** `AZOA-REGISTERED` and `ATTESTED ... until 2027-01-01` for six personas, idempotent on rerun ("already").
+2. **tRPC batch envelope: wrong input for createHandoff (adapter bug, fixed).** `money.createHandoff` is a `subjectProcedure` (`ardanova-client/src/server/api/routers/money.ts:36-45,255`) and requires `{expectedSubject: <session user id>}`; the adapter sent `{json:null}` and got `expected object, received null`. Fixed at `uxqa/adapter/azoa-flow.mjs:55` with a regression test in `uxqa/adapter/test/guards.test.mjs` (10 of 10 pass). The envelope `{0:{json:...}}` itself is right.
+3. **Claim token presence: UNVERIFIED, not reached.** The link cannot get to `readHandoffDelivery` because begin fails first.
+
+## Further adapter and plan findings
+
+- **Persona data:** `personas.json` listed `emailVerified` in keysUsed but no persona set it, so begin was refused with 403 `setup_required` ("Verify your email address first, then continue here."; `AzoaAccountHandoffService.cs:22`). Fixed: `"emailVerified": true` added to the six linking personas.
+- **Rate limit:** handoff begin allows 3 per hour per member and 6 per minute (`ArdaNova.API/Middleware/ActorRateLimiting.cs:18-22`). Tomas hit 429 after probes, so budget one begin per persona per hour. Suggest `seed --azoa` continue to the next persona on failure (it stops at the first) and print the tRPC code and message in its ERROR line (today only `trpc <proc> failed (status N)`, which hid the cause for four probes).
+- **`seed --azoa` needs absolute paths** under `railway run` (cwd `C:/tmp/rw-azoa`): relative paths fail with ENOENT.
+- **Probable cause of the remaining 400 (unconfirmed):** after ensuring the member's own child account, the backend POSTs the node `/handoff` (`AzoaCustodialAccountGateway.cs:221-228`). The adapter notes say the node routes live on branch `feat/member-link-existing-account`, not node main. Needs the node owner. Side effect: `qa-worker-chidi` now has an `azoaAvatarId` (a BFF-provisioned child) and a wallet address while the other personas have null, so provisioning during begin is not consistent.
+
+## Chain check (public indexer, read-only)
+
+Chidi's custodial wallet (public address from the status read, `MFISSOHP...RZMRD45U`): the indexer answers "no accounts found". The account exists in the node, not on chain, because the reserve is unfunded. The UI nevertheless reports `walletReady: true` and `identityReady: true`. When the reserve is funded, rerun `accountFunded` from `uxqa/checks/chain.mjs`. No opt-in txid exists yet.
+
+## Money pages with no funds (qa-worker-chidi and qa-backer-tomas, 375px, run `b1-money-walk`)
+
+| Finding | Observed | Code and fix |
+|---|---|---|
+| Raw code instead of a next step | `/portfolio/add-funds` and `/portfolio/withdraw` render bare `SELECTION_REQUIRED` under the gate (both personas) | node `unavailableReason` reaches the SDK `MoneyGate` unmapped; `ardanova-client/src/lib/azoa-money/money-gate.tsx:11-31` handles only a missing reason and `PendingVendorCredentials`. Map any non-empty reason to a plain sentence or the next step. |
+| Operator codes still on `/portfolio` | `LIVE_BANK_PAYOUT_CREDENTIALS_PENDING`, `IDENTOMAT_VENDOR_CREDENTIALS_PENDING` (T4 unchanged) | `components/portfolio/commercial-center.tsx:98` |
+| Jargon unchanged | "Mint signed access link", "scoped ride-along link", "signed in to your own AZOA account" (T8) | `lib/azoa-money/access-step.tsx:329,333` |
+| Verification page | "Couldn't confirm right now" for an attested member; no "Test verification" because unlinked | `lib/azoa-money/verification-status.ts:12`; recheck after link works |
+| Banner | "TEST NETWORK: FUNDS HERE HAVE NO REAL VALUE." on every money page; no simulated wording | correct |
+
+## To unblock
+
+1. Node owner: confirm the handoff and link routes are live on `azoa-api-production` (what does `POST /api/user/accounts/<id>/handoff` answer?). If not, `gold-link-azoa-account` stays gated.
+2. Fund the reserve and create ARDA genesis, then chain checks and the opt-in task become runnable.
+3. Land the adapter fix (small PR from `uxqa/adapter-handoff-subject`), then retry one persona after the hourly quota resets.
