@@ -1,5 +1,11 @@
 // @vitest-environment jsdom
-import { cleanup, render, screen } from "@testing-library/react";
+import {
+  act,
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+} from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { VerificationScreen, WithdrawScreen } from "./screens";
 
@@ -7,6 +13,8 @@ const edge = vi.hoisted(() => ({
   kycStatus: "Unknown",
   session: null as null | Record<string, unknown>,
   eligible: true,
+  provenance: {} as Record<string, unknown>,
+  beginHandoff: vi.fn(),
 }));
 vi.mock("next-auth/react", () => ({
   useSession: () => ({
@@ -64,14 +72,26 @@ vi.mock("~/trpc/react", () => {
             useQuery:
               name === "identomatSession"
                 ? () => read(edge.session)()
-                : name === "handoffEligibility"
+                : name === "verificationRead"
                   ? () =>
                       read({
-                        eligible: edge.eligible,
-                        setupStep: edge.eligible ? null : "account",
+                        kycStatus: edge.kycStatus,
+                        ready: false,
+                        kycReady: false,
+                        unavailableReason: null,
+                        ...edge.provenance,
                       })()
-                  : read(undefined),
-            useMutation: mutation,
+                  : name === "handoffEligibility"
+                    ? () =>
+                        read({
+                          eligible: edge.eligible,
+                          setupStep: edge.eligible ? null : "account",
+                        })()
+                    : read(undefined),
+            useMutation:
+              name === "createHandoff"
+                ? () => ({ ...mutation(), mutate: edge.beginHandoff })
+                : mutation,
           }),
         },
       ),
@@ -84,6 +104,8 @@ beforeEach(() => {
   edge.kycStatus = "Unknown";
   edge.session = null;
   edge.eligible = true;
+  edge.provenance = {};
+  edge.beginHandoff.mockClear();
 });
 afterEach(cleanup);
 
@@ -134,15 +156,19 @@ describe("identity verification on /settings/verification", () => {
   });
 
   it.each([
-    ["Unknown", /Verify your identity to add funds/, "Start verification"],
-    ["Pending", /Your verification has started/, "Resume verification"],
-    ["Rejected", /wasn't approved\. You can try again/, "Start verification"],
+    ["Unknown", /Verify with AZOA to add funds/, "Verify with AZOA"],
+    ["Pending", /Your verification has started/, "Verify with AZOA"],
+    ["Rejected", /wasn't approved\. You can try again/, "Verify with AZOA"],
     ["UnderReview", /final review is open and nothing more is needed/, null],
     ["Approved", /Your identity is verified/, null],
     ["Surprise_Status_9", /We can't show your verification status/, null],
   ])(
     "%s gets one plain sentence and the right next step",
     async (status, sentence, action) => {
+      if (status === "Approved") {
+        edge.kycStatus = "Approved";
+        edge.provenance = { verificationSource: "vendor" };
+      }
       edge.session =
         status === "Unknown"
           ? null
@@ -159,9 +185,118 @@ describe("identity verification on /settings/verification", () => {
         (button) => button.textContent,
       );
       if (action) expect(buttons).toContain(action);
-      else expect(buttons).not.toContain("Start verification");
+      else expect(buttons).not.toContain("Verify with AZOA");
     },
   );
+});
+
+async function verificationCard() {
+  const heading = await screen.findByRole("heading", {
+    name: "Identity verification",
+  });
+  return heading.closest("section")!;
+}
+
+describe("the verification card's provenance and freshness", () => {
+  it("labels an operator-attested verdict as a test verification, never as verified", async () => {
+    edge.kycStatus = "Approved";
+    edge.provenance = {
+      isTestVerification: true,
+      verificationSource: "operator-attested",
+    };
+    render(<VerificationScreen />);
+    const card = await verificationCard();
+    expect(card.textContent).toContain("Test verification");
+    expect(card.textContent).not.toContain("Verified");
+    expect(card.textContent).not.toMatch(/operator|attested|_/iu);
+  });
+
+  it("labels a vendor verdict as verified and offers no start", async () => {
+    edge.kycStatus = "Approved";
+    edge.provenance = { verificationSource: "vendor" };
+    render(<VerificationScreen />);
+    const card = await verificationCard();
+    expect(card.textContent).toContain("Verified");
+    expect(card.textContent).not.toContain("Test verification");
+    expect(
+      screen.queryByRole("button", { name: "Verify with AZOA" }),
+    ).toBeNull();
+  });
+
+  it.each([
+    ["operator-attested"],
+    [null],
+    [undefined],
+    ["something-new"],
+    ["Vendor"],
+  ])(
+    "an approved verdict with source %s is never shown as plain Verified",
+    async (source) => {
+      edge.kycStatus = "Approved";
+      edge.provenance = { verificationSource: source };
+      render(<VerificationScreen />);
+      const card = await verificationCard();
+      expect(card.textContent).toContain("Test verification");
+      expect(card.textContent).not.toContain("Verified");
+    },
+  );
+
+  it("does not claim Verified from the identity session alone", async () => {
+    edge.kycStatus = "Unknown";
+    edge.session = {
+      provider: "x",
+      status: "Approved",
+      deferralLogged: false,
+    };
+    edge.provenance = { verificationSource: "vendor" };
+    render(<VerificationScreen />);
+    const card = await verificationCard();
+    expect(card.textContent).toContain("In progress");
+    expect(card.textContent).not.toContain("Verified");
+  });
+
+  it("shows the as-of time and marks it out of date after ten minutes, with a refresh to recover", async () => {
+    vi.useFakeTimers({ toFake: ["Date", "setInterval", "clearInterval"] });
+    try {
+      const checkedAt = new Date("2026-12-01T10:00:00Z");
+      vi.setSystemTime(new Date(checkedAt.getTime() + 60 * 1000));
+      edge.kycStatus = "Approved";
+      edge.provenance = {
+        checkedAt: checkedAt.toISOString(),
+        verificationSource: "vendor",
+      };
+      render(<VerificationScreen />);
+      await screen.findByText(/^As of /);
+      expect(screen.queryByText(/out of date/)).toBeNull();
+      act(() => {
+        vi.advanceTimersByTime(11 * 60 * 1000);
+      });
+      expect(screen.getByText(/out of date/)).toBeTruthy();
+      expect(screen.getByRole("button", { name: "Refresh" })).toBeTruthy();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("says it could not confirm when the node gave a reason, instead of a stale verdict", async () => {
+    edge.kycStatus = "Approved";
+    edge.provenance = { unavailableReason: "NODE_DOWN" };
+    render(<VerificationScreen />);
+    const card = await verificationCard();
+    expect(card.textContent).toContain("Couldn't confirm right now");
+    expect(card.textContent).not.toContain("Verified");
+    expect(document.body.textContent).not.toContain("NODE_DOWN");
+  });
+
+  it("starts the existing-account path from its own button", async () => {
+    render(<VerificationScreen />);
+    fireEvent.click(
+      await screen.findByRole("button", {
+        name: "I already have an AZOA account",
+      }),
+    );
+    expect(edge.beginHandoff).toHaveBeenCalledWith({ expectedSubject: "ada" });
+  });
 });
 
 describe("a blocked member on /portfolio/withdraw", () => {

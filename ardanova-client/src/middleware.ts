@@ -4,6 +4,7 @@ import {
   ARDANOVA_REQUEST_PATH_HEADER,
   PROJECTS_EXPLAINER_HEADER,
   requestsProjectsExplainer,
+  withoutLinkCode,
 } from "~/lib/auth-navigation";
 
 /** Browser hardening sent on every page and API response; see src/AGENTS.md §Security headers. */
@@ -23,7 +24,7 @@ export function ardanovaRequestHeaders(request: NextRequest): Headers {
   const requestHeaders = new Headers(request.headers);
   requestHeaders.set(
     ARDANOVA_REQUEST_PATH_HEADER,
-    `${request.nextUrl.pathname}${request.nextUrl.search}`,
+    withoutLinkCode(`${request.nextUrl.pathname}${request.nextUrl.search}`),
   );
   if (requestsProjectsExplainer(request.method, request.nextUrl.pathname)) {
     requestHeaders.set(PROJECTS_EXPLAINER_HEADER, "1");

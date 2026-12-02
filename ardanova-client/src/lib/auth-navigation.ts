@@ -12,6 +12,14 @@ export function requestsProjectsExplainer(
   return method === "GET" && pathname === "/projects";
 }
 
+/** Drops the one-time `link_code` so it never reaches a sign-in URL. */
+export function withoutLinkCode(path: string): string {
+  const parsed = new URL(path, "https://ardanova.local");
+  if (!parsed.searchParams.has("link_code")) return path;
+  parsed.searchParams.delete("link_code");
+  return `${parsed.pathname}${parsed.search}${parsed.hash}`;
+}
+
 export function normalizeInternalCallbackUrl(
   value: string | string[] | undefined,
   fallback = DEFAULT_SIGNED_IN_DESTINATION,
@@ -30,7 +38,7 @@ export function normalizeInternalCallbackUrl(
   try {
     const parsed = new URL(candidate, "https://ardanova.local");
     if (parsed.origin !== "https://ardanova.local") return fallback;
-    return `${parsed.pathname}${parsed.search}${parsed.hash}`;
+    return withoutLinkCode(`${parsed.pathname}${parsed.search}${parsed.hash}`);
   } catch {
     return fallback;
   }

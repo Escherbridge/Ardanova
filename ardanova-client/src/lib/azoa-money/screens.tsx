@@ -10,17 +10,24 @@ import {
   SellUnitsForm,
   WithdrawForm,
   useCustodialAccount,
+  useMoneyContext,
 } from "azoa-sdk/react";
 import { MutationErrorNotice } from "~/components/ui/query-error-state";
 import { api } from "~/trpc/react";
 import { normalizeInternalReturnTo } from "~/lib/auth-navigation";
 import { ArdaMoneyProvider } from "./provider";
-import { AccountAccessStep } from "./access-step";
+import {
+  AccountAccessStep,
+  describeStepError,
+  safeAccessHref,
+} from "./access-step";
+import { AzoaLinkReturn } from "./link-return";
 import { ArdaConsentStatus } from "./consent-status";
 import { ArdaMoneyGate } from "./money-gate";
 import { IdentityVerification } from "./identity-verification";
 import { OpenCashOutCheck } from "./open-cash-out";
 import { ardaMoneySlots } from "./slots";
+import { describeMemberVerification } from "./verification-status";
 import type { MoneyHolding } from "./contracts";
 
 function PageFrame({
@@ -78,11 +85,14 @@ export function VerificationScreen() {
   const returnTo = candidate?.startsWith("/settings/verification")
     ? "/portfolio"
     : (candidate ?? "/portfolio");
+  const [savedHandoffs, setSavedHandoffs] = useState(0);
   return (
     <PageFrame title="Account setup">
       <ArdaMoneyProvider>
-        <AccountAccessStep />
-        <VerificationSteps />
+        <AccountAccessStep key={savedHandoffs} />
+        <VerificationSteps
+          onHandoffSaved={() => setSavedHandoffs((count) => count + 1)}
+        />
       </ArdaMoneyProvider>
       <Link
         className="inline-flex min-h-11 items-center underline"
@@ -132,6 +142,7 @@ export function WithdrawScreen({
   );
   return (
     <PageFrame title={salesOnly ? "Sell units" : "Cash out"}>
+      <AzoaLinkReturn />
       <ArdaMoneyProvider holding={holding}>
         <AccountAccessStep payout={!salesOnly} onApproved={refresh} />
         <ArdaMoneyGate>
@@ -195,10 +206,16 @@ export function WithdrawScreen({
   );
 }
 
-function VerificationSteps() {
+function VerificationSteps({ onHandoffSaved }: { onHandoffSaved: () => void }) {
   const account = useCustodialAccount();
+  const { keyStore } = useMoneyContext();
   const { data: session } = useSession();
   const expectedSubject = session?.user?.id ?? "";
+  const [handoffNotice, setHandoffNotice] = useState<string | null>(null);
+  const verificationRead = api.money.verificationRead.useQuery(
+    { expectedSubject },
+    { enabled: Boolean(expectedSubject), retry: false },
+  );
   const identomat = api.money.identomatSession.useQuery(
     { expectedSubject },
     { enabled: Boolean(expectedSubject), retry: false },
@@ -208,10 +225,47 @@ function VerificationSteps() {
       void identomat.refetch();
     },
   });
+  // The node link for an account the member already has; the page it opens offers the sign-in.
+  const beginHandoff = api.money.createHandoff.useMutation({
+    onSuccess: (handoff) => {
+      try {
+        keyStore.write("member-handoff", handoff.requestId);
+      } catch {
+        setHandoffNotice(
+          "The setup reference could not be saved. Try again before continuing.",
+        );
+        return;
+      }
+      const nodeUrl = safeAccessHref(handoff.signedAccessUrl);
+      if (nodeUrl) {
+        window.location.assign(nodeUrl);
+        return;
+      }
+      setHandoffNotice(
+        "Your setup link is saved. Continue under Secure account access.",
+      );
+      onHandoffSaved();
+    },
+  });
   // The provider is not connected when either the account or the session says so; no start action can work.
   const providerNotConnected =
     account.account?.kycStatus === "PendingVendorCredentials" ||
     identomat.data?.status === "PendingVendorCredentials";
+  const read = verificationRead.data;
+  const sessionStatus = identomat.data?.status;
+  const verification = describeMemberVerification({
+    kycStatus: providerNotConnected
+      ? "PendingVendorCredentials"
+      : read && read.kycStatus !== "Unknown"
+        ? read.kycStatus
+        : // The session alone never claims Verified; only the read confirms it.
+          sessionStatus === "Approved"
+          ? "Pending"
+          : (sessionStatus ?? read?.kycStatus),
+    isTestVerification: read?.isTestVerification,
+    verificationSource: read?.verificationSource,
+    unconfirmed: !read || Boolean(read.unavailableReason),
+  });
   return (
     <>
       {account.gate === "ready" ? (
@@ -227,22 +281,45 @@ function VerificationSteps() {
             error={startIdentomat.error}
             action="start verification"
           />
-          <IdentityVerification
-            status={
-              providerNotConnected
-                ? "PendingVendorCredentials"
-                : (identomat.data?.status ?? "Unknown")
-            }
-            session={identomat.data ?? null}
-            busy={identomat.isFetching || startIdentomat.isPending}
-            onStart={() => {
-              startIdentomat
-                .mutateAsync({ expectedSubject })
-                // Exposed through startIdentomat.error
-                .catch(() => undefined);
-            }}
-            onRefresh={() => void identomat.refetch()}
-          />
+          {beginHandoff.error ? (
+            <ardaMoneySlots.Alert tone="error">
+              {describeStepError(beginHandoff.error, "begin", false).message}
+            </ardaMoneySlots.Alert>
+          ) : null}
+          {handoffNotice ? (
+            <ardaMoneySlots.Alert tone="info">
+              {handoffNotice}
+            </ardaMoneySlots.Alert>
+          ) : null}
+          {verificationRead.isLoading ? (
+            <p role="status">Loading your verification.</p>
+          ) : (
+            <IdentityVerification
+              verification={verification}
+              checkedAt={read?.checkedAt}
+              session={identomat.data ?? null}
+              busy={
+                identomat.isFetching ||
+                verificationRead.isFetching ||
+                startIdentomat.isPending ||
+                beginHandoff.isPending
+              }
+              onStart={() => {
+                startIdentomat
+                  .mutateAsync({ expectedSubject })
+                  // Exposed through startIdentomat.error
+                  .catch(() => undefined);
+              }}
+              onRefresh={() => {
+                void verificationRead.refetch();
+                void identomat.refetch();
+              }}
+              onExistingAccount={() => {
+                setHandoffNotice(null);
+                beginHandoff.mutate({ expectedSubject });
+              }}
+            />
+          )}
         </div>
       ) : null}
       {account.account || account.gate === "revoked" ? (

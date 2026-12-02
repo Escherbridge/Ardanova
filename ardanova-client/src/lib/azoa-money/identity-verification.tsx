@@ -1,53 +1,94 @@
 "use client";
+import { useEffect, useState } from "react";
 import { safeExternalUrl } from "~/lib/utils";
 import { ardaMoneySlots } from "./slots";
-import { describeVerificationStatus } from "./verification-status";
+import {
+  isVerificationStale,
+  type MemberVerification,
+} from "./verification-status";
 import type { IdentomatSessionStatus } from "./contracts";
 
 const { Button, Card } = ardaMoneySlots;
 
-/** One plain sentence and at most one action for the member's identity-verification session. */
+/** How often the stale marker re-checks the clock. */
+const CLOCK_TICK_MS = 30 * 1000;
+
+function useNow(): number {
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const timer = setInterval(() => setNow(Date.now()), CLOCK_TICK_MS);
+    return () => clearInterval(timer);
+  }, []);
+  return now;
+}
+
+function asOfText(checkedAt: string | null | undefined): string | null {
+  const checked = checkedAt ? new Date(checkedAt) : null;
+  if (!checked || Number.isNaN(checked.getTime())) return null;
+  return checked.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+}
+
+/** The member's verification status, one primary "Verify with AZOA" action and an "as of" time that goes stale after ten minutes. */
 export function IdentityVerification({
-  status,
+  verification,
+  checkedAt,
   session,
   busy,
   onStart,
   onRefresh,
+  onExistingAccount,
 }: {
-  /** Account-level status wins when the provider is not connected; else the session's. */
-  status: string;
+  verification: MemberVerification;
+  /** When the node last answered; shown as "as of" and marked out of date after ten minutes. */
+  checkedAt?: string | null;
   session: IdentomatSessionStatus | null;
   busy: boolean;
   onStart: () => void;
   onRefresh: () => void;
+  onExistingAccount: () => void;
 }) {
-  const copy = describeVerificationStatus(status);
+  const now = useNow();
   const launchUrl = safeExternalUrl(
     session?.verificationUrl ?? session?.signedAccessUrl,
   );
   const expiresAt = session?.expiresAt ? new Date(session.expiresAt) : null;
+  const asOf = asOfText(checkedAt);
+  const stale = isVerificationStale(checkedAt, now);
+  const canStart = verification.action !== "none";
   return (
     <Card title="Identity verification">
-      <p role="status">{copy.sentence}</p>
-      {expiresAt &&
-      !Number.isNaN(expiresAt.getTime()) &&
-      copy.action !== "none" ? (
+      <p className="font-mono text-base font-semibold">{verification.label}</p>
+      <p role="status">{verification.sentence}</p>
+      {asOf ? (
+        <p className="text-muted-foreground text-sm">
+          As of {asOf}
+          {stale ? <span className="text-warning"> (out of date)</span> : null}
+        </p>
+      ) : null}
+      {expiresAt && !Number.isNaN(expiresAt.getTime()) && canStart ? (
         <p className="text-muted-foreground text-sm">
           This session expires {expiresAt.toLocaleString()}.
         </p>
       ) : null}
       <div className="flex flex-wrap gap-2">
-        {copy.action !== "none" ? (
+        {canStart ? (
           <Button onClick={onStart} disabled={busy}>
-            {copy.action === "resume"
-              ? "Resume verification"
-              : "Start verification"}
+            Verify with AZOA
+          </Button>
+        ) : null}
+        {canStart ? (
+          <Button
+            variant="secondary"
+            onClick={onExistingAccount}
+            disabled={busy}
+          >
+            I already have an AZOA account
           </Button>
         ) : null}
         <Button variant="secondary" onClick={onRefresh} disabled={busy}>
-          Check status
+          Refresh
         </Button>
-        {launchUrl && copy.action !== "none" ? (
+        {launchUrl && canStart ? (
           <a
             href={launchUrl}
             target="_blank"

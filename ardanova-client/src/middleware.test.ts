@@ -1,7 +1,11 @@
 import { NextRequest } from "next/server";
 import { describe, expect, it } from "vitest";
 
-import { PROJECTS_EXPLAINER_HEADER } from "~/lib/auth-navigation";
+import {
+  ARDANOVA_REQUEST_PATH_HEADER,
+  PROJECTS_EXPLAINER_HEADER,
+  buildSignInHref,
+} from "~/lib/auth-navigation";
 
 import { ardanovaRequestHeaders, config, middleware } from "./middleware";
 
@@ -36,6 +40,20 @@ describe("edge middleware", () => {
     expect(header("/projects/demo")).toBeNull();
     expect(header("/opportunities")).toBeNull();
     expect(header("/governance")).toBeNull();
+  });
+
+  it("keeps a one-time link code out of the path the sign-in guard redirects with", () => {
+    const guardPath = ardanovaRequestHeaders(
+      new NextRequest(
+        "http://localhost:3000/portfolio/withdraw?link_code=PRIVATE-1&tab=money",
+      ),
+    ).get(ARDANOVA_REQUEST_PATH_HEADER);
+    expect(guardPath).toBe("/portfolio/withdraw?tab=money");
+    const signIn = buildSignInHref(
+      "/portfolio/withdraw?link_code=PRIVATE-1&tab=money",
+    );
+    expect(decodeURIComponent(signIn)).not.toContain("link_code");
+    expect(decodeURIComponent(signIn)).not.toContain("PRIVATE-1");
   });
 
   it("runs on public pages and the API, not on build assets", () => {

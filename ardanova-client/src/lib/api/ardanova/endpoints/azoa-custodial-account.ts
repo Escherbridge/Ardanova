@@ -26,6 +26,18 @@ export interface AzoaCustodialAccountStatusDto {
   unavailableReason?: string | null;
   /** When an open review is due a decision; null unless `kycStatus` is "UnderReview". */
   reviewDueAt?: string | null;
+  /** "vendor" or "operator-attested"; null when no verdict exists. */
+  verificationSource?: string | null;
+  verifiedAt?: string | null;
+  /** When the node last answered; the display shows "as of" this. */
+  checkedAt?: string | null;
+  isTestVerification?: boolean;
+  stale?: boolean;
+}
+
+export interface AzoaLinkConfirmDto {
+  linked: boolean;
+  alreadyLinked: boolean;
 }
 
 export interface AzoaCustodialAccountCapabilitiesDto {
@@ -90,6 +102,14 @@ export class AzoaCustodialAccountEndpoint {
   beginKyc(): Promise<ApiResponse<AzoaKycSessionDto>> {
     return this.client.post<AzoaKycSessionDto>(
       "/api/azoa/custodial-account/kyc/session",
+    );
+  }
+
+  /** Finishes connecting an existing AZOA account; the body is the code alone, the subject is the session. */
+  confirmLink(code: string): Promise<ApiResponse<AzoaLinkConfirmDto>> {
+    return this.client.post<AzoaLinkConfirmDto>(
+      "/api/azoa/custodial-account/link/confirm",
+      { code },
     );
   }
 

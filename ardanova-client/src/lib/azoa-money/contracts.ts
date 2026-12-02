@@ -49,6 +49,48 @@ export const accountSchema = z.object({
   consentScopes: z.array(z.string()),
   consentExpiresAt: z.string().nullable(),
 });
+/** The status read with provenance, for the verification page only (the SDK keeps `accountSchema`). */
+export const verificationReadSchema = accountSchema
+  .pick({
+    kycStatus: true,
+    ready: true,
+    kycReady: true,
+    unavailableReason: true,
+  })
+  .extend({
+    verificationSource: z.string().nullish(),
+    verifiedAt: z.string().nullish(),
+    checkedAt: z.string().nullish(),
+    isTestVerification: z.boolean().nullish(),
+    stale: z.boolean().nullish(),
+  });
+export type VerificationRead = z.infer<typeof verificationReadSchema>;
+/** One-time link code the node puts on the return URL. */
+export const linkCodeSchema = z.string().min(1).max(2048);
+/** Refusals of `link/confirm`, reduced to a closed set so no raw code reaches the browser. */
+export const LINK_REFUSALS = [
+  "link_code_invalid",
+  "custodial_state_present",
+  "operator_not_linkable",
+  "subject_already_linked",
+  "account_already_linked",
+  "account_not_linkable",
+  "link_binding_mismatch",
+  "link_refused",
+  "link_expired",
+  "link_busy",
+  "link_unavailable",
+  "setup_required",
+  "unconfirmed",
+  "unauthenticated",
+  "rate_limited",
+] as const;
+export type LinkRefusal = (typeof LINK_REFUSALS)[number];
+export const linkConfirmOutcomeSchema = z.discriminatedUnion("outcome", [
+  z.object({ outcome: z.literal("linked"), alreadyLinked: z.boolean() }),
+  z.object({ outcome: z.literal("refused"), reason: z.enum(LINK_REFUSALS) }),
+]);
+export type LinkConfirmOutcome = z.infer<typeof linkConfirmOutcomeSchema>;
 export const accountCapabilitiesSchema = z.object({
   ready: z.boolean(),
   kycAvailable: z.boolean(),
