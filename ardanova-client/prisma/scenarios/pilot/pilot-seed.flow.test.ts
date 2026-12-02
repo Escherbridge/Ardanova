@@ -211,6 +211,19 @@ describe.skipIf(!server)("the pilot scenario on a migrated Postgres", () => {
       where: { id: { startsWith: "pilot-" } },
       data: { skillNodeId: null },
     });
+    // The taxonomy migration's backfill parks free text on custom nodes; the seed moves mapped words to curated ones.
+    const custom = await prisma.skillNode.create({
+      data: {
+        slug: "postgis",
+        label: "postgis",
+        tier: "SKILL",
+        status: "UNREVIEWED",
+      },
+    });
+    await prisma.userSkill.updateMany({
+      where: { id: { startsWith: "pilot-" }, skill: "postgis" },
+      data: { skillNodeId: custom.id },
+    });
     // A member who has since moved on keeps what they have.
     await prisma.user.update({
       where: { id: "pilot-user-marisol-vance" },
@@ -224,6 +237,18 @@ describe.skipIf(!server)("the pilot scenario on a migrated Postgres", () => {
     expect(filled.updated.users).toBe(scenario.users.length);
     expect(filled.updated.verified).toBe(scenario.users.length - 1);
     expect(filled.updated.userSkillLinks).toBeGreaterThan(0);
+    const postgis = await prisma.userSkill.findMany({
+      where: { id: { startsWith: "pilot-" }, skill: "postgis" },
+      include: { skillNode: true },
+    });
+    expect(postgis.length).toBeGreaterThan(0);
+    expect(
+      postgis.every(
+        (row) =>
+          row.skillNode?.slug === "postgresql" &&
+          row.skillNode.status === "CURATED",
+      ),
+    ).toBe(true);
     expect(
       await prisma.project.count({
         where: { id: { startsWith: "pilot-" }, workMode: "ON_SITE" },
