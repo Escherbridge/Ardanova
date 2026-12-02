@@ -17,7 +17,9 @@ export function qaEmailFor(handle) {
 
 export function assertQaHandle(handle) {
   if (typeof handle !== "string" || !QA_HANDLE_RULE.test(handle)) {
-    throw new Refusal(`subject is not a qa-* handle: ${JSON.stringify(handle)}`);
+    throw new Refusal(
+      `subject is not a qa-* handle: ${JSON.stringify(handle)}`,
+    );
   }
 }
 
@@ -31,9 +33,12 @@ export function assertQaEmail(email) {
 /** G1: role allow-list; ADMIN only for qa-operator-* handles. */
 export function resolveSeedRole(persona) {
   const role = persona?.seed?.role ?? "INDIVIDUAL";
-  if (!SEED_ROLE_ALLOW_LIST.includes(role)) throw new Refusal(`seed.role ${JSON.stringify(role)} not allowed`);
+  if (!SEED_ROLE_ALLOW_LIST.includes(role))
+    throw new Refusal(`seed.role ${JSON.stringify(role)} not allowed`);
   if (role === "ADMIN" && !QA_OPERATOR_HANDLE_RULE.test(persona.handle)) {
-    throw new Refusal(`seed.role ADMIN is only for qa-operator-* handles, got ${persona.handle}`);
+    throw new Refusal(
+      `seed.role ADMIN is only for qa-operator-* handles, got ${persona.handle}`,
+    );
   }
   return role;
 }
@@ -47,12 +52,29 @@ export function evaluateNodePosture(networkBody) {
   const network = String(result?.defaultNetwork ?? "").toLowerCase();
   const mode = String(result?.blockchainMode ?? "").toLowerCase();
   if (!NON_MAINNET_NETWORKS.has(network)) {
-    return { ok: false, gateOpen: false, network, mode, reason: `node default network ${JSON.stringify(network)} is not devnet/testnet` };
+    return {
+      ok: false,
+      gateOpen: false,
+      network,
+      mode,
+      reason: `node default network ${JSON.stringify(network)} is not devnet/testnet`,
+    };
   }
   if (mode !== "simulated" && mode !== "live") {
-    return { ok: false, gateOpen: false, network, mode, reason: `node blockchainMode ${JSON.stringify(mode)} unreadable` };
+    return {
+      ok: false,
+      gateOpen: false,
+      network,
+      mode,
+      reason: `node blockchainMode ${JSON.stringify(mode)} unreadable`,
+    };
   }
-  return { ok: true, gateOpen: mode === "live" && network === "testnet", network, mode };
+  return {
+    ok: true,
+    gateOpen: mode === "live" && network === "testnet",
+    network,
+    mode,
+  };
 }
 
 /** Attestation expiry: now + days, capped at ATTEST_MAX_DAYS. */
@@ -62,16 +84,26 @@ export function attestationExpiry(now = new Date(), days = ATTEST_MAX_DAYS) {
 }
 
 /** All pre-call checks for one attestation; throws Refusal. */
-export function assertMayAttest({ handle, avatarEmail, posture, adapterGuardOk }) {
+export function assertMayAttest({
+  handle,
+  avatarEmail,
+  posture,
+  adapterGuardOk,
+}) {
   assertQaHandle(handle);
   if (!adapterGuardOk) throw new Refusal("adapter guard not OK");
-  if (!posture?.ok) throw new Refusal(posture?.reason ?? "node posture unreadable");
+  if (!posture?.ok)
+    throw new Refusal(posture?.reason ?? "node posture unreadable");
   assertQaEmail(avatarEmail);
-  if (avatarEmail !== qaEmailFor(handle)) throw new Refusal("avatar email does not belong to this handle");
+  if (avatarEmail !== qaEmailFor(handle))
+    throw new Refusal("avatar email does not belong to this handle");
 }
 
 /** Maps the persona seed.azoa flags to the ordered steps G5 runs. */
-export function azoaStepsFor(persona) {
+export function azoaStepsFor(persona, mode = "link") {
   const flags = persona?.seed?.azoa ?? {};
+  // claim mode: the provisioned child is claimed and attested instead of registering/linking a separate account.
+  if (mode === "claim")
+    return flags.link === true ? ["claim", "attest-claimed"] : [];
   return ["register", "attest", "link"].filter((step) => flags[step] === true);
 }

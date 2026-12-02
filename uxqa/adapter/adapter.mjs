@@ -4,7 +4,11 @@ import fs from "node:fs";
 import path from "node:path";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
-import { QA_HANDLE_RULE as HANDLE_RULE, Refusal, resolveSeedRole } from "./guards.mjs";
+import {
+  QA_HANDLE_RULE as HANDLE_RULE,
+  Refusal,
+  resolveSeedRole,
+} from "./guards.mjs";
 import { buildRowsScript } from "./rows-queries.mjs";
 import {
   AZOA_SERVICE,
@@ -291,12 +295,25 @@ async function seed(personasPath, outPath, flags = []) {
     /* pre-existing looser file on exotic fs */
   }
   console.log(`SEEDED ${sessionsOut.length}`);
-  if (flags.includes("--azoa")) azoaCommand("seed-azoa", [personasPath], { withOperator: true, sessionsPath: path.resolve(outPath) });
+  if (flags.includes("--azoa")) {
+    const modeIndex = flags.indexOf("--mode");
+    const mode = modeIndex >= 0 ? flags[modeIndex + 1] : "link";
+    if (!["link", "claim"].includes(mode)) {
+      console.log("REFUSED --mode must be link or claim");
+      process.exitCode = 2;
+      return;
+    }
+    azoaCommand("seed-azoa", [personasPath], {
+      withOperator: true,
+      sessionsPath: path.resolve(outPath),
+      mode,
+    });
+  }
 }
 
 // G2-G5: runs azoa-runner.mjs. Operator-credentialed commands run under `railway run` against the
 // azoa-api service, so the credential reaches the child's environment only (never argv/stdout/disk).
-function azoaCommand(runnerCmd, args, { withOperator, sessionsPath }) {
+function azoaCommand(runnerCmd, args, { withOperator, sessionsPath, mode }) {
   const runner = path.join(adapterDir, "azoa-runner.mjs");
   const handleArgs = runnerCmd === "seed-azoa" ? [] : args;
   if (handleArgs.length === 0 && runnerCmd !== "seed-azoa") {
@@ -312,18 +329,32 @@ function azoaCommand(runnerCmd, args, { withOperator, sessionsPath }) {
   }
   // railway is a .cmd shim on Windows, so that branch needs a shell; every token is a constant or a handle already matched by HANDLE_RULE / a quoted path.
   const quoted = (value) => `"${String(value).replace(/"/g, '\\"')}"`;
-  const tokens = [process.execPath, runner, runnerCmd, ...args].map(quoted).join(" ");
+  const tokens = [process.execPath, runner, runnerCmd, ...args]
+    .map(quoted)
+    .join(" ");
   const res = withOperator
-    ? spawnSync(`railway run --service ${AZOA_SERVICE} --environment ${AZOA_RAILWAY_ENVIRONMENT} -- ${tokens}`, {
-        cwd: RAILWAY_RUN_DIR,
-        env: sessionsPath ? { ...process.env, UXQA_SESSIONS: sessionsPath } : process.env,
+    ? spawnSync(
+        `railway run --service ${AZOA_SERVICE} --environment ${AZOA_RAILWAY_ENVIRONMENT} -- ${tokens}`,
+        {
+          cwd: RAILWAY_RUN_DIR,
+          env: {
+            ...process.env,
+            ...(sessionsPath ? { UXQA_SESSIONS: sessionsPath } : {}),
+            ...(mode ? { UXQA_AZOA_MODE: mode } : {}),
+          },
+          stdio: "inherit",
+          timeout: 15 * 60_000,
+          shell: true,
+        },
+      )
+    : spawnSync(process.execPath, [runner, runnerCmd, ...args], {
         stdio: "inherit",
         timeout: 15 * 60_000,
-        shell: true,
-      })
-    : spawnSync(process.execPath, [runner, runnerCmd, ...args], { stdio: "inherit", timeout: 15 * 60_000 });
+      });
   if (res.error) {
-    console.log(`REFUSED azoa runner failed to start (${res.error.code ?? res.error.message})`);
+    console.log(
+      `REFUSED azoa runner failed to start (${res.error.code ?? res.error.message})`,
+    );
     process.exitCode = 1;
   } else if (res.status) {
     process.exitCode = res.status;
@@ -346,10 +377,16 @@ async function rows(queryName, handle) {
     process.exitCode = 2;
     return;
   }
-  const res = runInContainer(script, `uxqa-rows-${process.pid}-${Date.now()}.cjs`, 60_000);
+  const res = runInContainer(
+    script,
+    `uxqa-rows-${process.pid}-${Date.now()}.cjs`,
+    60_000,
+  );
   const line = extractLine(res.stdout, "ROWS ");
   if (line === null) {
-    console.log(`REFUSED rows query produced no ROWS line ${extractLine(res.stdout, "ERROR ") ?? ""}`.trim());
+    console.log(
+      `REFUSED rows query produced no ROWS line ${extractLine(res.stdout, "ERROR ") ?? ""}`.trim(),
+    );
     process.exitCode = 1;
     return;
   }
@@ -380,9 +417,16 @@ async function main() {
   else if (cmd === "seed") await seed(a, b, more);
   else if (cmd === "link") await link(a);
   else if (cmd === "rows") await rows(a, b);
-  else if (cmd === "azoa-register") azoaCommand("register", azoaHandles, { withOperator: false });
-  else if (cmd === "azoa-attest") azoaCommand("attest", azoaHandles, { withOperator: true });
-  else if (cmd === "azoa-link") azoaCommand("link", azoaHandles, { withOperator: true });
+  else if (cmd === "azoa-register")
+    azoaCommand("register", azoaHandles, { withOperator: false });
+  else if (cmd === "azoa-attest")
+    azoaCommand("attest", azoaHandles, { withOperator: true });
+  else if (cmd === "azoa-link")
+    azoaCommand("link", azoaHandles, { withOperator: true });
+  else if (cmd === "azoa-claim")
+    azoaCommand("claim", azoaHandles, { withOperator: true });
+  else if (cmd === "azoa-attest-claimed")
+    azoaCommand("attest-claimed", azoaHandles, { withOperator: true });
   else {
     console.log("REFUSED unknown command");
     process.exitCode = 2;

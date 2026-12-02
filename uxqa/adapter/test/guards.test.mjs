@@ -1,7 +1,9 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
+  attestClaimed,
   attestMember,
+  claimMember,
   linkMember,
   registerMember,
   seedAzoa,
@@ -12,6 +14,7 @@ import {
   ATTEST_REASON,
   Refusal,
   attestationExpiry,
+  azoaStepsFor,
   evaluateNodePosture,
   resolveSeedRole,
 } from "../guards.mjs";
@@ -228,7 +231,11 @@ test("delivery text parser pulls requestId and token from the link fragment", ()
   const parsed = parseHandoffDelivery({
     text: "Review your account.\nhttps://hosted/claim#requestId=abc&targetUserId=def&token=tok%2B1",
   });
-  assert.deepEqual(parsed, { requestId: "abc", claimToken: "tok+1" });
+  assert.deepEqual(parsed, {
+    requestId: "abc",
+    claimToken: "tok+1",
+    targetUserId: "def",
+  });
   assert.equal(parseHandoffDelivery({ text: "no link" }), null);
 });
 
@@ -302,11 +309,158 @@ test("link: createHandoff carries expectedSubject (the product's subjectProcedur
 
 test("link: createHandoff carries expectedSubject (the product's subjectProcedure rejects a bare mutation with 400)", async () => {
   const seen = [];
-  const node = { ...recordingNode(), readHandoffDelivery: async () => ({ text: "x\nhttps://h/c#requestId=r1&targetUserId=t1" }) };
-  const trpc = async (procedure, _kind, input) => (seen.push([procedure, input]), { requestId: "r1", ownership: "claimed" });
-  await assert.rejects(linkMember({
-    handle: "qa-amara", node, trpc, sessionCookieValue: "x", operator: { username: "u", password: "p" }, saveEntry() {}, log() {},
-    store: { "qa-amara": { userId: "u1", email: "qa-amara@qa.ardanova.test", password: "pw" } },
-  }), /no claim token/);
-  assert.deepEqual(seen[0], ["money.createHandoff", { expectedSubject: "qa-amara" }]);
+  const node = {
+    ...recordingNode(),
+    readHandoffDelivery: async () => ({
+      text: "x\nhttps://h/c#requestId=r1&targetUserId=t1",
+    }),
+  };
+  const trpc = async (procedure, _kind, input) => (
+    seen.push([procedure, input]),
+    { requestId: "r1", ownership: "claimed" }
+  );
+  await assert.rejects(
+    linkMember({
+      handle: "qa-amara",
+      node,
+      trpc,
+      sessionCookieValue: "x",
+      operator: { username: "u", password: "p" },
+      saveEntry() {},
+      log() {},
+      store: {
+        "qa-amara": {
+          userId: "u1",
+          email: "qa-amara@qa.ardanova.test",
+          password: "pw",
+        },
+      },
+    }),
+    /no claim token/,
+  );
+  assert.deepEqual(seen[0], [
+    "money.createHandoff",
+    { expectedSubject: "qa-amara" },
+  ]);
+});
+
+test("claim mode: persona steps, claim flow order, no register/link, token never logged", async () => {
+  assert.deepEqual(
+    azoaStepsFor(
+      { seed: { azoa: { register: true, attest: true, link: true } } },
+      "claim",
+    ),
+    ["claim", "attest-claimed"],
+  );
+  assert.deepEqual(
+    azoaStepsFor({ seed: { azoa: { link: false } } }, "claim"),
+    [],
+  );
+
+  const calls = [];
+  const lines = [];
+  const node = {
+    operatorLogin: async () => ({ accessToken: "op" }),
+    readHandoffDelivery: async () => ({
+      text: "x\nhttps://h/c#requestId=r1&targetUserId=t1&token=secret-claim",
+    }),
+    claim: async (b) => (
+      calls.push(["claim", b.targetUserId, b.claimToken]),
+      { token: "member-bearer" }
+    ),
+    handoffApprove: async (bearer, id) => calls.push(["approve", bearer, id]),
+  };
+  const saved = [];
+  const trpc = async (p, _k, input) => (
+    calls.push([p, input]),
+    { requestId: "r1", ownership: "custodial" }
+  );
+  await claimMember({
+    handle: "qa-amara",
+    node,
+    trpc,
+    sessionCookieValue: "c",
+    operator: {},
+    store: {},
+    saveEntry: (h, p) => saved.push([h, p]),
+    log: (l) => lines.push(l),
+  });
+  assert.deepEqual(calls, [
+    ["money.createHandoff", { expectedSubject: "qa-amara" }],
+    ["claim", "t1", "secret-claim"],
+    ["approve", "member-bearer", "r1"],
+  ]);
+  assert.deepEqual(saved.at(-1)[1].claim.approved, true);
+  assert.equal(saved.at(-1)[1].claim.userId, "t1");
+  assert.deepEqual(lines, ["AZOA-CLAIMED qa-amara"]);
+  assert.doesNotMatch(JSON.stringify(lines), /secret-claim|member-bearer/);
+  await assert.rejects(
+    claimMember({
+      handle: "real-person",
+      node,
+      trpc,
+      sessionCookieValue: "c",
+      operator: {},
+      store: {},
+      saveEntry() {},
+      log() {},
+    }),
+    Refusal,
+  );
+});
+
+test("claim mode: attesting the claimed child keeps every G3 guard and targets the child id", async () => {
+  const rec = recordingNode();
+  const saved = [];
+  await attestClaimed({
+    handle: "qa-amara",
+    node: rec,
+    store: {
+      "qa-amara": {
+        claim: {
+          userId: "child-1",
+          email: "qa-amara@qa.ardanova.test",
+          approved: true,
+        },
+      },
+    },
+    posture: testnetLive,
+    adapterGuardOk: true,
+    operator: {},
+    saveEntry: (h, p) => saved.push(p),
+    log() {},
+  });
+  assert.ok(rec.calls.includes("attestKyc"));
+  await assert.rejects(
+    attestClaimed({
+      handle: "qa-amara",
+      node: rec,
+      store: {},
+      posture: testnetLive,
+      adapterGuardOk: true,
+      operator: {},
+      saveEntry() {},
+      log() {},
+    }),
+    /no claimed/,
+  );
+  await assert.rejects(
+    attestClaimed({
+      handle: "qa-amara",
+      node: rec,
+      store: {
+        "qa-amara": {
+          claim: { userId: "child-1", email: "qa-amara@qa.ardanova.test" },
+        },
+      },
+      posture: evaluateNodePosture({
+        result: { defaultNetwork: "mainnet", blockchainMode: "live" },
+      }),
+      adapterGuardOk: true,
+      operator: {},
+      saveEntry() {},
+      log() {},
+    }),
+    Refusal,
+  );
 });
