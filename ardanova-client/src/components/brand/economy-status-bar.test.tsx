@@ -41,7 +41,7 @@ describe("what /health says", () => {
 
   it.each([
     ["simulated", PRACTICE],
-    ["testnet", "Test network: funds here have no real value."],
+    ["testnet", "Practice mode on the test network: funds here have no real value."],
     ["live", null],
   ])("%s economy reads %s", async (economy, line) => {
     vi.stubGlobal(

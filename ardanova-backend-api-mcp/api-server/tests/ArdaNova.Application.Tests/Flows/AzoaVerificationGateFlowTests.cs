@@ -95,6 +95,27 @@ public sealed class AzoaVerificationGateFlowTests : IAsyncLifetime
         result.Error.Should().Be(ValueEligibilityMessages.TestVerification);
     }
 
+    // The real predicate over what the node reports, at the value-gate seam: a real testnet is practice, mainnet is not.
+    [PostgresTheory]
+    [InlineData("testnet", false)]
+    [InlineData("devnet", false)]
+    [InlineData("mainnet", true)]
+    public async Task AttestedVerdict_OnALiveNode_StandsOnATestNetwork_AndIsRefusedOnMainnet(string network, bool refused)
+    {
+        var configured = EconomyModeResolution.Resolve(new AzoaSettings { Mode = "Simulated" }, "Azoa", false);
+        var observed = new NodeChainObservation(true, network, true, network == "mainnet", true, null, "live");
+        var report = new EconomyStateReport(EconomyState.Testnet, null, false, "test", configured, observed);
+        var rig = await Rig(practice: false, "member", posture: new FixedVerificationPosture(EconomyStateVerificationPosture.IsPractice(report)));
+        rig.Node.Approve("member", FakeAzoaTenantNode.Verdict(source: "operator-attested", attestedInTestPosture: true));
+
+        var result = await rig.Eligibility.RequireReadyAsync("member", "add funds");
+
+        if (refused)
+            result.Code.Should().Be(UpstreamFailureCodes.TestVerification);
+        else
+            result.IsSuccess.Should().BeTrue(result.Error);
+    }
+
     [PostgresTheory]
     [InlineData(true)]
     [InlineData(false)]

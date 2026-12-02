@@ -9,7 +9,7 @@ public enum EconomyState
     /// <summary>Nothing here has real value, or this host cannot prove otherwise.</summary>
     Simulated,
 
-    /// <summary>The node reports a live chain on a test network with mainnet off; tokens have no real value.</summary>
+    /// <summary>The node reports a live chain on a test network with mainnet off; tokens have no real value (practice on the real testnet).</summary>
     Testnet,
 
     /// <summary>The node reports a live chain on an enabled mainnet and ArdaNova is configured for it.</summary>
@@ -125,7 +125,8 @@ public static class EconomyStateResolution
     {
         ArgumentNullException.ThrowIfNull(report);
 
-        if (isProduction && report.State == EconomyState.Testnet)
+        // Only a deployment that CLAIMS real value (Azoa:Mode=Live) is refused on a test network; a practice deployment on testnet is intended.
+        if (isProduction && report.State == EconomyState.Testnet && report.Configured.NodeValueMovesAreReal)
             throw new InvalidOperationException(
                 $"Production refuses a test-network economy: the AZOA node reports a live chain on {report.Observed.DefaultNetwork} "
                 + "with mainnet off, so tokens have no real value. Point Azoa:BaseUrl at a mainnet node, or run this host outside Production.");
@@ -159,6 +160,19 @@ public static class EconomyStateResolution
         {
             var reason = $"The node reports a live chain with contradictory networks (default {observed.DefaultNetwork}, mainnet enabled {observed.MainnetEnabled}); reporting simulated.";
             return new(EconomyState.Simulated, null, true, reason, configured, observed);
+        }
+
+        // Practice on a real test network (owner decision 2026-12-02): the node is live on devnet/testnet, mainnet is off, and ArdaNova does not
+        // claim real value. Not a mismatch; the verification posture agrees (EconomyStateVerificationPosture.IsPractice).
+        if (chain == ObservedChain.TestNetwork && !labelClaimsReal)
+        {
+            return new(
+                EconomyState.Testnet,
+                $"algorand-{observed.DefaultNetwork}",
+                false,
+                $"Practice mode on the AZOA node's live {observed.DefaultNetwork} test network with mainnet off; tokens have no real value.",
+                configured,
+                observed);
         }
 
         if (!settingsAgreeReal)

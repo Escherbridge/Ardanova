@@ -44,7 +44,7 @@ describe("sandbox notice on /news, /notes and /patterns", () => {
     );
     const html = await renderNotice();
     expect(html).toContain('role="status"');
-    expect(html).toContain("Test network: funds here have no real value.");
+    expect(html).toContain("Practice mode on the test network: funds here have no real value.");
     expect(html).not.toMatch(/practice mode|simulated/i);
     expect(html).toContain("do not automatically create legal ownership");
   });
