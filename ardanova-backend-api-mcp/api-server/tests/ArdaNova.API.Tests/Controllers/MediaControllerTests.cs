@@ -98,7 +98,43 @@ public sealed class MediaControllerTests
         (await limiter.AcquireAsync(Unauthenticated("198.51.100.77"))).IsAcquired.Should().BeFalse();
     }
 
-    private static MediaController CreateController()
+    [Theory]
+    [InlineData("kyc")]
+    [InlineData("projects/../kyc")]
+    [InlineData("projects/secret")]
+    public async Task Upload_IntoAnUnknownFolder_IsRefused(string folder)
+    {
+        var storage = CreateStorage();
+
+        var result = await storage.GetPresignedUploadUrlAsync(
+            new ArdaNova.Application.DTOs.UploadRequestDto
+            {
+                FileName = "id.png", ContentType = "image/png", FileSize = 1_024, Folder = folder
+            },
+            "abc-123");
+
+        result.IsFailure.Should().BeTrue();
+    }
+
+    [Theory]
+    [InlineData("posts")]
+    [InlineData("avatars")]
+    [InlineData("attachments")]
+    public async Task Upload_IntoAKnownFolder_IsIssued(string folder)
+    {
+        var result = await CreateStorage().GetPresignedUploadUrlAsync(
+            new ArdaNova.Application.DTOs.UploadRequestDto
+            {
+                FileName = "a.png", ContentType = "image/png", FileSize = 1_024, Folder = folder
+            },
+            "abc-123");
+
+        result.IsSuccess.Should().BeTrue();
+    }
+
+    private static MediaController CreateController() => new(CreateStorage());
+
+    private static S3StorageService CreateStorage()
     {
         var options = Options.Create(new StorageConfiguration
         {
@@ -111,7 +147,6 @@ public sealed class MediaControllerTests
                 ServiceUrl = "https://t3.storageapi.dev"
             }
         });
-        var storage = new S3StorageService(options, Mock.Of<ILogger<S3StorageService>>());
-        return new MediaController(storage);
+        return new S3StorageService(options, Mock.Of<ILogger<S3StorageService>>());
     }
 }

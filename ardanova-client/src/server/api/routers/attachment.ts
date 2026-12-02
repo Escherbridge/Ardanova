@@ -7,16 +7,7 @@ import {
   PROJECT_MEDIA_MAX_FILE_BYTES,
   isSupportedProjectMediaType,
 } from "~/lib/contracts/project-create-contract";
-
-/**
- * Folders are part of the storage key the backend builds, so they are restricted to a
- * plain slug here: no separators, no traversal, no absolute paths.
- */
-const uploadFolderSchema = z
-  .string()
-  .min(1)
-  .max(64)
-  .regex(/^[a-z0-9][a-z0-9-]*$/, "Folder must be a lowercase slug");
+import { uploadFolderSchema } from "~/lib/contracts/upload-folders";
 
 /**
  * Every presigned upload passes this shape. The type allow-list and the size cap are

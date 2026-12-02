@@ -8,7 +8,19 @@ public static partial class MediaKeyPolicy
     public const int MaximumKeyLength = 512;
 
     /// <summary>Top-level folders whose uploads are public media (project galleries). Anything else is private.</summary>
-    public static readonly IReadOnlySet<string> PublicFolders = new HashSet<string>(StringComparer.Ordinal) { "projects" };
+    public static readonly IReadOnlySet<string> PublicFolders = new HashSet<string>(StringComparer.Ordinal) { "projects", "posts", "avatars" };
+
+    /// <summary>Folders for private attachments; never signed by the media route, read only through the actor-checked attachments path.</summary>
+    public static readonly IReadOnlySet<string> PrivateFolders = new HashSet<string>(StringComparer.Ordinal) { "attachments" };
+
+    /// <summary>Whether an upload may name this folder: none (private root), a public folder, or a private folder.</summary>
+    public static bool IsAllowedUploadFolder(string? folder)
+    {
+        if (string.IsNullOrEmpty(folder))
+            return true;
+        var normalized = folder.Trim('/');
+        return PublicFolders.Contains(normalized) || PrivateFolders.Contains(normalized);
+    }
 
     /// <summary>True for a key shaped like the ones uploads mint: [folder/]user_&lt;id&gt;/yyyyMMdd/file, with no traversal.</summary>
     public static bool IsWellFormed(string? key)

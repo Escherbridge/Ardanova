@@ -80,6 +80,12 @@ public class S3StorageService : IStorageService, IDisposable
                     $"Content type '{request.ContentType}' is not allowed");
             }
 
+            if (!MediaKeyPolicy.IsAllowedUploadFolder(request.Folder))
+            {
+                return Result<UploadResponseDto>.ValidationError(
+                    $"Folder '{request.Folder}' is not allowed");
+            }
+
             // Validate extension if restrictions exist
             if (_config.AllowedExtensions.Count > 0)
             {
