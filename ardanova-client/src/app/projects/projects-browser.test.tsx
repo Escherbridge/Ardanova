@@ -12,6 +12,10 @@ const projectsQuery = vi.hoisted(() => ({
   current: {} as Record<string, unknown>,
 }));
 
+// Edge: place search talks to tRPC; the list itself is what is under test.
+vi.mock("~/components/geo/geo-filter-bar", () => ({
+  GeoFilterBar: () => null,
+}));
 vi.mock("next/navigation", () => ({ usePathname: () => "/projects" }));
 vi.mock("~/hooks/use-enum", () => ({
   useEnumOptions: () => ({ options: [] }),
