@@ -25,21 +25,27 @@ public sealed class EconomyStateVerificationPosture(
     }
 
     /// <summary>
-    /// Practice only when ALL hold: the node was read, it states <c>blockchainMode</c> as exactly "simulated", it is not proven live, and
-    /// ArdaNova's own settings do not claim real value (<c>Azoa:Mode</c> is not Live). A missing or unrecognised mode, an unreadable node,
-    /// a test network, a live chain and a Disabled economy are NOT practice. Disabled is false on purpose: it only says no rail is
-    /// switched on, it does not prove cash-out, payout or on-ramp switches are off, and with custody off no member status can be read
-    /// anyway, so the attested rule is never reached there. ArdaNova holds no Stripe credentials, so the fiat rails are the node's own
-    /// (its posture is the <c>blockchainMode</c> read above); <c>Algorand:Provider=Azoa</c> is delegation, not a claim, so it is not read.
+    /// Practice only when the node was read, ArdaNova's own settings do not claim real value (<c>Azoa:Mode</c> is not Live), the economy is
+    /// not Disabled, and the node's own words say nothing here is real money: <c>blockchainMode</c> exactly "simulated" (and not proven
+    /// live), OR exactly "live" on <c>defaultNetwork</c> devnet/testnet with mainnet not enabled (the real Algorand testnet, tokens
+    /// without value). Mainnet, a missing or unrecognised network or mode, and an unreadable node are NOT practice (fail closed), so an
+    /// attested verdict can never pass on mainnet. Disabled is false on purpose: it only says no rail is switched on, it does not prove
+    /// cash-out, payout or on-ramp switches are off. <c>Algorand:Provider=Azoa</c> is delegation, not a claim, so it is not read.
     /// </summary>
     public static bool IsPractice(EconomyStateReport state)
     {
         ArgumentNullException.ThrowIfNull(state);
         var observed = state.Observed;
-        return state.State != EconomyState.Disabled
-            && observed.Readable
-            && observed.BlockchainMode == NodeChainObservation.SimulatedBlockchainMode
-            && !observed.ChainProvenLive
-            && !state.Configured.NodeValueMovesAreReal;
+        if (state.State == EconomyState.Disabled || !observed.Readable || state.Configured.NodeValueMovesAreReal)
+            return false;
+
+        return observed.BlockchainMode switch
+        {
+            NodeChainObservation.SimulatedBlockchainMode => !observed.ChainProvenLive,
+            NodeChainObservation.LiveBlockchainMode => observed.ChainProvenLive
+                && observed.DefaultNetwork is "devnet" or "testnet"
+                && observed.MainnetEnabled != true,
+            _ => false,
+        };
     }
 }
