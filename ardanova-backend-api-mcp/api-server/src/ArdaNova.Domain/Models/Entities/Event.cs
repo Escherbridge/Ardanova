@@ -73,6 +73,8 @@ public partial class Event
 
     public string? guildId { get; set; }
 
+    public string? placeId { get; set; }
+
     public virtual ICollection<Post> Posts { get; set; } = new List<Post>();
 
     [ForeignKey("organizerId")]

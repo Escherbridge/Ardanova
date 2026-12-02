@@ -1,11 +1,13 @@
 import { z } from 'zod';
 import { Prisma } from '@prisma/client'
+import { WorkModeSchema } from '../inputTypeSchemas/WorkModeSchema'
 
 /////////////////////////////////////////
 // GUILD SCHEMA
 /////////////////////////////////////////
 
 export const GuildSchema = z.object({
+  workMode: WorkModeSchema,
   id: z.cuid(),
   name: z.string(),
   slug: z.string(),
@@ -29,6 +31,7 @@ export const GuildSchema = z.object({
   createdAt: z.coerce.date(),
   updatedAt: z.coerce.date(),
   ownerId: z.string(),
+  placeId: z.string().nullable(),
 })
 
 export type Guild = z.infer<typeof GuildSchema>

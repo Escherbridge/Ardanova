@@ -73,6 +73,11 @@ public partial class ProjectTask
 
     public string? opportunityId { get; set; }
 
+    [Required]
+    public WorkMode workMode { get; set; }
+
+    public string? placeId { get; set; }
+
     [ForeignKey("projectId")]
     public virtual Project? Project { get; set; }
 

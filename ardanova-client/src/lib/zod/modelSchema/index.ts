@@ -124,3 +124,4 @@ export * from './ReleaseTermsAcknowledgementSchema';
 export * from './AccountHandoffAttemptSchema';
 export * from './TagSchema';
 export * from './ProjectTagSchema';
+export * from './PlaceSchema';

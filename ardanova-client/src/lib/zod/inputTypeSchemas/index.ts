@@ -125,6 +125,7 @@ export { ReleaseTermsAcknowledgementScalarFieldEnumSchema } from './ReleaseTerms
 export { AccountHandoffAttemptScalarFieldEnumSchema } from './AccountHandoffAttemptScalarFieldEnumSchema';
 export { TagScalarFieldEnumSchema } from './TagScalarFieldEnumSchema';
 export { ProjectTagScalarFieldEnumSchema } from './ProjectTagScalarFieldEnumSchema';
+export { PlaceScalarFieldEnumSchema } from './PlaceScalarFieldEnumSchema';
 export { SortOrderSchema } from './SortOrderSchema';
 export { NullableJsonNullValueInputSchema } from './NullableJsonNullValueInputSchema';
 export { JsonNullValueInputSchema } from './JsonNullValueInputSchema';
@@ -165,6 +166,7 @@ export { FeatureStatusSchema } from './FeatureStatusSchema';
 export { MilestoneStatusSchema } from './MilestoneStatusSchema';
 export { OpportunityOriginSchema } from './OpportunityOriginSchema';
 export { ProjectRoleSchema } from './ProjectRoleSchema';
+export { WorkModeSchema } from './WorkModeSchema';
 export { CompensationModelSchema } from './CompensationModelSchema';
 export { SubmissionStatusSchema } from './SubmissionStatusSchema';
 export { ProposalTypeSchema } from './ProposalTypeSchema';

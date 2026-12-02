@@ -132,6 +132,11 @@ public partial class Project
 
     public string? assignedGuildId { get; set; }
 
+    [Required]
+    public WorkMode workMode { get; set; }
+
+    public string? placeId { get; set; }
+
     public virtual ICollection<Activity> Activities { get; set; } = new List<Activity>();
 
     [ForeignKey("createdById")]

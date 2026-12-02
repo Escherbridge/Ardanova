@@ -365,6 +365,12 @@ enum ProjectRole {
   OBSERVER
 }
 
+enum WorkMode {
+  REMOTE
+  ON_SITE
+  HYBRID
+}
+
 enum CompensationModel {
   FIXED_SHARES
   HOURLY_SHARES
@@ -918,6 +924,8 @@ model User {
   azoaStatusCheckedAt            DateTime?
   createdAt                      DateTime                        @default(now())
   updatedAt                      DateTime                        @updatedAt
+  homePlaceId                    String?
+  travelRadiusKm                 Int?
   accounts                       Account[]                       @relation("Account_userId")
   sessions                       Session[]                       @relation("Session_userId")
   userSkills                     UserSkill[]                     @relation("UserSkill_userId")
@@ -1018,6 +1026,8 @@ model User {
   releaseMandateRearmEvents      ReleaseMandateRearmEvent[]      @relation("ReleaseMandateRearmEvent_actorUserId")
   releaseTermsAcknowledgements   ReleaseTermsAcknowledgement[]   @relation("ReleaseTermsAcknowledgement_userId")
   accountHandoffAttempts         AccountHandoffAttempt[]         @relation("AccountHandoffAttempt_userId")
+
+  @@index([homePlaceId])
 }
 
 model UserSkill {
@@ -1213,6 +1223,8 @@ model Project {
   storefrontDescription           String?                         @db.Text
   createdById                     String
   assignedGuildId                 String?
+  workMode                        WorkMode                        @default(REMOTE)
+  placeId                         String?
   activities                      Activity[]                      @relation("Activity_projectId")
   createdBy                       User                            @relation("Project_createdById", fields: [createdById], references: [id])
   assignedGuild                   Guild?                          @relation("Project_assignedGuildId", fields: [assignedGuildId], references: [id])
@@ -1250,6 +1262,8 @@ model Project {
   projectTokenPolicies            ProjectTokenPolicy[]            @relation("ProjectTokenPolicy_projectId")
   equityOrRedemptionRightPolicies EquityOrRedemptionRightPolicy[] @relation("EquityOrRedemptionRightPolicy_projectId")
   projectTags                     ProjectTag[]                    @relation("ProjectTag_projectId")
+
+  @@index([placeId])
 }
 
 model ProjectTask {
@@ -1277,6 +1291,8 @@ model ProjectTask {
   updatedAt                DateTime                @updatedAt
   assignedToId             String?
   opportunityId            String?                 @unique
+  workMode                 WorkMode                @default(REMOTE)
+  placeId                  String?
   project                  Project                 @relation("ProjectTask_projectId", fields: [projectId], references: [id])
   assignedTo               User?                   @relation("ProjectTask_assignedToId", fields: [assignedToId], references: [id])
   pbi                      ProductBacklogItem?     @relation("ProjectTask_pbiId", fields: [pbiId], references: [id])
@@ -1295,6 +1311,8 @@ model ProjectTask {
   opportunities            Opportunity[]           @relation("Opportunity_taskId")
   economicSettlements      EconomicSettlement[]    @relation("EconomicSettlement_taskId")
   taskCommerceAgreements   TaskCommerceAgreement[] @relation("TaskCommerceAgreement_taskId")
+
+  @@index([placeId])
 }
 
 model ProjectTaskDependency {
@@ -1698,6 +1716,8 @@ model Guild {
   createdAt             DateTime               @default(now())
   updatedAt             DateTime               @updatedAt
   ownerId               String                 @unique
+  workMode              WorkMode               @default(REMOTE)
+  placeId               String?
   projects              Project[]              @relation("Project_assignedGuildId")
   projectTasks          ProjectTask[]          @relation("ProjectTask_guildId")
   projectMilestones     ProjectMilestone[]     @relation("ProjectMilestone_guildId")
@@ -1719,6 +1739,8 @@ model Guild {
   guildFollows          GuildFollow[]          @relation("GuildFollow_guildId")
   opportunities         Opportunity[]          @relation("Opportunity_guildId")
   opportunityBids       OpportunityBid[]       @relation("OpportunityBid_guildId")
+
+  @@index([placeId])
 }
 
 model GuildMember {
@@ -2342,6 +2364,7 @@ model Event {
   organizerId    String
   projectId      String?
   guildId        String?
+  placeId        String?
   posts          Post[]          @relation("Post_eventId")
   organizer      User            @relation("Event_organizerId", fields: [organizerId], references: [id])
   project        Project?        @relation("Event_projectId", fields: [projectId], references: [id])
@@ -2349,6 +2372,8 @@ model Event {
   eventAttendees EventAttendee[] @relation("EventAttendee_eventId")
   eventCoHosts   EventCoHost[]   @relation("EventCoHost_eventId")
   eventReminders EventReminder[] @relation("EventReminder_eventId")
+
+  @@index([placeId])
 }
 
 model EventAttendee {
@@ -2456,6 +2481,8 @@ model Opportunity {
   projectId               String?
   taskId                  String?
   projectRole             ProjectRole?
+  workMode                WorkMode                 @default(REMOTE)
+  placeId                 String?
   projectTasks            ProjectTask[]            @relation("ProjectTask_opportunityId")
   posts                   Post[]                   @relation("Post_opportunityId")
   poster                  User                     @relation("Opportunity_posterId", fields: [posterId], references: [id])
@@ -2467,6 +2494,8 @@ model Opportunity {
   opportunityComments     OpportunityComment[]     @relation("OpportunityComment_opportunityId")
   opportunityBids         OpportunityBid[]         @relation("OpportunityBid_opportunityId")
   opportunitySkills       OpportunitySkill[]       @relation("OpportunitySkill_opportunityId")
+
+  @@index([placeId])
 }
 
 model OpportunityApplication {
@@ -3469,4 +3498,21 @@ model ProjectTag {
 
   @@unique([projectId, tagId])
   @@index([tagId])
+}
+
+model Place {
+  id              String   @id @default(cuid())
+  label           String
+  latitude        Float
+  longitude       Float
+  locality        String?
+  region          String?
+  country         String?
+  countryCode     String?
+  serviceRadiusKm Float?
+  isApproximate   Boolean  @default(false)
+  source          String   @default("manual")
+  createdAt       DateTime @default(now())
+
+  @@index([latitude, longitude])
 }

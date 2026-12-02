@@ -101,6 +101,21 @@ Run in one transaction (`psql -1`). Loses the skill tree, every custom skill mem
     DROP TYPE IF EXISTS "SkillTier";
     DELETE FROM _prisma_migrations WHERE migration_name = '20261207000000_skill_taxonomy';
 
+## Manual rollback of a SUCCESSFUL apply: 20261207010000_geospatial_place
+
+Run in one transaction (`psql -1`). Loses every saved place and work mode. Roll the backend back first if it already maps them:
+
+    DROP INDEX IF EXISTS "Project_placeId_idx", "ProjectTask_placeId_idx", "Opportunity_placeId_idx", "Guild_placeId_idx", "Event_placeId_idx", "User_homePlaceId_idx";
+    ALTER TABLE "Project" DROP COLUMN IF EXISTS "workMode", DROP COLUMN IF EXISTS "placeId";
+    ALTER TABLE "ProjectTask" DROP COLUMN IF EXISTS "workMode", DROP COLUMN IF EXISTS "placeId";
+    ALTER TABLE "Opportunity" DROP COLUMN IF EXISTS "workMode", DROP COLUMN IF EXISTS "placeId";
+    ALTER TABLE "Guild" DROP COLUMN IF EXISTS "workMode", DROP COLUMN IF EXISTS "placeId";
+    ALTER TABLE "Event" DROP COLUMN IF EXISTS "placeId";
+    ALTER TABLE "User" DROP COLUMN IF EXISTS "homePlaceId", DROP COLUMN IF EXISTS "travelRadiusKm";
+    DROP TABLE IF EXISTS "Place";
+    DROP TYPE IF EXISTS "WorkMode";
+    DELETE FROM _prisma_migrations WHERE migration_name = '20261207010000_geospatial_place';
+
 ## Manual rollback of a SUCCESSFUL apply: 20261206000000_azoa_status_checked_at
 
 Run in one transaction (`psql -1`). Loses only the cached "last read" times; the next status read rewrites them. Roll the backend back first if it already maps the column:

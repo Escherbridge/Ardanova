@@ -89,6 +89,11 @@ public partial class Opportunity
 
     public ProjectRole? projectRole { get; set; }
 
+    [Required]
+    public WorkMode workMode { get; set; }
+
+    public string? placeId { get; set; }
+
     public virtual ICollection<ProjectTask> ProjectTasks { get; set; } = new List<ProjectTask>();
 
     public virtual ICollection<Post> Posts { get; set; } = new List<Post>();
