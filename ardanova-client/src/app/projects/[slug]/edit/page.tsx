@@ -1,11 +1,12 @@
 "use client";
 
 import Link from "next/link";
-import { useParams } from "next/navigation";
+import { useParams, useRouter } from "next/navigation";
 import { useSession } from "next-auth/react";
 import { AlertCircle, ArrowLeft, Loader2, Pencil } from "lucide-react";
 
 import { Button } from "~/components/ui/button";
+import { DeleteObjectControl } from "~/components/ui/delete-object-control";
 import { ProjectEditForm } from "~/components/projects/project-edit-form";
 import { api } from "~/trpc/react";
 
@@ -22,6 +23,8 @@ export default function EditProjectPage() {
   const slug = params.slug as string;
   const { data: session, status: sessionStatus } = useSession();
 
+  const router = useRouter();
+  const deleteProject = api.project.delete.useMutation();
   const projectQuery = api.project.getById.useQuery({ id: slug });
   const project = projectQuery.data;
 
@@ -46,7 +49,9 @@ export default function EditProjectPage() {
       <div className="mx-auto flex min-h-[60vh] max-w-xl flex-col items-start justify-center gap-5 p-6">
         <AlertCircle className="text-destructive size-10" aria-hidden="true" />
         <h1 className="font-mono text-2xl font-bold">
-          {projectQuery.error ? "This project didn't load." : "Project not found"}
+          {projectQuery.error
+            ? "This project didn't load."
+            : "Project not found"}
         </h1>
         <Button asChild variant="outline">
           <Link href="/projects">
@@ -98,6 +103,16 @@ export default function EditProjectPage() {
         </div>
 
         <ProjectEditForm project={project} />
+
+        <div className="mt-8">
+          <DeleteObjectControl
+            noun="project"
+            name={project.title}
+            consequence="The project and its work are removed. A project that still has members, funding or other records cannot be deleted. This cannot be undone."
+            onDelete={() => deleteProject.mutateAsync({ id: project.id })}
+            onDeleted={() => router.push("/projects")}
+          />
+        </div>
       </div>
     </div>
   );

@@ -19,6 +19,7 @@ public sealed class FeedProjectorCycle
     private readonly FeedProjectorOptions _options;
     private readonly TimeProvider _clock;
     private readonly ILogger<FeedProjectorCycle> _logger;
+    private readonly Settings.DirectoryOptions _directory;
 
     public FeedProjectorCycle(
         IFeedSourceReader sources,
@@ -26,8 +27,10 @@ public sealed class FeedProjectorCycle
         IRepository<Post> posts,
         FeedProjectorOptions options,
         TimeProvider clock,
-        ILogger<FeedProjectorCycle>? logger = null)
+        ILogger<FeedProjectorCycle>? logger = null,
+        Settings.DirectoryOptions? directory = null)
     {
+        _directory = directory ?? Settings.DirectoryOptions.None;
         _sources = sources;
         _envelopes = envelopes;
         _posts = posts;
@@ -161,7 +164,7 @@ public sealed class FeedProjectorCycle
         {
             try
             {
-                wantedSubjects.Add((source, FeedProjectionRules.Evaluate(source)));
+                wantedSubjects.Add((source, EvaluateSubject(source)));
                 plan.AddHistory(FeedProjectionRules.ActivitiesOf(source), null);
             }
             catch (Exception failure)
@@ -355,7 +358,7 @@ public sealed class FeedProjectorCycle
                 {
                     if (card.SubjectId is { } id && current.TryGetValue(id, out var source))
                     {
-                        plan.Judge(card, FeedProjectionRules.Evaluate(source));
+                        plan.Judge(card, EvaluateSubject(source));
                         plan.AddHistory(FeedProjectionRules.ActivitiesOf(source), null);
                     }
                     else
@@ -667,6 +670,12 @@ public sealed class FeedProjectorCycle
             kind?.ToString() ?? "envelope",
             id);
     }
+
+    /// <summary>A hidden account (Directory:HiddenAccountIdPrefixes) is judged as an incomplete sign-up: no "joined" card, and a stored one is retracted.</summary>
+    private FeedCardEvaluation EvaluateSubject(FeedSubjectSource source)
+        => source is MemberSource member && _directory.Hides(member.Id)
+            ? FeedProjectionRules.Evaluate(member with { EmailVerified = null })
+            : FeedProjectionRules.Evaluate(source);
 
     private DateTime Now() => _clock.GetUtcNow().UtcDateTime;
 

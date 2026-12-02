@@ -213,6 +213,9 @@ public class EventService : IEventService
         if (evt is null)
             return Result<bool>.NotFound($"Event with id {id} not found");
 
+        // Registrations are RESTRICT foreign keys in the live schema: they go with the event (the organiser is warned).
+        var attendees = await _attendeeRepository.FindAsync(a => a.eventId == id, ct);
+        await _attendeeRepository.DeleteRangeAsync(attendees ?? Array.Empty<EventAttendee>(), ct);
         await _repository.DeleteAsync(evt, ct);
         await _unitOfWork.SaveChangesAsync(ct);
         return Result<bool>.Success(true);

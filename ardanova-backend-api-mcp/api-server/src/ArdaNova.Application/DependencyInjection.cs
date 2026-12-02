@@ -6,6 +6,7 @@ using ArdaNova.Application.Services.Interfaces;
 using MapsterMapper;
 using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Extensions.Logging;
 
 public static class DependencyInjection
 {
@@ -93,6 +94,16 @@ public static class DependencyInjection
         services.AddScoped<IPostFieldNotesService>(sp => (IPostFieldNotesService)sp.GetRequiredService<IPostService>());
         // The ranked feed; its read ports (IFeedSourceReader, IFeedReadStore) are registered by AddFeedProjector.
         services.AddMemoryCache();
+        // Directory:HiddenAccountIdPrefixes, read once; short entries are dropped and named in one startup warning.
+        services.AddSingleton(sp =>
+        {
+            var directory = ArdaNova.Application.Settings.DirectoryOptions.FromConfiguration(sp.GetService<IConfiguration>());
+            if (directory.Rejected.Count > 0)
+                sp.GetService<Microsoft.Extensions.Logging.ILoggerFactory>()?.CreateLogger("Directory").LogWarning(
+                    "Directory:HiddenAccountIdPrefixes ignored {Count} entries shorter than {Minimum} characters.",
+                    directory.Rejected.Count, ArdaNova.Application.Settings.DirectoryOptions.MinimumPrefixLength);
+            return directory;
+        });
         // Feed:StateBoost* knobs; invalid values fall back to the defaults (FeedRankingOptions).
         services.AddSingleton(sp => ArdaNova.Application.Feed.FeedRankingOptions.FromConfiguration(sp.GetRequiredService<IConfiguration>()));
         services.AddScoped<ArdaNova.Application.Feed.IFeedService, ArdaNova.Application.Feed.FeedService>();

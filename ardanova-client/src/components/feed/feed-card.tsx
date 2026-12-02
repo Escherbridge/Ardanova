@@ -12,7 +12,11 @@ import {
   primaryActionFor,
   type FeedPrimaryAction,
 } from "~/lib/feed/primary-action";
-import { hasOwnSharedWords, subjectKindOf } from "~/lib/feed/card-facts";
+import {
+  hasOwnIntroduction,
+  hasOwnSharedWords,
+  subjectKindOf,
+} from "~/lib/feed/card-facts";
 import { reasonFragment } from "~/lib/feed/reason";
 import { feedCardKindOf, feedObjectOf } from "~/lib/feed/registry";
 import { feedSubjectOf } from "~/lib/feed/stream";
@@ -133,6 +137,9 @@ export function FeedCard({
         <>
           {viewerId && hasOwnSharedWords(card, viewerName) ? (
             <WithdrawWordsButton cardId={card.id} />
+          ) : null}
+          {hasOwnIntroduction(card, viewerId) ? (
+            <WithdrawWordsButton cardId={card.id} words="introduction" />
           ) : null}
           {message ? (
             <Button asChild variant="ghost" size="sm">

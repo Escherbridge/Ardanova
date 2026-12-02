@@ -14,6 +14,7 @@ import {
 } from "lucide-react";
 
 import { Button } from "~/components/ui/button";
+import { DeleteObjectControl } from "~/components/ui/delete-object-control";
 import { Card, CardContent, CardHeader, CardTitle } from "~/components/ui/card";
 import {
   PostToFeedControls,
@@ -70,6 +71,8 @@ export function GuildForm({ mode, guild }: GuildFormProps) {
       setErrors({ submit: error.message });
     },
   });
+
+  const deleteMutation = api.guild.delete.useMutation();
 
   const updateMutation = api.guild.update.useMutation({
     onSuccess: (data) => {
@@ -517,6 +520,18 @@ export function GuildForm({ mode, guild }: GuildFormProps) {
             </Button>
           </div>
         </form>
+
+        {mode === "edit" && guild && session?.user?.id === guild.ownerId ? (
+          <div className="mt-8">
+            <DeleteObjectControl
+              noun="guild"
+              name={guild.name}
+              consequence="Its profile, updates and followers are removed. A guild with other members or funds in its treasury cannot be deleted. This cannot be undone."
+              onDelete={() => deleteMutation.mutateAsync({ id: guild.id })}
+              onDeleted={() => router.push("/guilds")}
+            />
+          </div>
+        ) : null}
       </div>
     </div>
   );

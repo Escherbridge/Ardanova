@@ -384,3 +384,56 @@ describe("FeedCard Remove my note", () => {
     expect(screen.queryByRole("button", { name: "Remove my note" })).toBeNull();
   });
 });
+
+describe("FeedCard Remove my introduction", () => {
+  const joined = (memberId: string) =>
+    objectCard("MEMBER", {
+      id: "card-joined",
+      postType: "MEMBER_JOINED",
+      subject: { kind: "MEMBER", id: memberId },
+      activity: {
+        count: 1,
+        latest: [
+          {
+            kind: "INTRODUCED",
+            actorName: "Ada Lovelace",
+            occurredAt: hoursAgo(1),
+            text: "I build timber frames.",
+          },
+        ],
+      },
+    });
+
+  it("clears the member's own introduction through feed.withdrawWords and then goes away", async () => {
+    const { calls } = renderWithTrpcEdge(
+      <FeedCard card={joined("user-ada")} viewerId="user-ada" />,
+      {
+        "feed.withdrawWords": () => ({ withdrawn: 1 }),
+        "feed.getPage": () => ({ items: [], nextCursor: null }),
+      },
+    );
+
+    fireEvent.click(
+      screen.getByRole("button", { name: "Remove my introduction" }),
+    );
+
+    await waitFor(() =>
+      expect(
+        screen.queryByRole("button", { name: "Remove my introduction" }),
+      ).toBeNull(),
+    );
+    expect(calls.filter((call) => call.path === "feed.withdrawWords")).toEqual([
+      { path: "feed.withdrawWords", input: { cardId: "card-joined" } },
+    ]);
+  });
+
+  it("is offered only on the reader's own member card", () => {
+    renderWithTrpcEdge(
+      <FeedCard card={joined("user-grace")} viewerId="user-ada" />,
+      {},
+    );
+    expect(
+      screen.queryByRole("button", { name: "Remove my introduction" }),
+    ).toBeNull();
+  });
+});

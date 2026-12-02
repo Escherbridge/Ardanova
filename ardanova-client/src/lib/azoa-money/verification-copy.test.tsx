@@ -113,6 +113,26 @@ describe("identity verification on /settings/verification", () => {
     ).toBeNull();
   });
 
+  it("hides the account's own Verify your identity button when only the session reports the provider as not connected", async () => {
+    edge.kycStatus = "Unknown";
+    edge.session = {
+      provider: "Identomat",
+      status: "PendingVendorCredentials",
+      deferralLogged: true,
+    };
+    render(<VerificationScreen />);
+
+    await screen.findByText(
+      "Identity verification isn't available yet. Check back later.",
+    );
+    expect(
+      screen.queryByRole("button", { name: "Verify your identity" }),
+    ).toBeNull();
+    expect(document.body.textContent).not.toMatch(
+      /Verify your identity to add funds/,
+    );
+  });
+
   it.each([
     ["Unknown", /Verify your identity to add funds/, "Start verification"],
     ["Pending", /Your verification has started/, "Resume verification"],

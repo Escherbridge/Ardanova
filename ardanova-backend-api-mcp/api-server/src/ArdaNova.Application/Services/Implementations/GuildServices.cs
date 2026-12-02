@@ -84,6 +84,11 @@ public class GuildService : IGuildService
     private readonly IRepository<ProjectTask> _taskRepository;
     private readonly IRepository<Project>? _projectRepository;
     private readonly IRepository<GuildReview>? _reviewRepository;
+    private readonly IRepository<GuildInvitation>? _invitationRepository;
+    private readonly IRepository<GuildApplication>? _applicationRepository;
+    private readonly IRepository<GuildUpdate>? _updateRepository;
+    private readonly IRepository<GuildFollow>? _followRepository;
+    private readonly IRepository<GuildWallet>? _walletRepository;
     private readonly IUnitOfWork _unitOfWork;
     private readonly IMapper _mapper;
 
@@ -94,13 +99,23 @@ public class GuildService : IGuildService
         IUnitOfWork unitOfWork,
         IMapper mapper,
         IRepository<Project>? projectRepository = null,
-        IRepository<GuildReview>? reviewRepository = null)
+        IRepository<GuildReview>? reviewRepository = null,
+        IRepository<GuildInvitation>? invitationRepository = null,
+        IRepository<GuildApplication>? applicationRepository = null,
+        IRepository<GuildUpdate>? updateRepository = null,
+        IRepository<GuildFollow>? followRepository = null,
+        IRepository<GuildWallet>? walletRepository = null)
     {
         _repository = repository;
         _memberRepository = memberRepository;
         _taskRepository = taskRepository;
         _projectRepository = projectRepository;
         _reviewRepository = reviewRepository;
+        _invitationRepository = invitationRepository;
+        _applicationRepository = applicationRepository;
+        _updateRepository = updateRepository;
+        _followRepository = followRepository;
+        _walletRepository = walletRepository;
         _unitOfWork = unitOfWork;
         _mapper = mapper;
     }
@@ -306,9 +321,37 @@ public class GuildService : IGuildService
         if (outstandingTasks.Any())
             return Result<bool>.BadRequest($"Cannot delete guild with {outstandingTasks.Count} outstanding tasks. Reassign or complete them first.");
 
+        // The guild's own rows (owner membership, invitations, applications, reviews, updates, follows) are RESTRICT
+        // foreign keys in the live schema: they go with it, but other people's membership and a funded treasury do not.
+        var members = await _memberRepository.FindAsync(m => m.guildId == id, ct) ?? Array.Empty<GuildMember>();
+        if (members.Any(m => !string.Equals(m.userId, guild.ownerId, StringComparison.Ordinal)))
+            return Result<bool>.BadRequest("This guild still has other members. Remove them before deleting the guild.");
+
+        var wallets = _walletRepository is null ? Array.Empty<GuildWallet>() : await _walletRepository.FindAsync(w => w.guildId == id, ct) ?? Array.Empty<GuildWallet>();
+        if (wallets.Any(w => w.balance != 0 || w.reservedBalance != 0))
+            return Result<bool>.BadRequest("This guild's treasury still holds funds. Move them out before deleting the guild.");
+
+        await _memberRepository.DeleteRangeAsync(members, ct);
+        await RemoveRowsAsync(_walletRepository, w => w.guildId == id, ct);
+        await RemoveRowsAsync(_invitationRepository, row => row.guildId == id, ct);
+        await RemoveRowsAsync(_applicationRepository, row => row.guildId == id, ct);
+        await RemoveRowsAsync(_reviewRepository, row => row.guildId == id, ct);
+        await RemoveRowsAsync(_updateRepository, row => row.guildId == id, ct);
+        await RemoveRowsAsync(_followRepository, row => row.guildId == id, ct);
         await _repository.DeleteAsync(guild, ct);
         await _unitOfWork.SaveChangesAsync(ct);
         return Result<bool>.Success(true);
+    }
+
+    private static async Task RemoveRowsAsync<TRow>(
+        IRepository<TRow>? repository,
+        System.Linq.Expressions.Expression<Func<TRow, bool>> belongsToGuild,
+        CancellationToken ct)
+        where TRow : class
+    {
+        if (repository is null)
+            return;
+        await repository.DeleteRangeAsync(await repository.FindAsync(belongsToGuild, ct) ?? Array.Empty<TRow>(), ct);
     }
 
     public async Task<Result<GuildDto>> VerifyAsync(string id, CancellationToken ct = default)
