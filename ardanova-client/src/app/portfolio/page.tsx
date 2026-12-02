@@ -264,7 +264,7 @@ export default function PortfolioPage() {
                 <p className="text-muted-foreground mt-1 text-xs">
                   {ardaError
                     ? platformUnitMissing
-                      ? "Balances appear once the platform token is set up."
+                      ? "Balances appear once the platform unit is set up."
                       : "We couldn’t read your balance just now. This is not a zero balance — nothing has changed."
                     : ardaBalance
                       ? `${formatInteger(ardaBalance.balance)} ARDA in total, including anything still held after a recent backing.`
@@ -277,7 +277,7 @@ export default function PortfolioPage() {
                       ? "Checking your balance…"
                       : ardaError
                         ? platformUnitMissing
-                          ? "Balances appear once the platform token is set up."
+                          ? "Balances appear once the platform unit is set up."
                           : "Still couldn’t read your balance. Nothing has changed."
                         : "Your balance is up to date."}
                 </p>
