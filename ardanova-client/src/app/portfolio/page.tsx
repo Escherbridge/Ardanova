@@ -25,6 +25,7 @@ import {
 import { CommercialCenter } from "~/components/portfolio/commercial-center";
 import { api } from "~/trpc/react";
 import { Holdings } from "~/components/portfolio/holdings";
+import { PLATFORM_UNIT_MISSING_MESSAGE } from "~/lib/platform-unit";
 import { Badge } from "~/components/ui/badge";
 import { Button } from "~/components/ui/button";
 import { Card, CardContent } from "~/components/ui/card";
@@ -85,6 +86,8 @@ export default function PortfolioPage() {
     enabled: queryEnabled,
     retry: false,
   });
+  const platformUnitMissing =
+    ardaError?.message === PLATFORM_UNIT_MISSING_MESSAGE;
   const [balanceRetried, setBalanceRetried] = useState(false);
   const {
     data: payouts,
@@ -235,7 +238,7 @@ export default function PortfolioPage() {
 
           <div
             className={`border-2 p-5 ${
-              ardaError
+              ardaError && !platformUnitMissing
                 ? "border-destructive bg-destructive/10"
                 : "border-border bg-muted/20"
             }`}
@@ -260,7 +263,9 @@ export default function PortfolioPage() {
                 </p>
                 <p className="text-muted-foreground mt-1 text-xs">
                   {ardaError
-                    ? "We couldn’t read your balance just now. This is not a zero balance — nothing has changed."
+                    ? platformUnitMissing
+                      ? "Balances appear once the platform unit is set up."
+                      : "We couldn’t read your balance just now. This is not a zero balance — nothing has changed."
                     : ardaBalance
                       ? `${formatInteger(ardaBalance.balance)} ARDA in total, including anything still held after a recent backing.`
                       : "Nothing to show yet. Add funds to start backing projects."}
@@ -271,7 +276,9 @@ export default function PortfolioPage() {
                     : ardaFetching
                       ? "Checking your balance…"
                       : ardaError
-                        ? "Still couldn’t read your balance. Nothing has changed."
+                        ? platformUnitMissing
+                          ? "Balances appear once the platform unit is set up."
+                          : "Still couldn’t read your balance. Nothing has changed."
                         : "Your balance is up to date."}
                 </p>
               </div>

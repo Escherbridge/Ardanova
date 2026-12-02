@@ -197,6 +197,7 @@ public class TokenBalanceService : ITokenBalanceService
 
     /// <summary>Machine code for a member with no custodial account yet; the same word as the money refusal code.</summary>
     public const string SetupRequiredCode = "setup_required";
+    public const string PlatformUnitMissingCode = "platform_unit_missing";
 
     private readonly IRepository<TokenBalance> _tokenBalanceRepository;
     private readonly IRepository<ProjectTokenConfig> _projectTokenConfigRepository;
@@ -663,7 +664,8 @@ public class TokenBalanceService : ITokenBalanceService
         if (string.IsNullOrWhiteSpace(ardaAssetId))
         {
             return Result<AvatarHolding>.Failure(
-                "The platform unit has not been created on the node yet, so no balance exists to read.");
+                "The platform unit has not been created on the node yet, so no balance exists to read.")
+                .WithCode(PlatformUnitMissingCode);
         }
 
         return await _holdingsReadModel.GetHoldingAsync(avatarId, ardaAssetId, ct);

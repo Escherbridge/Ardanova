@@ -136,6 +136,65 @@ function memberVerification(
   return { state, label: MEMBER_LABELS[state], sentence, action };
 }
 
+export interface VerificationSources {
+  /** `money.verificationRead`: the node's account-level answer. */
+  read?: {
+    kycStatus?: string | null;
+    isTestVerification?: boolean | null;
+    verificationSource?: string | null;
+    unavailableReason?: string | null;
+  } | null;
+  /** The Identomat session's status; it only decides the start button. */
+  sessionStatus?: string | null;
+  /** The SDK account's kycStatus. */
+  accountKycStatus?: string | null;
+}
+
+/**
+ * Folds the three reads into one card input. The account read is authoritative whenever it names a
+ * status; the vendor session never overrides it, and a wallet-not-ready reason is not a failed read.
+ */
+export function resolveMemberVerificationInput({
+  read,
+  sessionStatus,
+  accountKycStatus,
+}: VerificationSources): {
+  input: MemberVerificationInput;
+  providerNotConnected: boolean;
+} {
+  const readStatus = read?.kycStatus;
+  const readDecides =
+    Boolean(readStatus) &&
+    readStatus !== "Unknown" &&
+    readStatus !== "PendingVendorCredentials";
+  const common = {
+    isTestVerification: read?.isTestVerification,
+    verificationSource: read?.verificationSource,
+  };
+  if (readDecides)
+    return {
+      input: { ...common, kycStatus: readStatus, unconfirmed: false },
+      providerNotConnected: false,
+    };
+  const providerNotConnected =
+    accountKycStatus === "PendingVendorCredentials" ||
+    sessionStatus === "PendingVendorCredentials" ||
+    readStatus === "PendingVendorCredentials";
+  return {
+    providerNotConnected,
+    input: {
+      ...common,
+      kycStatus: providerNotConnected
+        ? "PendingVendorCredentials"
+        : // The session alone never claims Verified; only the read confirms it.
+          sessionStatus === "Approved"
+          ? "Pending"
+          : (sessionStatus ?? readStatus),
+      unconfirmed: !read || Boolean(read.unavailableReason),
+    },
+  };
+}
+
 /** Label, sentence and next step for the one member-facing verification card. */
 export function describeMemberVerification({
   kycStatus,
