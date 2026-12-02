@@ -53,7 +53,8 @@ export function TRPCReactProvider(props: { children: React.ReactNode }) {
            */
           enabled: (op) => {
             // The link code is an input; never log it, even in debug.
-            if ("path" in op && op.path === "money.confirmAzoaLink") return false;
+            if ("path" in op && op.path === "money.confirmAzoaLink")
+              return false;
             if (op.direction === "down" && op.result instanceof Error) {
               return true;
             }
