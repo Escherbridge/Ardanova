@@ -175,7 +175,7 @@ export default function GuildDetailPage() {
             <div className="min-w-0 flex-1">
               <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
                 <div className="min-w-0 flex-1">
-                  <h1 className="text-foreground flex flex-wrap items-center gap-2 text-2xl font-bold sm:text-3xl">
+                  <h1 className="text-foreground flex flex-wrap items-center gap-2 text-2xl font-bold break-words sm:text-3xl">
                     {guild.name}
                     {guild.isVerified && (
                       <CheckCircle className="h-6 w-6 text-green-500" />

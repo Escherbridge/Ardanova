@@ -184,7 +184,7 @@ interface FundingDeclarationDraft {
 }
 
 const emptyFundingDeclaration: FundingDeclarationDraft = {
-  enabled: true,
+  enabled: false,
   stakeName: "",
   unitLabel: "",
   totalUnits: "1000",
@@ -346,7 +346,7 @@ export default function CreateProjectPage() {
   // The live platform-unit rate behind the goal's derived caption. The ask itself is in
   // dollars and needs no rate; a failure here only softens the caption to the launch
   // reference, which it says out loud.
-  const treasuryStatus = api.treasury.getStatus.useQuery(undefined, {
+  const treasuryStatus = api.treasury.getArdaUsdRate.useQuery(undefined, {
     enabled: Boolean(session?.user?.id),
     retry: false,
     staleTime: 5 * 60_000,
@@ -3078,10 +3078,6 @@ export default function CreateProjectPage() {
                     <span>
                       Let people sponsor this project and earn stake for working
                       on it.
-                      <span className="text-muted-foreground block text-xs">
-                        Leave this off to publish without funding. You can set
-                        it up later from the project&rsquo;s Funding tab.
-                      </span>
                     </span>
                   </label>
 

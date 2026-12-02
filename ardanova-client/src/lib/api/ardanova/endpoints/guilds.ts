@@ -183,7 +183,7 @@ export const GuildApiSchema = z.object({
 });
 
 export const CreateGuildSchema = z.object({
-  name: z.string().min(1),
+  name: z.string().min(1).max(80, "Guild name must be 80 characters or fewer"),
   description: z.string().min(1),
   email: z.string().min(1).email(),
   phone: z.string().optional(),

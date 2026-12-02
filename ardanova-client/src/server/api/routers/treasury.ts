@@ -27,7 +27,17 @@ const rebalanceSchema = z.object({
 export const treasuryRouter = createTRPCRouter({
   // ---- Queries ----
 
-  getStatus: protectedProcedure.query(async () => {
+  /** The one treasury figure members need (the project wizard's goal caption); nothing of the policy leaks. */
+  getArdaUsdRate: protectedProcedure.query(async () => {
+    const response = await apiClient.treasury.getStatus();
+    const rate = response.data?.ardaValueUsd;
+    return {
+      ardaValueUsd: typeof rate === "number" && rate > 0 ? rate : null,
+    };
+  }),
+
+  /** Allocation and profit-share policy: admin only. Members get just the rate, via getArdaUsdRate. */
+  getStatus: adminProcedure.query(async () => {
     const response = await apiClient.treasury.getStatus();
 
     if (response.error || !response.data) {
@@ -40,7 +50,7 @@ export const treasuryRouter = createTRPCRouter({
     return response.data;
   }),
 
-  getTransactions: protectedProcedure
+  getTransactions: adminProcedure
     .input(
       z.object({ limit: z.number().int().positive().default(50).optional() }),
     )
@@ -59,7 +69,7 @@ export const treasuryRouter = createTRPCRouter({
       return response.data;
     }),
 
-  getExchangeTreasuryStatus: protectedProcedure.query(async () => {
+  getExchangeTreasuryStatus: adminProcedure.query(async () => {
     const response = await apiClient.treasury.getExchangeTreasuryStatus();
 
     if (response.error || !response.data) {
