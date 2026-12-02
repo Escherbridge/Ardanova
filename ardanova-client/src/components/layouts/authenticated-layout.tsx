@@ -47,6 +47,11 @@ export default async function AuthenticatedLayout({
           user={session.user}
           authPreview={isDevelopmentAuthPreviewEnabled}
         />
+        {/* Fixed, so DOM order is only tab order: before <main>, Menu is one Tab away. */}
+        <MobileBottomNav
+          user={session.user}
+          authPreview={isDevelopmentAuthPreviewEnabled}
+        />
         <div className="flex min-w-0 flex-1 flex-col pb-[calc(3rem+env(safe-area-inset-bottom))] lg:pb-0">
           <AppTopbar
             user={session.user}
@@ -86,10 +91,6 @@ export default async function AuthenticatedLayout({
             />
           </footer>
         </div>
-        <MobileBottomNav
-          user={session.user}
-          authPreview={isDevelopmentAuthPreviewEnabled}
-        />
       </div>
     </SessionProvider>
   );

@@ -155,4 +155,16 @@ describe("GuildsPage states", () => {
     expect(headings).toHaveLength(1);
     expect(headings[0]).toHaveProperty("textContent", "Guilds");
   });
+
+  it("renders each guild through the shared feed card with Open guild reachable", () => {
+    state.guilds = loaded([forgeGuild]);
+    render(<GuildsPage />);
+    const card = screen.getByRole("article");
+    expect(card.hasAttribute("data-feed-item-card")).toBe(true);
+    expect(
+      within(card)
+        .getByRole("link", { name: "Open guild" })
+        .getAttribute("href"),
+    ).toBe("/guilds/forge");
+  });
 });
