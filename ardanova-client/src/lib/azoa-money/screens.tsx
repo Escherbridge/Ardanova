@@ -21,6 +21,7 @@ import {
   describeStepError,
   safeAccessHref,
 } from "./access-step";
+import { HandoffStepUnlessCustodial } from "./handoff-step-gate";
 import { AzoaLinkReturn } from "./link-return";
 import { ArdaConsentStatus } from "./consent-status";
 import { ArdaMoneyGate } from "./money-gate";
@@ -211,13 +212,6 @@ export function WithdrawScreen({
       </ArdaMoneyProvider>
     </PageFrame>
   );
-}
-
-/** A custodial member verifies inside ArdaNova; the node-handoff step shows only once they choose "I already have an AZOA account". */
-function HandoffStepUnlessCustodial({ chosen }: { chosen: boolean }) {
-  const account = useCustodialAccount();
-  if (account.account?.ownership === "custodial" && !chosen) return null;
-  return <AccountAccessStep />;
 }
 
 function VerificationSteps({ onHandoffSaved }: { onHandoffSaved: () => void }) {

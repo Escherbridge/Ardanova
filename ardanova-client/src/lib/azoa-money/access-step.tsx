@@ -313,7 +313,8 @@ export function AccountAccessStep({
           </p>
           {status.data?.delivery === "operator_stub" && !safeDirectUrl ? (
             <p className="text-muted-foreground text-sm">
-              Email delivery is not sent yet. Check setup status again later.
+              The setup email has not been sent yet. Check setup status again
+              shortly.
             </p>
           ) : null}
           {safeDirectUrl ? (

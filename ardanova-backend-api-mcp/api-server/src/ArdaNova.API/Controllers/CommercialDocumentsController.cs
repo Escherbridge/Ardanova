@@ -33,15 +33,6 @@ public class CommercialDocumentsController : ControllerBase
         return result.IsSuccess ? Ok(result.Value) : BadRequest(new { message = result.Error });
     }
 
-    [HttpPost("access-links")]
-    public async Task<IActionResult> MintAccessLink(
-        [FromBody] MintSignedAccessLinkRequest request,
-        CancellationToken cancellationToken)
-    {
-        var result = await _service.MintSignedAccessLinkAsync(ActorId, request, cancellationToken);
-        return ToActionResult(result);
-    }
-
     [HttpPost("access-links/verify")]
     public async Task<IActionResult> VerifyAccessLink([FromBody] VerifySignedAccessLinkRequest request,
         CancellationToken cancellationToken)

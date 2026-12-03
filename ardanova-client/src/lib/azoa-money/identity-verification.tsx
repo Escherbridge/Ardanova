@@ -57,10 +57,15 @@ export function IdentityVerification({
   const asOf = asOfText(checkedAt);
   const stale = isVerificationStale(checkedAt, now);
   const canStart = verification.action !== "none";
+  // An in-progress verification with no vendor address cannot be resumed from here; starting again would open a second session.
+  const resumeWithoutLink = verification.action === "resume" && !launchUrl;
+  const sentence = resumeWithoutLink
+    ? "Your verification is in progress. Refresh to see the latest status."
+    : verification.sentence;
   return (
     <Card title="Identity verification">
       <p className="font-mono text-base font-semibold">{verification.label}</p>
-      <p role="status">{verification.sentence}</p>
+      <p role="status">{sentence}</p>
       {asOf ? (
         <p className="text-muted-foreground text-sm">
           As of {asOf}
@@ -73,7 +78,7 @@ export function IdentityVerification({
         </p>
       ) : null}
       <div className="flex flex-wrap gap-2">
-        {canStart && !vendorUnavailable ? (
+        {canStart && !vendorUnavailable && !resumeWithoutLink ? (
           <Button onClick={onStart} disabled={busy}>
             Verify your identity
           </Button>

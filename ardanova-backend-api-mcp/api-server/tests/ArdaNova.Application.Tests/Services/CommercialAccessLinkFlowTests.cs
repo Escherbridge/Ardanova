@@ -1,17 +1,15 @@
 using System.Web;
-using ArdaNova.Application.Common.Results;
 using ArdaNova.Application.DTOs;
 using ArdaNova.Application.Services.Implementations;
 using ArdaNova.Application.Tests.Support;
 using ArdaNova.Domain.Models.Entities;
-using ArdaNova.Domain.Models.Enums;
 using ArdaNova.Infrastructure.Azoa;
 using FluentAssertions;
 using Microsoft.Extensions.Configuration;
 
 namespace ArdaNova.Application.Tests.Services;
 
-/// <summary>Member-minted access links: who may mint what, for whose resource, returning where. See Implementations/AGENTS.md §Access links.</summary>
+/// <summary>Server-minted access links (invoice, statement): the key, return-URL and ownership rules. See Implementations/AGENTS.md §Access links.</summary>
 public class CommercialAccessLinkFlowTests
 {
     private const string MemberA = "member_a";
@@ -21,13 +19,11 @@ public class CommercialAccessLinkFlowTests
     private sealed class Rig(
         CommercialDocumentsService service,
         IConfigurationRoot config,
-        InMemoryRepository<CommercialInvoice> invoices,
-        InMemoryRepository<TokenAllocation> allocations)
+        InMemoryRepository<CommercialInvoice> invoices)
     {
         public CommercialDocumentsService Service { get; } = service;
         public IConfigurationRoot Config { get; } = config;
         public InMemoryRepository<CommercialInvoice> Invoices { get; } = invoices;
-        public InMemoryRepository<TokenAllocation> Allocations { get; } = allocations;
     }
 
     private static Rig NewRig(params (string Key, string Value)[] extra)
@@ -41,133 +37,53 @@ public class CommercialAccessLinkFlowTests
         foreach (var (key, value) in extra) values[key] = value;
         var config = new ConfigurationBuilder().AddInMemoryCollection(values).Build();
         var invoices = new InMemoryRepository<CommercialInvoice>();
-        var allocations = new InMemoryRepository<TokenAllocation>();
         var service = new CommercialDocumentsService(
             invoices, new InMemoryRepository<OwnershipReceiptRecord>(), new InMemoryRepository<AccountDocumentRecord>(),
-            new InMemoryUnitOfWork(), config, allocationRepository: allocations);
-        return new Rig(service, config, invoices, allocations);
+            new InMemoryUnitOfWork(), config);
+        return new Rig(service, config, invoices);
     }
 
-    private static Task<Result<SignedAccessLinkDto>> Mint(
-        Rig rig, string actor, string scope, string? target = null, string? returnUrl = null)
-        => rig.Service.MintSignedAccessLinkAsync(actor, new MintSignedAccessLinkRequest(scope, target, returnUrl));
-
-    private static Task<bool> Verify(Rig rig, string subject, SignedAccessLinkDto link)
-        => rig.Service.VerifySignedAccessLinkAsync(
-            subject, link.Scope, link.TargetResourceId, link.RideAlongToken, link.ExpiresAt, link.Signature, link.ReturnUrl);
-
-    private static async Task<string> InvoiceOf(Rig rig, string owner)
+    private static async Task<CommercialInvoiceDto> InvoiceFor(Rig rig, string owner, string? returnUrl = null)
         => (await rig.Service.CreateInvoiceAsync(owner, new CreateCommercialInvoiceRequest(
-            Title: "Retainer", LineItems: [new InvoiceLineItemDto("Work", 1, 1000, 1000)]))).Value!.Id;
+            Title: "Retainer", LineItems: [new InvoiceLineItemDto("Work", 1, 1000, 1000)], ReturnUrl: returnUrl))).Value!;
 
-    private static async Task<OwnershipReceiptDocumentDto> ReceiptOf(Rig rig, string owner)
+    private static Task<bool> Verify(Rig rig, string subject, string scope, string link)
     {
-        await rig.Allocations.AddAsync(new TokenAllocation
-        {
-            id = $"alloc_{owner}", projectTokenConfigId = "ptc_1", recipientUserId = owner, tokenAmount = 5,
-            status = AllocationStatus.DISTRIBUTED, holderClass = TokenHolderClass.CONTRIBUTOR,
-            createdAt = DateTime.UtcNow, updatedAt = DateTime.UtcNow
-        });
-        return (await rig.Service.IssueOwnershipReceiptAsync(owner, new IssueOwnershipReceiptRequest($"alloc_{owner}"))).Value!;
-    }
-
-    private static async Task<string> StatementOf(Rig rig, string owner)
-        => (await rig.Service.GenerateAccountDocumentAsync(owner, new GenerateAccountDocumentRequest(
-            AccountDocumentTypes.MonthlyStatement))).Value!.DocumentId;
-
-    [Fact]
-    public async Task AMemberCannotMintALinkToAnotherMembersInvoiceReceiptOrStatement()
-    {
-        var rig = NewRig();
-        var invoiceId = await InvoiceOf(rig, MemberA);
-        var receipt = await ReceiptOf(rig, MemberA);
-        var statementId = await StatementOf(rig, MemberA);
-
-        foreach (var (scope, target) in new[]
-        {
-            (CommercialAccessLinkScopes.InvoicePay, invoiceId),
-            (CommercialAccessLinkScopes.ReceiptView, receipt.ReceiptId),
-            (CommercialAccessLinkScopes.ReceiptView, receipt.ReceiptNumber),
-            (CommercialAccessLinkScopes.StatementView, statementId)
-        })
-        {
-            var refused = await Mint(rig, MemberB, scope, target);
-            refused.IsSuccess.Should().BeFalse($"{scope} for someone else's {target}");
-            refused.Type.Should().Be(ResultType.Forbidden);
-            refused.Value.Should().BeNull();
-
-            var own = await Mint(rig, MemberA, scope, target);
-            own.IsSuccess.Should().BeTrue($"the owner may re-issue {scope}");
-            (await Verify(rig, MemberA, own.Value!)).Should().BeTrue();
-        }
+        var query = HttpUtility.ParseQueryString(new Uri(link).Query);
+        var expiresAt = DateTime.Parse(query["expiresAt"]!, null, System.Globalization.DateTimeStyles.RoundtripKind);
+        return rig.Service.VerifySignedAccessLinkAsync(
+            subject, scope, query["resource"], query["token"]!, expiresAt, query["sig"]!, query["returnUrl"]);
     }
 
     [Fact]
-    public async Task AMissingResourceAndAnotherMembersResourceAreRefusedWithTheSameAnswer()
+    public async Task InvoiceAndStatementLinksTheServerMintsVerifyForTheirOwnerOnly()
     {
         var rig = NewRig();
-        var invoiceId = await InvoiceOf(rig, MemberA);
+        var invoice = await InvoiceFor(rig, MemberA);
+        var statement = (await rig.Service.GenerateAccountDocumentAsync(MemberA, new GenerateAccountDocumentRequest(
+            AccountDocumentTypes.MonthlyStatement))).Value!;
 
-        var foreign = await Mint(rig, MemberB, CommercialAccessLinkScopes.InvoicePay, invoiceId);
-        var missing = await Mint(rig, MemberB, CommercialAccessLinkScopes.InvoicePay, "inv_does_not_exist");
-
-        foreign.Error.Should().Be(missing.Error);
+        invoice.PaymentLinkUrl.Should().StartWith($"{Origin}/access/invoice_pay?");
+        statement.DownloadUrl.Should().StartWith($"{Origin}/access/statement_view?");
+        (await Verify(rig, MemberA, "invoice_pay", invoice.PaymentLinkUrl!)).Should().BeTrue();
+        (await Verify(rig, MemberA, "statement_view", statement.DownloadUrl!)).Should().BeTrue();
+        // Another subject fails the signature, and would fail ownership even with a valid one.
+        (await Verify(rig, MemberB, "invoice_pay", invoice.PaymentLinkUrl!)).Should().BeFalse();
+        (await Verify(rig, MemberB, "statement_view", statement.DownloadUrl!)).Should().BeFalse();
     }
 
     [Fact]
     public async Task VerifyRefusesALinkWhoseTargetTheVerifierNoLongerOwns()
     {
         var rig = NewRig();
-        var invoiceId = await InvoiceOf(rig, MemberA);
-        var link = (await Mint(rig, MemberA, CommercialAccessLinkScopes.InvoicePay, invoiceId)).Value!;
-        (await Verify(rig, MemberA, link)).Should().BeTrue();
+        var invoice = await InvoiceFor(rig, MemberA);
+        (await Verify(rig, MemberA, "invoice_pay", invoice.PaymentLinkUrl!)).Should().BeTrue();
 
-        var invoice = (await rig.Invoices.GetByIdAsync(invoiceId))!;
-        invoice.userId = MemberB;
-        await rig.Invoices.UpdateAsync(invoice);
+        var record = (await rig.Invoices.GetByIdAsync(invoice.Id))!;
+        record.userId = MemberB;
+        await rig.Invoices.UpdateAsync(record);
 
-        (await Verify(rig, MemberA, link)).Should().BeFalse();
-    }
-
-    [Theory]
-    [InlineData(CommercialAccessLinkScopes.Kyc)]
-    [InlineData(CommercialAccessLinkScopes.AddFunds)]
-    [InlineData("admin_override")]
-    [InlineData("")]
-    public async Task AScopeOutsideTheMemberAllowListIsRefused(string scope)
-    {
-        var rig = NewRig(("Azoa:EnableCashOut", "true"), ("Azoa:OnRamp:Enabled", "true"));
-
-        var result = await Mint(rig, MemberA, scope);
-
-        result.IsSuccess.Should().BeFalse();
-        result.Value.Should().BeNull();
-    }
-
-    [Fact]
-    public async Task AFreeTextTargetOnATargetlessScopeIsRefused()
-    {
-        var rig = NewRig(("Azoa:EnableCashOut", "true"));
-
-        (await Mint(rig, MemberA, CommercialAccessLinkScopes.Consent, "someone_elses_account")).IsSuccess.Should().BeFalse();
-        (await Mint(rig, MemberA, CommercialAccessLinkScopes.CashOut, "someone_elses_account")).IsSuccess.Should().BeFalse();
-    }
-
-    [Fact]
-    public async Task CashOutLinksNeedTheCashOutSwitchAtMintAndAtVerify()
-    {
-        var rig = NewRig();
-        var off = await Mint(rig, MemberA, CommercialAccessLinkScopes.CashOut);
-        off.IsSuccess.Should().BeFalse();
-        off.Type.Should().Be(ResultType.Forbidden);
-        off.Error.Should().Be(CommercialDocumentsService.AccessLinkSwitchRefusal);
-
-        rig.Config["Azoa:EnableCashOut"] = "true";
-        var link = (await Mint(rig, MemberA, CommercialAccessLinkScopes.CashOut, returnUrl: "/portfolio/withdraw")).Value!;
-        (await Verify(rig, MemberA, link)).Should().BeTrue();
-
-        rig.Config["Azoa:EnableCashOut"] = "false";
-        (await Verify(rig, MemberA, link)).Should().BeFalse();
+        (await Verify(rig, MemberA, "invoice_pay", invoice.PaymentLinkUrl!)).Should().BeFalse();
     }
 
     [Fact]
@@ -190,14 +106,12 @@ public class CommercialAccessLinkFlowTests
     [InlineData("/portfolioevil")]
     [InlineData("/admin")]
     [InlineData("https://portal.ardanova.test/admin")]
-    public async Task AReturnUrlOffTheAllowListOrOffSiteIsRefused(string returnUrl)
+    public async Task AReturnUrlOffTheAllowListOrOffSiteMintsNoLinkButTheInvoiceStillCreates(string returnUrl)
     {
-        var rig = NewRig();
+        var invoice = await InvoiceFor(NewRig(), MemberA, returnUrl);
 
-        var result = await Mint(rig, MemberA, CommercialAccessLinkScopes.Consent, returnUrl: returnUrl);
-
-        result.IsSuccess.Should().BeFalse();
-        result.Value.Should().BeNull();
+        invoice.Id.Should().NotBeNullOrEmpty();
+        invoice.PaymentLinkUrl.Should().BeNull();
     }
 
     [Theory]
@@ -207,45 +121,14 @@ public class CommercialAccessLinkFlowTests
     [InlineData("/swap")]
     [InlineData("/portfolio/withdraw?note=a%20b")]
     [InlineData("https://portal.ardanova.test/portfolio/add-funds")]
-    public async Task AnAllowListedSameOriginReturnPathIsAcceptedAndVerifies(string returnUrl)
+    public async Task AnAllowListedSameOriginReturnPathMintsALinkThatVerifies(string returnUrl)
     {
         var rig = NewRig();
 
-        var result = await Mint(rig, MemberA, CommercialAccessLinkScopes.Consent, returnUrl: returnUrl);
+        var invoice = await InvoiceFor(rig, MemberA, returnUrl);
 
-        result.IsSuccess.Should().BeTrue();
-        (await Verify(rig, MemberA, result.Value!)).Should().BeTrue();
-    }
-
-    [Fact]
-    public async Task TheAccountSetupStepStillMintsConsentAndCashOutWithThePagePath()
-    {
-        var rig = NewRig(("Azoa:EnableCashOut", "true"));
-
-        foreach (var scope in new[] { CommercialAccessLinkScopes.Consent, CommercialAccessLinkScopes.CashOut })
-        {
-            var result = await Mint(rig, MemberA, scope, returnUrl: "/portfolio/withdraw");
-            result.IsSuccess.Should().BeTrue(scope);
-            result.Value!.SignedUrl.Should().StartWith($"{Origin}/access/{scope}?");
-        }
-    }
-
-    [Fact]
-    public async Task InvoiceAndStatementLinksTheServerMintsStillVerifyForTheirOwnerOnly()
-    {
-        var rig = NewRig();
-        var invoice = (await rig.Service.CreateInvoiceAsync(MemberA, new CreateCommercialInvoiceRequest(
-            Title: "Retainer", LineItems: [new InvoiceLineItemDto("Work", 1, 1000, 1000)]))).Value!;
-
-        invoice.PaymentLinkUrl.Should().NotBeNullOrWhiteSpace();
-        var query = HttpUtility.ParseQueryString(new Uri(invoice.PaymentLinkUrl!).Query);
-        var expiresAt = DateTime.Parse(query["expiresAt"]!, null, System.Globalization.DateTimeStyles.RoundtripKind);
-        Task<bool> VerifyAs(string subject) => rig.Service.VerifySignedAccessLinkAsync(
-            subject, "invoice_pay", query["resource"], query["token"]!, expiresAt, query["sig"]!);
-
-        (await VerifyAs(MemberA)).Should().BeTrue();
-        // Another subject fails the signature, and would fail ownership even with a valid one.
-        (await VerifyAs(MemberB)).Should().BeFalse();
+        invoice.PaymentLinkUrl.Should().NotBeNull();
+        (await Verify(rig, MemberA, "invoice_pay", invoice.PaymentLinkUrl!)).Should().BeTrue();
     }
 
     [Theory]
@@ -268,10 +151,9 @@ public class CommercialAccessLinkFlowTests
             new InMemoryRepository<AccountDocumentRecord>(), new InMemoryUnitOfWork(),
             new ConfigurationBuilder().AddInMemoryCollection(values).Build());
 
-        var result = await service.MintSignedAccessLinkAsync(
-            MemberA, new MintSignedAccessLinkRequest(CommercialAccessLinkScopes.Consent));
+        var invoice = (await service.CreateInvoiceAsync(MemberA, new CreateCommercialInvoiceRequest(
+            Title: "Retainer", LineItems: [new InvoiceLineItemDto("Work", 1, 1000, 1000)]))).Value!;
 
-        result.IsSuccess.Should().Be(mints);
-        if (!mints) result.Error.Should().Contain("COMMERCIAL_LINK_SIGNING_KEY_REQUIRED");
+        (invoice.PaymentLinkUrl is not null).Should().Be(mints);
     }
 }
