@@ -130,8 +130,12 @@ describe("identity verification on /settings/verification", () => {
 
       await screen.findByText("Not started");
       expect(screen.queryByText("Couldn't confirm right now")).toBeNull();
-      expect(screen.queryByRole("button", { name: "Verify your identity" })).toBeNull();
-      expect(screen.getByText("Identity verification isn't open yet.")).toBeDefined();
+      expect(
+        screen.queryByRole("button", { name: "Verify your identity" }),
+      ).toBeNull();
+      expect(
+        screen.getByText("Identity verification isn't open yet."),
+      ).toBeDefined();
       const link = screen.getByRole("button", {
         name: "I already have an AZOA account",
       });

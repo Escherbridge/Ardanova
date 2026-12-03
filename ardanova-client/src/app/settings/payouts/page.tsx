@@ -14,9 +14,7 @@ export default function PayoutsSettingsPage() {
           <Link href="/portfolio/withdraw">Continue to cash out</Link>
         </Button>
         <Button asChild variant="outline">
-          <Link href="/portfolio#commercial-center">
-            Statements
-          </Link>
+          <Link href="/portfolio#commercial-center">Statements</Link>
         </Button>
       </div>
     </div>

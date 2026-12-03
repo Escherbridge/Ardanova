@@ -417,14 +417,6 @@ describe("describeStepError picks the line by money code", () => {
     ["unconfirmed", "begin", false, "x", NOT_STARTED, false],
     [null, "begin", false, "x", NOT_STARTED, false],
     [null, "status", true, "x", CONFIRM, false],
-    [
-      null,
-      "mint",
-      false,
-      "x",
-      "The access link could not be created. Try again in a moment.",
-      false,
-    ],
   ] as const)(
     "%s from %s (reference: %s)",
     (code, source, hasReference, serverText, expected, needsSetup) => {

@@ -18,9 +18,7 @@ describe("payouts settings", () => {
         .getAttribute("href"),
     ).toBe("/portfolio/withdraw");
     expect(
-      screen
-        .getByRole("link", { name: "Statements" })
-        .getAttribute("href"),
+      screen.getByRole("link", { name: "Statements" }).getAttribute("href"),
     ).toBe("/portfolio#commercial-center");
     expect(screen.queryByRole("main")).toBeNull();
   });
