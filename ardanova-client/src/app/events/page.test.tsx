@@ -9,7 +9,12 @@ import {
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import EventsPage from "./page";
+import { socialPostFor } from "~/lib/feed/list-social-test-support";
 
+const social = vi.hoisted(() => ({
+  items: [] as unknown[],
+  failing: false,
+}));
 const state = vi.hoisted(() => ({
   events: {} as Record<string, unknown>,
 }));
@@ -22,7 +27,10 @@ vi.mock("next-auth/react", () => ({
   }),
 }));
 // Network edge: the tRPC hooks. The page's own search, filter and list logic runs for real.
-vi.mock("~/trpc/react", () => {
+vi.mock("~/trpc/react", async () => {
+  const { withListSocial } = await import(
+    "~/lib/feed/list-social-test-support"
+  );
   const idle = {
     data: [],
     error: null,
@@ -33,20 +41,23 @@ vi.mock("~/trpc/react", () => {
   };
   const mutation = { mutate: () => undefined, isPending: false };
   return {
-    api: {
-      useUtils: () => ({
+    api: withListSocial(
+      {
+        useUtils: () => ({
+          event: {
+            getAll: { invalidate: () => Promise.resolve() },
+            getRegisteredEvents: { invalidate: () => Promise.resolve() },
+          },
+        }),
         event: {
-          getAll: { invalidate: () => Promise.resolve() },
-          getRegisteredEvents: { invalidate: () => Promise.resolve() },
+          getAll: { useQuery: () => state.events },
+          getRegisteredEvents: { useQuery: () => idle },
+          register: { useMutation: () => mutation },
+          unregister: { useMutation: () => mutation },
         },
-      }),
-      event: {
-        getAll: { useQuery: () => state.events },
-        getRegisteredEvents: { useQuery: () => idle },
-        register: { useMutation: () => mutation },
-        unregister: { useMutation: () => mutation },
       },
-    },
+      social,
+    ),
   };
 });
 
@@ -77,6 +88,8 @@ function loaded(items: unknown[]) {
 
 beforeEach(() => {
   state.events = loaded([]);
+  social.items = [];
+  social.failing = false;
 });
 afterEach(cleanup);
 
@@ -211,5 +224,24 @@ describe("EventsPage states", () => {
         .getAttribute("href"),
     ).toBe("/events/event-meetup");
     expect(within(card).getByRole("button", { name: "Register" })).toBeTruthy();
+  });
+});
+
+describe("EventsPage: a row's feed post", () => {
+  it("shows the stream card's likes and replies for an object with a post, and none without", () => {
+    state.events = loaded([meetupEvent]);
+    social.items = [socialPostFor("EVENT", "event-meetup")];
+    render(<EventsPage />);
+    const article = screen.getByRole("article");
+    expect(article.textContent).toMatch(/3\s*likes/);
+    expect(article.textContent).toMatch(/2\s*repl/);
+    expect(within(article).getByRole("button", { name: /^Like/ })).toBeTruthy();
+    cleanup();
+
+    social.items = [];
+    render(<EventsPage />);
+    const bare = screen.getByRole("article");
+    expect(bare.textContent).not.toMatch(/\d\s*likes/);
+    expect(within(bare).queryByRole("button", { name: /^Like/ })).toBeNull();
   });
 });

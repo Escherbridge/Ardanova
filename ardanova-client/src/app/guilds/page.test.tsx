@@ -9,7 +9,12 @@ import {
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import GuildsPage from "./page";
+import { socialPostFor } from "~/lib/feed/list-social-test-support";
 
+const social = vi.hoisted(() => ({
+  items: [] as unknown[],
+  failing: false,
+}));
 const state = vi.hoisted(() => ({
   guilds: {} as Record<string, unknown>,
 }));
@@ -19,7 +24,10 @@ vi.mock("next-auth/react", () => ({
   useSession: () => ({ data: null, status: "unauthenticated" }),
 }));
 // Network edge: the tRPC hooks. The page's own filter and list logic runs for real.
-vi.mock("~/trpc/react", () => {
+vi.mock("~/trpc/react", async () => {
+  const { withListSocial } = await import(
+    "~/lib/feed/list-social-test-support"
+  );
   const idle = {
     data: undefined,
     error: null,
@@ -30,14 +38,17 @@ vi.mock("~/trpc/react", () => {
   };
   const mutation = { mutate: () => undefined, isPending: false };
   return {
-    api: {
-      useUtils: () => ({}),
-      guild: {
-        getAll: { useQuery: () => state.guilds },
-        getMyInvitations: { useQuery: () => idle },
-        respondToInvitation: { useMutation: () => mutation },
+    api: withListSocial(
+      {
+        useUtils: () => ({}),
+        guild: {
+          getAll: { useQuery: () => state.guilds },
+          getMyInvitations: { useQuery: () => idle },
+          respondToInvitation: { useMutation: () => mutation },
+        },
       },
-    },
+      social,
+    ),
   };
 });
 
@@ -68,6 +79,8 @@ function loaded(items: unknown[]) {
 
 beforeEach(() => {
   state.guilds = loaded([]);
+  social.items = [];
+  social.failing = false;
 });
 afterEach(cleanup);
 
@@ -166,5 +179,32 @@ describe("GuildsPage states", () => {
         .getByRole("link", { name: "Open guild" })
         .getAttribute("href"),
     ).toBe("/guilds/forge");
+  });
+});
+
+describe("GuildsPage: a row's feed post", () => {
+  it("shows the stream card's likes and replies for an object with a post, and none without", () => {
+    state.guilds = loaded([forgeGuild]);
+    social.items = [socialPostFor("GUILD", "guild-forge")];
+    render(<GuildsPage />);
+    const article = screen.getByRole("article");
+    expect(article.textContent).toMatch(/3\s*likes/);
+    expect(article.textContent).toMatch(/2\s*repl/);
+    cleanup();
+
+    social.items = [];
+    render(<GuildsPage />);
+    const bare = screen.getByRole("article");
+    expect(bare.textContent).not.toMatch(/\d\s*likes/);
+    expect(within(bare).queryByRole("button", { name: /^Like/ })).toBeNull();
+  });
+
+  it("still draws the row, with no social controls, when the social read fails", () => {
+    state.guilds = loaded([forgeGuild]);
+    social.failing = true;
+    render(<GuildsPage />);
+    const article = screen.getByRole("article");
+    expect(article.textContent).toContain("Forge Guild");
+    expect(article.textContent).not.toMatch(/\d\s*likes/);
   });
 });

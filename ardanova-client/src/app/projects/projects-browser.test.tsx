@@ -7,7 +7,12 @@ import {
   within,
 } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { socialPostFor } from "~/lib/feed/list-social-test-support";
 
+const social = vi.hoisted(() => ({
+  items: [] as unknown[],
+  failing: false,
+}));
 const projectsQuery = vi.hoisted(() => ({
   current: {} as Record<string, unknown>,
 }));
@@ -20,13 +25,26 @@ vi.mock("next/navigation", () => ({ usePathname: () => "/projects" }));
 vi.mock("~/hooks/use-enum", () => ({
   useEnumOptions: () => ({ options: [] }),
 }));
-vi.mock("~/trpc/react", () => ({
-  api: { project: { getAll: { useQuery: () => projectsQuery.current } } },
+vi.mock("next-auth/react", () => ({
+  useSession: () => ({
+    data: { user: { id: "member-1" } },
+    status: "authenticated",
+  }),
+}));
+vi.mock("~/trpc/react", async () => ({
+  api: (await import("~/lib/feed/list-social-test-support")).withListSocial(
+    { project: { getAll: { useQuery: () => projectsQuery.current } } },
+    social,
+  ),
 }));
 
 const { default: ProjectsBrowser } = await import("./projects-browser");
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  social.items = [];
+  social.failing = false;
+});
 
 function setQuery(overrides: Record<string, unknown>) {
   projectsQuery.current = {
@@ -186,5 +204,26 @@ describe("/projects: one filled primary", () => {
     expect(
       within(card).getByRole("link", { name: "Open project" }),
     ).toBeTruthy();
+  });
+});
+
+describe("ProjectsBrowser: a row's feed post", () => {
+  it("shows the stream card's likes and replies for an object with a post, and none without", () => {
+    setQuery({
+      data: { items: [projectFixture()], totalCount: 1, totalPages: 1 },
+    });
+    social.items = [socialPostFor("PROJECT", "project-1")];
+    render(<ProjectsBrowser />);
+    const article = screen.getByRole("article");
+    expect(article.textContent).toMatch(/3\s*likes/);
+    expect(article.textContent).toMatch(/2\s*repl/);
+    expect(within(article).getByRole("button", { name: /^Like/ })).toBeTruthy();
+    cleanup();
+
+    social.items = [];
+    render(<ProjectsBrowser />);
+    const bare = screen.getByRole("article");
+    expect(bare.textContent).not.toMatch(/\d\s*likes/);
+    expect(within(bare).queryByRole("button", { name: /^Like/ })).toBeNull();
   });
 });
