@@ -96,7 +96,7 @@ public class TokenBalanceController : ControllerBase
             return Ok(result.Value);
 
         // A member with no custodial account is a typed 409, not a 400 fault (client maps it to setup-needed).
-        if (result.Code == TokenBalanceService.SetupRequiredCode)
+        if (result.Code is TokenBalanceService.SetupRequiredCode or TokenBalanceService.PlatformUnitMissingCode)
             return Conflict(new { error = result.Error, code = result.Code });
 
         return result.Type switch

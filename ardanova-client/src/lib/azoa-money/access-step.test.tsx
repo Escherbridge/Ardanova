@@ -18,6 +18,7 @@ import {
   browserOverTheBff,
   dotNetAnswer,
   fakeDotNetApi,
+  type DotNetRequest,
 } from "~/server/api/dotnet-test-edge";
 import { api } from "~/trpc/react";
 import { createArdaMoneyTransport, type MoneyHost } from "./transport";
@@ -97,6 +98,8 @@ const host: MoneyHost = {
   sell: unavailable,
 };
 
+let lastQueryClient: QueryClient | null = null;
+
 /** The real step over the real BFF; `wire` can replace the browser-to-BFF response (the network edge). */
 function renderStep(
   options: {
@@ -126,6 +129,7 @@ function renderStep(
   const queryClient = new QueryClient({
     defaultOptions: { queries: { retry: false } },
   });
+  lastQueryClient = queryClient;
   render(
     <QueryClientProvider client={queryClient}>
       <api.Provider client={client} queryClient={queryClient}>
@@ -150,6 +154,15 @@ async function pressContinue() {
   fireEvent.click(button);
 }
 
+/** The default node answers: the setup path is available, and every other route is the test's own. */
+function withEligibility(routes: (request: DotNetRequest) => Response) {
+  return fakeDotNetApi((request) =>
+    request.url.endsWith("/handoff/eligibility")
+      ? dotNetAnswer(200, { eligible: true, available: true })
+      : routes(request),
+  );
+}
+
 const handoff = {
   requestId: "request-one",
   ownership: "custodial",
@@ -161,7 +174,7 @@ const SETUP_LINK = "Open account verification";
 
 describe("account setup step tells the member what happened", () => {
   it("no avatar: names the next step, links to verification, never says keep the reference", async () => {
-    fakeDotNetApi(() =>
+    withEligibility(() =>
       dotNetAnswer(403, {
         error: "Verify your email address first, then finish account setup.",
         code: "setup_required",
@@ -177,7 +190,7 @@ describe("account setup step tells the member what happened", () => {
   });
 
   it("today's mislabelled refusal (kyb_required) gets the same next step, not business wording", async () => {
-    fakeDotNetApi(() =>
+    withEligibility(() =>
       dotNetAnswer(403, {
         error: "Business verification is required before this can continue.",
         code: "kyb_required",
@@ -192,7 +205,7 @@ describe("account setup step tells the member what happened", () => {
   });
 
   it("handoff switch off: not available here yet, no setup link", async () => {
-    fakeDotNetApi(() =>
+    withEligibility(() =>
       dotNetAnswer(403, {
         error: "Account setup is not switched on.",
         code: "payments_not_configured",
@@ -207,7 +220,7 @@ describe("account setup step tells the member what happened", () => {
   });
 
   it("an unanswered status read with a saved reference says check again", async () => {
-    fakeDotNetApi(() => dotNetAnswer(503));
+    withEligibility(() => dotNetAnswer(503));
     renderStep({ savedReference: "request-one" });
     expect((await screen.findByRole("alert")).textContent).toBe(
       "Setup could not be confirmed. Keep the current reference and check again.",
@@ -215,7 +228,7 @@ describe("account setup step tells the member what happened", () => {
   });
 
   it("an empty 200 from the API is 'could not start', and no reference is kept", async () => {
-    fakeDotNetApi(() => dotNetAnswer(200));
+    withEligibility(() => dotNetAnswer(200));
     const keyStore = renderStep();
     await pressContinue();
     expect((await screen.findByRole("alert")).textContent).toBe(
@@ -238,6 +251,7 @@ describe("account setup step tells the member what happened", () => {
         }),
     ],
   ])("%s is an error state, not a no-op", async (_name, answer) => {
+    withEligibility(() => dotNetAnswer(500));
     const keyStore = renderStep({
       wire: (request) =>
         new URL(request.url).pathname.endsWith("money.createHandoff")
@@ -252,7 +266,7 @@ describe("account setup step tells the member what happened", () => {
   });
 
   it("a successful begin saves the reference and offers exactly the returned https link", async () => {
-    fakeDotNetApi(() =>
+    withEligibility(() =>
       dotNetAnswer(200, {
         ...handoff,
         signedAccessUrl: "https://azoa.example/claim/abc?t=1",
@@ -272,7 +286,7 @@ describe("account setup step tells the member what happened", () => {
   it.each(["javascript:alert(1)", "http://evil.example/x", "data:text/html,x"])(
     "never offers %s as a link",
     async (url) => {
-      fakeDotNetApi(() =>
+      withEligibility(() =>
         dotNetAnswer(200, { ...handoff, signedAccessUrl: url }),
       );
       renderStep();
@@ -292,14 +306,14 @@ describe("members who cannot begin, or are told to wait, are not left guessing",
     r.url.endsWith("/handoff/eligibility");
 
   it.each([
-    ["email", "Verify your email address first, then continue here."],
+    ["email", "Contact support to have it verified."],
     ["account", "Finish account setup first"],
   ])(
     "a member whose %s step is open sees the next step and no begin button, so no begin is spent",
     async (setupStep, sentence) => {
       const requests = fakeDotNetApi((r) =>
         isEligibility(r)
-          ? dotNetAnswer(200, { eligible: false, setupStep })
+          ? dotNetAnswer(200, { eligible: false, available: true, setupStep })
           : dotNetAnswer(500),
       );
       renderStep();
@@ -315,7 +329,7 @@ describe("members who cannot begin, or are told to wait, are not left guessing",
   it("an older server's refusal text (code prefix, raw path) reaches the member as a plain sentence", async () => {
     fakeDotNetApi((r) =>
       isEligibility(r)
-        ? dotNetAnswer(200, { eligible: true })
+        ? dotNetAnswer(200, { eligible: true, available: true })
         : dotNetAnswer(403, {
             error:
               "KYC_FORBIDDEN: Finish account setup at /settings/verification first, then continue here.",
@@ -333,7 +347,7 @@ describe("members who cannot begin, or are told to wait, are not left guessing",
   it("a rate-limited begin says to wait about an hour and cannot be pressed again", async () => {
     const requests = fakeDotNetApi((r) =>
       isEligibility(r)
-        ? dotNetAnswer(200, { eligible: true })
+        ? dotNetAnswer(200, { eligible: true, available: true })
         : dotNetAnswer(429, { error: "Too many requests. Try again shortly." }),
     );
     renderStep();
@@ -351,7 +365,8 @@ describe("members who cannot begin, or are told to wait, are not left guessing",
 
   it("a rate-limited resend says to wait a minute and its button stays disabled", async () => {
     const requests = fakeDotNetApi((r) => {
-      if (isEligibility(r)) return dotNetAnswer(200, { eligible: true });
+      if (isEligibility(r))
+        return dotNetAnswer(200, { eligible: true, available: true });
       if (r.method === "POST")
         return dotNetAnswer(429, {
           error: "Too many requests. Try again shortly.",
@@ -402,7 +417,7 @@ describe("describeStepError picks the line by money code", () => {
       "begin",
       false,
       "x",
-      "Continue account access on the secure account page.",
+      "Renew your account permission under Account setup.",
       false,
     ],
     [
@@ -425,4 +440,68 @@ describe("describeStepError picks the line by money code", () => {
       ).toEqual({ message: expected, needsSetup });
     },
   );
+});
+
+describe("the setup path exists only where the server says it can complete", () => {
+  const isEligibility = (r: { url: string }) =>
+    r.url.endsWith("/handoff/eligibility");
+  const isGetHandoff = (r: { method: string; url: string }) =>
+    r.method === "GET" && r.url.includes("/handoff/request-one");
+  // Every request the page made has been answered and rendered.
+  const settled = (requests: { url: string }[]) =>
+    waitFor(() => {
+      expect(requests.some(isEligibility)).toBe(true);
+      expect(lastQueryClient?.isFetching()).toBe(0);
+    });
+
+  it("shows nothing and never reads a saved reference when the deployment cannot deliver, leaving the reference alone", async () => {
+    const requests = fakeDotNetApi((r) =>
+      isEligibility(r)
+        ? dotNetAnswer(200, { eligible: false, available: false })
+        : dotNetAnswer(200, handoff),
+    );
+    const keyStore = renderStep({ savedReference: "request-one" });
+    await settled(requests);
+    expect(screen.queryByRole("button")).toBeNull();
+    expect(requests.filter(isGetHandoff)).toHaveLength(0);
+    expect(keyStore.read("member-handoff")).toBe("request-one");
+  });
+
+  it("reads and shows a saved reference when the deployment can deliver", async () => {
+    const requests = withEligibility(() => dotNetAnswer(200, handoff));
+    renderStep({ savedReference: "request-one" });
+    await screen.findByRole("button", { name: "Request a new link" });
+    expect(requests.filter(isGetHandoff).length).toBeGreaterThan(0);
+  });
+
+  it("an older server answer without the field is not an open path", async () => {
+    const requests = fakeDotNetApi((r) =>
+      isEligibility(r)
+        ? dotNetAnswer(200, { eligible: true })
+        : dotNetAnswer(200, handoff),
+    );
+    renderStep({ savedReference: "request-one" });
+    await settled(requests);
+    expect(screen.queryByRole("button")).toBeNull();
+    expect(requests.filter(isGetHandoff)).toHaveLength(0);
+  });
+
+  it("a failed eligibility read says it could not check and offers a retry that works", async () => {
+    let healthy = false;
+    const requests = fakeDotNetApi((r) =>
+      isEligibility(r)
+        ? healthy
+          ? dotNetAnswer(200, { eligible: true, available: true })
+          : dotNetAnswer(503)
+        : dotNetAnswer(200, handoff),
+    );
+    renderStep({ savedReference: "request-one" });
+    const alert = await screen.findByRole("alert");
+    expect(alert.textContent).toContain("could not check");
+    expect(requests.filter(isGetHandoff)).toHaveLength(0);
+
+    healthy = true;
+    fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+    await screen.findByRole("button", { name: "Request a new link" });
+  });
 });

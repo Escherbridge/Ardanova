@@ -5,6 +5,7 @@ import {
   fireEvent,
   render,
   screen,
+  waitFor,
 } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createKeyStore } from "azoa-sdk/money";
@@ -17,6 +18,10 @@ const edge = vi.hoisted(() => ({
   provenance: {} as Record<string, unknown>,
   beginHandoff: vi.fn(),
   ownership: "custodial",
+  available: true,
+  ready: false,
+  consent: "none",
+  eligibilityError: false,
 }));
 vi.mock("next-auth/react", () => ({
   useSession: () => ({
@@ -53,12 +58,12 @@ vi.mock("~/trpc/react", () => {
                 Promise.resolve({
                   kycStatus: edge.kycStatus,
                   identityReady: true,
-                  kycReady: false,
-                  walletReady: false,
-                  ready: false,
+                  kycReady: edge.ready,
+                  walletReady: edge.ready,
+                  ready: edge.ready,
                   unavailableReason: null,
                   ownership: edge.ownership,
-                  consent: "none",
+                  consent: edge.consent,
                   consentScopes: [],
                   consentExpiresAt: null,
                 }),
@@ -85,10 +90,17 @@ vi.mock("~/trpc/react", () => {
                       })()
                   : name === "handoffEligibility"
                     ? () =>
-                        read({
-                          eligible: edge.eligible,
-                          setupStep: edge.eligible ? null : "account",
-                        })()
+                        edge.eligibilityError
+                          ? {
+                              ...read(undefined)(),
+                              error: new Error("unavailable"),
+                              isError: true,
+                            }
+                          : read({
+                              eligible: edge.eligible,
+                              available: edge.available,
+                              setupStep: edge.eligible ? null : "account",
+                            })()
                     : read(undefined),
             useMutation:
               name === "createHandoff"
@@ -109,6 +121,10 @@ beforeEach(() => {
   edge.provenance = {};
   edge.beginHandoff.mockClear();
   edge.ownership = "custodial";
+  edge.available = true;
+  edge.ready = false;
+  edge.consent = "none";
+  edge.eligibilityError = false;
 });
 afterEach(cleanup);
 
@@ -403,5 +419,128 @@ describe("the secure account access step on /settings/verification", () => {
     expect(
       await screen.findByRole("heading", { name: "Secure account access" }),
     ).toBeDefined();
+  });
+});
+
+describe("the secure account access step follows account state and the server's availability", () => {
+  const stepHeading = () =>
+    screen.queryByRole("heading", { name: "Secure account access" });
+  const saveHandoff = () =>
+    createKeyStore({ subject: "ada", storage: localStorage }).write(
+      "member-handoff",
+      "request-one",
+    );
+
+  // The step shows "Checking account access." while the account loads, so its disappearance is the sign the page has settled.
+  const accountSettled = () =>
+    waitFor(() =>
+      expect(screen.queryByText("Checking account access.")).toBeNull(),
+    );
+
+  it("never shows for a ready account, on verification or cash-out, even with a saved handoff", async () => {
+    edge.kycStatus = "Approved";
+    edge.ready = true;
+    edge.provenance = { verificationSource: "vendor" };
+    saveHandoff();
+    const verification = render(<VerificationScreen />);
+    await screen.findByText(/Your account is (ready|set up)/u);
+    expect(stepHeading()).toBeNull();
+    verification.unmount();
+
+    render(<WithdrawScreen />);
+    // The gate's own children render only once the account is ready.
+    await screen.findByText("No project holdings are available to sell.");
+    await accountSettled();
+    expect(stepHeading()).toBeNull();
+    expect(
+      screen.queryByRole("button", { name: "Continue secure setup" }),
+    ).toBeNull();
+  });
+
+  it("offers cash-out setup to a member who is not ready when the server says it can complete", async () => {
+    render(<WithdrawScreen />);
+    expect(
+      await screen.findByRole("button", { name: "Continue secure setup" }),
+    ).toBeDefined();
+  });
+
+  it("offers nothing when the server says it cannot complete, and leaves the saved reference alone", async () => {
+    edge.available = false;
+    saveHandoff();
+    const store = createKeyStore({ subject: "ada", storage: localStorage });
+    const verification = render(<VerificationScreen />);
+    await verificationCard();
+    await accountSettled();
+    expect(stepHeading()).toBeNull();
+    expect(
+      screen.queryByRole("button", { name: "I already have an AZOA account" }),
+    ).toBeNull();
+    expect(store.read("member-handoff")).toBe("request-one");
+    verification.unmount();
+
+    render(<WithdrawScreen />);
+    await accountSettled();
+    expect(
+      screen.queryByRole("button", { name: "Continue secure setup" }),
+    ).toBeNull();
+  });
+
+  it("offers the existing-account button only when the server says it can complete", async () => {
+    render(<VerificationScreen />);
+    expect(
+      await screen.findByRole("button", {
+        name: "I already have an AZOA account",
+      }),
+    ).toBeDefined();
+  });
+
+  it("a claimed member whose permission lapsed can renew it when the path is open", async () => {
+    edge.ownership = "claimed";
+    edge.consent = "none";
+    render(<VerificationScreen />);
+    expect(
+      await screen.findByRole("heading", { name: "Secure account access" }),
+    ).toBeDefined();
+    expect(
+      await screen.findByRole("button", { name: "Continue secure setup" }),
+    ).toBeDefined();
+  });
+
+  it("a claimed member whose permission lapsed is told the truth and given support when the path is closed", async () => {
+    edge.ownership = "claimed";
+    edge.consent = "none";
+    edge.available = false;
+    render(<VerificationScreen />);
+    await screen.findByText(
+      /Reconnecting your account is not available right now/u,
+    );
+    expect(
+      screen
+        .getByRole("link", { name: "Contact support" })
+        .getAttribute("href"),
+    ).toBe("/contact");
+    expect(document.body.textContent).not.toContain("secure account page");
+  });
+
+  it("says it could not check, with a retry, when the eligibility read fails", async () => {
+    edge.eligibilityError = true;
+    saveHandoff();
+    render(<VerificationScreen />);
+    await screen.findByText(
+      /We could not check whether account setup is open/u,
+    );
+    expect(screen.getByRole("button", { name: "Try again" })).toBeDefined();
+  });
+
+  it("an unverified member whose vendor is not open sees one sentence, not a promise of a few minutes", async () => {
+    edge.session = {
+      provider: "Identomat",
+      status: "PendingVendorCredentials",
+      deferralLogged: true,
+    };
+    render(<VerificationScreen />);
+    const card = await verificationCard();
+    expect(card.textContent).toContain("Identity verification isn't open yet.");
+    expect(card.textContent).not.toContain("It takes a few minutes");
   });
 });

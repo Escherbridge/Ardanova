@@ -30,15 +30,19 @@ function takeLinkCode(): string | null {
   return code;
 }
 
-const RECOVERY_LINKS: Record<LinkRecovery, { label: string; href: string }> = {
+// No verify_email entry: the app has no email-verification page, so that recovery is a sentence only.
+const RECOVERY_LINKS: Partial<
+  Record<LinkRecovery, { label: string; href: string }>
+> = {
   start_again: { label: "Start again", href: VERIFICATION_PATH },
   sign_in: { label: "Sign in", href: buildSignInHref(VERIFICATION_PATH) },
   support: { label: "Contact support", href: "/contact" },
-  verify_email: { label: "Verify your email", href: "/settings/profile" },
 };
 
 function Recovery({ recovery }: { recovery: LinkRecovery }) {
-  const { label, href } = RECOVERY_LINKS[recovery];
+  const entry = RECOVERY_LINKS[recovery];
+  if (!entry) return null;
+  const { label, href } = entry;
   return (
     <Link className="inline-flex min-h-11 items-center underline" href={href}>
       {label}

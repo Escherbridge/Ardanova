@@ -141,7 +141,7 @@ public sealed class FakeAzoaTenantNode : HttpMessageHandler
     }
 
     private static string Handoff(Account account, string requestId)
-        => $$"""{"requestId":"{{requestId}}","targetUserId":"{{account.ChildId}}","ownership":"custodial","status":"pending","expiresAt":"{{DateTimeOffset.UtcNow.AddHours(1):O}}","delivery":"operator_stub"}""";
+        => $$"""{"requestId":"{{requestId}}","targetUserId":"{{account.ChildId}}","ownership":"custodial","status":"pending","expiresAt":"{{DateTimeOffset.UtcNow.AddHours(1):O}}","delivery":"email"}""";
 
     private static HttpResponseMessage Ok(string result) => new(HttpStatusCode.OK)
     {

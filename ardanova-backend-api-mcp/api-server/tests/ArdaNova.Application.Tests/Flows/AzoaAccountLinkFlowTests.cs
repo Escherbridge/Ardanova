@@ -394,6 +394,7 @@ public sealed class AzoaAccountLinkFlowTests : IAsyncLifetime
         {
             ["Azoa:TenantId"] = FakeAzoaTenantNode.TenantId,
             ["Azoa:ClaimInvites:Enabled"] = enabled,
+            ["Azoa:ClaimInvites:Delivery"] = "email",
             ["NEXTJS_URL"] = "https://app.example",
         }).Build();
         var context = new ArdaNovaDbContext(_options!);

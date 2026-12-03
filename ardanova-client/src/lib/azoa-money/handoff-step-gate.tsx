@@ -13,15 +13,29 @@ function hasSavedHandoff(keyStore: { read: (key: string) => string | null }) {
   }
 }
 
-/** A custodial member verifies inside ArdaNova; the node-handoff step shows only after they choose "I already have an AZOA account" or while a saved handoff exists. */
-export function HandoffStepUnlessCustodial({ chosen }: { chosen: boolean }) {
+/**
+ * The one place the "Secure account access" step is mounted. A ready account never sees it; a custodial member
+ * sees it only after choosing "I already have an AZOA account" or while a saved handoff exists (cash-out setup is
+ * always eligible). Whether the path can complete at all is the step's own server-backed check.
+ */
+export function AccountAccessGate({
+  chosen = false,
+  payout = false,
+  onApproved,
+}: {
+  chosen?: boolean;
+  payout?: boolean;
+  onApproved?: () => void;
+}) {
   const account = useCustodialAccount();
   const { keyStore } = useMoneyContext();
+  if (account.gate === "ready") return null;
   if (
+    !payout &&
     account.account?.ownership === "custodial" &&
     !chosen &&
     !hasSavedHandoff(keyStore)
   )
     return null;
-  return <AccountAccessStep />;
+  return <AccountAccessStep payout={payout} onApproved={onApproved} />;
 }

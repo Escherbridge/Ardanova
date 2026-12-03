@@ -41,6 +41,18 @@ public class TokenBalanceControllerSetupTests
     }
 
     [Fact]
+    public async Task ArdaBalance_BeforeThePlatformUnitExists_IsATypedConflictTheClientCanWord()
+    {
+        var controller = ControllerAnswering(
+            Result<TokenBalanceDto>.Failure("No platform unit yet.").WithCode(TokenBalanceService.PlatformUnitMissingCode));
+
+        var result = await controller.GetArdaBalance(CancellationToken.None);
+
+        var conflict = result.Should().BeOfType<ConflictObjectResult>().Subject;
+        conflict.Value!.GetType().GetProperty("code")!.GetValue(conflict.Value).Should().Be("platform_unit_missing");
+    }
+
+    [Fact]
     public async Task ArdaBalance_OtherFailures_StayBadRequests()
     {
         var controller = ControllerAnswering(Result<TokenBalanceDto>.Failure("The node is unreachable."));

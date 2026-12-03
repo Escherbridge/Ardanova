@@ -16,12 +16,8 @@ import { MutationErrorNotice } from "~/components/ui/query-error-state";
 import { api } from "~/trpc/react";
 import { normalizeInternalReturnTo } from "~/lib/auth-navigation";
 import { ArdaMoneyProvider } from "./provider";
-import {
-  AccountAccessStep,
-  describeStepError,
-  safeAccessHref,
-} from "./access-step";
-import { HandoffStepUnlessCustodial } from "./handoff-step-gate";
+import { describeStepError, safeAccessHref } from "./access-step";
+import { AccountAccessGate } from "./handoff-step-gate";
 import { AzoaLinkReturn } from "./link-return";
 import { ArdaConsentStatus } from "./consent-status";
 import { ArdaMoneyGate } from "./money-gate";
@@ -61,7 +57,7 @@ export function AddFundsScreen() {
   return (
     <PageFrame title="Add funds">
       <ArdaMoneyProvider>
-        <AccountAccessStep />
+        <AccountAccessGate />
         <ArdaMoneyGate>
           <AddFundsForm
             currencyCode="USD"
@@ -94,10 +90,7 @@ export function VerificationScreen() {
   return (
     <PageFrame title="Account setup">
       <ArdaMoneyProvider>
-        <HandoffStepUnlessCustodial
-          key={savedHandoffs}
-          chosen={savedHandoffs > 0}
-        />
+        <AccountAccessGate key={savedHandoffs} chosen={savedHandoffs > 0} />
         <VerificationSteps
           onHandoffSaved={() => setSavedHandoffs((count) => count + 1)}
         />
@@ -152,7 +145,7 @@ export function WithdrawScreen({
     <PageFrame title={salesOnly ? "Sell units" : "Cash out"}>
       <AzoaLinkReturn />
       <ArdaMoneyProvider holding={holding}>
-        <AccountAccessStep payout={!salesOnly} onApproved={refresh} />
+        <AccountAccessGate payout={!salesOnly} onApproved={refresh} />
         <ArdaMoneyGate>
           {!salesOnly ? (
             <>
@@ -225,6 +218,10 @@ function VerificationSteps({ onHandoffSaved }: { onHandoffSaved: () => void }) {
     { enabled: Boolean(expectedSubject), retry: false },
   );
   const identomat = api.money.identomatSession.useQuery(
+    { expectedSubject },
+    { enabled: Boolean(expectedSubject), retry: false },
+  );
+  const eligibility = api.money.handoffEligibility.useQuery(
     { expectedSubject },
     { enabled: Boolean(expectedSubject), retry: false },
   );
@@ -311,6 +308,7 @@ function VerificationSteps({ onHandoffSaved }: { onHandoffSaved: () => void }) {
               checkedAt={read?.checkedAt}
               session={identomat.data ?? null}
               vendorUnavailable={providerNotConnected}
+              existingAccountAvailable={eligibility.data?.available === true}
               busy={
                 identomat.isFetching ||
                 verificationRead.isFetching ||

@@ -110,7 +110,10 @@ vi.mock("~/trpc/react", () => {
             }, options),
         },
         handoffEligibility: {
-          useQuery: () => ({ data: undefined, isPending: false }),
+          useQuery: () => ({
+            data: { eligible: true, available: true },
+            isPending: false,
+          }),
         },
         getHandoff: {
           useQuery: ({ id }: { id: string }) => ({

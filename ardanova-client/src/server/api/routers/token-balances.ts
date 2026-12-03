@@ -1,4 +1,3 @@
-import { PLATFORM_UNIT_MISSING_MESSAGE } from "~/lib/platform-unit";
 import { z } from "zod";
 import { TRPCError } from "@trpc/server";
 import { createTRPCRouter, protectedProcedure } from "~/server/api/trpc";
@@ -72,12 +71,9 @@ export const tokenBalancesRouter = createTRPCRouter({
       return null;
     }
 
-    // The platform unit does not exist yet: a known, non-fault cause the page words differently.
+    // The platform unit does not exist yet: a known, non-fault state the page words itself (an answer, so no failed request).
     if (response.code === "platform_unit_missing") {
-      throw new TRPCError({
-        code: "PRECONDITION_FAILED",
-        message: PLATFORM_UNIT_MISSING_MESSAGE,
-      });
+      return { platformUnitMissing: true as const };
     }
 
     if (response.error || !response.data) {

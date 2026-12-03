@@ -324,7 +324,8 @@ export const LINK_REFUSAL_COPY: Record<
     recovery: "start_again",
   },
   setup_required: {
-    sentence: "Verify your email address first, then continue here.",
+    sentence:
+      "Your email address isn't verified. Contact support to have it verified.",
     recovery: "verify_email",
   },
   unconfirmed: {

@@ -5,8 +5,9 @@ using ArdaNova.Application.Common.Results;
 public sealed record AccountHandoff(string RequestId, string TargetUserId, string Ownership, string Status,
     DateTimeOffset ExpiresAt, string Delivery);
 
-/// <summary>Whether a begin would pass the member's own setup checks; <paramref name="SetupStep"/> names the missing step (email or account) when not.</summary>
-public sealed record AccountHandoffEligibility(bool Eligible, string? SetupStep)
+/// <summary>Whether a begin would pass the member's own setup checks; <paramref name="SetupStep"/> names the missing step (email or account) when not.
+/// <paramref name="Available"/> is false when this deployment cannot deliver a handoff to the member at all, so the page offers no path.</summary>
+public sealed record AccountHandoffEligibility(bool Eligible, string? SetupStep, bool Available = true)
 {
     public const string EmailStep = "email";
     public const string AccountStep = "account";

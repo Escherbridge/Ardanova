@@ -99,6 +99,8 @@ export const accountCapabilitiesSchema = z.object({
 /** Whether a begin would pass the member's own setup checks; `setupStep` names what is missing. */
 export const handoffEligibilitySchema = z.object({
   eligible: z.boolean(),
+  /** False when this deployment cannot deliver a handoff to the member; the page then offers no path. Absent is treated as false. */
+  available: z.boolean().optional(),
   setupStep: z.enum(["email", "account"]).nullish(),
 });
 export const kycSchema = z.object({

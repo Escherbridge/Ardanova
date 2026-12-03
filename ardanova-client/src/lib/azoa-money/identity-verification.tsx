@@ -35,6 +35,7 @@ export function IdentityVerification({
   session,
   busy,
   vendorUnavailable = false,
+  existingAccountAvailable = false,
   onStart,
   onRefresh,
   onExistingAccount,
@@ -46,6 +47,8 @@ export function IdentityVerification({
   busy: boolean;
   /** The identity vendor is not connected: the start button is replaced by one sentence; linking an existing account still works. */
   vendorUnavailable?: boolean;
+  /** The server says an existing-account handoff can complete; otherwise that button is not offered. */
+  existingAccountAvailable?: boolean;
   onStart: () => void;
   onRefresh: () => void;
   onExistingAccount: () => void;
@@ -61,7 +64,9 @@ export function IdentityVerification({
   const resumeWithoutLink = verification.action === "resume" && !launchUrl;
   const sentence = resumeWithoutLink
     ? "Your verification is in progress. Refresh to see the latest status."
-    : verification.sentence;
+    : canStart && vendorUnavailable
+      ? "Identity verification isn't open yet."
+      : verification.sentence;
   return (
     <Card title="Identity verification">
       <p className="font-mono text-base font-semibold">{verification.label}</p>
@@ -83,12 +88,7 @@ export function IdentityVerification({
             Verify your identity
           </Button>
         ) : null}
-        {canStart && vendorUnavailable ? (
-          <p className="text-muted-foreground w-full text-sm">
-            Identity verification isn&apos;t open yet.
-          </p>
-        ) : null}
-        {canStart ? (
+        {canStart && existingAccountAvailable ? (
           <Button
             variant="secondary"
             onClick={onExistingAccount}

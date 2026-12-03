@@ -32,6 +32,13 @@ operator door is `POST /api/operator/session` -> bearer -> `POST /api/operator/u
 `GET {node}/api/network` is public: `defaultNetwork` must be devnet/testnet (mainnet or unreadable = refuse);
 `seed --azoa` additionally needs `blockchainMode=live` on testnet, else it prints `SKIPPED node not Live testnet`.
 
+## Handoff availability on the target API
+
+`money.createHandoff` (link, existing-account and claim modes) is refused unless the target API has `Azoa__ClaimInvites__Enabled=true`
+and either `Azoa__ClaimInvites__Delivery=email` or the QA member's id starts with a listed prefix. QA members are `qa-*`, so on the QA
+API set `Azoa__ClaimInvites__OperatorStubSubjectPrefixes__0=qa-` (no `Delivery` value needed): they may use the node's `operator_stub`
+delivery that this adapter reads, and every other member is still refused, so the dead panel is never shown to a real member.
+
 ## Link flow deviation from the spec
 
 The node has no operator door that issues a link code. The real flow is: ArdaNova `money.createHandoff` (member

@@ -81,6 +81,7 @@ public sealed class AccountLinkRouteFlowTests : IAsyncLifetime
             ["ActorAssertion:HmacKey"] = "guard-actor-key-012345678901234567890123",
             ["Azoa:TenantId"] = FakeAzoaTenantNode.TenantId,
             ["Azoa:ClaimInvites:Enabled"] = "true",
+            ["Azoa:ClaimInvites:Delivery"] = "email",
             ["NEXTJS_URL"] = "https://app.example",
         });
         builder.Services.AddSingleton<ConcurrentDictionary<string, byte>>();

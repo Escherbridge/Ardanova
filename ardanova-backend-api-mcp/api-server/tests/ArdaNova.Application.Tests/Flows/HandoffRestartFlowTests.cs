@@ -303,6 +303,29 @@ public sealed class HandoffRestartFlowTests : IAsyncLifetime
         rig.Azoa.Calls.Should().Be(0);
     }
 
+    [PostgresFact]
+    public async Task ANodeThatOnlyLogsTheDeliveryIsRefusedAsUnavailableAndNothingIsShown()
+    {
+        var rig = Rig(delivery: "operator_stub");
+
+        var begin = await rig.Service.BeginAsync("a", null);
+
+        begin.Type.Should().Be(ResultType.Conflict);
+        begin.Value.Should().BeNull();
+        // The row the node made is unreadable through us too: no entry can show a request nothing reaches the member for.
+        var read = await rig.Service.ReadAsync("a", Guid.NewGuid().ToString());
+        read.IsSuccess.Should().BeFalse();
+    }
+
+    [PostgresFact]
+    public async Task AQaSubjectPrefixLetsThatMemberUseTheLoggedDeliveryAndNobodyElse()
+    {
+        var rig = Rig(delivery: "operator_stub", stubPrefix: "a");
+
+        (await rig.Service.BeginAsync("a", null)).IsSuccess.Should().BeTrue();
+        (await rig.Service.BeginAsync("b", null)).Type.Should().Be(ResultType.Conflict);
+    }
+
     private static User Member(string id, string? avatar) => new()
     {
         id = id, email = id + "@example.test", emailVerified = DateTime.UtcNow, azoaAvatarId = avatar,
@@ -311,7 +334,7 @@ public sealed class HandoffRestartFlowTests : IAsyncLifetime
 
     private ArdaNovaDbContext NewContext() => new(_options!);
 
-    private Rigging Rig(string? enabled = "true", string delivery = "operator_stub", bool leaky = false, bool replayKeys = false)
+    private Rigging Rig(string? enabled = "true", string delivery = "email", bool leaky = false, bool replayKeys = false, string? stubPrefix = null)
     {
         var clock = new ManualClock();
         var azoa = new FakeAzoa(clock, delivery, leaky, new() { ["a"] = _avatarA, ["b"] = _avatarB }) { ReplayKeys = replayKeys };
@@ -319,7 +342,7 @@ public sealed class HandoffRestartFlowTests : IAsyncLifetime
             new HttpClient(azoa) { BaseAddress = new Uri("https://node.example") }, NullLogger<AzoaCustodialNodeClient>.Instance),
             clock: clock);
         var config = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
-            { ["Azoa:ClaimInvites:Enabled"] = enabled, ["NEXTJS_URL"] = Origin }).Build();
+            { ["Azoa:ClaimInvites:Enabled"] = enabled, ["Azoa:ClaimInvites:Delivery"] = "email", ["Azoa:ClaimInvites:OperatorStubSubjectPrefixes:0"] = stubPrefix, ["NEXTJS_URL"] = Origin }).Build();
         var service = new AzoaAccountHandoffService(new Repository<User>(NewContext()), gateway, config);
         return new(service, azoa, clock);
     }

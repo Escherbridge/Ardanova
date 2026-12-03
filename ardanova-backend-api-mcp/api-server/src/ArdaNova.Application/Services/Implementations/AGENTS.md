@@ -227,6 +227,8 @@ ARDA denomination; `PayoutSaleDenomination` defines its two-decimal base-unit co
 
 ## Claimed-account continuity and handoff
 
+**Handoff availability** (`HandoffAvailability.cs`). The path can complete only when `Azoa:ClaimInvites:Enabled` is true and the operator declared `Azoa:ClaimInvites:Delivery=email` (the only delivery `ValidateHandoff` accepts besides `operator_stub`), or the subject id starts with a listed `Azoa:ClaimInvites:OperatorStubSubjectPrefixes` entry (QA; default empty), or the member is claimed with lapsed permission (they can always try to renew while the switch is on). The declaration is a pre-filter; the node's answer is the check: a begin, resend or read that returns `operator_stub` for a non-QA member is refused with the unavailable conflict and never shown. The same predicate guards begin, resend, read, eligibility and link confirm, so a `link_code` returning while unavailable ends with `link_unavailable`. `GetEligibilityAsync` returns `Available=false` as a success so the page can hide the path. The unverified-email sentence says only what is true: the address is not verified and support can verify it (the app has no email-verification flow; Google sign-in sets it at creation).
+
 Minimal claimed status intentionally withholds KYC and wallet fields. Preserve local mirrors
 and never persist its Unknown as a new compliance verdict. A full, correctly bound claimed
 response may refresh the wallet while the node user id stays stable. Value actions check live

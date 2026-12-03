@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, type ReactNode } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useSession } from "next-auth/react";
@@ -25,7 +25,7 @@ import {
 import { CommercialCenter } from "~/components/portfolio/commercial-center";
 import { api } from "~/trpc/react";
 import { Holdings } from "~/components/portfolio/holdings";
-import { PLATFORM_UNIT_MISSING_MESSAGE } from "~/lib/platform-unit";
+import { ArdaBalanceCard } from "~/components/portfolio/arda-balance-card";
 import { Badge } from "~/components/ui/badge";
 import { Button } from "~/components/ui/button";
 import { Card, CardContent } from "~/components/ui/card";
@@ -86,9 +86,6 @@ export default function PortfolioPage() {
     enabled: queryEnabled,
     retry: false,
   });
-  const platformUnitMissing =
-    ardaError?.message === PLATFORM_UNIT_MISSING_MESSAGE;
-  const [balanceRetried, setBalanceRetried] = useState(false);
   const {
     data: payouts,
     isLoading: payoutsLoading,
@@ -236,77 +233,13 @@ export default function PortfolioPage() {
             </div>
           )}
 
-          <div
-            className={`border-2 p-5 ${
-              ardaError && !platformUnitMissing
-                ? "border-destructive bg-destructive/10"
-                : "border-border bg-muted/20"
-            }`}
-          >
-            <div className="flex flex-wrap items-end justify-between gap-4">
-              <div className="min-w-0 break-words">
-                <p className="text-muted-foreground font-mono text-[10px] tracking-[0.2em] uppercase">
-                  Your balance
-                </p>
-                <p className="text-foreground mt-2 font-mono text-2xl font-bold">
-                  {ardaLoading
-                    ? "—"
-                    : ardaError
-                      ? "Not available"
-                      : ardaBalance
-                        ? `${formatInteger(ardaBalance.availableBalance)} ARDA ready to use`
-                        : "Not available"}
-                </p>
-                <p className="text-muted-foreground mt-1 text-xs">
-                  ARDA is the unit ArdaNova keeps your balance in: $1 adds 100
-                  ARDA.
-                </p>
-                <p className="text-muted-foreground mt-1 text-xs">
-                  {ardaError
-                    ? platformUnitMissing
-                      ? "Balances appear once the platform unit is set up."
-                      : "We couldn’t read your balance just now. This is not a zero balance — nothing has changed."
-                    : ardaBalance
-                      ? `${formatInteger(ardaBalance.balance)} ARDA in total, including anything still held after a recent backing.`
-                      : "Nothing to show yet. Add funds to start backing projects."}
-                </p>
-                <p role="status" className="text-muted-foreground mt-1 text-xs">
-                  {!balanceRetried
-                    ? ""
-                    : ardaFetching
-                      ? "Checking your balance…"
-                      : ardaError
-                        ? platformUnitMissing
-                          ? "Balances appear once the platform unit is set up."
-                          : "Still couldn’t read your balance. Nothing has changed."
-                        : "Your balance is up to date."}
-                </p>
-              </div>
-              <div className="flex gap-2">
-                {ardaError && (
-                  <Button
-                    type="button"
-                    variant="outline"
-                    size="sm"
-                    disabled={ardaFetching}
-                    aria-busy={ardaFetching}
-                    onClick={() => {
-                      setBalanceRetried(true);
-                      void refetchArdaBalance();
-                    }}
-                  >
-                    {ardaFetching ? "Checking…" : "Try again"}
-                  </Button>
-                )}
-                <Button asChild size="sm" className="rounded-none">
-                  <Link href="/portfolio/add-funds">
-                    <Plus className="mr-2 h-4 w-4" />
-                    Add funds
-                  </Link>
-                </Button>
-              </div>
-            </div>
-          </div>
+          <ArdaBalanceCard
+            balance={ardaBalance}
+            isLoading={ardaLoading}
+            isFetching={ardaFetching}
+            hasError={Boolean(ardaError)}
+            onRetry={() => void refetchArdaBalance()}
+          />
         </section>
 
         <section aria-labelledby="holdings-heading" className="space-y-4">
