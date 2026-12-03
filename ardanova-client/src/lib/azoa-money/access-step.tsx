@@ -6,11 +6,7 @@ import { api } from "~/trpc/react";
 import { Button } from "~/components/ui/button";
 import { moneyCodeOf } from "~/lib/commerce/money-refusal";
 import { memberSentence } from "./member-sentence";
-import {
-  handoffSchema,
-  type MemberHandoff,
-  type SignedAccessLink,
-} from "./contracts";
+import { handoffSchema, type MemberHandoff } from "./contracts";
 
 export { memberSentence };
 const SETUP_FIRST_TEXT =
@@ -19,7 +15,7 @@ const NOT_STARTED_TEXT = "Setup could not be started. Try again in a moment.";
 const UNCONFIRMED_TEXT =
   "Setup could not be confirmed. Keep the current reference and check again.";
 
-export type StepErrorSource = "begin" | "resend" | "status" | "mint";
+export type StepErrorSource = "begin" | "resend" | "status";
 
 /** The wait the limiter imposes: begin is 3 per hour, resend 6 per minute (API/Middleware/AGENTS.md). */
 const RATE_LIMIT_TEXT: Partial<Record<StepErrorSource, string>> = {
@@ -80,11 +76,6 @@ export function describeStepError(
     return {
       message:
         "That could not be done right now. Your saved reference stays; check again shortly.",
-      needsSetup: false,
-    };
-  if (source === "mint")
-    return {
-      message: "The access link could not be created. Try again in a moment.",
       needsSetup: false,
     };
   return { message: NOT_STARTED_TEXT, needsSetup: false };
@@ -231,14 +222,7 @@ export function AccountAccessStep({
     const timer = setTimeout(resetResend, RATE_LIMIT_WAIT_MS.resend);
     return () => clearTimeout(timer);
   }, [resendLimited, resetResend]);
-  const [mintedLink, setMintedLink] = useState<SignedAccessLink | null>(null);
   const [copiedUrl, setCopiedUrl] = useState(false);
-  const mintAccessLink = api.money.mintAccessLink.useMutation({
-    onSuccess: (link) => {
-      setMintedLink(link);
-      setCopiedUrl(false);
-    },
-  });
   const status = api.money.getHandoff.useQuery(
     { id: requestId ?? "", expectedSubject },
     {
@@ -276,10 +260,9 @@ export function AccountAccessStep({
   if (!payout && !needsConsent && !requestId) return null;
   if (account.gate === "loading")
     return <p role="status">Checking account access.</p>;
-  const busy = begin.isPending || resend.isPending || mintAccessLink.isPending;
-  const safeDirectUrl = safeAccessHref(
-    mintedLink?.signedUrl ?? status.data?.signedAccessUrl,
-  );
+  const busy = begin.isPending || resend.isPending;
+  // Only the node's own handoff address is ever offered; ArdaNova mints no link to its own pages.
+  const safeDirectUrl = safeAccessHref(status.data?.signedAccessUrl);
   const handleCopyAccessUrl = async (url: string) => {
     if (typeof navigator !== "undefined" && navigator.clipboard?.writeText) {
       try {
@@ -297,11 +280,9 @@ export function AccountAccessStep({
       ? describeStepError(begin.error, "begin", hasReference)
       : resend.error
         ? describeStepError(resend.error, "resend", hasReference)
-        : mintAccessLink.error
-          ? describeStepError(mintAccessLink.error, "mint", hasReference)
-          : status.error
-            ? describeStepError(status.error, "status", hasReference)
-            : null;
+        : status.error
+          ? describeStepError(status.error, "status", hasReference)
+          : null;
   // An incomplete member setup shows its next step, not a button the server would refuse and count.
   const setupStep =
     eligibility.data?.eligible === false
@@ -326,12 +307,13 @@ export function AccountAccessStep({
                     ? "This access request expired. Start a new setup request."
                     : stage === "declined"
                       ? "Permission was declined. Review account status before continuing."
-                      : "Your access link is saved. Open or copy your secure link below whenever you are ready."}
+                      : safeDirectUrl
+                        ? "Your access link is saved. Open or copy your secure link below whenever you are ready."
+                        : "Your access request is saved. Check setup status whenever you are ready."}
           </p>
           {status.data?.delivery === "operator_stub" && !safeDirectUrl ? (
             <p className="text-muted-foreground text-sm">
-              Direct email dispatch is queued locally. Use the secure link below
-              to continue now, and keep it private.
+              Email delivery is not sent yet. Check setup status again later.
             </p>
           ) : null}
           {safeDirectUrl ? (
@@ -351,11 +333,6 @@ export function AccountAccessStep({
               >
                 {copiedUrl ? "Link copied" : "Copy link"}
               </Button>
-              {mintedLink?.deferralStatus === "deferred_credentials" ? (
-                <span className="text-muted-foreground font-mono text-xs">
-                  This service isn&apos;t fully available yet.
-                </span>
-              ) : null}
             </div>
           ) : null}
           {status.data ? (
@@ -389,22 +366,6 @@ export function AccountAccessStep({
             )}
             <Button
               variant="outline"
-              disabled={busy || !expectedSubject}
-              onClick={() =>
-                mintAccessLink.mutate({
-                  expectedSubject,
-                  scope: payout ? "cash_out" : "consent",
-                  returnUrl:
-                    typeof window !== "undefined"
-                      ? window.location.pathname
-                      : undefined,
-                })
-              }
-            >
-              Get a secure link
-            </Button>
-            <Button
-              variant="outline"
               disabled={status.isFetching}
               onClick={() => {
                 void status.refetch();
@@ -419,7 +380,7 @@ export function AccountAccessStep({
         <>
           <p>
             Set up account access and your payout account on the secure account
-            page, or get a secure link directly from here.
+            page.
           </p>
           <div className="flex flex-wrap gap-2">
             {setupStep ? (
@@ -441,22 +402,6 @@ export function AccountAccessStep({
                 Continue secure setup
               </Button>
             )}
-            <Button
-              variant="outline"
-              disabled={busy || !expectedSubject}
-              onClick={() =>
-                mintAccessLink.mutate({
-                  expectedSubject,
-                  scope: payout ? "cash_out" : "consent",
-                  returnUrl:
-                    typeof window !== "undefined"
-                      ? window.location.pathname
-                      : undefined,
-                })
-              }
-            >
-              Get a secure link
-            </Button>
           </div>
           {safeDirectUrl ? (
             <div className="border-border bg-muted/20 flex flex-wrap items-center gap-2 border p-3">

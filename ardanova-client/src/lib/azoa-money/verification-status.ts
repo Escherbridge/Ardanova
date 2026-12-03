@@ -218,7 +218,7 @@ export function describeMemberVerification({
     case "Unknown":
       return memberVerification(
         "not_started",
-        "Verify with AZOA to add funds or cash out. It takes a few minutes.",
+        "Verify your identity to add funds or cash out. It takes a few minutes.",
         "start",
       );
     case "Pending":

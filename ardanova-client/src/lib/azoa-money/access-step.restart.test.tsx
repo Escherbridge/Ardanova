@@ -112,13 +112,6 @@ vi.mock("~/trpc/react", () => {
         handoffEligibility: {
           useQuery: () => ({ data: undefined, isPending: false }),
         },
-        mintAccessLink: {
-          useMutation: () => ({
-            mutate: vi.fn(),
-            isPending: false,
-            error: null,
-          }),
-        },
         getHandoff: {
           useQuery: ({ id }: { id: string }) => ({
             data: backend.chain[at(id)],

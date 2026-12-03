@@ -93,7 +93,10 @@ export function VerificationScreen() {
   return (
     <PageFrame title="Account setup">
       <ArdaMoneyProvider>
-        <AccountAccessStep key={savedHandoffs} />
+        <HandoffStepUnlessCustodial
+          key={savedHandoffs}
+          chosen={savedHandoffs > 0}
+        />
         <VerificationSteps
           onHandoffSaved={() => setSavedHandoffs((count) => count + 1)}
         />
@@ -208,6 +211,13 @@ export function WithdrawScreen({
       </ArdaMoneyProvider>
     </PageFrame>
   );
+}
+
+/** A custodial member verifies inside ArdaNova; the node-handoff step shows only once they choose "I already have an AZOA account". */
+function HandoffStepUnlessCustodial({ chosen }: { chosen: boolean }) {
+  const account = useCustodialAccount();
+  if (account.account?.ownership === "custodial" && !chosen) return null;
+  return <AccountAccessStep />;
 }
 
 function VerificationSteps({ onHandoffSaved }: { onHandoffSaved: () => void }) {

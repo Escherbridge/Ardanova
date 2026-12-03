@@ -30,6 +30,8 @@ public class CommercialDocumentsServiceTests
         // Signed links refuse to run on an unnamed environment; tests that want the dev fallback key say so.
         configValues ??= new Dictionary<string, string?>();
         configValues.TryAdd("ASPNETCORE_ENVIRONMENT", "Development");
+        // Links need a configured address; a test that wants none sets "CommercialLinks:BaseUrl" to "".
+        configValues.TryAdd("CommercialLinks:BaseUrl", "https://portal.ardanova.test");
         var config = BuildConfig(configValues);
         var deferrals = new AzoaDeferralLedger(config, NullLogger<AzoaDeferralLedger>.Instance);
         var invoices = new InMemoryRepository<CommercialInvoice>();
@@ -147,6 +149,24 @@ public class CommercialDocumentsServiceTests
 
         result.IsSuccess.Should().BeFalse();
         result.Error.Should().Contain("COMMERCIAL_LINK_SIGNING_KEY_REQUIRED");
+    }
+
+    [Fact]
+    public async Task MintSignedAccessLink_WithNoBaseAddress_RefusesAndNeverInventsAHost()
+    {
+        var (unconfigured, _, _, _, _, _, _) = CreateSut(new Dictionary<string, string?> { ["CommercialLinks:BaseUrl"] = "" });
+        var refused = await unconfigured.MintSignedAccessLinkAsync(
+            "user_nobase", new MintSignedAccessLinkRequest(CommercialAccessLinkScopes.Consent, ReturnUrl: "/settings/verification"));
+
+        refused.IsSuccess.Should().BeFalse();
+        refused.Error.Should().Contain("COMMERCIAL_LINK_BASE_URL_REQUIRED");
+        refused.Value.Should().BeNull();
+
+        var (configured, _, _, _, _, _, _) = CreateSut(new Dictionary<string, string?> { ["CommercialLinks:BaseUrl"] = "https://app.example.test/" });
+        var minted = (await configured.MintSignedAccessLinkAsync(
+            "user_base", new MintSignedAccessLinkRequest(CommercialAccessLinkScopes.Consent))).Value!;
+
+        minted.SignedUrl.Should().StartWith("https://app.example.test/access/consent?");
     }
 
     [Fact]

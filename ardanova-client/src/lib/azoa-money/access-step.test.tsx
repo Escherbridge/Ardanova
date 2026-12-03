@@ -277,7 +277,7 @@ describe("account setup step tells the member what happened", () => {
       );
       renderStep();
       await pressContinue();
-      await screen.findByText(/access link is saved/iu);
+      await screen.findByText(/access request is saved/iu);
       expect(
         screen.queryByRole("link", { name: "Open secure link" }),
       ).toBeNull();

@@ -289,34 +289,6 @@ export const moneyRouter = createTRPCRouter({
       z.array(contract.providerDeferralEntrySchema),
     ),
   ),
-  mintAccessLink: subjectProcedure
-    .input(
-      z
-        .object({
-          scope: contract.accessLinkScopeSchema,
-          targetResourceId: z.string().max(128).optional(),
-          returnUrl: z.string().max(512).optional(),
-          expiresInMinutes: z
-            .number()
-            .int()
-            .min(1)
-            .max(contract.MAX_ACCESS_LINK_EXPIRY_MINUTES)
-            .optional(),
-          ...subjectSchema.shape,
-        })
-        .strict(),
-    )
-    .mutation(({ input }) =>
-      read(
-        apiClient.post("/api/commercial-documents/access-links", {
-          scope: input.scope,
-          targetResourceId: input.targetResourceId,
-          returnUrl: input.returnUrl,
-          expiresInMinutes: input.expiresInMinutes,
-        }),
-        contract.signedAccessLinkSchema,
-      ),
-    ),
   identomatSession: subjectProcedure
     .input(
       z

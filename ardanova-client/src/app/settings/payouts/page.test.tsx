@@ -9,7 +9,7 @@ describe("payouts settings", () => {
   it("is a heading, one sentence and the two actions, with no landmark of its own", () => {
     const { container } = render(<PayoutsSettingsPage />);
     expect(screen.getByRole("heading", { level: 1 }).textContent).toBe(
-      "Payouts & links",
+      "Payouts",
     );
     expect(container.querySelectorAll("p")).toHaveLength(1);
     expect(
@@ -19,7 +19,7 @@ describe("payouts settings", () => {
     ).toBe("/portfolio/withdraw");
     expect(
       screen
-        .getByRole("link", { name: "Secure links & statements" })
+        .getByRole("link", { name: "Statements" })
         .getAttribute("href"),
     ).toBe("/portfolio#commercial-center");
     expect(screen.queryByRole("main")).toBeNull();

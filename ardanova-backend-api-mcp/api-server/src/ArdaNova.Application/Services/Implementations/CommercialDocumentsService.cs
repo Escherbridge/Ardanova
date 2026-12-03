@@ -191,6 +191,11 @@ public sealed class CommercialDocumentsService : ICommercialDocumentsService
             expiresAt);
 
         var baseUrl = ResolveAccessLinkBaseUrl();
+        if (baseUrl is null)
+        {
+            return Task.FromResult(Result<SignedAccessLinkDto>.Failure(AccessLinkBaseUrlRequiredError));
+        }
+
         var signedUrl = BuildSignedAccessUrl(
             baseUrl,
             normalizedScope,
@@ -1087,7 +1092,8 @@ public sealed class CommercialDocumentsService : ICommercialDocumentsService
             pathAndQuery = candidate;
         }
         else if (Uri.TryCreate(candidate, UriKind.Absolute, out var target)
-            && Uri.TryCreate(ResolveAccessLinkBaseUrl(), UriKind.Absolute, out var origin)
+            && ResolveAccessLinkBaseUrl() is { } configuredBase
+            && Uri.TryCreate(configuredBase, UriKind.Absolute, out var origin)
             && target.Scheme == origin.Scheme
             && string.Equals(target.Authority, origin.Authority, StringComparison.OrdinalIgnoreCase))
         {
@@ -1126,7 +1132,11 @@ public sealed class CommercialDocumentsService : ICommercialDocumentsService
             path == prefix || path.StartsWith(prefix + "/", StringComparison.Ordinal));
     }
 
-    private string ResolveAccessLinkBaseUrl()
+    private const string AccessLinkBaseUrlRequiredError =
+        "COMMERCIAL_LINK_BASE_URL_REQUIRED: CommercialLinks:BaseUrl (or Frontend:BaseUrl) must be configured to mint access links.";
+
+    // Configured address only; null when none is set, so no link is ever minted for an invented host.
+    private string? ResolveAccessLinkBaseUrl()
     {
         var configured = FirstNonEmpty(
             "CommercialLinks:BaseUrl",
@@ -1140,7 +1150,7 @@ public sealed class CommercialDocumentsService : ICommercialDocumentsService
             return uri.ToString().TrimEnd('/');
         }
 
-        return "https://app.ardanova.local";
+        return null;
     }
 
     private string? FirstNonEmpty(params string[] keys)

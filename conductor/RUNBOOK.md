@@ -71,6 +71,9 @@ Written for a fresh session taking over ArdaNova. Where an older section below d
 - "Full engineering ready" = the pilot demo QA battery passes. Identomat is the identity provider; Algorand testnet for
   full fractionalization flows later; sell-back and cash-out stay on; no database backups/PITR for now.
 - Feed: everything is a post. UI reference: ElevateImpact (a quality reference; keep ArdaNova's identity).
+- Account model (2026-12-02): "the model should be the platform is a kyb account and customers work within the ardanova
+  flows". ArdaNova is the KYB tenant on the AZOA node; members are custodial accounts under it and verify inside
+  ArdaNova. No default "secure link" or AZOA page for members; their own AZOA account stays optional and secondary.
 - AZOA accounts are the only source of KYC/KYB. ArdaNova stores the link (`azoaAvatarId`) and a display cache only.
 - Tests run upstream: no full suites, broad builds or Playwright on the owner's machine. GitHub CI and the Railway
   build decide. Browser checks only against a live release, sparingly. A local run, if unavoidable: one filtered

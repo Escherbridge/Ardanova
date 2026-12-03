@@ -888,8 +888,14 @@ the node's typed void-or-reveal result; a refusal keeps the saved request key.
 # Access links
 
 `CommercialDocumentsService` signs HMAC links to `{base}/access/{scope}`. No `/access/*` page exists, so a link grants nothing today; the
-rules below keep it from granting the wrong thing the day one does.
+rules below keep it from granting the wrong thing the day one does. Under the account model (platform = KYB tenant, members are custodial
+accounts working inside ArdaNova) no member-facing screen mints or shows these links; the endpoint stays for a future consumer page.
 
+- **No invented host.** The base address comes only from `CommercialLinks:BaseUrl`, `Azoa:CommercialLinks:BaseUrl`, `Frontend:BaseUrl`,
+  `FRONTEND_URL` or `NEXT_PUBLIC_APP_URL`. With none set `MintCoreAsync` (after the signing-key check) refuses with
+  `COMMERCIAL_LINK_BASE_URL_REQUIRED`, so no caller (member endpoint, kyc, invoice, payment request, statement) gets a URL for a placeholder.
+  The server-side callers already degrade to a null URL on a refused mint. `IsAllowedReturnUrl` still accepts relative paths without a base;
+  absolute return URLs need a configured base to compare against.
 - **Two mints.** `MintSignedAccessLinkAsync` is the member path (the controller). `MintCoreAsync` is the server path (kyc, invoice, payment
   request, statement), where scope and target are chosen by the server. Both enforce the switches, the return-URL rule and the signing key.
 - **Member allow-list** (`MemberMintableScopes`): `consent` and `cash_out` (no target; the account-setup step in `access-step.tsx` mints these

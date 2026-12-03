@@ -260,7 +260,8 @@ public class CommercialAccessLinkFlowTests
         {
             ["ASPNETCORE_ENVIRONMENT"] = environment,
             ["ACTOR_ASSERTION_HMAC_KEY"] = actorKey,
-            ["CommercialLinks:HmacKey"] = linkKey
+            ["CommercialLinks:HmacKey"] = linkKey,
+            ["CommercialLinks:BaseUrl"] = Origin
         };
         var service = new CommercialDocumentsService(
             new InMemoryRepository<CommercialInvoice>(), new InMemoryRepository<OwnershipReceiptRecord>(),

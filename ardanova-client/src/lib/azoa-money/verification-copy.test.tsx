@@ -130,11 +130,8 @@ describe("identity verification on /settings/verification", () => {
 
       await screen.findByText("Not started");
       expect(screen.queryByText("Couldn't confirm right now")).toBeNull();
-      expect(
-        screen
-          .getByRole("button", { name: "Verify with AZOA" })
-          .hasAttribute("disabled"),
-      ).toBe(true);
+      expect(screen.queryByRole("button", { name: "Verify your identity" })).toBeNull();
+      expect(screen.getByText("Identity verification isn't open yet.")).toBeDefined();
       const link = screen.getByRole("button", {
         name: "I already have an AZOA account",
       });
@@ -163,14 +160,14 @@ describe("identity verification on /settings/verification", () => {
     await screen.findByText("Test verification");
     expect(screen.queryByText("Couldn't confirm right now")).toBeNull();
     expect(
-      screen.queryByRole("button", { name: "Verify with AZOA" }),
+      screen.queryByRole("button", { name: "Verify your identity" }),
     ).toBeNull();
   });
 
   it.each([
-    ["Unknown", /Verify with AZOA to add funds/, "Verify with AZOA"],
-    ["Pending", /Your verification has started/, "Verify with AZOA"],
-    ["Rejected", /wasn't approved\. You can try again/, "Verify with AZOA"],
+    ["Unknown", /Verify your identity to add funds/, "Verify your identity"],
+    ["Pending", /Your verification has started/, "Verify your identity"],
+    ["Rejected", /wasn't approved\. You can try again/, "Verify your identity"],
     ["UnderReview", /final review is open and nothing more is needed/, null],
     ["Approved", /Your identity is verified/, null],
     ["Surprise_Status_9", /We can't show your verification status/, null],
@@ -197,7 +194,7 @@ describe("identity verification on /settings/verification", () => {
         (button) => button.textContent,
       );
       if (action) expect(buttons).toContain(action);
-      else expect(buttons).not.toContain("Verify with AZOA");
+      else expect(buttons).not.toContain("Verify your identity");
     },
   );
 });
@@ -231,7 +228,7 @@ describe("the verification card's provenance and freshness", () => {
     expect(card.textContent).toContain("Verified");
     expect(card.textContent).not.toContain("Test verification");
     expect(
-      screen.queryByRole("button", { name: "Verify with AZOA" }),
+      screen.queryByRole("button", { name: "Verify your identity" }),
     ).toBeNull();
   });
 
