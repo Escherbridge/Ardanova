@@ -15,6 +15,7 @@ import {
 import {
   hasOwnIntroduction,
   hasOwnSharedWords,
+  stateCodeOf,
   subjectKindOf,
 } from "~/lib/feed/card-facts";
 import { reasonFragment } from "~/lib/feed/reason";
@@ -23,6 +24,7 @@ import { feedSubjectOf } from "~/lib/feed/stream";
 import type { FeedKitCard } from "~/lib/feed/types";
 
 import { BodyTitleHref } from "./bodies/body-parts";
+import { EventRegisterAction } from "./event-register-action";
 import { FeedCardFrame } from "./feed-card-frame";
 import type { FeedCardIds } from "./feed-card-meta";
 import { InlineReply } from "./inline-reply";
@@ -36,8 +38,10 @@ export interface FeedCardListing {
   action?: ReactNode;
   /** List-only facts under the body (vote bars, attendance, chips). */
   extra?: ReactNode;
-  /** `null` where the author is not a person (a guild). */
+  /** `null` where the author has no profile (an event's organizer is a name only). */
   authorHref?: string | null;
+  /** Avatar only: the object's title already names it (a guild). */
+  hideAuthorName?: boolean;
 }
 
 export interface FeedCardProps {
@@ -102,6 +106,11 @@ export function FeedCard({
   );
   const replies = card.counters.replies + repliesSent;
   const titleHref = action.kind === "link" ? action.href : null;
+  // A signed-in reader registers for an upcoming event in place, on every surface.
+  const registerEventId =
+    viewerId && subjectKindOf(card) === "EVENT" && stateCodeOf(card) !== "ENDED"
+      ? (card.subject?.id ?? card.event?.id ?? null)
+      : null;
 
   const ids: FeedCardIds = {
     author: `${baseId}-author`,
@@ -127,6 +136,7 @@ export function FeedCard({
       followPending={followPending}
       reason={reasonFragment(card, scope)}
       authorHref={listing?.authorHref}
+      hideAuthorName={listing?.hideAuthorName}
       body={
         <BodyTitleHref.Provider value={titleHref}>
           <object.Body card={card} />
@@ -158,14 +168,16 @@ export function FeedCard({
       }
       actions={
         listing ? (
-          (listing.action ?? (
+          // A row has no post to reply to: a reply action (no page to link) draws nothing.
+          action.kind === "reply" ? null : (
             <PrimaryAction
               action={action}
+              registerEventId={registerEventId}
               replyOpen={false}
               repliesId={ids.replies}
               onToggleReply={() => undefined}
             />
-          ))
+          )
         ) : (
           <>
             {viewerId && hasOwnSharedWords(card, viewerName) ? (
@@ -187,6 +199,7 @@ export function FeedCard({
             ) : null}
             <PrimaryAction
               action={action}
+              registerEventId={registerEventId}
               replyOpen={replyOpen}
               repliesId={ids.replies}
               onToggleReply={() => setReplyOpen((open) => !open)}
@@ -221,15 +234,18 @@ function replyPlaceholder(card: FeedKitCard, action: FeedPrimaryAction) {
 /** The single primary action; `data-primary-action` marks it so tests can prove there is exactly one. */
 function PrimaryAction({
   action,
+  registerEventId,
   replyOpen,
   repliesId,
   onToggleReply,
 }: {
   action: FeedPrimaryAction;
+  registerEventId: string | null;
   replyOpen: boolean;
   repliesId: string;
   onToggleReply: () => void;
 }) {
+  if (registerEventId) return <EventRegisterAction eventId={registerEventId} />;
   if (action.kind === "reply") {
     return (
       <Button

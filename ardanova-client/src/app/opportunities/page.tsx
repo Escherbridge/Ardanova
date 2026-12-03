@@ -72,23 +72,6 @@ const typeVariants: Record<
   COLLABORATION: "secondary",
 };
 
-// Skill badge variants
-const skillVariants: Record<
-  string,
-  "neon" | "neon-pink" | "neon-green" | "neon-purple" | "warning" | "secondary"
-> = {
-  React: "neon",
-  TypeScript: "neon",
-  "Node.js": "neon-green",
-  Python: "neon-green",
-  "UI/UX": "neon-pink",
-  Design: "neon-pink",
-  Solidity: "neon-purple",
-  Web3: "neon-purple",
-  Marketing: "warning",
-  Writing: "secondary",
-};
-
 // Filter options. Values must equal OpportunityType enum values (P8-16):
 // the dropdown used to offer "Bounty"/"Freelance"/"Contract"/… which never
 // equal an enum member, so the filter always returned an empty list.
@@ -136,31 +119,23 @@ function isOpportunityUrgent(
 
 /** List-only facts of an opportunity: urgency, pay, place, deadline, applicants and the skills it asks for. */
 function OpportunityExtras({ opp }: { opp: ApiOpportunity }) {
-  const skills = opp.skills
-    ? opp.skills.split(",").map((skill) => skill.trim())
-    : [];
   return (
     <>
-      {isOpportunityUrgent(opp.deadline, opp.status) ? (
-        <div className="mt-3">
+      <div className="mt-3 flex flex-wrap items-center gap-2">
+        {isOpportunityUrgent(opp.deadline, opp.status) ? (
           <Badge variant="destructive" size="sm">
             Urgent
           </Badge>
-        </div>
-      ) : null}
-      {skills.length > 0 ? (
-        <div className="mt-3 flex flex-wrap gap-2">
-          {skills.map((skill, i) => (
-            <Badge
-              key={i}
-              variant={skillVariants[skill] ?? "secondary"}
-              size="sm"
-            >
-              {skill}
-            </Badge>
-          ))}
-        </div>
-      ) : null}
+        ) : null}
+        <Badge
+          variant={
+            opp.type ? (typeVariants[opp.type] ?? "secondary") : "secondary"
+          }
+          size="sm"
+        >
+          {(opp.type && typeLabels[opp.type]) ?? "Opportunity"}
+        </Badge>
+      </div>
       <div className="text-muted-foreground mt-3 flex flex-wrap items-center gap-x-4 gap-y-2 text-sm [&>*]:min-w-0 [&>*]:break-words">
         <div className="text-success flex items-center gap-1 font-medium">
           <DollarSign className="size-4 shrink-0" />
@@ -687,13 +662,14 @@ function OpportunitiesBrowser() {
                       key={opp.id}
                       card={opportunityCard({
                         ...opp,
-                        role: (opp.type && typeLabels[opp.type]) ?? null,
+                        skills: opp.skills?.split(","),
                         poster: {
                           id: opp.posterId,
                           name: opp.poster?.name ?? "Unknown",
                           image: opp.poster?.image,
                         },
                       })}
+                      className="-mt-px first:mt-0"
                       listing={{ extra: <OpportunityExtras opp={opp} /> }}
                     />
                   ))

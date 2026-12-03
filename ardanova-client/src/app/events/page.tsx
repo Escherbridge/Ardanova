@@ -1,7 +1,5 @@
 "use client";
 
-import { describeMutationError } from "~/components/ui/query-error-copy";
-
 import { useMemo, useState } from "react";
 import { useSession } from "next-auth/react";
 import { api } from "~/trpc/react";
@@ -25,8 +23,7 @@ import { Plus, MapPin, Users, Video, Globe, CalendarDays } from "lucide-react";
 import { FeedLayout } from "~/components/layouts/feed-layout";
 import { handleTabListKeyDown } from "~/lib/accessibility";
 import { eventStateAt, type EventState } from "~/lib/events/event-state";
-import { localDateKey, viewerZoneName } from "~/lib/events/event-time";
-import { toast } from "sonner";
+import { localDateKey } from "~/lib/events/event-time";
 
 interface FeedTab {
   id: string;
@@ -77,9 +74,6 @@ type EventCard = {
   type: string;
   format: "virtual" | "in-person" | "hybrid";
   date: string;
-  startTime: string;
-  endTime: string;
-  timezone: string;
   location: string;
   organizer: { name: string; avatar: string };
   attendees: number | null;
@@ -118,12 +112,6 @@ function mapApiEventToCard(e: ApiEvent, registeredIds: Set<string>): EventCard {
     type,
     format,
     date: localDateKey(start),
-    startTime: start.toLocaleTimeString([], {
-      hour: "2-digit",
-      minute: "2-digit",
-    }),
-    endTime: end.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
-    timezone: viewerZoneName(start),
     location: e.location ?? "—",
     organizer: {
       name: org?.name ?? "Organizer",
@@ -207,7 +195,6 @@ function labelFor(filters: { id: string; label: string }[], id: string) {
 
 export default function EventsPage() {
   const { data: session } = useSession();
-  const utils = api.useUtils();
   const [activeTab, setActiveTab] = useState("all");
   const [searchQuery, setSearchQuery] = useState("");
   const [showFilters, setShowFilters] = useState(false);
@@ -248,26 +235,6 @@ export default function EventsPage() {
     refetch: refetchRegisteredEvents,
   } = api.event.getRegisteredEvents.useQuery(undefined, {
     enabled: !!session?.user,
-  });
-
-  const registerMutation = api.event.register.useMutation({
-    onSuccess: () => {
-      void utils.event.getAll.invalidate();
-      void utils.event.getRegisteredEvents.invalidate();
-      toast.success("Registered");
-    },
-    onError: (e) =>
-      toast.error(describeMutationError(e, "register you for the event")),
-  });
-
-  const unregisterMutation = api.event.unregister.useMutation({
-    onSuccess: () => {
-      void utils.event.getAll.invalidate();
-      void utils.event.getRegisteredEvents.invalidate();
-      toast.success("Unregistered");
-    },
-    onError: (e) =>
-      toast.error(describeMutationError(e, "cancel your registration")),
   });
 
   const registeredIds = useMemo(() => {
@@ -632,47 +599,11 @@ export default function EventsPage() {
                       endsAt: event.end,
                       location: event.location === "—" ? null : event.location,
                     })}
+                    viewerId={session?.user?.id}
+                    className="-mt-px first:mt-0"
                     listing={{
                       authorHref: null,
                       extra: <EventExtras event={event} />,
-                      action: !session?.user ? (
-                        <Button size="sm" variant="outline" asChild>
-                          <Link href="/auth/signin?callbackUrl=%2Fevents">
-                            Sign in to register
-                          </Link>
-                        </Button>
-                      ) : registeredEventsError ? (
-                        <span
-                          role="status"
-                          className="text-muted-foreground text-sm"
-                        >
-                          Registration status unavailable
-                        </span>
-                      ) : !event.isRegistered ? (
-                        <Button
-                          size="sm"
-                          className="bg-neon hover:bg-neon/90 text-black"
-                          disabled={registerMutation.isPending}
-                          onClick={(evClick) => {
-                            evClick.stopPropagation();
-                            registerMutation.mutate({ eventId: event.id });
-                          }}
-                        >
-                          Register
-                        </Button>
-                      ) : (
-                        <Button
-                          size="sm"
-                          variant="outline"
-                          disabled={unregisterMutation.isPending}
-                          onClick={(evClick) => {
-                            evClick.stopPropagation();
-                            unregisterMutation.mutate({ eventId: event.id });
-                          }}
-                        >
-                          Unregister
-                        </Button>
-                      ),
                     }}
                   />
                 ))}

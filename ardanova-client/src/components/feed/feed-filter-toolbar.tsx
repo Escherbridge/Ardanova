@@ -12,6 +12,8 @@ export interface FeedFilterToolbarProps {
   searchLabel?: string;
   query?: string;
   onQueryChange?: (value: string) => void;
+  /** `search` gives the input the searchbox role and the native clear. */
+  searchInputType?: "text" | "search";
   expanded: boolean;
   onExpandedChange: (expanded: boolean) => void;
   activeFilterCount: number;
@@ -30,6 +32,7 @@ export function FeedFilterToolbar({
   searchLabel = "Search",
   query = "",
   onQueryChange,
+  searchInputType = "text",
   expanded,
   onExpandedChange,
   activeFilterCount,
@@ -60,6 +63,7 @@ export function FeedFilterToolbar({
           <FeedSearchBox
             id={searchId}
             label={searchLabel}
+            type={searchInputType}
             query={query}
             onQueryChange={onQueryChange}
           />
@@ -98,11 +102,13 @@ export function FeedFilterToolbar({
 function FeedSearchBox({
   id,
   label,
+  type,
   query,
   onQueryChange,
 }: {
   id: string;
   label: string;
+  type: "text" | "search";
   query: string;
   onQueryChange: (value: string) => void;
 }) {
@@ -116,7 +122,7 @@ function FeedSearchBox({
         className="text-muted-foreground absolute top-1/2 left-3 size-4 -translate-y-1/2"
       />
       <input
-        type="text"
+        type={type}
         id={id}
         value={query}
         onChange={(event) => onQueryChange(event.target.value)}

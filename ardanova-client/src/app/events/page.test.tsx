@@ -196,7 +196,8 @@ describe("EventsPage states", () => {
     row.getByText("10:00 PM MST");
     const title = row.getByRole("link", { name: longTitle });
     expect(title.parentElement?.className).not.toMatch(/truncate|line-clamp/);
-    row.getByText(/The old mill/);
+    // An unbroken long place wraps instead of overflowing a 390px card.
+    expect(row.getByText(/The old mill/).className).toContain("break-all");
   });
 
   it("renders each event through the shared feed card with its register action reachable", () => {

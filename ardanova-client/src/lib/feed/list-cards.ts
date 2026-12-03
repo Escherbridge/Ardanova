@@ -28,6 +28,27 @@ const stateOf = (
   actorName: null,
 });
 
+/** Free-text labels (project tags, guild specialties, skills) as the stream's hashtag slugs plus their display labels. */
+export function tagFieldsOf(
+  labels: readonly string[],
+): Pick<FeedKitCard, "hashtags" | "tags"> {
+  const seen = new Map<string, string>();
+  for (const label of labels) {
+    const slug = label
+      .trim()
+      .toLowerCase()
+      .replace(/[^\p{L}\p{N}]+/gu, "-")
+      .replace(/^-+|-+$/g, "");
+    if (slug.length >= 2 && slug.length <= 40 && !seen.has(slug)) {
+      seen.set(slug, label.trim());
+    }
+  }
+  return {
+    hashtags: [...seen.keys()],
+    tags: [...seen].map(([slug, label]) => ({ slug, label, kind: "TAG" })),
+  };
+}
+
 function baseCard(
   id: string,
   author: Person,
@@ -123,6 +144,7 @@ export interface GuildRow {
   createdAt: string;
   membersCount: number;
   projectsCount: number;
+  specialties?: readonly string[];
 }
 
 /** A guild row has no founder name, so the guild itself stands in as the author. */
@@ -135,6 +157,7 @@ export function guildCard(row: GuildRow): FeedKitCard {
       postType: "GUILD_FOUNDED",
       subject: { kind: "GUILD", id: row.id },
       title: row.name,
+      ...tagFieldsOf(row.specialties ?? []),
       guild: { id: row.id, name: row.name, slug: row.slug },
       detail: {
         guild: {
@@ -200,7 +223,7 @@ export interface OpportunityRow {
   description: string;
   status?: string | null;
   createdAt: string;
-  role: string | null;
+  skills?: readonly string[];
   poster: Person;
 }
 
@@ -210,6 +233,7 @@ export function opportunityCard(row: OpportunityRow): FeedKitCard {
     postType: "OPPORTUNITY_OPENED",
     subject: { kind: "OPPORTUNITY", id: row.id },
     title: row.title,
+    ...tagFieldsOf(row.skills ?? []),
     body: row.description,
     bodyIsUserWritten: row.description.length > 0,
     opportunity: { id: row.id, title: row.title, slug: row.slug },
@@ -218,7 +242,7 @@ export function opportunityCard(row: OpportunityRow): FeedKitCard {
       : null,
     detail: {
       opportunity: {
-        role: row.role,
+        role: null,
         keyRequirement: null,
         status: status ?? "",
       },
@@ -234,6 +258,7 @@ export interface ProjectRow {
   createdAt: string;
   problemStatement: string;
   fundingPercent: number | null;
+  tags?: readonly string[];
   creator: Person;
 }
 
@@ -243,6 +268,7 @@ export function projectCard(row: ProjectRow): FeedKitCard {
     postType: "PROJECT_LAUNCHED",
     subject: { kind: "PROJECT", id: row.id },
     title: row.title,
+    ...tagFieldsOf(row.tags ?? []),
     project: {
       id: row.id,
       title: row.title,
@@ -259,6 +285,6 @@ export function projectCard(row: ProjectRow): FeedKitCard {
       sentence(row.status),
       row.createdAt,
     ),
-    detail: { project: { problem: row.problemStatement, stage: "" } },
+    detail: { project: { problem: row.problemStatement, stage: row.status } },
   });
 }

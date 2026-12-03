@@ -1,6 +1,12 @@
 "use client";
 
-import { useCallback, useMemo, useState, useSyncExternalStore } from "react";
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useState,
+  useSyncExternalStore,
+} from "react";
 
 import {
   FEED_SUBJECT_KINDS,
@@ -111,6 +117,11 @@ export function FeedKindFilter({
   onClearKinds: () => void;
 }) {
   const [expanded, setExpanded] = useState(kinds.length > 0);
+  const hasKinds = kinds.length > 0;
+  // The URL is read after hydration, so a reload on ?kinds= opens the panel when the kinds arrive.
+  useEffect(() => {
+    if (hasKinds) setExpanded(true);
+  }, [hasKinds]);
   return (
     <FeedFilterToolbar
       idPrefix="feed"

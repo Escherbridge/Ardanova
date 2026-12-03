@@ -268,6 +268,7 @@ export default function ProjectsPage() {
           <FeedFilterToolbar
             idPrefix="projects"
             searchLabel="Search all projects"
+            searchInputType="search"
             query={searchQuery}
             onQueryChange={setSearchQuery}
             expanded={filtersOpen}
@@ -440,7 +441,7 @@ export default function ProjectsPage() {
                         : "Nothing on this page."}
                     </p>
                   ) : (
-                    <div className="divide-border divide-y">
+                    <div>
                       {viewProjects.map((project) => (
                         <ProjectRecord key={project.id} project={project} />
                       ))}
@@ -511,12 +512,14 @@ function ProjectRecord({ project }: { project: Project }) {
         ...project,
         slug: routeId,
         fundingPercent: fundingProgress,
+        tags,
         creator: {
           id: project.createdById,
           name: project.createdBy?.name ?? "Unknown creator",
           image: project.createdBy?.image,
         },
       })}
+      className="-mt-px first:mt-0"
       listing={{
         extra: (
           <>
@@ -530,11 +533,6 @@ function ProjectRecord({ project }: { project: Project }) {
                   {categoryLabel(category)}
                 </Badge>
               ))}
-              {tags.map((tag) => (
-                <Badge key={tag} variant="secondary">
-                  {tag}
-                </Badge>
-              ))}
             </div>
             <div className="border-primary mt-3 border-l-4 pl-3">
               <p className="text-muted-foreground font-mono text-xs font-bold tracking-widest uppercase">
@@ -544,10 +542,9 @@ function ProjectRecord({ project }: { project: Project }) {
                 {project.solution}
               </p>
             </div>
-            {project.fundingGoal !== null && (
+            {fundingProgress === null && project.currentFunding > 0 && (
               <p className="text-muted-foreground mt-3 font-mono text-xs">
-                {formatUSD(project.currentFunding)} of{" "}
-                {formatUSD(project.fundingGoal)} goal
+                {formatUSD(project.currentFunding)} raised
               </p>
             )}
             <div className="text-muted-foreground mt-3 flex flex-wrap items-center gap-x-4 gap-y-2 text-sm">

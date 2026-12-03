@@ -33,6 +33,8 @@ export interface FeedCardMetaProps {
   followPending?: boolean;
   /** Where the author links: the person page by default; null where the author is not a person (a guild). */
   authorHref?: string | null;
+  /** Avatar only; the author name is left out (and out of the card's accessible name). */
+  hideAuthorName?: boolean;
 }
 
 /**
@@ -52,6 +54,7 @@ export function feedCardMetaParts({
   onToggleFollow,
   followPending,
   authorHref,
+  hideAuthorName,
 }: FeedCardMetaProps) {
   const authorName = card.author.name?.trim() || "Someone";
   const ownSubject = isOwnSubjectCard(card);
@@ -69,7 +72,7 @@ export function feedCardMetaParts({
   );
   const byline = (
     <>
-      {authorHref === null ? (
+      {hideAuthorName ? null : authorHref === null ? (
         <span
           id={ids.author}
           data-meta="author"

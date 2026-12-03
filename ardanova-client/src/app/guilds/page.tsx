@@ -111,12 +111,6 @@ function renderRating(rating: number | null | undefined) {
 
 /** List-only facts of a guild: verified mark, rating, reviews and its specialties. */
 function GuildExtras({ guild }: { guild: ApiGuild }) {
-  const specialties =
-    guild.specialties
-      ?.split(",")
-      .slice(0, 4)
-      .map((specialty) => specialty.trim())
-      .filter(Boolean) ?? [];
   return (
     <>
       <div className="text-muted-foreground mt-3 flex flex-wrap items-center gap-x-4 gap-y-2 text-sm">
@@ -132,19 +126,6 @@ function GuildExtras({ guild }: { guild: ApiGuild }) {
           {guild.reviewsCount ?? 0} reviews
         </span>
       </div>
-      {specialties.length > 0 ? (
-        <div className="mt-3 flex flex-wrap gap-2">
-          {specialties.map((specialty) => (
-            <Badge
-              key={specialty}
-              variant={specialtyVariants[specialty] ?? "secondary"}
-              size="sm"
-            >
-              {specialty}
-            </Badge>
-          ))}
-        </div>
-      ) : null}
     </>
   );
 }
@@ -577,9 +558,11 @@ export default function GuildsPage() {
                     logo: guild.logo ?? guild.logoUrl,
                     membersCount: guild.membersCount ?? 0,
                     projectsCount: guild.projectsCount ?? 0,
+                    specialties: guild.specialties?.split(",").slice(0, 4),
                   })}
+                  className="-mt-px first:mt-0"
                   listing={{
-                    authorHref: `/guilds/${guild.slug ?? guild.id}`,
+                    hideAuthorName: true,
                     extra: <GuildExtras guild={guild} />,
                   }}
                 />

@@ -704,6 +704,7 @@ export default function GovernancePage() {
                 <FeedCard
                   key={proposal.id}
                   card={proposalCard(proposal)}
+                  className="-mt-px first:mt-0"
                   listing={{
                     extra: <ProposalTally proposal={proposal} />,
                   }}

@@ -109,7 +109,7 @@ describe("/projects list states", () => {
   it("offers Clear filters, not a create action, when a filter leaves nothing", () => {
     setQuery({ data: emptyPage });
     render(<ProjectsBrowser />);
-    const search = screen.getByRole("textbox", {
+    const search = screen.getByRole("searchbox", {
       name: "Search all projects",
     });
     fireEvent.change(search, { target: { value: "barn" } });

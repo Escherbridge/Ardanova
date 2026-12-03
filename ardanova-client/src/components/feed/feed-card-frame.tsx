@@ -74,7 +74,7 @@ export function FeedCardFrame({
       )}
       articleProps={{
         "aria-labelledby": [
-          ids.author,
+          !meta.hideAuthorName && ids.author,
           ids.kind,
           ids.time,
           raised && ids.updated,

@@ -158,8 +158,8 @@ export function EventWhen({
         ) : null}
       </span>
       {place ? (
-        <span className="inline-flex items-center gap-1.5">
-          <MapPin aria-hidden className="size-3.5" />
+        <span className="inline-flex min-w-0 items-center gap-1.5 break-all">
+          <MapPin aria-hidden className="size-3.5 shrink-0" />
           {place}
         </span>
       ) : null}
