@@ -64,7 +64,7 @@ public sealed class HandoffRefusalFlowTests : IAsyncLifetime
     }
 
     [PostgresTheory]
-    [InlineData("unverified", "email", "Verify your email address first, then continue here.")]
+    [InlineData("unverified", "email", "Your email address isn't verified, and this site can't send a verification email yet.")]
     public async Task MemberNotYetSetUp_GetsAPlainTypedRefusal_AndAzoaIsNeverCalled(string member, string step, string sentence)
     {
         var rig = Rig(member);
@@ -142,7 +142,7 @@ public sealed class HandoffRefusalFlowTests : IAsyncLifetime
             new HttpClient(azoa) { BaseAddress = new Uri("https://node.example") },
             NullLogger<AzoaCustodialNodeClient>.Instance));
         var config = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
-            { ["Azoa:ClaimInvites:Enabled"] = "true", ["NEXTJS_URL"] = "https://app.example" }).Build();
+            { ["Azoa:ClaimInvites:Enabled"] = "true", ["Azoa:ClaimInvites:Delivery"] = "email", ["NEXTJS_URL"] = "https://app.example" }).Build();
         var service = new AzoaAccountHandoffService(new Repository<User>(new ArdaNovaDbContext(_options!)), gateway, config);
         var controller = new AzoaCustodialAccountController(Mock.Of<IAzoaCustodialAccountService>(), gateway, service)
         {

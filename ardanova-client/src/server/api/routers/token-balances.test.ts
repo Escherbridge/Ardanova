@@ -64,7 +64,7 @@ describe("tokenBalances.getArdaBalance for members without an account", () => {
     });
   });
 
-  it("names the platform-unit-not-created refusal so the page can word it honestly", async () => {
+  it("answers the platform-unit-not-created state as data, not a failed request", async () => {
     vi.stubGlobal(
       "fetch",
       vi.fn(async () =>
@@ -73,12 +73,12 @@ describe("tokenBalances.getArdaBalance for members without an account", () => {
             error: "The platform unit has not been created.",
             code: "platform_unit_missing",
           },
-          { status: 400 },
+          { status: 409 },
         ),
       ),
     );
-    await expect(getArdaBalance()).rejects.toMatchObject({
-      message: "PLATFORM_UNIT_MISSING",
+    await expect(getArdaBalance()).resolves.toEqual({
+      platformUnitMissing: true,
     });
   });
 

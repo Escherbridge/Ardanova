@@ -113,7 +113,10 @@ describe("returning from AZOA with a link code", () => {
       expect(alert.textContent).toContain(LINK_REFUSAL_COPY[reason].sentence);
       expect(alert.textContent).not.toContain(reason);
       expect(alert.textContent).not.toContain(SECRET_CODE);
-      expect(screen.getAllByRole("link")).toHaveLength(1);
+      // An unverified email has no page to go to on this deployment, so that refusal is a sentence only.
+      expect(screen.queryAllByRole("link")).toHaveLength(
+        reason === "setup_required" ? 0 : 1,
+      );
     },
   );
 

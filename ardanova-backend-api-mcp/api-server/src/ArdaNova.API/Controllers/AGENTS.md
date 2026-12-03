@@ -320,7 +320,7 @@ Errors are `{ error, code, message }`; classify on `code` and show `message` (al
 | `link_expired`            | 409                                     | This link took too long or the account changed. Start again from the beginning.                                                                    |
 | `link_busy`               | 409                                     | AZOA is busy. Try again in a moment.                                                                                                               |
 | `link_unavailable`        | 409                                     | Connecting an AZOA account is not available right now.                                                                                             |
-| `setup_required`          | 403                                     | Verify your email address first, then continue here.                                                                                               |
+| `setup_required`          | 403                                     | Your email address isn't verified, and this site can't send a verification email yet.                                                              |
 | `unconfirmed`             | 503                                     | We could not finish connecting your account just now. Try again shortly. (Sending the same code again is safe and completes a half-finished link.) |
 | `unauthenticated`         | 401                                     | Sign in again.                                                                                                                                     |
 

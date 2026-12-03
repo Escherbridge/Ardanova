@@ -5,6 +5,7 @@ import {
   fireEvent,
   render,
   screen,
+  waitFor,
 } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createKeyStore } from "azoa-sdk/money";
@@ -17,6 +18,8 @@ const edge = vi.hoisted(() => ({
   provenance: {} as Record<string, unknown>,
   beginHandoff: vi.fn(),
   ownership: "custodial",
+  available: true,
+  ready: false,
 }));
 vi.mock("next-auth/react", () => ({
   useSession: () => ({
@@ -53,9 +56,9 @@ vi.mock("~/trpc/react", () => {
                 Promise.resolve({
                   kycStatus: edge.kycStatus,
                   identityReady: true,
-                  kycReady: false,
-                  walletReady: false,
-                  ready: false,
+                  kycReady: edge.ready,
+                  walletReady: edge.ready,
+                  ready: edge.ready,
                   unavailableReason: null,
                   ownership: edge.ownership,
                   consent: "none",
@@ -87,6 +90,7 @@ vi.mock("~/trpc/react", () => {
                     ? () =>
                         read({
                           eligible: edge.eligible,
+                          available: edge.available,
                           setupStep: edge.eligible ? null : "account",
                         })()
                     : read(undefined),
@@ -109,6 +113,8 @@ beforeEach(() => {
   edge.provenance = {};
   edge.beginHandoff.mockClear();
   edge.ownership = "custodial";
+  edge.available = true;
+  edge.ready = false;
 });
 afterEach(cleanup);
 
@@ -403,5 +409,71 @@ describe("the secure account access step on /settings/verification", () => {
     expect(
       await screen.findByRole("heading", { name: "Secure account access" }),
     ).toBeDefined();
+  });
+});
+
+describe("the secure account access step follows account state and the server's availability", () => {
+  const stepHeading = () =>
+    screen.queryByRole("heading", { name: "Secure account access" });
+  const saveHandoff = () =>
+    createKeyStore({ subject: "ada", storage: localStorage }).write(
+      "member-handoff",
+      "request-one",
+    );
+
+  it("never shows for a ready account, on verification or cash-out, even with a saved handoff", async () => {
+    edge.kycStatus = "Approved";
+    edge.ready = true;
+    edge.provenance = { verificationSource: "vendor" };
+    saveHandoff();
+    const verification = render(<VerificationScreen />);
+    await verificationCard();
+    expect(stepHeading()).toBeNull();
+    verification.unmount();
+
+    render(<WithdrawScreen />);
+    await screen.findByRole("heading", { name: "Cash out" });
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(stepHeading()).toBeNull();
+    expect(
+      screen.queryByRole("button", { name: "Continue secure setup" }),
+    ).toBeNull();
+  });
+
+  it("offers cash-out setup to a member who is not ready when the server says it can complete", async () => {
+    render(<WithdrawScreen />);
+    expect(
+      await screen.findByRole("button", { name: "Continue secure setup" }),
+    ).toBeDefined();
+  });
+
+  it("offers nothing and forgets a saved handoff when the server says it cannot complete", async () => {
+    edge.available = false;
+    saveHandoff();
+    const store = createKeyStore({ subject: "ada", storage: localStorage });
+    const verification = render(<VerificationScreen />);
+    await verificationCard();
+    await waitFor(() => expect(store.read("member-handoff")).toBeNull());
+    expect(stepHeading()).toBeNull();
+    verification.unmount();
+
+    render(<WithdrawScreen />);
+    await screen.findByRole("heading", { name: "Cash out" });
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(
+      screen.queryByRole("button", { name: "Continue secure setup" }),
+    ).toBeNull();
+  });
+
+  it("an unverified member whose vendor is not open sees one sentence, not a promise of a few minutes", async () => {
+    edge.session = {
+      provider: "Identomat",
+      status: "PendingVendorCredentials",
+      deferralLogged: true,
+    };
+    render(<VerificationScreen />);
+    const card = await verificationCard();
+    expect(card.textContent).toContain("Identity verification isn't open yet.");
+    expect(card.textContent).not.toContain("It takes a few minutes");
   });
 });

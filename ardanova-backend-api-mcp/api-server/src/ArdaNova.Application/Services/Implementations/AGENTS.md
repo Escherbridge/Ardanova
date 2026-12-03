@@ -227,6 +227,8 @@ ARDA denomination; `PayoutSaleDenomination` defines its two-decimal base-unit co
 
 ## Claimed-account continuity and handoff
 
+**Handoff availability.** `AzoaAccountHandoffService.Available` = `Azoa:ClaimInvites:Enabled` and `Azoa:ClaimInvites:Delivery` in `email` or `signed_link`. The node reports its delivery mode only after a begin (`operator_stub` means no email and no link ever reach the member), so the mode that works is declared in config. Unset fails closed. `GetEligibilityAsync` returns `Available=false` as a success (the page reads it to hide the path); `BeginAsync` refuses with a conflict before calling the node. The unverified-email sentence says the site cannot send a verification email, because the app has no email-verification flow (Google sign-in only).
+
 Minimal claimed status intentionally withholds KYC and wallet fields. Preserve local mirrors
 and never persist its Unknown as a new compliance verdict. A full, correctly bound claimed
 response may refresh the wallet while the node user id stays stable. Value actions check live

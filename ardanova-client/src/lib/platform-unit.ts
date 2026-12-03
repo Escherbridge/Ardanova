@@ -1,2 +1,12 @@
-/** Message the balance read carries when the platform unit is not created yet (a known state, not a fault). */
-export const PLATFORM_UNIT_MISSING_MESSAGE = "PLATFORM_UNIT_MISSING";
+/** What the ARDA balance read answers before the platform unit exists on the network: a known state, never a fault. */
+export type PlatformUnitMissing = { platformUnitMissing: true };
+
+export function isPlatformUnitMissing(
+  value: unknown,
+): value is PlatformUnitMissing {
+  return (
+    typeof value === "object" &&
+    value !== null &&
+    (value as { platformUnitMissing?: unknown }).platformUnitMissing === true
+  );
+}

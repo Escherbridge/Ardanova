@@ -12,7 +12,7 @@ public sealed class AzoaAccountHandoffService(IRepository<User> users, IAzoaCust
 {
     public async Task<Result<AccountHandoff>> BeginAsync(string userId, string? requestId, CancellationToken ct = default)
     {
-        if (!Enabled || custody is not IAzoaAccountHandoffGateway gateway)
+        if (!Available || custody is not IAzoaAccountHandoffGateway gateway)
             return Result<AccountHandoff>.Conflict("Account handoff is not available on this deployment.");
         if (requestId is not null && !Guid.TryParse(requestId, out _))
             return Result<AccountHandoff>.ValidationError("Use the account request that was sent to your email.");
@@ -74,19 +74,20 @@ public sealed class AzoaAccountHandoffService(IRepository<User> users, IAzoaCust
 
     public async Task<Result<AccountHandoffEligibility>> GetEligibilityAsync(string userId, CancellationToken ct = default)
     {
-        if (!Enabled || custody is not IAzoaAccountHandoffGateway)
-            return Result<AccountHandoffEligibility>.Conflict("Account handoff is not available on this deployment.");
+        // Not a failure: the page reads this to decide whether to offer the path at all.
+        if (!Available || custody is not IAzoaAccountHandoffGateway)
+            return Result<AccountHandoffEligibility>.Success(new(false, null, false));
         var user = await users.GetByIdAsync(userId, ct);
         if (user is null) return Result<AccountHandoffEligibility>.NotFound("That account could not be found.");
         var step = SetupStepFor(user);
-        return Result<AccountHandoffEligibility>.Success(new(step is null, step?.Name));
+        return Result<AccountHandoffEligibility>.Success(new(step is null, step?.Name, true));
     }
 
     // One predicate for begin and the eligibility read, so the page's button never disagrees with enforcement.
     // An unbound member is eligible: begin provisions their account (or they connect an existing one), so only the email is a setup step.
     private static (string Name, string Sentence)? SetupStepFor(User user)
         => user.emailVerified is null
-            ? (AccountHandoffEligibility.EmailStep, "Verify your email address first, then continue here.")
+            ? (AccountHandoffEligibility.EmailStep, "Your email address isn't verified, and this site can't send a verification email yet.")
             : null;
 
     public async Task<Result<AccountHandoff>> ReadAsync(string userId, string requestId, CancellationToken ct = default)
@@ -108,6 +109,11 @@ public sealed class AzoaAccountHandoffService(IRepository<User> users, IAzoaCust
 
     // Same fail-closed parse as MoneySwitches: only a literal true switches the handoff on.
     private bool Enabled => bool.TryParse(configuration["Azoa:ClaimInvites:Enabled"], out var on) && on;
+
+    // The path can complete only when the node is known to deliver the member a link or an email; an unset or "operator_stub" mode reaches nobody.
+    public const string DeliveryKey = "Azoa:ClaimInvites:Delivery";
+
+    private bool Available => Enabled && configuration[DeliveryKey] is "email" or "signed_link";
 
     private static Result<AccountHandoff> CheckTarget(Result<AccountHandoff> result, string target)
         => result.IsSuccess && (!Guid.TryParse(result.Value?.TargetUserId, out var returned)

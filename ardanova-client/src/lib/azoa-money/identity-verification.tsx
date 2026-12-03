@@ -61,7 +61,9 @@ export function IdentityVerification({
   const resumeWithoutLink = verification.action === "resume" && !launchUrl;
   const sentence = resumeWithoutLink
     ? "Your verification is in progress. Refresh to see the latest status."
-    : verification.sentence;
+    : canStart && vendorUnavailable
+      ? "Identity verification isn't open yet."
+      : verification.sentence;
   return (
     <Card title="Identity verification">
       <p className="font-mono text-base font-semibold">{verification.label}</p>
@@ -82,11 +84,6 @@ export function IdentityVerification({
           <Button onClick={onStart} disabled={busy}>
             Verify your identity
           </Button>
-        ) : null}
-        {canStart && vendorUnavailable ? (
-          <p className="text-muted-foreground w-full text-sm">
-            Identity verification isn&apos;t open yet.
-          </p>
         ) : null}
         {canStart ? (
           <Button

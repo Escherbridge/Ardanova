@@ -23,7 +23,8 @@ const RATE_LIMIT_TEXT: Partial<Record<StepErrorSource, string>> = {
   resend: "Too many new links requested. Wait a minute before asking again.",
 };
 const RATE_LIMIT_WAIT_MS = { begin: 60 * 60 * 1000, resend: 60 * 1000 };
-const EMAIL_STEP_TEXT = "Verify your email address first, then continue here.";
+const EMAIL_STEP_TEXT =
+  "Your email address isn't verified, and this site can't send a verification email yet.";
 
 /** True for the limiter's 429, which the BFF carries as the tRPC code. */
 export function isRateLimited(error: unknown): boolean {
@@ -223,10 +224,23 @@ export function AccountAccessStep({
     return () => clearTimeout(timer);
   }, [resendLimited, resetResend]);
   const [copiedUrl, setCopiedUrl] = useState(false);
+  // Fail closed: the path exists only when the server says a handoff can reach the member.
+  const available = eligibility.data?.available === true;
+  const unavailable = eligibility.data?.available === false;
+  // A saved reference that can no longer complete is dropped so it cannot trap the member.
+  useEffect(() => {
+    if (!unavailable || !requestId) return;
+    try {
+      keyStore.remove("member-handoff");
+    } catch {
+      // the in-memory reset below still returns the member to the normal state
+    }
+    setRequestId(null);
+  }, [unavailable, requestId, keyStore]);
   const status = api.money.getHandoff.useQuery(
     { id: requestId ?? "", expectedSubject },
     {
-      enabled: Boolean(requestId),
+      enabled: Boolean(requestId) && available,
       retry: false,
       refetchInterval: (query) =>
         query.state.data?.status === "pending" ||
@@ -257,6 +271,7 @@ export function AccountAccessStep({
     }
   }, [stage, onApproved]);
   const needsConsent = account.gate === "revoked";
+  if (!available) return null;
   if (!payout && !needsConsent && !requestId) return null;
   if (account.gate === "loading")
     return <p role="status">Checking account access.</p>;

@@ -319,7 +319,7 @@ public sealed class HandoffRestartFlowTests : IAsyncLifetime
             new HttpClient(azoa) { BaseAddress = new Uri("https://node.example") }, NullLogger<AzoaCustodialNodeClient>.Instance),
             clock: clock);
         var config = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
-            { ["Azoa:ClaimInvites:Enabled"] = enabled, ["NEXTJS_URL"] = Origin }).Build();
+            { ["Azoa:ClaimInvites:Enabled"] = enabled, ["Azoa:ClaimInvites:Delivery"] = "email", ["NEXTJS_URL"] = Origin }).Build();
         var service = new AzoaAccountHandoffService(new Repository<User>(NewContext()), gateway, config);
         return new(service, azoa, clock);
     }
