@@ -7,6 +7,7 @@ import {
   screen,
 } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { createKeyStore } from "azoa-sdk/money";
 import { VerificationScreen, WithdrawScreen } from "./screens";
 
 const edge = vi.hoisted(() => ({
@@ -15,6 +16,7 @@ const edge = vi.hoisted(() => ({
   eligible: true,
   provenance: {} as Record<string, unknown>,
   beginHandoff: vi.fn(),
+  ownership: "custodial",
 }));
 vi.mock("next-auth/react", () => ({
   useSession: () => ({
@@ -55,7 +57,7 @@ vi.mock("~/trpc/react", () => {
                   walletReady: false,
                   ready: false,
                   unavailableReason: null,
-                  ownership: "custodial",
+                  ownership: edge.ownership,
                   consent: "none",
                   consentScopes: [],
                   consentExpiresAt: null,
@@ -106,6 +108,7 @@ beforeEach(() => {
   edge.eligible = true;
   edge.provenance = {};
   edge.beginHandoff.mockClear();
+  edge.ownership = "custodial";
 });
 afterEach(cleanup);
 
@@ -131,10 +134,11 @@ describe("identity verification on /settings/verification", () => {
       await screen.findByText("Not started");
       expect(screen.queryByText("Couldn't confirm right now")).toBeNull();
       expect(
-        screen
-          .getByRole("button", { name: "Verify with AZOA" })
-          .hasAttribute("disabled"),
-      ).toBe(true);
+        screen.queryByRole("button", { name: "Verify your identity" }),
+      ).toBeNull();
+      expect(
+        screen.getByText("Identity verification isn't open yet."),
+      ).toBeDefined();
       const link = screen.getByRole("button", {
         name: "I already have an AZOA account",
       });
@@ -163,14 +167,14 @@ describe("identity verification on /settings/verification", () => {
     await screen.findByText("Test verification");
     expect(screen.queryByText("Couldn't confirm right now")).toBeNull();
     expect(
-      screen.queryByRole("button", { name: "Verify with AZOA" }),
+      screen.queryByRole("button", { name: "Verify your identity" }),
     ).toBeNull();
   });
 
   it.each([
-    ["Unknown", /Verify with AZOA to add funds/, "Verify with AZOA"],
-    ["Pending", /Your verification has started/, "Verify with AZOA"],
-    ["Rejected", /wasn't approved\. You can try again/, "Verify with AZOA"],
+    ["Unknown", /Verify your identity to add funds/, "Verify your identity"],
+    ["Pending", /Your verification is in progress\. Refresh/, null],
+    ["Rejected", /wasn't approved\. You can try again/, "Verify your identity"],
     ["UnderReview", /final review is open and nothing more is needed/, null],
     ["Approved", /Your identity is verified/, null],
     ["Surprise_Status_9", /We can't show your verification status/, null],
@@ -197,7 +201,7 @@ describe("identity verification on /settings/verification", () => {
         (button) => button.textContent,
       );
       if (action) expect(buttons).toContain(action);
-      else expect(buttons).not.toContain("Verify with AZOA");
+      else expect(buttons).not.toContain("Verify your identity");
     },
   );
 });
@@ -231,7 +235,7 @@ describe("the verification card's provenance and freshness", () => {
     expect(card.textContent).toContain("Verified");
     expect(card.textContent).not.toContain("Test verification");
     expect(
-      screen.queryByRole("button", { name: "Verify with AZOA" }),
+      screen.queryByRole("button", { name: "Verify your identity" }),
     ).toBeNull();
   });
 
@@ -323,5 +327,81 @@ describe("a blocked member on /portfolio/withdraw", () => {
         link.getAttribute("href")?.startsWith("/settings/verification"),
       );
     expect(verificationLinks).toHaveLength(1);
+  });
+});
+
+describe("Open verification uses only the vendor's own address", () => {
+  const session = (extra: Record<string, unknown>) => ({
+    provider: "Identomat",
+    status: "Pending",
+    deferralLogged: false,
+    ...extra,
+  });
+
+  it("never falls back to ArdaNova's signed access link, and says what to do without one", async () => {
+    edge.kycStatus = "Pending";
+    edge.session = session({
+      signedAccessUrl: "https://app.ardanova.test/access/kyc?sig=abc",
+    });
+    render(<VerificationScreen />);
+    const card = await verificationCard();
+    expect(card.textContent).toContain(
+      "Your verification is in progress. Refresh to see the latest status.",
+    );
+    expect(
+      screen.queryByRole("link", { name: "Open verification" }),
+    ).toBeNull();
+    expect(
+      screen.queryByRole("button", { name: "Verify your identity" }),
+    ).toBeNull();
+  });
+
+  it("offers the vendor address when the session has one", async () => {
+    edge.kycStatus = "Pending";
+    edge.session = session({
+      verificationUrl: "https://verify.vendor.example/session/1",
+      signedAccessUrl: "https://app.ardanova.test/access/kyc?sig=abc",
+    });
+    render(<VerificationScreen />);
+    const link = await screen.findByRole("link", { name: "Open verification" });
+    expect(link.getAttribute("href")).toBe(
+      "https://verify.vendor.example/session/1",
+    );
+    expect((await verificationCard()).textContent).toContain(
+      "Continue where you left off.",
+    );
+  });
+});
+
+describe("the secure account access step on /settings/verification", () => {
+  const stepHeading = () =>
+    screen.queryByRole("heading", { name: "Secure account access" });
+  const saveHandoff = () =>
+    createKeyStore({ subject: "ada", storage: localStorage }).write(
+      "member-handoff",
+      "request-one",
+    );
+
+  it("is hidden for a custodial member with no saved handoff", async () => {
+    render(<VerificationScreen />);
+    await verificationCard();
+    expect(stepHeading()).toBeNull();
+  });
+
+  it("stays for a custodial member returning with a saved handoff", async () => {
+    saveHandoff();
+    render(<VerificationScreen />);
+    expect(
+      await screen.findByRole("heading", { name: "Secure account access" }),
+    ).toBeDefined();
+  });
+
+  it("is not gated for a claimed account", async () => {
+    edge.ownership = "claimed";
+    saveHandoff();
+    render(<VerificationScreen />);
+    expect(
+      await screen.findByRole("heading", { name: "Secure account access" }),
+    ).toBeDefined();
   });
 });

@@ -305,27 +305,6 @@ afterAll(() => {
 });
 
 describe("moneyRouter commercial document procedures", () => {
-  it("forwards mintAccessLink and binds actor signature", async () => {
-    const requests = fakeDotNetApi(() => dotNetAnswer(200, sampleLink));
-    const result = await browser.money.mintAccessLink.mutate({
-      expectedSubject: "member-ada",
-      scope: "kyc",
-      returnUrl: "https://ardanova.local/portfolio",
-    });
-    expect(result.linkId).toBe("lnk-001");
-    expect(requests[0]).toMatchObject({
-      method: "POST",
-      signedActor: "member-ada",
-      body: {
-        scope: "kyc",
-        returnUrl: "https://ardanova.local/portfolio",
-      },
-    });
-    expect(requests[0]?.url).toMatch(
-      /\/api\/commercial-documents\/access-links$/u,
-    );
-  });
-
   it("queries and starts Identomat sessions with PendingVendorCredentials support", async () => {
     const requests = fakeDotNetApi(() =>
       dotNetAnswer(200, sampleIdentomatSession),
@@ -448,31 +427,10 @@ describe("moneyRouter commercial document procedures", () => {
     expect(requests.length).toBe(11);
   });
 
-  it("refuses an expiry beyond the server's 120-minute clamp before calling the API", async () => {
-    const requests = fakeDotNetApi(() => dotNetAnswer(200, sampleLink));
-    await expect(
-      browser.money.mintAccessLink.mutate({
-        expectedSubject: "member-ada",
-        scope: "consent",
-        expiresInMinutes: 121,
-      }),
-    ).rejects.toThrow();
-    expect(requests).toEqual([]);
-    await browser.money.mintAccessLink.mutate({
-      expectedSubject: "member-ada",
-      scope: "consent",
-      expiresInMinutes: 120,
-    });
-    expect(requests).toHaveLength(1);
-  });
-
   it("refuses commercial calls when expectedSubject mismatches the signed-in member", async () => {
     const requests = fakeDotNetApi(() => dotNetAnswer(200, sampleLink));
     const failure = await refusalOf(
-      browser.money.mintAccessLink.mutate({
-        expectedSubject: "other-member",
-        scope: "kyc",
-      }),
+      browser.money.deferrals.query({ expectedSubject: "other-member" }),
     );
     expect(failure.data?.moneyCode).toBe("unauthenticated");
     expect(requests).toEqual([]);

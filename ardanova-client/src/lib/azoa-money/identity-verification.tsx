@@ -28,7 +28,7 @@ function asOfText(checkedAt: string | null | undefined): string | null {
   return checked.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
 }
 
-/** The member's verification status, one primary "Verify with AZOA" action and an "as of" time that goes stale after ten minutes. */
+/** The member's verification status, one primary "Verify your identity" action and an "as of" time that goes stale after ten minutes. */
 export function IdentityVerification({
   verification,
   checkedAt,
@@ -44,24 +44,28 @@ export function IdentityVerification({
   checkedAt?: string | null;
   session: IdentomatSessionStatus | null;
   busy: boolean;
-  /** The identity vendor is not connected: only "Verify with AZOA" is disabled; linking an existing account still works. */
+  /** The identity vendor is not connected: the start button is replaced by one sentence; linking an existing account still works. */
   vendorUnavailable?: boolean;
   onStart: () => void;
   onRefresh: () => void;
   onExistingAccount: () => void;
 }) {
   const now = useNow();
-  const launchUrl = safeExternalUrl(
-    session?.verificationUrl ?? session?.signedAccessUrl,
-  );
+  // Only the vendor's own session address; ArdaNova's signed access links lead to no page.
+  const launchUrl = safeExternalUrl(session?.verificationUrl);
   const expiresAt = session?.expiresAt ? new Date(session.expiresAt) : null;
   const asOf = asOfText(checkedAt);
   const stale = isVerificationStale(checkedAt, now);
   const canStart = verification.action !== "none";
+  // An in-progress verification with no vendor address cannot be resumed from here; starting again would open a second session.
+  const resumeWithoutLink = verification.action === "resume" && !launchUrl;
+  const sentence = resumeWithoutLink
+    ? "Your verification is in progress. Refresh to see the latest status."
+    : verification.sentence;
   return (
     <Card title="Identity verification">
       <p className="font-mono text-base font-semibold">{verification.label}</p>
-      <p role="status">{verification.sentence}</p>
+      <p role="status">{sentence}</p>
       {asOf ? (
         <p className="text-muted-foreground text-sm">
           As of {asOf}
@@ -74,15 +78,14 @@ export function IdentityVerification({
         </p>
       ) : null}
       <div className="flex flex-wrap gap-2">
-        {canStart ? (
-          <Button onClick={onStart} disabled={busy || vendorUnavailable}>
-            Verify with AZOA
+        {canStart && !vendorUnavailable && !resumeWithoutLink ? (
+          <Button onClick={onStart} disabled={busy}>
+            Verify your identity
           </Button>
         ) : null}
         {canStart && vendorUnavailable ? (
           <p className="text-muted-foreground w-full text-sm">
-            New verification isn&apos;t open yet. If you already have an AZOA
-            account, link it.
+            Identity verification isn&apos;t open yet.
           </p>
         ) : null}
         {canStart ? (

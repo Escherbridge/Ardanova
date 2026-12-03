@@ -9,6 +9,7 @@ using ArdaNova.Application.Services.Interfaces;
 using ArdaNova.Domain.Models.Entities;
 using ArdaNova.Domain.Models.Enums;
 using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.Logging;
 
 namespace ArdaNova.Application.Services.Implementations;
 
@@ -25,19 +26,7 @@ public sealed class CommercialDocumentsService : ICommercialDocumentsService
     // Keys mirror MoneySwitches.CashOutKey / OnRampKey; a test pins them together.
     public const string CashOutSwitchKey = "Azoa:EnableCashOut";
     public const string OnRampSwitchKey = "Azoa:OnRamp:Enabled";
-    public const string AccessLinkScopeRefusal = "This kind of access link cannot be created from here.";
-    public const string AccessLinkTargetRefusal = "That access link cannot be created for this resource.";
     public const string AccessLinkSwitchRefusal = "That access link is switched off on this deployment.";
-
-    // Scopes a member may ask for; kyc and add_funds are server-minted only (no member flow asks for them).
-    private static readonly IReadOnlySet<string> MemberMintableScopes = new HashSet<string>(StringComparer.Ordinal)
-    {
-        CommercialAccessLinkScopes.Consent,
-        CommercialAccessLinkScopes.CashOut,
-        CommercialAccessLinkScopes.InvoicePay,
-        CommercialAccessLinkScopes.ReceiptView,
-        CommercialAccessLinkScopes.StatementView
-    };
 
     // Same-origin path prefixes (segment boundary) a link may return to; each is a real app route.
     private static readonly string[] AllowedReturnPathPrefixes = ["/portfolio", "/settings", "/swap"];
@@ -75,6 +64,7 @@ public sealed class CommercialDocumentsService : ICommercialDocumentsService
     private readonly IRepository<PayoutRequest>? _payoutRepository;
     private readonly IAzoaCustodialAccountService? _custodialAccountService;
     private readonly IRepository<ProjectTokenConfig>? _tokenConfigRepository;
+    private readonly ILogger<CommercialDocumentsService>? _logger;
 
     public CommercialDocumentsService(
         IRepository<CommercialInvoice> invoiceRepository,
@@ -86,8 +76,10 @@ public sealed class CommercialDocumentsService : ICommercialDocumentsService
         IRepository<TokenAllocation>? allocationRepository = null,
         IRepository<PayoutRequest>? payoutRepository = null,
         IAzoaCustodialAccountService? custodialAccountService = null,
-        IRepository<ProjectTokenConfig>? tokenConfigRepository = null)
+        IRepository<ProjectTokenConfig>? tokenConfigRepository = null,
+        ILogger<CommercialDocumentsService>? logger = null)
     {
+        _logger = logger;
         _tokenConfigRepository = tokenConfigRepository;
         _invoiceRepository = invoiceRepository ?? throw new ArgumentNullException(nameof(invoiceRepository));
         _receiptRepository = receiptRepository ?? throw new ArgumentNullException(nameof(receiptRepository));
@@ -100,37 +92,7 @@ public sealed class CommercialDocumentsService : ICommercialDocumentsService
         _custodialAccountService = custodialAccountService;
     }
 
-    // Member-facing mint: scope allow-list, no free-text targets, ownership of any target. See Implementations/AGENTS.md §Access links.
-    public async Task<Result<SignedAccessLinkDto>> MintSignedAccessLinkAsync(
-        string actorUserId,
-        MintSignedAccessLinkRequest request,
-        CancellationToken cancellationToken = default)
-    {
-        if (string.IsNullOrWhiteSpace(actorUserId))
-        {
-            return Result<SignedAccessLinkDto>.Failure("Authenticated actor ID is required.");
-        }
-
-        if (request is null || string.IsNullOrWhiteSpace(request.Scope))
-        {
-            return Result<SignedAccessLinkDto>.Failure("Access link scope is required.");
-        }
-
-        var scope = request.Scope.Trim().ToLowerInvariant();
-        if (!MemberMintableScopes.Contains(scope))
-        {
-            return Result<SignedAccessLinkDto>.Forbidden(AccessLinkScopeRefusal);
-        }
-
-        if (!await OwnsTargetAsync(actorUserId.Trim(), scope, request.TargetResourceId, cancellationToken))
-        {
-            return Result<SignedAccessLinkDto>.Forbidden(AccessLinkTargetRefusal);
-        }
-
-        return await MintCoreAsync(actorUserId, request, cancellationToken);
-    }
-
-    // Trusted mint for server-chosen scope/target (kyc, invoice, statement flows); still checks switches, return URL and key.
+    // Server-only mint for server-chosen scope/target (kyc, invoice, payment request, statement); checks switches, return URL, key and base address.
     private Task<Result<SignedAccessLinkDto>> MintCoreAsync(
         string actorUserId,
         MintSignedAccessLinkRequest request,
@@ -191,6 +153,12 @@ public sealed class CommercialDocumentsService : ICommercialDocumentsService
             expiresAt);
 
         var baseUrl = ResolveAccessLinkBaseUrl();
+        if (baseUrl is null)
+        {
+            _logger?.LogWarning("Access link for scope {Scope} not minted: no base address is configured (CommercialLinks:BaseUrl).", normalizedScope);
+            return Task.FromResult(Result<SignedAccessLinkDto>.Failure(AccessLinkBaseUrlRequiredError));
+        }
+
         var signedUrl = BuildSignedAccessUrl(
             baseUrl,
             normalizedScope,
@@ -1087,7 +1055,8 @@ public sealed class CommercialDocumentsService : ICommercialDocumentsService
             pathAndQuery = candidate;
         }
         else if (Uri.TryCreate(candidate, UriKind.Absolute, out var target)
-            && Uri.TryCreate(ResolveAccessLinkBaseUrl(), UriKind.Absolute, out var origin)
+            && ResolveAccessLinkBaseUrl() is { } configuredBase
+            && Uri.TryCreate(configuredBase, UriKind.Absolute, out var origin)
             && target.Scheme == origin.Scheme
             && string.Equals(target.Authority, origin.Authority, StringComparison.OrdinalIgnoreCase))
         {
@@ -1126,7 +1095,11 @@ public sealed class CommercialDocumentsService : ICommercialDocumentsService
             path == prefix || path.StartsWith(prefix + "/", StringComparison.Ordinal));
     }
 
-    private string ResolveAccessLinkBaseUrl()
+    private const string AccessLinkBaseUrlRequiredError =
+        "COMMERCIAL_LINK_BASE_URL_REQUIRED: CommercialLinks:BaseUrl (or Frontend:BaseUrl) must be configured to mint access links.";
+
+    // Configured address only; null when none is set, so no link is ever minted for an invented host.
+    private string? ResolveAccessLinkBaseUrl()
     {
         var configured = FirstNonEmpty(
             "CommercialLinks:BaseUrl",
@@ -1140,7 +1113,7 @@ public sealed class CommercialDocumentsService : ICommercialDocumentsService
             return uri.ToString().TrimEnd('/');
         }
 
-        return "https://app.ardanova.local";
+        return null;
     }
 
     private string? FirstNonEmpty(params string[] keys)

@@ -21,6 +21,7 @@ import {
   describeStepError,
   safeAccessHref,
 } from "./access-step";
+import { HandoffStepUnlessCustodial } from "./handoff-step-gate";
 import { AzoaLinkReturn } from "./link-return";
 import { ArdaConsentStatus } from "./consent-status";
 import { ArdaMoneyGate } from "./money-gate";
@@ -93,7 +94,10 @@ export function VerificationScreen() {
   return (
     <PageFrame title="Account setup">
       <ArdaMoneyProvider>
-        <AccountAccessStep key={savedHandoffs} />
+        <HandoffStepUnlessCustodial
+          key={savedHandoffs}
+          chosen={savedHandoffs > 0}
+        />
         <VerificationSteps
           onHandoffSaved={() => setSavedHandoffs((count) => count + 1)}
         />

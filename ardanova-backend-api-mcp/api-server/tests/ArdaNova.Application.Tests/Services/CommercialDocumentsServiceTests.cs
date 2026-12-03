@@ -30,6 +30,8 @@ public class CommercialDocumentsServiceTests
         // Signed links refuse to run on an unnamed environment; tests that want the dev fallback key say so.
         configValues ??= new Dictionary<string, string?>();
         configValues.TryAdd("ASPNETCORE_ENVIRONMENT", "Development");
+        // Links need a configured address; a test that wants none sets "CommercialLinks:BaseUrl" to "".
+        configValues.TryAdd("CommercialLinks:BaseUrl", "https://portal.ardanova.test");
         var config = BuildConfig(configValues);
         var deferrals = new AzoaDeferralLedger(config, NullLogger<AzoaDeferralLedger>.Instance);
         var invoices = new InMemoryRepository<CommercialInvoice>();
@@ -52,152 +54,135 @@ public class CommercialDocumentsServiceTests
         return (service, deferrals, invoices, receipts, documents, allocations, payouts);
     }
 
-    [Fact]
-    public async Task MintSignedAccessLink_WhenAllCredentialsConfigured_ReturnsActiveLinkAndVerifies()
+    private static readonly Dictionary<string, string?> FullyConfigured = new()
     {
-        var (service, deferrals, _, _, _, _, _) = CreateSut(new Dictionary<string, string?>
-        {
-            ["Azoa:Mode"] = "Live",
-            ["Azoa:BaseUrl"] = "https://azoa.example.internal",
-            ["Azoa:TenantId"] = Guid.NewGuid().ToString(),
-            ["Azoa:CustodyApiKey"] = "custody-secret-key-123",
-            ["Azoa:ValueApiKey"] = "value-secret-key-123",
-            ["Azoa:Identomat:BaseUrl"] = "https://identomat.example.com",
-            ["Azoa:Identomat:ApiKey"] = "identomat-key-123",
-            ["Azoa:CashOut:VendorApiKey"] = "bank-payout-key-123",
-            ["Azoa:CashOut:SettlementAccountId"] = "acct-settlement-01",
-            ["Azoa:EnableCashOut"] = "true",
-            ["CommercialLinks:HmacKey"] = "unit-test-hmac-signing-secret-32chars!",
-            ["CommercialLinks:BaseUrl"] = "https://portal.ardanova.test"
-        });
+        ["Azoa:Mode"] = "Live",
+        ["Azoa:BaseUrl"] = "https://azoa.example.internal",
+        ["Azoa:TenantId"] = "11111111-1111-1111-1111-111111111111",
+        ["Azoa:CustodyApiKey"] = "custody-secret-key-123",
+        ["Azoa:ValueApiKey"] = "value-secret-key-123",
+        ["Azoa:Identomat:BaseUrl"] = "https://identomat.example.com",
+        ["Azoa:Identomat:ApiKey"] = "identomat-key-123",
+        ["Azoa:CashOut:VendorApiKey"] = "bank-payout-key-123",
+        ["Azoa:CashOut:SettlementAccountId"] = "acct-settlement-01",
+        ["Azoa:EnableCashOut"] = "true",
+        ["CommercialLinks:HmacKey"] = "unit-test-hmac-signing-secret-32chars!",
+        ["CommercialLinks:BaseUrl"] = "https://portal.ardanova.test"
+    };
 
+    private static CreateCommercialInvoiceRequest OneLineInvoice(string? returnUrl = null)
+        => new("Retainer", LineItems: [new InvoiceLineItemDto("Work", 1, 1000, 1000)], ReturnUrl: returnUrl);
+
+    private static Task<bool> VerifyLink(CommercialDocumentsService service, string subject, string link)
+    {
+        var query = System.Web.HttpUtility.ParseQueryString(new Uri(link).Query);
+        var expiresAt = DateTime.Parse(query["expiresAt"]!, null, System.Globalization.DateTimeStyles.RoundtripKind);
+        var scope = new Uri(link).AbsolutePath.Split('/').Last();
+        return service.VerifySignedAccessLinkAsync(
+            subject, scope, query["resource"], query["token"]!, expiresAt, query["sig"]!, query["returnUrl"]);
+    }
+
+    [Fact]
+    public async Task ServerMintedInvoiceLink_WhenAllCredentialsConfigured_IsSignedAndVerifiesForItsOwnerOnly()
+    {
+        var (service, deferrals, _, _, _, _, _) = CreateSut(new Dictionary<string, string?>(FullyConfigured));
         deferrals.GetEntries().Where(e => e.Status == "deferred").Should().BeEmpty();
 
-        var result = await service.MintSignedAccessLinkAsync(
-            "user_abc",
-            new MintSignedAccessLinkRequest(
-                Scope: CommercialAccessLinkScopes.CashOut,
-                ReturnUrl: "https://portal.ardanova.test/portfolio/withdraw",
-                ExpiresInMinutes: 20));
+        var invoice = (await service.CreateInvoiceAsync("user_abc", OneLineInvoice("/portfolio/withdraw"))).Value!;
 
-        result.IsSuccess.Should().BeTrue();
-        var link = result.Value!;
-        link.DeferralStatus.Should().Be("active");
-        link.DeferredReason.Should().BeNull();
-        link.SignedUrl.Should().StartWith("https://portal.ardanova.test/access/cash_out?");
-        link.SignedUrl.Should().Contain("sig=");
-
-        (await service.VerifySignedAccessLinkAsync(
-            link.ExternalSubject,
-            link.Scope,
-            link.TargetResourceId,
-            link.RideAlongToken,
-            link.ExpiresAt,
-            link.Signature,
-            link.ReturnUrl)).Should().BeTrue();
-
-        // returnUrl is signed: swapping it (even to another allowed same-site address) must not verify.
-        (await service.VerifySignedAccessLinkAsync(
-            link.ExternalSubject,
-            link.Scope,
-            link.TargetResourceId,
-            link.RideAlongToken,
-            link.ExpiresAt,
-            link.Signature,
-            "https://portal.ardanova.test/settings")).Should().BeFalse();
-        (await service.VerifySignedAccessLinkAsync(
-            link.ExternalSubject,
-            link.Scope,
-            link.TargetResourceId,
-            link.RideAlongToken,
-            link.ExpiresAt,
-            link.Signature,
-            "https://evil.example/steal")).Should().BeFalse();
-
-        (await service.VerifySignedAccessLinkAsync(
-            "user_tampered",
-            link.Scope,
-            link.TargetResourceId,
-            link.RideAlongToken,
-            link.ExpiresAt,
-            link.Signature,
-            link.ReturnUrl)).Should().BeFalse();
-
-        (await service.VerifySignedAccessLinkAsync(
-            link.ExternalSubject,
-            link.Scope,
-            link.TargetResourceId,
-            link.RideAlongToken,
-            DateTime.UtcNow.AddMinutes(-1),
-            link.Signature,
-            link.ReturnUrl)).Should().BeFalse();
-    }
-
-    [Fact]
-    public async Task MintSignedAccessLink_InProductionWithoutHmacKey_FailsClosed()
-    {
-        var (service, _, _, _, _, _, _) = CreateSut(new Dictionary<string, string?>
-        {
-            ["ASPNETCORE_ENVIRONMENT"] = "Production"
-        });
-
-        var result = await service.MintSignedAccessLinkAsync(
-            "user_prod",
-            new MintSignedAccessLinkRequest(CommercialAccessLinkScopes.Consent));
-
-        result.IsSuccess.Should().BeFalse();
-        result.Error.Should().Contain("COMMERCIAL_LINK_SIGNING_KEY_REQUIRED");
-    }
-
-    [Fact]
-    public async Task MintSignedAccessLink_SurvivesTheSdkRideAlongRoundTripThroughUnixSeconds()
-    {
-        var (service, _, _, _, _, _, _) = CreateSut();
-        var link = (await service.MintSignedAccessLinkAsync(
-            "user_ride", new MintSignedAccessLinkRequest(CommercialAccessLinkScopes.Consent))).Value!;
-
-        // What the SDK's ride-along URL carries (`exp` in Unix seconds) and what a consumer sends back to verify.
-        var exp = new DateTimeOffset(link.ExpiresAt).ToUnixTimeSeconds();
-        var restored = DateTimeOffset.FromUnixTimeSeconds(exp).UtcDateTime;
-
-        (await service.VerifySignedAccessLinkAsync(
-            link.ExternalSubject, link.Scope, link.TargetResourceId, link.RideAlongToken, restored, link.Signature, link.ReturnUrl))
-            .Should().BeTrue();
-    }
-
-    [Fact]
-    public async Task MintSignedAccessLink_WithUnnamedEnvironmentAndNoKey_FailsClosed()
-    {
-        // A deployment that never names its environment must not fall back to the key that is in the source.
-        var config = BuildConfig();
-        var service = new CommercialDocumentsService(
-            new InMemoryRepository<CommercialInvoice>(), new InMemoryRepository<OwnershipReceiptRecord>(),
-            new InMemoryRepository<AccountDocumentRecord>(), new InMemoryUnitOfWork(), config);
-
-        var result = await service.MintSignedAccessLinkAsync(
-            "user_unnamed", new MintSignedAccessLinkRequest(CommercialAccessLinkScopes.Consent));
-
-        result.IsSuccess.Should().BeFalse();
-        result.Error.Should().Contain("COMMERCIAL_LINK_SIGNING_KEY_REQUIRED");
+        invoice.PaymentLinkUrl.Should().StartWith("https://portal.ardanova.test/access/invoice_pay?");
+        (await VerifyLink(service, "user_abc", invoice.PaymentLinkUrl!)).Should().BeTrue();
+        (await VerifyLink(service, "user_tampered", invoice.PaymentLinkUrl!)).Should().BeFalse();
+        // returnUrl is signed: swapping it must not verify.
+        (await VerifyLink(service, "user_abc", invoice.PaymentLinkUrl!.Replace("withdraw", "settings"))).Should().BeFalse();
     }
 
     [Theory]
-    [InlineData("https://evil.example/steal", null)]
-    [InlineData("//evil.example/steal", null)]
-    [InlineData(null, "inv_1|kyc")]
-    public async Task MintSignedAccessLink_RefusesOffSiteReturnAndDelimiterTargets(string? returnUrl, string? target)
+    [InlineData("https://evil.example/steal")]
+    [InlineData("//evil.example/steal")]
+    [InlineData("/admin")]
+    public async Task ServerMintedLink_RefusesOffSiteReturnAddressButTheInvoiceStillCreates(string returnUrl)
     {
-        var (service, _, _, _, _, _, _) = CreateSut(new Dictionary<string, string?>
-        {
-            ["CommercialLinks:BaseUrl"] = "https://portal.ardanova.test"
-        });
+        var (service, _, _, _, _, _, _) = CreateSut();
 
-        var result = await service.MintSignedAccessLinkAsync(
-            "user_abc",
-            new MintSignedAccessLinkRequest(CommercialAccessLinkScopes.Consent, target, returnUrl));
+        var invoice = (await service.CreateInvoiceAsync("user_abc", OneLineInvoice(returnUrl))).Value!;
 
-        result.IsSuccess.Should().BeFalse();
+        invoice.PaymentLinkUrl.Should().BeNull();
     }
+
+    [Fact]
+    public async Task ServerMintedLink_InProductionWithoutHmacKey_FailsClosedToANullLink()
+    {
+        var (service, _, _, _, _, _, _) = CreateSut(new Dictionary<string, string?> { ["ASPNETCORE_ENVIRONMENT"] = "Production" });
+
+        var invoice = (await service.CreateInvoiceAsync("user_prod", OneLineInvoice())).Value!;
+
+        invoice.PaymentLinkUrl.Should().BeNull();
+    }
+
+    [Fact]
+    public async Task ServerMintedLink_WithUnnamedEnvironmentAndNoKey_FailsClosedToANullLink()
+    {
+        // A deployment that never names its environment must not fall back to the key that is in the source.
+        var service = new CommercialDocumentsService(
+            new InMemoryRepository<CommercialInvoice>(), new InMemoryRepository<OwnershipReceiptRecord>(),
+            new InMemoryRepository<AccountDocumentRecord>(), new InMemoryUnitOfWork(),
+            BuildConfig(new Dictionary<string, string?> { ["CommercialLinks:BaseUrl"] = "https://portal.ardanova.test" }));
+
+        (await service.CreateInvoiceAsync("user_unnamed", OneLineInvoice())).Value!.PaymentLinkUrl.Should().BeNull();
+    }
+
+    [Fact]
+    public async Task ServerMintedLink_SurvivesTheSdkRideAlongRoundTripThroughUnixSeconds()
+    {
+        var (service, _, _, _, _, _, _) = CreateSut();
+        var link = (await service.CreateInvoiceAsync("user_ride", OneLineInvoice())).Value!.PaymentLinkUrl!;
+        var query = System.Web.HttpUtility.ParseQueryString(new Uri(link).Query);
+
+        // What the SDK's ride-along URL carries (`exp` in Unix seconds) and what a consumer sends back to verify.
+        var exp = new DateTimeOffset(DateTime.Parse(query["expiresAt"]!, null, System.Globalization.DateTimeStyles.RoundtripKind)).ToUnixTimeSeconds();
+        var restored = DateTimeOffset.FromUnixTimeSeconds(exp).UtcDateTime;
+
+        (await service.VerifySignedAccessLinkAsync("user_ride", "invoice_pay", query["resource"], query["token"]!, restored, query["sig"]!))
+            .Should().BeTrue();
+    }
+
+    [Theory]
+    [InlineData("invoice")]
+    [InlineData("payment_request")]
+    [InlineData("statement")]
+    [InlineData("kyc")]
+    public async Task WithNoBaseAddress_EveryServerFlowStillSucceedsWithANullLink_AndWithOneItStartsWithIt(string flow)
+    {
+        async Task<string?> Link(string baseUrl)
+        {
+            var (service, _, _, _, _, _, _) = CreateSut(new Dictionary<string, string?> { ["CommercialLinks:BaseUrl"] = baseUrl });
+            switch (flow)
+            {
+                case "invoice":
+                    var invoice = await service.CreateInvoiceAsync("user_flow", OneLineInvoice());
+                    invoice.IsSuccess.Should().BeTrue();
+                    return invoice.Value!.PaymentLinkUrl;
+                case "payment_request":
+                    var request = await service.CreatePaymentRequestAsync("user_flow", new CreatePaymentRequestInput("Lunch", 500));
+                    request.IsSuccess.Should().BeTrue();
+                    return request.Value!.PaymentLinkUrl;
+                case "statement":
+                    var statement = await service.GenerateAccountDocumentAsync(
+                        "user_flow", new GenerateAccountDocumentRequest(AccountDocumentTypes.MonthlyStatement));
+                    statement.IsSuccess.Should().BeTrue();
+                    return statement.Value!.DownloadUrl;
+                default:
+                    var session = await service.StartOrGetIdentomatSessionAsync("user_flow");
+                    session.IsSuccess.Should().BeTrue();
+                    return session.Value!.SignedAccessUrl;
+            }
+        }
+
+        (await Link("")).Should().BeNull("no configured address means no link, never a placeholder host");
+        (await Link("https://app.example.test/")).Should().StartWith("https://app.example.test/access/");
+    }
+
 
     [Fact]
     public async Task StartOrGetIdentomatSession_WhenVendorCredentialsPresent_NeverInventsAVendorSession()
