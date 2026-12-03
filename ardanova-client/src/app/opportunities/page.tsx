@@ -5,7 +5,6 @@ import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import {
   Plus,
-  ArrowUpRight,
   Sparkles,
   TrendingUp,
   DollarSign,
@@ -23,7 +22,9 @@ import {
   FeedFilterSelect,
   FeedFilterToolbar,
 } from "~/components/feed/feed-filter-toolbar";
-import { FeedBylineDot, FeedItemCard } from "~/components/feed/feed-item-card";
+import { FeedCard } from "~/components/feed/feed-card";
+import { opportunityCard } from "~/lib/feed/list-cards";
+import type { Opportunity as ApiOpportunity } from "~/lib/api/ardanova/endpoints/opportunities";
 import { PageFrame } from "~/components/ui/page-frame";
 import { PageHeader } from "~/components/ui/page-header";
 import { QueryRegion } from "~/components/ui/query-region";
@@ -71,23 +72,6 @@ const typeVariants: Record<
   COLLABORATION: "secondary",
 };
 
-// Skill badge variants
-const skillVariants: Record<
-  string,
-  "neon" | "neon-pink" | "neon-green" | "neon-purple" | "warning" | "secondary"
-> = {
-  React: "neon",
-  TypeScript: "neon",
-  "Node.js": "neon-green",
-  Python: "neon-green",
-  "UI/UX": "neon-pink",
-  Design: "neon-pink",
-  Solidity: "neon-purple",
-  Web3: "neon-purple",
-  Marketing: "warning",
-  Writing: "secondary",
-};
-
 // Filter options. Values must equal OpportunityType enum values (P8-16):
 // the dropdown used to offer "Bounty"/"Freelance"/"Contract"/… which never
 // equal an enum member, so the filter always returned an empty list.
@@ -133,16 +117,49 @@ function isOpportunityUrgent(
   return diffDays !== null && diffDays < 3 && diffDays >= 0;
 }
 
-function formatRelativeTime(dateString: string): string {
-  const date = new Date(dateString);
-  const now = new Date();
-  const diffMs = now.getTime() - date.getTime();
-  const diffDay = Math.floor(diffMs / (1000 * 60 * 60 * 24));
-
-  if (diffDay === 0) return "Today";
-  if (diffDay === 1) return "Yesterday";
-  if (diffDay < 7) return `${diffDay}d ago`;
-  return date.toLocaleDateString();
+/** List-only facts of an opportunity: urgency, pay, place, deadline, applicants and the skills it asks for. */
+function OpportunityExtras({ opp }: { opp: ApiOpportunity }) {
+  return (
+    <>
+      <div className="mt-3 flex flex-wrap items-center gap-2">
+        {isOpportunityUrgent(opp.deadline, opp.status) ? (
+          <Badge variant="destructive" size="sm">
+            Urgent
+          </Badge>
+        ) : null}
+        <Badge
+          variant={
+            opp.type ? (typeVariants[opp.type] ?? "secondary") : "secondary"
+          }
+          size="sm"
+        >
+          {(opp.type && typeLabels[opp.type]) ?? "Opportunity"}
+        </Badge>
+      </div>
+      <div className="text-muted-foreground mt-3 flex flex-wrap items-center gap-x-4 gap-y-2 text-sm [&>*]:min-w-0 [&>*]:break-words">
+        <div className="text-success flex items-center gap-1 font-medium">
+          <DollarSign className="size-4 shrink-0" />
+          <span>
+            {formatCompensation(opp.compensation, opp.compensationDetails)}
+          </span>
+        </div>
+        {(opp.location || opp.isRemote) && (
+          <div className="flex items-center gap-1">
+            <MapPin className="size-4 shrink-0" />
+            <span>{opp.isRemote ? "Remote" : opp.location}</span>
+          </div>
+        )}
+        <div className="flex items-center gap-1">
+          <Calendar className="size-4 shrink-0" />
+          <span>{formatDeadline(opp.deadline)}</span>
+        </div>
+        <div className="flex items-center gap-1">
+          <Users className="size-4 shrink-0" />
+          <span>{opp.applicationsCount || 0} applicants</span>
+        </div>
+      </div>
+    </>
+  );
 }
 
 function formatDeadline(dateString?: string | null): string {
@@ -640,107 +657,22 @@ function OpportunitiesBrowser() {
                     }
                   />
                 ) : (
-                  filteredOpportunities.map((opp) => {
-                    const skillsList = opp.skills
-                      ? opp.skills.split(",").map((s) => s.trim())
-                      : [];
-                    const isUrgent = isOpportunityUrgent(
-                      opp.deadline,
-                      opp.status,
-                    );
-                    const posterName = opp.poster?.name ?? "Unknown";
-                    const posterImage = opp.poster?.image ?? undefined;
-
-                    return (
-                      <FeedItemCard
-                        key={opp.id}
-                        author={{
-                          name: posterName,
-                          href: `/dashboard/profile/${opp.posterId}`,
-                          image: posterImage,
-                        }}
-                        byline={
-                          <>
-                            <FeedBylineDot />
-                            <span className="text-muted-foreground text-sm">
-                              {formatRelativeTime(opp.createdAt)}
-                            </span>
-                          </>
-                        }
-                        badges={
-                          <>
-                            {isUrgent && (
-                              <Badge variant="destructive" size="sm">
-                                Urgent
-                              </Badge>
-                            )}
-                            <Badge
-                              variant={
-                                opp.type
-                                  ? (typeVariants[opp.type] ?? "secondary")
-                                  : "secondary"
-                              }
-                              size="sm"
-                            >
-                              {(opp.type && typeLabels[opp.type]) ??
-                                "Opportunity"}
-                            </Badge>
-                          </>
-                        }
-                        title={opp.title}
-                        href={`/opportunities/${opp.slug}`}
-                        summary={opp.description}
-                        chips={skillsList.map((skill, i) => (
-                          <Badge
-                            key={i}
-                            variant={skillVariants[skill] ?? "secondary"}
-                            size="sm"
-                          >
-                            {skill}
-                          </Badge>
-                        ))}
-                        meta={
-                          <>
-                            <div className="text-success flex items-center gap-1 font-medium">
-                              <DollarSign className="size-4 shrink-0" />
-                              <span>
-                                {formatCompensation(
-                                  opp.compensation,
-                                  opp.compensationDetails,
-                                )}
-                              </span>
-                            </div>
-                            {(opp.location || opp.isRemote) && (
-                              <div className="flex items-center gap-1">
-                                <MapPin className="size-4 shrink-0" />
-                                <span>
-                                  {opp.isRemote ? "Remote" : opp.location}
-                                </span>
-                              </div>
-                            )}
-                            <div className="flex items-center gap-1">
-                              <Calendar className="size-4 shrink-0" />
-                              <span>{formatDeadline(opp.deadline)}</span>
-                            </div>
-                            <div className="flex items-center gap-1">
-                              <Users className="size-4 shrink-0" />
-                              <span>
-                                {opp.applicationsCount || 0} applicants
-                              </span>
-                            </div>
-                          </>
-                        }
-                        action={
-                          <Button variant="outline" size="sm" asChild>
-                            <Link href={`/opportunities/${opp.slug}`}>
-                              View opportunity
-                              <ArrowUpRight className="ml-2 size-4" />
-                            </Link>
-                          </Button>
-                        }
-                      />
-                    );
-                  })
+                  filteredOpportunities.map((opp) => (
+                    <FeedCard
+                      key={opp.id}
+                      card={opportunityCard({
+                        ...opp,
+                        skills: opp.skills?.split(","),
+                        poster: {
+                          id: opp.posterId,
+                          name: opp.poster?.name ?? "Unknown",
+                          image: opp.poster?.image,
+                        },
+                      })}
+                      className="-mt-px first:mt-0"
+                      listing={{ extra: <OpportunityExtras opp={opp} /> }}
+                    />
+                  ))
                 )
               }
             </QueryRegion>

@@ -1,9 +1,15 @@
-import type { ReactNode } from "react";
+"use client";
+
+import { createContext, useContext, type ReactNode } from "react";
+import Link from "next/link";
 import { CalendarDays, MapPin } from "lucide-react";
 
 import { cn } from "~/lib/utils";
 
 /** The shared rhythm: optional 16px/600 title, 15px text, two clamped lines on object cards. */
+
+/** Where an object card's title goes: the card's own page, the same target as its primary action. */
+export const BodyTitleHref = createContext<string | null>(null);
 
 export function BodyTitle({
   children,
@@ -12,14 +18,24 @@ export function BodyTitle({
   children: ReactNode;
   className?: string;
 }) {
+  const href = useContext(BodyTitleHref);
   return (
     <h3
       className={cn(
-        "mt-3 line-clamp-2 text-base leading-snug font-semibold break-words",
+        "mt-3 text-base leading-snug font-semibold break-words",
         className,
       )}
     >
-      {children}
+      {href ? (
+        <Link
+          href={href}
+          className="hover:text-primary focus-visible:outline-ring transition-colors focus-visible:outline-2"
+        >
+          {children}
+        </Link>
+      ) : (
+        children
+      )}
     </h3>
   );
 }
@@ -125,6 +141,7 @@ export function EventWhen({
             month: "short",
             hour: "numeric",
             minute: "2-digit",
+            ...(end ? {} : { timeZoneName: "short" }),
           })}
         </time>
         {end && !Number.isNaN(end.getTime()) ? (
@@ -134,14 +151,15 @@ export function EventWhen({
               {end.toLocaleTimeString(undefined, {
                 hour: "numeric",
                 minute: "2-digit",
+                timeZoneName: "short",
               })}
             </time>
           </>
         ) : null}
       </span>
       {place ? (
-        <span className="inline-flex items-center gap-1.5">
-          <MapPin aria-hidden className="size-3.5" />
+        <span className="inline-flex min-w-0 items-center gap-1.5 break-all">
+          <MapPin aria-hidden className="size-3.5 shrink-0" />
           {place}
         </span>
       ) : null}

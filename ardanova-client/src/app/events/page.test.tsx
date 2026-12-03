@@ -191,13 +191,13 @@ describe("EventsPage states", () => {
     render(<EventsPage />);
     const row = within(screen.getByRole("article"));
 
-    row.getByText("8:00 PM - 10:00 PM MST", { exact: false });
-    row.getByText("Jan");
-    row.getByText("9");
+    // The stream's EventWhen: the viewer's own weekday, day, clock and zone.
+    row.getByText(/Fri.*9.*8:00 PM/);
+    row.getByText("10:00 PM MST");
     const title = row.getByRole("link", { name: longTitle });
     expect(title.parentElement?.className).not.toMatch(/truncate|line-clamp/);
-    const place = row.getByText(/The old mill/);
-    expect(place.className).not.toMatch(/truncate|line-clamp/);
+    // An unbroken long place wraps instead of overflowing a 390px card.
+    expect(row.getByText(/The old mill/).className).toContain("break-all");
   });
 
   it("renders each event through the shared feed card with its register action reachable", () => {

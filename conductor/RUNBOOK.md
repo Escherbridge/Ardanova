@@ -49,7 +49,7 @@ checks (`uxqa/checks/chain.mjs`, https://testnet-idx.algonode.cloud), then a Pha
 - AZOA repo: the .NET integration step hangs to 1h on main; gitleaks, frontend audit and E2E fail on main (unexamined).
 - Verification card still shows the vendor session expiry line and "Open verification" while the vendor is unavailable.
 - Deferred: record-based `/api/media` visibility; credential grant not atomic with accept; people-by-area search;
-  guild and event maps; home and tag feeds on FeedItemCard; admin skill merge UI; escrow UI copy sweep; demo images.
+  guild and event maps; admin skill merge UI; escrow UI copy sweep; demo images.
 
 ## Handoff 2026-12-02 - read this first
 

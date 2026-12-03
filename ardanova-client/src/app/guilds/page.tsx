@@ -9,7 +9,6 @@ import {
   CheckCircle,
   Plus,
   MessageCircle,
-  ArrowUpRight,
   Sparkles,
   Award,
 } from "lucide-react";
@@ -23,7 +22,9 @@ import {
   FeedFilterSelect,
   FeedFilterToolbar,
 } from "~/components/feed/feed-filter-toolbar";
-import { FeedBylineDot, FeedItemCard } from "~/components/feed/feed-item-card";
+import { FeedCard } from "~/components/feed/feed-card";
+import { guildCard } from "~/lib/feed/list-cards";
+import type { Guild as ApiGuild } from "~/lib/api/ardanova/endpoints/guilds";
 import { PageFrame } from "~/components/ui/page-frame";
 import { PageHeader } from "~/components/ui/page-header";
 import { QueryRegion } from "~/components/ui/query-region";
@@ -96,21 +97,6 @@ function labelFor(filters: { id: string; label: string }[], id: string) {
   return filters.find((filter) => filter.id === id)?.label ?? id;
 }
 
-function formatRelativeTime(date: Date): string {
-  const now = new Date();
-  const diffMs = now.getTime() - date.getTime();
-  const diffSec = Math.floor(diffMs / 1000);
-  const diffMin = Math.floor(diffSec / 60);
-  const diffHour = Math.floor(diffMin / 60);
-  const diffDay = Math.floor(diffHour / 24);
-
-  if (diffSec < 60) return "just now";
-  if (diffMin < 60) return `${diffMin}m ago`;
-  if (diffHour < 24) return `${diffHour}h ago`;
-  if (diffDay < 7) return `${diffDay}d ago`;
-  return date.toLocaleDateString();
-}
-
 function renderRating(rating: number | null | undefined) {
   if (!rating) return null;
   return (
@@ -120,6 +106,27 @@ function renderRating(rating: number | null | undefined) {
         {Number(rating).toFixed(1)}
       </span>
     </div>
+  );
+}
+
+/** List-only facts of a guild: verified mark, rating, reviews and its specialties. */
+function GuildExtras({ guild }: { guild: ApiGuild }) {
+  return (
+    <>
+      <div className="text-muted-foreground mt-3 flex flex-wrap items-center gap-x-4 gap-y-2 text-sm">
+        {guild.isVerified && (
+          <span className="text-success inline-flex items-center gap-1">
+            <CheckCircle className="size-4" aria-hidden="true" />
+            Verified
+          </span>
+        )}
+        {renderRating(guild.rating)}
+        <span className="inline-flex items-center gap-1">
+          <MessageCircle className="size-4 shrink-0" aria-hidden="true" />
+          {guild.reviewsCount ?? 0} reviews
+        </span>
+      </div>
+    </>
   );
 }
 
@@ -543,86 +550,21 @@ export default function GuildsPage() {
           {() => (
             <div className="-mx-4">
               {filteredGuilds.map((guild) => (
-                <FeedItemCard
+                <FeedCard
                   key={guild.id}
-                  leading={
-                    <Link
-                      href={`/guilds/${guild.slug}`}
-                      aria-label={`Open ${guild.name} guild profile`}
-                      className="focus-visible:outline-ring shrink-0 focus-visible:outline-2"
-                    >
-                      <Avatar className="border-border size-11 border-2">
-                        {guild.logo ? (
-                          <AvatarImage src={guild.logo} alt="" />
-                        ) : null}
-                        <AvatarFallback className="bg-primary/20 text-primary">
-                          <Briefcase className="size-5" />
-                        </AvatarFallback>
-                      </Avatar>
-                    </Link>
-                  }
-                  byline={
-                    <>
-                      <Badge variant="neon-pink" size="sm">
-                        Guild
-                      </Badge>
-                      {guild.isVerified && (
-                        <CheckCircle
-                          className="text-success size-4"
-                          aria-label="Verified"
-                        />
-                      )}
-                      <FeedBylineDot />
-                      <span className="text-muted-foreground text-sm">
-                        {formatRelativeTime(new Date(guild.createdAt))}
-                      </span>
-                      {renderRating(guild.rating)}
-                    </>
-                  }
-                  title={guild.name}
-                  href={`/guilds/${guild.slug}`}
-                  summary={guild.description}
-                  chips={
-                    guild.specialties
-                      ? guild.specialties
-                          .split(",")
-                          .slice(0, 4)
-                          .map((specialty, i) => {
-                            const trimmed = specialty.trim();
-                            return (
-                              <Badge
-                                key={i}
-                                variant={
-                                  specialtyVariants[trimmed] ?? "secondary"
-                                }
-                                size="sm"
-                              >
-                                {trimmed}
-                              </Badge>
-                            );
-                          })
-                      : undefined
-                  }
-                  meta={
-                    <>
-                      <div className="flex items-center gap-1">
-                        <Briefcase className="size-4 shrink-0" />
-                        <span>{guild.projectsCount ?? 0} projects</span>
-                      </div>
-                      <div className="flex items-center gap-1">
-                        <MessageCircle className="size-4 shrink-0" />
-                        <span>{guild.reviewsCount ?? 0} reviews</span>
-                      </div>
-                    </>
-                  }
-                  action={
-                    <Button variant="outline" size="sm" asChild>
-                      <Link href={`/guilds/${guild.slug}`}>
-                        Open guild
-                        <ArrowUpRight className="ml-2 size-4" />
-                      </Link>
-                    </Button>
-                  }
+                  card={guildCard({
+                    ...guild,
+                    slug: guild.slug ?? guild.id,
+                    logo: guild.logo ?? guild.logoUrl,
+                    membersCount: guild.membersCount ?? 0,
+                    projectsCount: guild.projectsCount ?? 0,
+                    specialties: guild.specialties?.split(",").slice(0, 4),
+                  })}
+                  className="-mt-px first:mt-0"
+                  listing={{
+                    hideAuthorName: true,
+                    extra: <GuildExtras guild={guild} />,
+                  }}
                 />
               ))}
             </div>

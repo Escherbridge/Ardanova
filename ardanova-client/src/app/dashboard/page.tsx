@@ -7,6 +7,7 @@ import { ArrowUpRight } from "lucide-react";
 
 import {
   FeedStream,
+  FeedKindEmpty,
   FeedViews,
   FieldNoteComposer,
   IntroduceYourself,
@@ -18,7 +19,6 @@ import {
   type FeedEndState,
   type FeedStreamHandle,
 } from "~/components/feed";
-import { FEED_KIND_LABELS } from "~/components/feed/composer/composer-kinds";
 import {
   HomeModeSwitch,
   MarketMovers,
@@ -109,6 +109,7 @@ export default function HomePage() {
             kinds={filters.kinds}
             onSelectView={filters.selectView}
             onToggleKind={filters.toggleKind}
+            onClearKinds={filters.clearKinds}
           />
           <FeedStream
             ref={streamRef}
@@ -164,22 +165,7 @@ function FeedEmpty({
   onClearKinds: () => void;
 }) {
   if (kinds.length > 0) {
-    const [only] = kinds;
-    return (
-      <EmptyState
-        variant="compact"
-        title={
-          kinds.length === 1 && only
-            ? `No ${FEED_KIND_LABELS[only].plural.toLowerCase()} here`
-            : "Nothing matches these filters"
-        }
-        action={
-          <Button type="button" variant="outline" onClick={onClearKinds}>
-            Clear filter
-          </Button>
-        }
-      />
-    );
+    return <FeedKindEmpty kinds={kinds} onClearKinds={onClearKinds} />;
   }
   const postAnUpdate = signedIn ? (
     <Button type="button" onClick={() => requestCompose()}>

@@ -202,12 +202,10 @@ describe("Opportunities page type filter and bounty tab (P8-16)", () => {
     expect(await bountyCardHeading()).not.toBeNull();
   });
 
-  it("renders each opportunity through the shared feed card with View opportunity reachable", async () => {
+  it("renders each opportunity through the shared feed card with the stream's Apply action", async () => {
     renderSignedOut(<OpportunitiesPage />);
     const card = (await bountyCardHeading()).closest("article")!;
     expect(card.hasAttribute("data-feed-item-card")).toBe(true);
-    expect(
-      within(card).getByRole("link", { name: /view opportunity/i }),
-    ).toBeTruthy();
+    expect(within(card).getByRole("link", { name: "Apply" })).toBeTruthy();
   });
 });

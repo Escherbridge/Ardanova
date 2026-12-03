@@ -1,7 +1,5 @@
 "use client";
 
-import { describeMutationError } from "~/components/ui/query-error-copy";
-
 import { useMemo, useState } from "react";
 import { useSession } from "next-auth/react";
 import { api } from "~/trpc/react";
@@ -14,33 +12,18 @@ import {
   FeedFilterSelect,
   FeedFilterToolbar,
 } from "~/components/feed/feed-filter-toolbar";
-import { FeedItemCard } from "~/components/feed/feed-item-card";
+import { FeedCard } from "~/components/feed/feed-card";
+import { eventCard } from "~/lib/feed/list-cards";
 import { PageFrame } from "~/components/ui/page-frame";
 import { PageHeader } from "~/components/ui/page-header";
 import { QueryErrorState } from "~/components/ui/query-error-state";
 import { QueryRegion } from "~/components/ui/query-region";
-import { StateBadge } from "~/components/ui/state-badge";
 import Link from "next/link";
-import {
-  Plus,
-  MapPin,
-  Clock,
-  Users,
-  Video,
-  Globe,
-  CalendarDays,
-} from "lucide-react";
+import { Plus, MapPin, Users, Video, Globe, CalendarDays } from "lucide-react";
 import { FeedLayout } from "~/components/layouts/feed-layout";
 import { handleTabListKeyDown } from "~/lib/accessibility";
-import {
-  EVENT_STATE_LABEL,
-  EVENT_STATE_TONE,
-  eventStateAt,
-  type EventState,
-} from "~/lib/events/event-state";
-import { localDateKey, viewerZoneName } from "~/lib/events/event-time";
-import { feedRoutes } from "~/lib/feed/routes";
-import { toast } from "sonner";
+import { eventStateAt, type EventState } from "~/lib/events/event-state";
+import { localDateKey } from "~/lib/events/event-time";
 
 interface FeedTab {
   id: string;
@@ -91,9 +74,6 @@ type EventCard = {
   type: string;
   format: "virtual" | "in-person" | "hybrid";
   date: string;
-  startTime: string;
-  endTime: string;
-  timezone: string;
   location: string;
   organizer: { name: string; avatar: string };
   attendees: number | null;
@@ -101,6 +81,8 @@ type EventCard = {
   isRegistered: boolean;
   tags: string[];
   state: EventState;
+  start: Date;
+  end: Date;
 };
 
 function mapApiEventToCard(e: ApiEvent, registeredIds: Set<string>): EventCard {
@@ -130,12 +112,6 @@ function mapApiEventToCard(e: ApiEvent, registeredIds: Set<string>): EventCard {
     type,
     format,
     date: localDateKey(start),
-    startTime: start.toLocaleTimeString([], {
-      hour: "2-digit",
-      minute: "2-digit",
-    }),
-    endTime: end.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
-    timezone: viewerZoneName(start),
     location: e.location ?? "—",
     organizer: {
       name: org?.name ?? "Organizer",
@@ -146,6 +122,8 @@ function mapApiEventToCard(e: ApiEvent, registeredIds: Set<string>): EventCard {
     isRegistered: registeredIds.has(e.id),
     tags: [],
     state: eventStateAt(start, end, Date.now()),
+    start,
+    end,
   };
 }
 
@@ -183,13 +161,40 @@ function getFormatIcon(format: string) {
   }
 }
 
+/** List-only facts of an event: type, format, registration and attendance. */
+function EventExtras({ event }: { event: EventCard }) {
+  return (
+    <>
+      <div className="mt-3 flex flex-wrap items-center gap-2">
+        <Badge variant="outline" className={getEventTypeColor(event.type)}>
+          {event.type}
+        </Badge>
+        <Badge variant="outline" className="text-muted-foreground gap-1">
+          {getFormatIcon(event.format)}
+          {event.format}
+        </Badge>
+        {event.isRegistered && (
+          <Badge className="bg-neon-green/20 text-neon-green border-neon-green/30">
+            Registered
+          </Badge>
+        )}
+      </div>
+      <div className="text-muted-foreground mt-3 flex items-center gap-1 text-sm">
+        <Users className="h-4 w-4 shrink-0" />
+        {event.attendees === null
+          ? "Attendance unavailable"
+          : `${event.attendees}${event.maxAttendees ? ` / ${event.maxAttendees}` : ""} attending`}
+      </div>
+    </>
+  );
+}
+
 function labelFor(filters: { id: string; label: string }[], id: string) {
   return filters.find((filter) => filter.id === id)?.label ?? id;
 }
 
 export default function EventsPage() {
   const { data: session } = useSession();
-  const utils = api.useUtils();
   const [activeTab, setActiveTab] = useState("all");
   const [searchQuery, setSearchQuery] = useState("");
   const [showFilters, setShowFilters] = useState(false);
@@ -230,26 +235,6 @@ export default function EventsPage() {
     refetch: refetchRegisteredEvents,
   } = api.event.getRegisteredEvents.useQuery(undefined, {
     enabled: !!session?.user,
-  });
-
-  const registerMutation = api.event.register.useMutation({
-    onSuccess: () => {
-      void utils.event.getAll.invalidate();
-      void utils.event.getRegisteredEvents.invalidate();
-      toast.success("Registered");
-    },
-    onError: (e) =>
-      toast.error(describeMutationError(e, "register you for the event")),
-  });
-
-  const unregisterMutation = api.event.unregister.useMutation({
-    onSuccess: () => {
-      void utils.event.getAll.invalidate();
-      void utils.event.getRegisteredEvents.invalidate();
-      toast.success("Unregistered");
-    },
-    onError: (e) =>
-      toast.error(describeMutationError(e, "cancel your registration")),
   });
 
   const registeredIds = useMemo(() => {
@@ -606,112 +591,20 @@ export default function EventsPage() {
             {() => (
               <div className="-mx-4">
                 {filteredEvents.map((event) => (
-                  <FeedItemCard
+                  <FeedCard
                     key={event.id}
-                    author={{
-                      name: `Hosted by ${event.organizer.name}`,
-                      image: event.organizer.avatar,
+                    card={eventCard({
+                      ...event,
+                      startsAt: event.start,
+                      endsAt: event.end,
+                      location: event.location === "—" ? null : event.location,
+                    })}
+                    viewerId={session?.user?.id}
+                    className="-mt-px first:mt-0"
+                    listing={{
+                      authorHref: null,
+                      extra: <EventExtras event={event} />,
                     }}
-                    leading={
-                      <div className="bg-neon/20 border-neon/30 w-12 shrink-0 rounded-lg border p-1 text-center">
-                        <div className="text-neon text-xs font-medium uppercase">
-                          {new Date(
-                            `${event.date}T00:00:00`,
-                          ).toLocaleDateString("en-US", { month: "short" })}
-                        </div>
-                        <div className="text-foreground text-lg leading-tight font-bold">
-                          {new Date(`${event.date}T00:00:00`).getDate()}
-                        </div>
-                      </div>
-                    }
-                    badges={
-                      <>
-                        <Badge
-                          variant="outline"
-                          className={getEventTypeColor(event.type)}
-                        >
-                          {event.type}
-                        </Badge>
-                        <Badge
-                          variant="outline"
-                          className="text-muted-foreground gap-1"
-                        >
-                          {getFormatIcon(event.format)}
-                          {event.format}
-                        </Badge>
-                        <StateBadge tone={EVENT_STATE_TONE[event.state]}>
-                          {EVENT_STATE_LABEL[event.state]}
-                        </StateBadge>
-                        {event.isRegistered && (
-                          <Badge className="bg-neon-green/20 text-neon-green border-neon-green/30">
-                            Registered
-                          </Badge>
-                        )}
-                      </>
-                    }
-                    title={event.title}
-                    href={feedRoutes.event(event.id)}
-                    summary={event.description}
-                    meta={
-                      <>
-                        <div className="flex items-center gap-1">
-                          <Clock className="h-4 w-4 shrink-0" />
-                          {event.startTime} - {event.endTime} {event.timezone}
-                        </div>
-                        <div className="flex items-center gap-1">
-                          <MapPin className="h-4 w-4 shrink-0" />
-                          <span className="min-w-0 break-words">
-                            {event.location}
-                          </span>
-                        </div>
-                        <div className="flex items-center gap-1">
-                          <Users className="h-4 w-4 shrink-0" />
-                          {event.attendees === null
-                            ? "Attendance unavailable"
-                            : `${event.attendees}${event.maxAttendees ? ` / ${event.maxAttendees}` : ""} attending`}
-                        </div>
-                      </>
-                    }
-                    action={
-                      !session?.user ? (
-                        <Button size="sm" variant="outline" asChild>
-                          <Link href="/auth/signin?callbackUrl=%2Fevents">
-                            Sign in to register
-                          </Link>
-                        </Button>
-                      ) : registeredEventsError ? (
-                        <span
-                          role="status"
-                          className="text-muted-foreground text-sm"
-                        >
-                          Registration status unavailable
-                        </span>
-                      ) : !event.isRegistered ? (
-                        <Button
-                          size="sm"
-                          className="bg-neon hover:bg-neon/90 text-black"
-                          disabled={registerMutation.isPending}
-                          onClick={(evClick) => {
-                            evClick.stopPropagation();
-                            registerMutation.mutate({ eventId: event.id });
-                          }}
-                        >
-                          Register
-                        </Button>
-                      ) : (
-                        <Button
-                          size="sm"
-                          variant="outline"
-                          disabled={unregisterMutation.isPending}
-                          onClick={(evClick) => {
-                            evClick.stopPropagation();
-                            unregisterMutation.mutate({ eventId: event.id });
-                          }}
-                        >
-                          Unregister
-                        </Button>
-                      )
-                    }
                   />
                 ))}
                 <div
