@@ -19,7 +19,7 @@ final join); the old project field-notes list and card were deleted at the final
 | `FeedStateBadge`                            | `feed-state-badge.tsx`                      | The card's one state badge (wraps `ui/state-badge`; tone from `lib/feed/state-tones.ts`)                                                                        |
 | bodies                                      | `bodies/*`                                  | `NoteBody`, `TaskBody`, `ProjectBody`, `OpportunityBody`, `EventBody`, `GuildBody`, `ProposalBody`, `ProductBody`, `MemberBody`, `ActivityStrip`, legacy bodies |
 | `WithdrawWordsButton`                       | `withdraw-words-button.tsx`                 | "Remove my note" on a card carrying the reader's own shared words (`feed.withdrawWords`)                                                                        |
-| `FeedViews`, `useFeedFilters`               | `feed-views.tsx`                            | View tabs (`?view=`) and kind filter (`?kinds=`, in the shared `FeedFilterToolbar` panel) in the URL; see `app/dashboard/AGENTS.md`                                                                       |
+| `FeedViews`, `useFeedFilters`               | `feed-views.tsx`                            | View tabs (`?view=`) and kind filter (`?kinds=`, in the shared `FeedFilterToolbar` panel) in the URL; see `app/dashboard/AGENTS.md`                             |
 | `UpdatedPill`                               | `updated-pill.tsx`                          | "N updated" / "99+ updated" button in a zero-height live region                                                                                                 |
 | `IntroduceYourself`                         | `introduce-yourself.tsx`                    | One quiet card above the stream while `feed.intro` says `show`                                                                                                  |
 | `PostToFeedControls`, `ShareToFeedButton`   | `post-to-feed.tsx`                          | "Post to the feed" checkbox on create forms (and a proposal's Publish); "Share to feed" on object pages (`usePostToFeed`)                                       |
@@ -203,11 +203,10 @@ approval, so a card carries a quiet "Like" toggle beside its counters and never 
 
 One object, one card: `FeedCard` is the only card, drawn on the `FeedItemCard` shell (`feed-item-card.tsx`), with the per-kind body in `bodies/*`. `FeedFilterToolbar` + `FeedFilterSelect` (`feed-filter-toolbar.tsx`) are the only filter bar. A list page does not draw its own card: it maps its row with the kind's mapper in `lib/feed/list-cards.ts` (`proposalCard`, `guildCard`, `eventCard`, `opportunityCard`, `projectCard`) and renders `<FeedCard card listing={{ extra, action?, authorHref? }} />`.
 
-| Surface | Card | Filter |
-| --- | --- | --- |
-| Home (`app/dashboard`) | `FeedStream` -> `FeedCard` | `FeedViews`: `FeedKindFilter` (toolbar) + view tabs |
-| Tag (`app/tag/[tag]`), project Feed tab | `FeedStream` -> `FeedCard` | `FeedKindFilter` (`feed.getPage` takes `kinds` on every scope) |
-| Governance, Guilds, Events, Opportunities, Projects | `FeedCard` with `listing` | `FeedFilterToolbar` (search + Filters + chips) |
+| Surface                                             | Card                       | Filter                                                         |
+| --------------------------------------------------- | -------------------------- | -------------------------------------------------------------- |
+| Home (`app/dashboard`)                              | `FeedStream` -> `FeedCard` | `FeedViews`: `FeedKindFilter` (toolbar) + view tabs            |
+| Tag (`app/tag/[tag]`), project Feed tab             | `FeedStream` -> `FeedCard` | `FeedKindFilter` (`feed.getPage` takes `kinds` on every scope) |
+| Governance, Guilds, Events, Opportunities, Projects | `FeedCard` with `listing`  | `FeedFilterToolbar` (search + Filters + chips)                 |
 
 `listing` turns the per-post interactions off (a row is not a post: no like, reply, message, withdraw) and carries what only a list has: `extra` (vote tally, attendance, pay, type, solution), `action` (override; no page uses it now), `authorHref` (`null` for an organizer with no profile), `hideAuthorName` (a guild: the title names it). Tags, skills and specialties are the stream's `HashtagList` links (`tagFieldsOf`). A signed-in reader registers for an upcoming event in place on every surface (`event-register-action.tsx`, the card's one primary action). Titles link to the object's page, the same target as the primary action (`BodyTitleHref`). The stream never shows a vote tally (privacy), so the tally is `extra` on Governance only. Gaps the mappers paper over: a guild row has no founder name (avatar only), and list rows carry no activity strip, reasons, likes or replies: no list DTO (`Event`, `Guild`, `Opportunity`, `Project`, `Proposal`) carries the object's feed post id and `feed.getPage` takes no subject filter, so a like would have no post to hit.
-
