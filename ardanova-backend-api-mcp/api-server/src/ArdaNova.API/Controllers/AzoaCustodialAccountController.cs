@@ -133,7 +133,7 @@ public sealed class AzoaCustodialAccountController : ControllerBase
 
     [HttpGet("handoff/eligibility")]
     public async Task<IActionResult> HandoffEligibility(CancellationToken ct)
-        => _handoff is null ? Conflict(new { error = "Account handoff is unavailable." })
+        => _handoff is null ? Ok(new { eligible = false, available = false })
             : ToActionResult(await _handoff.GetEligibilityAsync(ActorId, ct));
 
     [HttpGet("handoff/{requestId}")]

@@ -52,19 +52,21 @@ export function ArdaBalanceCard({
               : hasError
                 ? "Not available"
                 : unitMissing
-                  ? "ARDA is not available on this network yet"
+                  ? "Balances are not available yet."
                   : amount
                     ? `${formatInteger(amount.availableBalance)} ARDA ready to use`
                     : "Not available"}
           </p>
-          <p className="text-muted-foreground mt-1 text-xs">
-            ARDA is the unit ArdaNova keeps your balance in: $1 adds 100 ARDA.
-          </p>
+          {unitMissing ? null : (
+            <p className="text-muted-foreground mt-1 text-xs">
+              ARDA is the unit ArdaNova keeps your balance in: $1 adds 100 ARDA.
+            </p>
+          )}
           <p className="text-muted-foreground mt-1 text-xs">
             {hasError
               ? "We couldn\u2019t read your balance just now. This is not a zero balance \u2014 nothing has changed."
               : unitMissing
-                ? "Your balance will appear here once it is."
+                ? "Your balance will appear here once they are."
                 : amount
                   ? `${formatInteger(amount.balance)} ARDA in total, including anything still held after a recent backing.`
                   : "Nothing to show yet. Add funds to start backing projects."}
@@ -95,12 +97,14 @@ export function ArdaBalanceCard({
               {isFetching ? "Checking\u2026" : "Try again"}
             </Button>
           ) : null}
-          <Button asChild size="sm" className="rounded-none">
-            <Link href="/portfolio/add-funds">
-              <Plus className="mr-2 h-4 w-4" />
-              Add funds
-            </Link>
-          </Button>
+          {unitMissing ? null : (
+            <Button asChild size="sm" className="rounded-none">
+              <Link href="/portfolio/add-funds">
+                <Plus className="mr-2 h-4 w-4" />
+                Add funds
+              </Link>
+            </Button>
+          )}
         </div>
       </div>
     </div>

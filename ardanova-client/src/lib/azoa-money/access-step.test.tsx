@@ -98,6 +98,8 @@ const host: MoneyHost = {
   sell: unavailable,
 };
 
+let lastQueryClient: QueryClient | null = null;
+
 /** The real step over the real BFF; `wire` can replace the browser-to-BFF response (the network edge). */
 function renderStep(
   options: {
@@ -127,6 +129,7 @@ function renderStep(
   const queryClient = new QueryClient({
     defaultOptions: { queries: { retry: false } },
   });
+  lastQueryClient = queryClient;
   render(
     <QueryClientProvider client={queryClient}>
       <api.Provider client={client} queryClient={queryClient}>
@@ -303,7 +306,7 @@ describe("members who cannot begin, or are told to wait, are not left guessing",
     r.url.endsWith("/handoff/eligibility");
 
   it.each([
-    ["email", "this site can't send a verification email yet."],
+    ["email", "Contact support to have it verified."],
     ["account", "Finish account setup first"],
   ])(
     "a member whose %s step is open sees the next step and no begin button, so no begin is spent",
@@ -414,7 +417,7 @@ describe("describeStepError picks the line by money code", () => {
       "begin",
       false,
       "x",
-      "Continue account access on the secure account page.",
+      "Renew your account permission under Account setup.",
       false,
     ],
     [
@@ -444,40 +447,61 @@ describe("the setup path exists only where the server says it can complete", () 
     r.url.endsWith("/handoff/eligibility");
   const isGetHandoff = (r: { method: string; url: string }) =>
     r.method === "GET" && r.url.includes("/handoff/request-one");
+  // Every request the page made has been answered and rendered.
+  const settled = (requests: { url: string }[]) =>
+    waitFor(() => {
+      expect(requests.some(isEligibility)).toBe(true);
+      expect(lastQueryClient?.isFetching()).toBe(0);
+    });
 
-  it("shows nothing, asks for no handoff, and clears a saved reference when the deployment cannot deliver", async () => {
+  it("shows nothing and never reads a saved reference when the deployment cannot deliver, leaving the reference alone", async () => {
     const requests = fakeDotNetApi((r) =>
       isEligibility(r)
         ? dotNetAnswer(200, { eligible: false, available: false })
         : dotNetAnswer(200, handoff),
     );
     const keyStore = renderStep({ savedReference: "request-one" });
-    await waitFor(() => expect(keyStore.read("member-handoff")).toBeNull());
-    expect(
-      screen.queryByRole("heading", { name: "Secure account access" }),
-    ).toBeNull();
+    await settled(requests);
     expect(screen.queryByRole("button")).toBeNull();
     expect(requests.filter(isGetHandoff)).toHaveLength(0);
+    expect(keyStore.read("member-handoff")).toBe("request-one");
   });
 
-  it("keeps a saved reference and reads it when the deployment can deliver", async () => {
+  it("reads and shows a saved reference when the deployment can deliver", async () => {
     const requests = withEligibility(() => dotNetAnswer(200, handoff));
-    const keyStore = renderStep({ savedReference: "request-one" });
+    renderStep({ savedReference: "request-one" });
     await screen.findByRole("button", { name: "Request a new link" });
-    expect(keyStore.read("member-handoff")).toBe("request-one");
     expect(requests.filter(isGetHandoff).length).toBeGreaterThan(0);
   });
 
-  it("treats a failed or older eligibility answer as unavailable, never as open", async () => {
+  it("an older server answer without the field is not an open path", async () => {
     const requests = fakeDotNetApi((r) =>
       isEligibility(r)
         ? dotNetAnswer(200, { eligible: true })
         : dotNetAnswer(200, handoff),
     );
     renderStep({ savedReference: "request-one" });
-    await waitFor(() => expect(requests.some(isEligibility)).toBe(true));
-    await new Promise((resolve) => setTimeout(resolve, 50));
+    await settled(requests);
     expect(screen.queryByRole("button")).toBeNull();
     expect(requests.filter(isGetHandoff)).toHaveLength(0);
+  });
+
+  it("a failed eligibility read says it could not check and offers a retry that works", async () => {
+    let healthy = false;
+    const requests = fakeDotNetApi((r) =>
+      isEligibility(r)
+        ? healthy
+          ? dotNetAnswer(200, { eligible: true, available: true })
+          : dotNetAnswer(503)
+        : dotNetAnswer(200, handoff),
+    );
+    renderStep({ savedReference: "request-one" });
+    const alert = await screen.findByRole("alert");
+    expect(alert.textContent).toContain("could not check");
+    expect(requests.filter(isGetHandoff)).toHaveLength(0);
+
+    healthy = true;
+    fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+    await screen.findByRole("button", { name: "Request a new link" });
   });
 });

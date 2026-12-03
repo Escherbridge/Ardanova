@@ -101,7 +101,7 @@ public sealed class AzoaClaimedContinuityTests
         var gateway = new Mock<IAzoaCustodialAccountGateway>();
         var handoffs = gateway.As<IAzoaAccountHandoffGateway>();
         handoffs.Setup(g => g.BeginHandoffAsync("u", user.email, "https://app.example/portfolio/withdraw", null, It.IsAny<CancellationToken>()))
-            .ReturnsAsync(Result<AccountHandoff>.Success(new(Guid.NewGuid().ToString(), target, "custodial", "pending", DateTimeOffset.UtcNow.AddHours(1), "operator_stub")));
+            .ReturnsAsync(Result<AccountHandoff>.Success(new(Guid.NewGuid().ToString(), target, "custodial", "pending", DateTimeOffset.UtcNow.AddHours(1), "email")));
         var config = new ConfigurationBuilder().AddInMemoryCollection(new Dictionary<string, string?>
             { ["Azoa:ClaimInvites:Enabled"] = "true", ["Azoa:ClaimInvites:Delivery"] = "email", ["NEXTJS_URL"] = "https://app.example" }).Build();
         var service = new AzoaAccountHandoffService(users.Object, gateway.Object, config);

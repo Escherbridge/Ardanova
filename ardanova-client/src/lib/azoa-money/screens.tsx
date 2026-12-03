@@ -221,6 +221,10 @@ function VerificationSteps({ onHandoffSaved }: { onHandoffSaved: () => void }) {
     { expectedSubject },
     { enabled: Boolean(expectedSubject), retry: false },
   );
+  const eligibility = api.money.handoffEligibility.useQuery(
+    { expectedSubject },
+    { enabled: Boolean(expectedSubject), retry: false },
+  );
   const startIdentomat = api.money.startIdentomatSession.useMutation({
     onSuccess: () => {
       void identomat.refetch();
@@ -304,6 +308,7 @@ function VerificationSteps({ onHandoffSaved }: { onHandoffSaved: () => void }) {
               checkedAt={read?.checkedAt}
               session={identomat.data ?? null}
               vendorUnavailable={providerNotConnected}
+              existingAccountAvailable={eligibility.data?.available === true}
               busy={
                 identomat.isFetching ||
                 verificationRead.isFetching ||

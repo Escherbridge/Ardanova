@@ -1,5 +1,6 @@
 "use client";
 import { useEffect, useRef, useState } from "react";
+import Link from "next/link";
 import { useSession } from "next-auth/react";
 import { useCustodialAccount, useMoneyContext } from "azoa-sdk/react";
 import { api } from "~/trpc/react";
@@ -24,7 +25,7 @@ const RATE_LIMIT_TEXT: Partial<Record<StepErrorSource, string>> = {
 };
 const RATE_LIMIT_WAIT_MS = { begin: 60 * 60 * 1000, resend: 60 * 1000 };
 const EMAIL_STEP_TEXT =
-  "Your email address isn't verified, and this site can't send a verification email yet.";
+  "Your email address isn't verified. Contact support to have it verified.";
 
 /** True for the limiter's 429, which the BFF carries as the tRPC code. */
 export function isRateLimited(error: unknown): boolean {
@@ -59,7 +60,7 @@ export function describeStepError(
     return { message: SETUP_FIRST_TEXT, needsSetup: true };
   if (code === "account_holder_required")
     return {
-      message: "Continue account access on the secure account page.",
+      message: "Renew your account permission under Account setup.",
       needsSetup: false,
     };
   if (code === "payments_not_configured")
@@ -226,17 +227,6 @@ export function AccountAccessStep({
   const [copiedUrl, setCopiedUrl] = useState(false);
   // Fail closed: the path exists only when the server says a handoff can reach the member.
   const available = eligibility.data?.available === true;
-  const unavailable = eligibility.data?.available === false;
-  // A saved reference that can no longer complete is dropped so it cannot trap the member.
-  useEffect(() => {
-    if (!unavailable || !requestId) return;
-    try {
-      keyStore.remove("member-handoff");
-    } catch {
-      // the in-memory reset below still returns the member to the normal state
-    }
-    setRequestId(null);
-  }, [unavailable, requestId, keyStore]);
   const status = api.money.getHandoff.useQuery(
     { id: requestId ?? "", expectedSubject },
     {
@@ -271,10 +261,47 @@ export function AccountAccessStep({
     }
   }, [stage, onApproved]);
   const needsConsent = account.gate === "revoked";
-  if (!available) return null;
   if (!payout && !needsConsent && !requestId) return null;
   if (account.gate === "loading")
     return <p role="status">Checking account access.</p>;
+  // A failed check is said, never a silent disappearance of a step the member may need.
+  if (eligibility.isError)
+    return (
+      <section
+        className="border-border space-y-3 border p-5"
+        aria-label="Secure account access"
+      >
+        <p role="alert">
+          We could not check whether account setup is open. Try again.
+        </p>
+        <Button
+          variant="outline"
+          disabled={eligibility.isFetching}
+          onClick={() => void eligibility.refetch()}
+        >
+          Try again
+        </Button>
+      </section>
+    );
+  if (!eligibility.data) return null;
+  if (!available)
+    return needsConsent ? (
+      <section
+        className="border-border space-y-3 border p-5"
+        aria-label="Secure account access"
+      >
+        <p role="status">
+          Reconnecting your account is not available right now. Your balance and
+          holdings are unchanged.
+        </p>
+        <Link
+          className="inline-flex min-h-11 items-center underline"
+          href="/contact"
+        >
+          Contact support
+        </Link>
+      </section>
+    ) : null;
   const busy = begin.isPending || resend.isPending;
   // Only the node's own handoff address is ever offered; ArdaNova mints no link to its own pages.
   const safeDirectUrl = safeAccessHref(status.data?.signedAccessUrl);

@@ -9,6 +9,7 @@ type: runbook
 Supersedes the "Outstanding" list in the Handoff section below where they disagree.
 
 ### State
+
 - AZOA node `azoa-api` runs Live on Algorand **testnet**: `Blockchain__Mode=Live`, `Blockchain__DefaultNetwork=Testnet`,
   `CustodialAccounts__CustodyMode=Platform`. "Staging" is not a custody mode; valid values are Disabled, DevelopmentOnly,
   Platform/Node, KmsHsm. Mainnet boot guard: AZOA #52 (`17df5ef`). Link over an unused child account: AZOA #53 (`cf2ebc5`).
@@ -20,6 +21,7 @@ Supersedes the "Outstanding" list in the Handoff section below where they disagr
   Reads via `/api/media/{key}` (302 to a signed GET, public folders projects|posts|avatars). Upload + read verified live.
 
 ### Shipped 2026-12-02
+
 Wide home feed #105; project page #106; tag feed #109; shared FeedItemCard and FeedFilterToolbar #119; skills taxonomy
 #110/#113 (26 categories, 129 specialties, 910 skills, custom skills, one picker); media #107 and uploads in posts,
 avatars and project edit with server-chosen folders #118; geospatial #108/#115 (places, work mode, near search,
@@ -29,21 +31,24 @@ member sees Not started and "I already have an AZOA account"); pilot demo seed w
 members #125/#126 (27 map pins, 20 cities).
 
 ### UX study pass 02 (draft PR #112)
+
 Phase A: CHANGES_REQUESTED (gold 4/7); fixes shipped in #116-#119. Adapter: #114 (G1-G7), #120, #122 (claim mode).
 Phase B part 1: six qa personas attested and linked (4 claim, 2 existing account). Money tasks wait on the reserve
 and ARDA genesis.
 
 ### Owner next steps, in order
+
 1. Fund the reserve with about 10 testnet ALGO (testnet dispenser; CAPTCHA).
 2. Approve ARDA testnet genesis (irreversible: unit ARDA, 2 decimals, 2,000,000,000 base units):
    `POST /api/admin/platform-token/genesis {"expectedNetwork":"Testnet","confirmIrreversible":true}` with the node
    operator login (`NodeOperator__Username` / `NodeOperator__Password` on `azoa-api`).
 3. Link the owner's AZOA account: `/settings/verification`, "I already have an AZOA account".
 4. Decide on the local dump `C:/tmp/ardanova-20261202T185859Z.dump` (personal data).
-Then rerun pass 02 Phase B money tasks (add-funds pricing, buy, sell-back, cash-out and payout, escrow) with chain
-checks (`uxqa/checks/chain.mjs`, https://testnet-idx.algonode.cloud), then a Phase A re-run for feeds and mobile.
+   Then rerun pass 02 Phase B money tasks (add-funds pricing, buy, sell-back, cash-out and payout, escrow) with chain
+   checks (`uxqa/checks/chain.mjs`, https://testnet-idx.algonode.cloud), then a Phase A re-run for feeds and mobile.
 
 ### Known issues
+
 - GitHub is not creating `pull_request` CI runs. Dispatch `gh workflow run ardanova-client-image.yml --ref <branch>`
   and merge only when Validate .NET API and Validate Next.js client pass. #117 merged without CI (local checks only).
 - AZOA repo: the .NET integration step hangs to 1h on main; gitleaks, frontend audit and E2E fail on main (unexamined).
@@ -56,6 +61,7 @@ checks (`uxqa/checks/chain.mjs`, https://testnet-idx.algonode.cloud), then a Pha
 Written for a fresh session taking over ArdaNova. Where an older section below disagrees, this one wins.
 
 ### State
+
 - `main` = `ae50704` (#103), live on Railway: `Ardanova-Client` and `Ardanova-BFF` both SUCCESS; `GET /health` on the
   BFF reports `healthy`, `economy: simulated`. Database: 36 migrations applied, last
   `20261206000000_azoa_status_checked_at`. No open pull requests other than the one that added this section.
@@ -68,6 +74,7 @@ Written for a fresh session taking over ArdaNova. Where an older section below d
   another session; it does not touch this repo.
 
 ### Decisions in force (owner, 2026-12-01/02)
+
 - "Full engineering ready" = the pilot demo QA battery passes. Identomat is the identity provider; Algorand testnet for
   full fractionalization flows later; sell-back and cash-out stay on; no database backups/PITR for now.
 - Feed: everything is a post. UI reference: ElevateImpact (a quality reference; keep ArdaNova's identity).
@@ -83,6 +90,7 @@ Written for a fresh session taking over ArdaNova. Where an older section below d
   warrants; merge on green CI; verify the deploy.
 
 ### How verification works now (#102, #103)
+
 - Every value gate calls `AzoaValueEligibilityService.RequireReadyAsync`, which reads the node live and fails closed.
 - A test verdict is refused outside practice: `if (status.IsTestVerification && !await practice.Value)` returns
   `TEST_VERIFICATION`. Practice (`EconomyStateVerificationPosture.IsPractice`) needs the node readable, its
@@ -100,6 +108,7 @@ Written for a fresh session taking over ArdaNova. Where an older section below d
   (expires 2027-01-01) and the ArdaNova tenant is KYB-attested; both are test-posture verdicts.
 
 ### Outstanding, in order
+
 1. **Browser check of what shipped (live only).** Not yet seen in a browser: the verification card on
    `/settings/verification`, the link return on `/portfolio/withdraw`, the empty-Tasks "New Item" link,
    `/events/create` in a non-UTC zone, the three delete dialogs, `/people` hiding `qa-` accounts. Most need a signed-in
@@ -122,6 +131,7 @@ Written for a fresh session taking over ArdaNova. Where an older section below d
    vesting windows, ARDA re-created on testnet.
 
 ### Assumptions the owner has not confirmed (default; cost to reverse)
+
 - An attested verdict never survives into a real-value posture (code-level; low).
 - One AZOA account links to at most one ArdaNova member (unique indexes on both sides; medium).
 - Accounts that originated with another tenant are refused for linking (low).
@@ -131,6 +141,7 @@ Written for a fresh session taking over ArdaNova. Where an older section below d
 - Local database dumps (personal data) stay on the owner's machine until the owner says to delete them.
 
 ### Operating notes
+
 - Railway CLI is linked in `C:/tmp/rw-azoa` (services `Ardanova-Client`, `Ardanova-BFF`, `ardanova-postgress`,
   `azoa-api`, `azoa-frontend`). Deploy check: `railway deployment list --service <name> --json`.
 - Secrets by reference only: `railway run --service <svc> -- python <script>`; never print, log or write a value;
@@ -154,6 +165,7 @@ Written for a fresh session taking over ArdaNova. Where an older section below d
   `ardanova-ui/feed-lane-brief.md`, and helper scripts in `coord-db/`.
 
 ### Review record
+
 - #102: independent review and scan, eight findings fixed before merge. #103: security review, two medium findings
   fixed before merge (link code in the sign-in redirect; test verdict shown as Verified).
 
@@ -281,19 +293,20 @@ singleton, `Azoa/AGENTS.md` §Money switches), so changing a variable alone chan
 literal `true` reads as off. A switched-off route answers 403 `payments_not_configured` before any row is written or AZOA
 call made. Names checked against `AzoaSettings.cs` and `AdminMoneySwitches.cs`.
 
-| Variable                                      | Stops                                                                                                                                   | Live 2026-11-30                                         |
-| --------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------- |
-| `Azoa__EnableFundingCheckout`                 | new sponsorship checkout                                                                                                                | true                                                    |
-| `Azoa__OnRamp__Enabled`                       | add funds                                                                                                                               | true                                                    |
-| `Azoa__EnableSaleBack`                        | quote and accept of selling units back                                                                                                  | true                                                    |
-| `Azoa__EnableCashOut`                         | withdraw to a bank                                                                                                                      | true                                                    |
-| `Azoa__ClaimInvites__Enabled`                 | account handoff (moves no value)                                                                                                        | true                                                    |
-| `Azoa__ClaimInvites__Delivery`                | how the node reaches a member with a handoff: `email` or `signed_link`. Unset or `operator_stub` (nothing is sent) hides the whole path | unset (path hidden)                                     |
-| `Azoa__EnforceFundingAuthorization`           | when `true`, every sponsorship is refused until the platform payment asset and policy rows exist; defaults to `true` in code when unset | false                                                   |
-| `Azoa__EnableSettlementOutboxWorker`          | the hosted settlement loop: stops in-flight settlement (batch 1-100, interval 1-300 s when on)                                          | not in the 2026-11-30 variable list; confirm in Railway |
-| `Treasury__EnableManualLedger`                | admin ledger entries that record money no rail moved                                                                                    | unset (off)                                             |
-| `Treasury__EnableTrustProtection`             | trust-protection payouts with no rail behind them                                                                                       | unset (off)                                             |
-| `CommercialDocuments__AllowIssuerAttestedPay` | an issuer marking its own invoice paid                                                                                                  | unset (off)                                             |
+| Variable                                             | Stops                                                                                                                                                      | Live 2026-11-30                                         |
+| ---------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------- |
+| `Azoa__EnableFundingCheckout`                        | new sponsorship checkout                                                                                                                                   | true                                                    |
+| `Azoa__OnRamp__Enabled`                              | add funds                                                                                                                                                  | true                                                    |
+| `Azoa__EnableSaleBack`                               | quote and accept of selling units back                                                                                                                     | true                                                    |
+| `Azoa__EnableCashOut`                                | withdraw to a bank                                                                                                                                         | true                                                    |
+| `Azoa__ClaimInvites__Enabled`                        | account handoff (moves no value)                                                                                                                           | true                                                    |
+| `Azoa__ClaimInvites__Delivery`                       | declares that the node emails members a handoff: only `email` counts. Unset hides the path. A begin whose node answer is `operator_stub` is refused anyway | unset (path hidden)                                     |
+| `Azoa__ClaimInvites__OperatorStubSubjectPrefixes__0` | QA only: members whose id starts with this prefix (for example `qa-`) may use the node's `operator_stub` delivery                                          | unset                                                   |
+| `Azoa__EnforceFundingAuthorization`                  | when `true`, every sponsorship is refused until the platform payment asset and policy rows exist; defaults to `true` in code when unset                    | false                                                   |
+| `Azoa__EnableSettlementOutboxWorker`                 | the hosted settlement loop: stops in-flight settlement (batch 1-100, interval 1-300 s when on)                                                             | not in the 2026-11-30 variable list; confirm in Railway |
+| `Treasury__EnableManualLedger`                       | admin ledger entries that record money no rail moved                                                                                                       | unset (off)                                             |
+| `Treasury__EnableTrustProtection`                    | trust-protection payouts with no rail behind them                                                                                                          | unset (off)                                             |
+| `CommercialDocuments__AllowIssuerAttestedPay`        | an issuer marking its own invoice paid                                                                                                                     | unset (off)                                             |
 
 `Azoa__Mode=Simulated` (the code default) keeps the economy reported as `simulated`; it is not an off switch for the rows above.
 

@@ -113,8 +113,7 @@ const refusalText: Record<MoneyRefusalCode, string> = {
   setup_required: "Finish account setup first.",
   under_review: "Your account is awaiting review.",
   consent_revoked: "Payment permission needs your approval.",
-  account_holder_required:
-    "Continue account access on the secure account page.",
+  account_holder_required: "Renew your account permission under Account setup.",
   kyb_required: "Business verification is required first.",
   payments_not_configured: "Payments are not available here yet.",
   rail_busy: "The payment service is busy. Your request stays saved.",

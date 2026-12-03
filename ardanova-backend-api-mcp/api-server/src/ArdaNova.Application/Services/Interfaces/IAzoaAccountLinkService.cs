@@ -60,7 +60,7 @@ public static class AccountLinkCodes
         Expired => "This link took too long or the account changed. Start again from the beginning.",
         Busy => "AZOA is busy. Try again in a moment.",
         Unavailable => "Connecting an AZOA account is not available right now.",
-        SetupRequired => "Your email address isn't verified, and this site can't send a verification email yet.",
+        SetupRequired => "Your email address isn't verified. Contact support to have it verified.",
         Unconfirmed => "We could not finish connecting your account just now. Try again shortly.",
         _ => "AZOA could not connect this account.",
     };

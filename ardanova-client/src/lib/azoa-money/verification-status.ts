@@ -325,7 +325,7 @@ export const LINK_REFUSAL_COPY: Record<
   },
   setup_required: {
     sentence:
-      "Your email address isn't verified, and this site can't send a verification email yet.",
+      "Your email address isn't verified. Contact support to have it verified.",
     recovery: "verify_email",
   },
   unconfirmed: {

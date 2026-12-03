@@ -64,7 +64,7 @@ public sealed class HandoffRefusalFlowTests : IAsyncLifetime
     }
 
     [PostgresTheory]
-    [InlineData("unverified", "email", "Your email address isn't verified, and this site can't send a verification email yet.")]
+    [InlineData("unverified", "email", "Your email address isn't verified. Contact support to have it verified.")]
     public async Task MemberNotYetSetUp_GetsAPlainTypedRefusal_AndAzoaIsNeverCalled(string member, string step, string sentence)
     {
         var rig = Rig(member);
@@ -179,7 +179,7 @@ public sealed class HandoffRefusalFlowTests : IAsyncLifetime
             var snapshot = JsonSerializer.Serialize(new
             {
                 requestId = _requestId, targetUserId = avatar, ownership = "custodial", status = "pending",
-                expiresAt = DateTimeOffset.UtcNow.AddHours(1), delivery = "operator_stub",
+                expiresAt = DateTimeOffset.UtcNow.AddHours(1), delivery = "email",
             });
             return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
             {

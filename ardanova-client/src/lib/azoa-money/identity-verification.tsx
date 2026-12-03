@@ -35,6 +35,7 @@ export function IdentityVerification({
   session,
   busy,
   vendorUnavailable = false,
+  existingAccountAvailable = false,
   onStart,
   onRefresh,
   onExistingAccount,
@@ -46,6 +47,8 @@ export function IdentityVerification({
   busy: boolean;
   /** The identity vendor is not connected: the start button is replaced by one sentence; linking an existing account still works. */
   vendorUnavailable?: boolean;
+  /** The server says an existing-account handoff can complete; otherwise that button is not offered. */
+  existingAccountAvailable?: boolean;
   onStart: () => void;
   onRefresh: () => void;
   onExistingAccount: () => void;
@@ -85,7 +88,7 @@ export function IdentityVerification({
             Verify your identity
           </Button>
         ) : null}
-        {canStart ? (
+        {canStart && existingAccountAvailable ? (
           <Button
             variant="secondary"
             onClick={onExistingAccount}
