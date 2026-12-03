@@ -405,10 +405,10 @@ export default function InvestPage() {
     undefined,
     { enabled: valueAccountReady, retry: false },
   );
-  const ardaBalanceData = ardaBalanceQuery.data;
+  const balanceRead = ardaBalanceQuery.data;
   const availableArda =
-    ardaBalanceData && "availableBalance" in ardaBalanceData
-      ? ardaBalanceData.availableBalance
+    balanceRead && "availableBalance" in balanceRead
+      ? balanceRead.availableBalance
       : null;
 
   // One hop: ARDA -> project units. ardaPerUnit mirrors ExchangeService.GetDeclaredRateAsync
