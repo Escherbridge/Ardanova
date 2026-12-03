@@ -1,6 +1,6 @@
 "use client";
 
-import { useId, useState, type CSSProperties } from "react";
+import { useId, useState, type CSSProperties, type ReactNode } from "react";
 import Link from "next/link";
 import { MessageSquare } from "lucide-react";
 
@@ -22,6 +22,7 @@ import { feedCardKindOf, feedObjectOf } from "~/lib/feed/registry";
 import { feedSubjectOf } from "~/lib/feed/stream";
 import type { FeedKitCard } from "~/lib/feed/types";
 
+import { BodyTitleHref } from "./bodies/body-parts";
 import { FeedCardFrame } from "./feed-card-frame";
 import type { FeedCardIds } from "./feed-card-meta";
 import { InlineReply } from "./inline-reply";
@@ -29,8 +30,20 @@ import { LikeCount, LikeToggle } from "./like-toggle";
 import type { FollowToggleHandler } from "./subject-chip";
 import { WithdrawWordsButton } from "./withdraw-words-button";
 
+/** What a list page adds to the same card: its own action, list-only facts, and no per-post interactions. */
+export interface FeedCardListing {
+  /** Replaces the primary action where the page acts in place (Register). */
+  action?: ReactNode;
+  /** List-only facts under the body (vote bars, attendance, chips). */
+  extra?: ReactNode;
+  /** `null` where the author is not a person (a guild). */
+  authorHref?: string | null;
+}
+
 export interface FeedCardProps {
   card: FeedKitCard;
+  /** Set on a list page: the card then has no like, reply, message or withdraw (a row is not a post). */
+  listing?: FeedCardListing;
   /** The signed-in reader; enables "Message" on help asks and labels their own replies. */
   viewerId?: string | null;
   /** The reader's display name; with it, a card carrying their own shared words offers "Remove my note". */
@@ -52,6 +65,7 @@ export interface FeedCardProps {
 /** One feed card for every object: the registry picks its label, body and state; the frame lays it out. */
 export function FeedCard({
   card,
+  listing,
   viewerId,
   viewerName,
   scope,
@@ -87,6 +101,7 @@ export function FeedCard({
     (card.tags ?? []).map((tag) => [tag.slug, tag.label]),
   );
   const replies = card.counters.replies + repliesSent;
+  const titleHref = action.kind === "link" ? action.href : null;
 
   const ids: FeedCardIds = {
     author: `${baseId}-author`,
@@ -111,7 +126,13 @@ export function FeedCard({
       onToggleFollow={onToggleFollow}
       followPending={followPending}
       reason={reasonFragment(card, scope)}
-      body={<object.Body card={card} />}
+      authorHref={listing?.authorHref}
+      body={
+        <BodyTitleHref.Provider value={titleHref}>
+          <object.Body card={card} />
+          {listing?.extra}
+        </BodyTitleHref.Provider>
+      }
       tags={extraTags}
       tagLabels={tagLabels}
       position={position}
@@ -119,46 +140,59 @@ export function FeedCard({
       style={style}
       className={className}
       counters={
-        <>
-          {/* Signed-in readers approve others' cards; the author and a signed-out reader see the count only. */}
-          {viewerId && viewerId !== card.author.id ? (
-            <LikeToggle
-              postId={card.id}
-              likes={card.counters.likes}
-              subjectName={`${authorName}'s post`}
-            />
-          ) : (
-            <LikeCount likes={card.counters.likes} />
-          )}
-          <ReplyCount replies={replies} />
-        </>
+        listing ? null : (
+          <>
+            {/* Signed-in readers approve others' cards; the author and a signed-out reader see the count only. */}
+            {viewerId && viewerId !== card.author.id ? (
+              <LikeToggle
+                postId={card.id}
+                likes={card.counters.likes}
+                subjectName={`${authorName}'s post`}
+              />
+            ) : (
+              <LikeCount likes={card.counters.likes} />
+            )}
+            <ReplyCount replies={replies} />
+          </>
+        )
       }
       actions={
-        <>
-          {viewerId && hasOwnSharedWords(card, viewerName) ? (
-            <WithdrawWordsButton cardId={card.id} />
-          ) : null}
-          {hasOwnIntroduction(card, viewerId) ? (
-            <WithdrawWordsButton cardId={card.id} words="introduction" />
-          ) : null}
-          {message ? (
-            <Button asChild variant="ghost" size="sm">
-              {/* The name starts with the visible label (WCAG 2.5.3). */}
-              <Link
-                href={message.href}
-                aria-label={`${message.label} ${message.recipientName}`}
-              >
-                {message.label}
-              </Link>
-            </Button>
-          ) : null}
-          <PrimaryAction
-            action={action}
-            replyOpen={replyOpen}
-            repliesId={ids.replies}
-            onToggleReply={() => setReplyOpen((open) => !open)}
-          />
-        </>
+        listing ? (
+          (listing.action ?? (
+            <PrimaryAction
+              action={action}
+              replyOpen={false}
+              repliesId={ids.replies}
+              onToggleReply={() => undefined}
+            />
+          ))
+        ) : (
+          <>
+            {viewerId && hasOwnSharedWords(card, viewerName) ? (
+              <WithdrawWordsButton cardId={card.id} />
+            ) : null}
+            {hasOwnIntroduction(card, viewerId) ? (
+              <WithdrawWordsButton cardId={card.id} words="introduction" />
+            ) : null}
+            {message ? (
+              <Button asChild variant="ghost" size="sm">
+                {/* The name starts with the visible label (WCAG 2.5.3). */}
+                <Link
+                  href={message.href}
+                  aria-label={`${message.label} ${message.recipientName}`}
+                >
+                  {message.label}
+                </Link>
+              </Button>
+            ) : null}
+            <PrimaryAction
+              action={action}
+              replyOpen={replyOpen}
+              repliesId={ids.replies}
+              onToggleReply={() => setReplyOpen((open) => !open)}
+            />
+          </>
+        )
       }
       reply={
         replyOpen && action.kind === "reply" ? (

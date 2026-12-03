@@ -7,7 +7,11 @@ import { Check, Plus } from "lucide-react";
 import { toast } from "sonner";
 
 import {
+  defaultFeedEnd,
+  FeedKindEmpty,
+  FeedKindFilter,
   FeedStream,
+  useFeedFilters,
   FieldNoteComposer,
   type ComposerAuthor,
 } from "~/components/feed";
@@ -185,6 +189,7 @@ export function ProjectFeedTab({
   canPost,
   follow,
 }: ProjectFeedTabProps) {
+  const filters = useFeedFilters();
   return (
     <div className="mx-auto flex max-w-2xl flex-col gap-6">
       {canPost && author ? (
@@ -194,8 +199,24 @@ export function ProjectFeedTab({
           author={author}
         />
       ) : null}
+      <FeedKindFilter
+        kinds={filters.kinds}
+        onToggleKind={filters.toggleKind}
+        onClearKinds={filters.clearKinds}
+      />
       <FeedStream
         scope={`project:${projectId}`}
+        kinds={filters.kinds}
+        renderEnd={(state) =>
+          state.isEmpty && filters.kinds.length > 0 ? (
+            <FeedKindEmpty
+              kinds={filters.kinds}
+              onClearKinds={filters.clearKinds}
+            />
+          ) : (
+            defaultFeedEnd(state)
+          )
+        }
         label="Project feed"
         viewerId={author?.id ?? null}
         viewerName={author?.name ?? null}

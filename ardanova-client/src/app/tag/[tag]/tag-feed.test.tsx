@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { screen } from "@testing-library/react";
+import { fireEvent, screen, waitFor } from "@testing-library/react";
 import { afterAll, afterEach, describe, expect, it, vi } from "vitest";
 
 import {
@@ -83,5 +83,27 @@ describe("a tag page carries the record notes its PROPOSAL and FUNDING cards nee
           Node.DOCUMENT_POSITION_FOLLOWING,
       ).toBe(Node.DOCUMENT_POSITION_FOLLOWING);
     }
+  });
+
+  it("takes the same kind filter as Home: the pick reaches the feed read as kinds=TASK", async () => {
+    vi.stubGlobal("IntersectionObserver", undefined);
+    const dotNet = fakeDotNetApi({
+      "GET /api/feed": () => ({ body: { items: [], nextCursor: null } }),
+    });
+    vi.stubGlobal("fetch", dotNet.fetch);
+
+    renderOverRouter(<TagFeed tag="carpentry" />, router, createTRPCContext);
+
+    fireEvent.click(await screen.findByRole("button", { name: "Filters" }));
+    fireEvent.click(screen.getByRole("button", { name: "Tasks" }));
+    await waitFor(() =>
+      expect(
+        dotNet.calls.some(
+          (call) =>
+            call.path === "/api/feed" &&
+            new URLSearchParams(call.search).get("kinds") === "TASK",
+        ),
+      ).toBe(true),
+    );
   });
 });

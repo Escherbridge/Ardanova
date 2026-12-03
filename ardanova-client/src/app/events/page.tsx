@@ -14,32 +14,18 @@ import {
   FeedFilterSelect,
   FeedFilterToolbar,
 } from "~/components/feed/feed-filter-toolbar";
-import { FeedItemCard } from "~/components/feed/feed-item-card";
+import { FeedCard } from "~/components/feed/feed-card";
+import { eventCard } from "~/lib/feed/list-cards";
 import { PageFrame } from "~/components/ui/page-frame";
 import { PageHeader } from "~/components/ui/page-header";
 import { QueryErrorState } from "~/components/ui/query-error-state";
 import { QueryRegion } from "~/components/ui/query-region";
-import { StateBadge } from "~/components/ui/state-badge";
 import Link from "next/link";
-import {
-  Plus,
-  MapPin,
-  Clock,
-  Users,
-  Video,
-  Globe,
-  CalendarDays,
-} from "lucide-react";
+import { Plus, MapPin, Users, Video, Globe, CalendarDays } from "lucide-react";
 import { FeedLayout } from "~/components/layouts/feed-layout";
 import { handleTabListKeyDown } from "~/lib/accessibility";
-import {
-  EVENT_STATE_LABEL,
-  EVENT_STATE_TONE,
-  eventStateAt,
-  type EventState,
-} from "~/lib/events/event-state";
+import { eventStateAt, type EventState } from "~/lib/events/event-state";
 import { localDateKey, viewerZoneName } from "~/lib/events/event-time";
-import { feedRoutes } from "~/lib/feed/routes";
 import { toast } from "sonner";
 
 interface FeedTab {
@@ -101,6 +87,8 @@ type EventCard = {
   isRegistered: boolean;
   tags: string[];
   state: EventState;
+  start: Date;
+  end: Date;
 };
 
 function mapApiEventToCard(e: ApiEvent, registeredIds: Set<string>): EventCard {
@@ -146,6 +134,8 @@ function mapApiEventToCard(e: ApiEvent, registeredIds: Set<string>): EventCard {
     isRegistered: registeredIds.has(e.id),
     tags: [],
     state: eventStateAt(start, end, Date.now()),
+    start,
+    end,
   };
 }
 
@@ -181,6 +171,34 @@ function getFormatIcon(format: string) {
     default:
       return <Globe className="h-3 w-3" />;
   }
+}
+
+/** List-only facts of an event: type, format, registration and attendance. */
+function EventExtras({ event }: { event: EventCard }) {
+  return (
+    <>
+      <div className="mt-3 flex flex-wrap items-center gap-2">
+        <Badge variant="outline" className={getEventTypeColor(event.type)}>
+          {event.type}
+        </Badge>
+        <Badge variant="outline" className="text-muted-foreground gap-1">
+          {getFormatIcon(event.format)}
+          {event.format}
+        </Badge>
+        {event.isRegistered && (
+          <Badge className="bg-neon-green/20 text-neon-green border-neon-green/30">
+            Registered
+          </Badge>
+        )}
+      </div>
+      <div className="text-muted-foreground mt-3 flex items-center gap-1 text-sm">
+        <Users className="h-4 w-4 shrink-0" />
+        {event.attendees === null
+          ? "Attendance unavailable"
+          : `${event.attendees}${event.maxAttendees ? ` / ${event.maxAttendees}` : ""} attending`}
+      </div>
+    </>
+  );
 }
 
 function labelFor(filters: { id: string; label: string }[], id: string) {
@@ -606,74 +624,18 @@ export default function EventsPage() {
             {() => (
               <div className="-mx-4">
                 {filteredEvents.map((event) => (
-                  <FeedItemCard
+                  <FeedCard
                     key={event.id}
-                    author={{
-                      name: `Hosted by ${event.organizer.name}`,
-                      image: event.organizer.avatar,
-                    }}
-                    leading={
-                      <div className="bg-neon/20 border-neon/30 w-12 shrink-0 rounded-lg border p-1 text-center">
-                        <div className="text-neon text-xs font-medium uppercase">
-                          {new Date(
-                            `${event.date}T00:00:00`,
-                          ).toLocaleDateString("en-US", { month: "short" })}
-                        </div>
-                        <div className="text-foreground text-lg leading-tight font-bold">
-                          {new Date(`${event.date}T00:00:00`).getDate()}
-                        </div>
-                      </div>
-                    }
-                    badges={
-                      <>
-                        <Badge
-                          variant="outline"
-                          className={getEventTypeColor(event.type)}
-                        >
-                          {event.type}
-                        </Badge>
-                        <Badge
-                          variant="outline"
-                          className="text-muted-foreground gap-1"
-                        >
-                          {getFormatIcon(event.format)}
-                          {event.format}
-                        </Badge>
-                        <StateBadge tone={EVENT_STATE_TONE[event.state]}>
-                          {EVENT_STATE_LABEL[event.state]}
-                        </StateBadge>
-                        {event.isRegistered && (
-                          <Badge className="bg-neon-green/20 text-neon-green border-neon-green/30">
-                            Registered
-                          </Badge>
-                        )}
-                      </>
-                    }
-                    title={event.title}
-                    href={feedRoutes.event(event.id)}
-                    summary={event.description}
-                    meta={
-                      <>
-                        <div className="flex items-center gap-1">
-                          <Clock className="h-4 w-4 shrink-0" />
-                          {event.startTime} - {event.endTime} {event.timezone}
-                        </div>
-                        <div className="flex items-center gap-1">
-                          <MapPin className="h-4 w-4 shrink-0" />
-                          <span className="min-w-0 break-words">
-                            {event.location}
-                          </span>
-                        </div>
-                        <div className="flex items-center gap-1">
-                          <Users className="h-4 w-4 shrink-0" />
-                          {event.attendees === null
-                            ? "Attendance unavailable"
-                            : `${event.attendees}${event.maxAttendees ? ` / ${event.maxAttendees}` : ""} attending`}
-                        </div>
-                      </>
-                    }
-                    action={
-                      !session?.user ? (
+                    card={eventCard({
+                      ...event,
+                      startsAt: event.start,
+                      endsAt: event.end,
+                      location: event.location === "—" ? null : event.location,
+                    })}
+                    listing={{
+                      authorHref: null,
+                      extra: <EventExtras event={event} />,
+                      action: !session?.user ? (
                         <Button size="sm" variant="outline" asChild>
                           <Link href="/auth/signin?callbackUrl=%2Fevents">
                             Sign in to register
@@ -710,8 +672,8 @@ export default function EventsPage() {
                         >
                           Unregister
                         </Button>
-                      )
-                    }
+                      ),
+                    }}
                   />
                 ))}
                 <div

@@ -3,28 +3,28 @@
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import {
-  ArrowRight,
   ChevronLeft,
   ChevronRight,
-  Clock,
   Plus,
   RefreshCw,
-  Search,
   Users,
   Vote,
-  X,
 } from "lucide-react";
 
 import { api } from "~/trpc/react";
 import { Badge } from "~/components/ui/badge";
 import { Button } from "~/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "~/components/ui/card";
-import { FeedItemCard, FeedBylineDot } from "~/components/feed/feed-item-card";
+import { FeedCard } from "~/components/feed/feed-card";
+import {
+  FeedFilterSelect,
+  FeedFilterToolbar,
+} from "~/components/feed/feed-filter-toolbar";
+import { projectCard } from "~/lib/feed/list-cards";
 import { FeedLayout } from "~/components/layouts/feed-layout";
-import { FilterBar, FilterChip } from "~/components/ui/filter-bar";
+import { FilterChip } from "~/components/ui/filter-bar";
 import { PageFrame } from "~/components/ui/page-frame";
 import { PageHeader } from "~/components/ui/page-header";
-import { Progress } from "~/components/ui/progress";
 import { QueryRegion } from "~/components/ui/query-region";
 import { useEnumOptions } from "~/hooks/use-enum";
 import type { Project } from "~/lib/api/ardanova/endpoints/projects";
@@ -188,12 +188,18 @@ export default function ProjectsPage() {
     selectedCategory !== "all" ||
     selectedProjectType !== "all" ||
     selectedStatus !== "all";
+  const [filtersOpen, setFiltersOpen] = useState(false);
   const clearFilters = () => {
     setSearchQuery("");
     setSelectedCategory("all");
     setSelectedProjectType("all");
     setSelectedStatus("all");
   };
+  const activeFilterCount = [
+    selectedCategory,
+    selectedProjectType,
+    selectedStatus,
+  ].filter((value) => value !== "all").length;
   const canGoPrevious = page > 1;
   const canGoNext = totalPages > 0 && page < totalPages;
 
@@ -259,57 +265,54 @@ export default function ProjectsPage() {
         </div>
 
         <div className="px-4 pt-4 sm:px-6">
-          <FilterBar
-            className="pb-4"
-            trailing={
-              hasFilters ? (
-                <Button
-                  type="button"
-                  variant="ghost"
-                  size="sm"
-                  className="min-h-11"
-                  onClick={clearFilters}
-                >
-                  Clear all
-                </Button>
-              ) : null
+          <FeedFilterToolbar
+            idPrefix="projects"
+            searchLabel="Search all projects"
+            query={searchQuery}
+            onQueryChange={setSearchQuery}
+            expanded={filtersOpen}
+            onExpandedChange={setFiltersOpen}
+            activeFilterCount={activeFilterCount}
+            isFiltered={hasFilters}
+            onClearAll={clearFilters}
+            chips={
+              <>
+                {selectedCategory !== "all" && (
+                  <FilterChip
+                    label={categoryLabel(selectedCategory)}
+                    onClear={() => setSelectedCategory("all")}
+                  />
+                )}
+                {selectedProjectType !== "all" && (
+                  <FilterChip
+                    label={projectTypeLabel(selectedProjectType)}
+                    onClear={() => setSelectedProjectType("all")}
+                  />
+                )}
+                {selectedStatus !== "all" && (
+                  <FilterChip
+                    label={humanize(selectedStatus)}
+                    onClear={() => setSelectedStatus("all")}
+                  />
+                )}
+              </>
             }
           >
-            <label className="relative block w-full sm:w-80">
-              <span className="sr-only">Search all projects</span>
-              <Search
-                className="text-muted-foreground absolute top-1/2 left-3 size-4 -translate-y-1/2"
-                aria-hidden="true"
-              />
-              <input
-                type="search"
-                value={searchQuery}
-                onChange={(event) => setSearchQuery(event.target.value)}
-                placeholder="Search problems, solutions, or tags"
-                className="border-foreground bg-background focus-visible:outline-ring min-h-11 w-full border py-2 pr-10 pl-10 text-sm focus-visible:outline-2"
-              />
-              {searchQuery && (
-                <button
-                  type="button"
-                  onClick={() => setSearchQuery("")}
-                  className="text-muted-foreground hover:text-foreground focus-visible:outline-ring absolute top-1/2 right-1 flex size-10 -translate-y-1/2 items-center justify-center focus-visible:outline-2"
-                  aria-label="Clear search"
-                >
-                  <X className="size-4" />
-                </button>
-              )}
-            </label>
-
-            <FilterSelect
+            <FeedFilterSelect
+              id="projects-category-filter"
               label="Category"
               value={selectedCategory}
               onChange={setSelectedCategory}
-              options={categories.map((value) => ({
-                value,
-                label: categoryLabel(value),
-              }))}
+              options={[
+                { id: "all", label: "All categories" },
+                ...categories.map((value) => ({
+                  id: value,
+                  label: categoryLabel(value),
+                })),
+              ]}
             />
-            <FilterSelect
+            <FeedFilterSelect
+              id="projects-type-filter"
               label="Type"
               value={selectedProjectType}
               onChange={(value) => {
@@ -317,9 +320,16 @@ export default function ProjectsPage() {
                   setSelectedProjectType(value);
                 }
               }}
-              options={projectTypeOptions}
+              options={[
+                { id: "all", label: "All types" },
+                ...projectTypeOptions.map((option) => ({
+                  id: option.value,
+                  label: option.label,
+                })),
+              ]}
             />
-            <FilterSelect
+            <FeedFilterSelect
+              id="projects-status-filter"
               label="Status"
               value={selectedStatus}
               onChange={(value) => {
@@ -327,37 +337,15 @@ export default function ProjectsPage() {
                   setSelectedStatus(value);
                 }
               }}
-              options={PROJECT_STATUSES.map((value) => ({
-                value,
-                label: humanize(value),
-              }))}
+              options={[
+                { id: "all", label: "All statuses" },
+                ...PROJECT_STATUSES.map((value) => ({
+                  id: value,
+                  label: humanize(value),
+                })),
+              ]}
             />
-
-            {searchQuery.trim() && (
-              <FilterChip
-                label={`Search: ${searchQuery.trim()}`}
-                onClear={() => setSearchQuery("")}
-              />
-            )}
-            {selectedCategory !== "all" && (
-              <FilterChip
-                label={categoryLabel(selectedCategory)}
-                onClear={() => setSelectedCategory("all")}
-              />
-            )}
-            {selectedProjectType !== "all" && (
-              <FilterChip
-                label={projectTypeLabel(selectedProjectType)}
-                onClear={() => setSelectedProjectType("all")}
-              />
-            )}
-            {selectedStatus !== "all" && (
-              <FilterChip
-                label={humanize(selectedStatus)}
-                onClear={() => setSelectedStatus("all")}
-              />
-            )}
-          </FilterBar>
+          </FeedFilterToolbar>
           {hasFilters && (
             <p className="text-muted-foreground pt-2 text-xs">
               Filters search every project, not just this page.
@@ -505,9 +493,6 @@ export default function ProjectsPage() {
 }
 
 function ProjectRecord({ project }: { project: Project }) {
-  const creatorName = project.createdBy?.name ?? "Unknown creator";
-  const creatorInitial =
-    project.createdBy?.name?.charAt(0).toUpperCase() ?? "?";
   const routeId = project.slug || project.id;
   const fundingProgress =
     project.fundingGoal && project.fundingGoal > 0
@@ -521,129 +506,63 @@ function ProjectRecord({ project }: { project: Project }) {
       .slice(0, 3) ?? [];
 
   return (
-    <FeedItemCard
-      author={{
-        name: creatorName,
-        href: `/dashboard/profile/${project.createdById}`,
-        image: project.createdBy?.image,
-        fallback: creatorInitial,
+    <FeedCard
+      card={projectCard({
+        ...project,
+        slug: routeId,
+        fundingPercent: fundingProgress,
+        creator: {
+          id: project.createdById,
+          name: project.createdBy?.name ?? "Unknown creator",
+          image: project.createdBy?.image,
+        },
+      })}
+      listing={{
+        extra: (
+          <>
+            <div className="mt-3 flex flex-wrap items-center gap-2">
+              <Badge variant="secondary">
+                {projectTypeLabel(project.projectType)}
+              </Badge>
+              {project.featured && <Badge variant="warning">Featured</Badge>}
+              {project.categories.map((category) => (
+                <Badge key={category} variant="secondary">
+                  {categoryLabel(category)}
+                </Badge>
+              ))}
+              {tags.map((tag) => (
+                <Badge key={tag} variant="secondary">
+                  {tag}
+                </Badge>
+              ))}
+            </div>
+            <div className="border-primary mt-3 border-l-4 pl-3">
+              <p className="text-muted-foreground font-mono text-xs font-bold tracking-widest uppercase">
+                Solution
+              </p>
+              <p className="mt-1 line-clamp-3 text-sm leading-relaxed">
+                {project.solution}
+              </p>
+            </div>
+            {project.fundingGoal !== null && (
+              <p className="text-muted-foreground mt-3 font-mono text-xs">
+                {formatUSD(project.currentFunding)} of{" "}
+                {formatUSD(project.fundingGoal)} goal
+              </p>
+            )}
+            <div className="text-muted-foreground mt-3 flex flex-wrap items-center gap-x-4 gap-y-2 text-sm">
+              <span className="flex items-center gap-1.5">
+                <Users className="size-4 shrink-0" aria-hidden="true" />
+                {project.supportersCount.toLocaleString()} supporters
+              </span>
+              <span className="flex items-center gap-1.5">
+                <Vote className="size-4 shrink-0" aria-hidden="true" />
+                {project.votesCount.toLocaleString()} votes
+              </span>
+            </div>
+          </>
+        ),
       }}
-      byline={
-        <>
-          <FeedBylineDot />
-          <span className="text-muted-foreground text-sm">
-            {formatRelativeTime(project.createdAt)}
-          </span>
-        </>
-      }
-      badges={
-        <>
-          <Badge variant="secondary">{humanize(project.status)}</Badge>
-          <Badge variant="secondary">
-            {projectTypeLabel(project.projectType)}
-          </Badge>
-          {project.featured && <Badge variant="warning">Featured</Badge>}
-        </>
-      }
-      title={project.title}
-      href={`/projects/${routeId}`}
-      chips={[
-        ...project.categories.map((category) => (
-          <Badge key={category} variant="secondary">
-            {categoryLabel(category)}
-          </Badge>
-        )),
-        ...tags.map((tag) => (
-          <Badge key={tag} variant="secondary">
-            {tag}
-          </Badge>
-        )),
-      ]}
-      meta={
-        <>
-          <span className="flex items-center gap-1.5">
-            <Users className="size-4 shrink-0" aria-hidden="true" />
-            {project.supportersCount.toLocaleString()} supporters
-          </span>
-          <span className="flex items-center gap-1.5">
-            <Vote className="size-4 shrink-0" aria-hidden="true" />
-            {project.votesCount.toLocaleString()} votes
-          </span>
-        </>
-      }
-      action={
-        <Button asChild variant="outline">
-          <Link href={`/projects/${routeId}`}>
-            Open project
-            <ArrowRight className="size-4" />
-          </Link>
-        </Button>
-      }
-    >
-      <div className="mt-3 grid gap-4 md:grid-cols-2">
-        <div className="border-accent border-l-4 pl-3">
-          <p className="text-muted-foreground font-mono text-xs font-bold tracking-widest uppercase">
-            Problem
-          </p>
-          <p className="mt-1 line-clamp-3 text-sm leading-relaxed">
-            {project.problemStatement}
-          </p>
-        </div>
-        <div className="border-primary border-l-4 pl-3">
-          <p className="text-muted-foreground font-mono text-xs font-bold tracking-widest uppercase">
-            Solution
-          </p>
-          <p className="mt-1 line-clamp-3 text-sm leading-relaxed">
-            {project.solution}
-          </p>
-        </div>
-      </div>
-      {fundingProgress !== null && project.fundingGoal !== null && (
-        <div className="mt-4">
-          <div className="mb-2 flex justify-between gap-3 font-mono text-xs">
-            <span>{formatUSD(project.currentFunding)}</span>
-            <span className="text-muted-foreground">
-              {formatUSD(project.fundingGoal)} goal
-            </span>
-          </div>
-          <Progress
-            value={fundingProgress}
-            variant="neon"
-            aria-label={`Funding progress for ${project.title}`}
-          />
-        </div>
-      )}
-    </FeedItemCard>
-  );
-}
-
-function FilterSelect({
-  label,
-  value,
-  onChange,
-  options,
-}: {
-  label: string;
-  value: string;
-  onChange: (value: string) => void;
-  options: Array<{ value: string; label: string }>;
-}) {
-  return (
-    <label className="text-muted-foreground grid gap-1 text-xs font-semibold">
-      <span className="sr-only">{label}</span>
-      <select
-        value={value}
-        onChange={(event) => onChange(event.target.value)}
-        className="border-border bg-background text-foreground focus-visible:outline-ring min-h-11 border px-3 text-sm focus-visible:outline-2"
-        aria-label={label}
-      >
-        <option value="all">All</option>
-        {options.map((option) => (
-          <option key={option.value} value={option.value}>
-            {option.label}
-          </option>
-        ))}
-      </select>
-    </label>
+    />
   );
 }

@@ -201,12 +201,13 @@ approval, so a card carries a quiet "Like" toggle beside its counters and never 
 
 ## One card, one toolbar
 
-`FeedItemCard` (`feed-item-card.tsx`) is the only card shell; `FeedFilterToolbar` + `FeedFilterSelect` (`feed-filter-toolbar.tsx`) are the only filter bar. Layout only: callers pass data. Surfaces:
+One object, one card: `FeedCard` is the only card, drawn on the `FeedItemCard` shell (`feed-item-card.tsx`), with the per-kind body in `bodies/*`. `FeedFilterToolbar` + `FeedFilterSelect` (`feed-filter-toolbar.tsx`) are the only filter bar. A list page does not draw its own card: it maps its row with the kind's mapper in `lib/feed/list-cards.ts` (`proposalCard`, `guildCard`, `eventCard`, `opportunityCard`, `projectCard`) and renders `<FeedCard card listing={{ extra, action?, authorHref? }} />`.
 
-| Surface | Card | Toolbar |
+| Surface | Card | Filter |
 | --- | --- | --- |
-| Home (`app/dashboard`), tag (`app/tag/[tag]`), project Feed tab | `FeedStream` -> `FeedCard` -> `FeedCardFrame` -> `FeedItemCard` | Home: `FeedViews` (toolbar + view tabs); tag and project: none (their scope is the filter) |
-| Governance, Guilds, Events, Opportunities | `FeedItemCard` directly | `FeedFilterToolbar` with search |
-| Projects browser | `FeedItemCard` directly | its own always-visible server-side row |
+| Home (`app/dashboard`) | `FeedStream` -> `FeedCard` | `FeedViews`: `FeedKindFilter` (toolbar) + view tabs |
+| Tag (`app/tag/[tag]`), project Feed tab | `FeedStream` -> `FeedCard` | `FeedKindFilter` (`feed.getPage` takes `kinds` on every scope) |
+| Governance, Guilds, Events, Opportunities, Projects | `FeedCard` with `listing` | `FeedFilterToolbar` (search + Filters + chips) |
 
-`FeedCardFrame` only maps a feed card onto `FeedItemCard` slots: `leading` (avatar), `byline` (author, kind, time, subject), `badges` (state), `reason`, `chips` (tags), `counters`, `action`, `reply`, `ruled`, and `articleProps` (ARIA feed position, `data-*`). A page that needs less passes fewer slots (no `title`/`href` when the body carries its own heading); never fork the card. The toolbar's search is optional (`onQueryChange` omitted) because the feed API has no text search. Deferred: stream bodies still draw their own heading and facts, so list pages and the stream share the shell, not yet the body.
+`listing` turns the per-post interactions off (a row is not a post: no like, reply, message, withdraw) and carries what only a list has: `extra` (vote tally, attendance, pay, specialties, skills, solution), `action` where the page acts in place (Register), `authorHref` (`null` for a guild). Titles link to the object's page, the same target as the primary action (`BodyTitleHref`). The stream never shows a vote tally (privacy), so the tally is `extra` on Governance only. Gaps the mappers paper over: a guild row has no founder name (the guild stands in as author), and list rows carry no activity strip or reasons.
+

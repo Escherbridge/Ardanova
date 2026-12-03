@@ -31,6 +31,8 @@ export interface FeedCardMetaProps {
   following: boolean;
   onToggleFollow?: FollowToggleHandler;
   followPending?: boolean;
+  /** Where the author links: the person page by default; null where the author is not a person (a guild). */
+  authorHref?: string | null;
 }
 
 /**
@@ -49,6 +51,7 @@ export function feedCardMetaParts({
   following,
   onToggleFollow,
   followPending,
+  authorHref,
 }: FeedCardMetaProps) {
   const authorName = card.author.name?.trim() || "Someone";
   const ownSubject = isOwnSubjectCard(card);
@@ -66,14 +69,24 @@ export function feedCardMetaParts({
   );
   const byline = (
     <>
-      <Link
-        id={ids.author}
-        data-meta="author"
-        href={feedRoutes.person(card.author.id)}
-        className="text-foreground hover:text-primary focus-visible:outline-ring inline-flex min-h-11 max-w-[12rem] items-center truncate font-medium transition-colors focus-visible:outline-2"
-      >
-        {authorName}
-      </Link>
+      {authorHref === null ? (
+        <span
+          id={ids.author}
+          data-meta="author"
+          className="text-foreground inline-flex min-h-11 max-w-[12rem] items-center truncate font-medium"
+        >
+          {authorName}
+        </span>
+      ) : (
+        <Link
+          id={ids.author}
+          data-meta="author"
+          href={authorHref ?? feedRoutes.person(card.author.id)}
+          className="text-foreground hover:text-primary focus-visible:outline-ring inline-flex min-h-11 max-w-[12rem] items-center truncate font-medium transition-colors focus-visible:outline-2"
+        >
+          {authorName}
+        </Link>
+      )}
       <span
         id={ids.kind}
         data-meta="kind"

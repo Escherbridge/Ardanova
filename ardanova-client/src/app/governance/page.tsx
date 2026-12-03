@@ -4,7 +4,6 @@ import { useState, useEffect } from "react";
 import Link from "next/link";
 import {
   Filter,
-  ArrowUpRight,
   Sparkles,
   Timer,
   ThumbsUp,
@@ -21,16 +20,12 @@ import {
   FeedFilterSelect,
   FeedFilterToolbar,
 } from "~/components/feed/feed-filter-toolbar";
-import {
-  FeedBylineDot,
-  FeedItemCard,
-  FeedMetaLink,
-} from "~/components/feed/feed-item-card";
+import { FeedCard } from "~/components/feed/feed-card";
+import { proposalCard } from "~/lib/feed/list-cards";
 import { PageFrame } from "~/components/ui/page-frame";
 import { PageHeader } from "~/components/ui/page-header";
 import { Progress } from "~/components/ui/progress";
 import { QueryRegion } from "~/components/ui/query-region";
-import { StateBadge, type StateTone } from "~/components/ui/state-badge";
 import { cn } from "~/lib/utils";
 import { handleTabListKeyDown } from "~/lib/accessibility";
 import { api } from "~/trpc/react";
@@ -155,21 +150,6 @@ const typeVariants: Record<
   Token: "neon-pink",
 };
 
-const CLOSING_SOON_MS = 24 * 60 * 60 * 1000;
-
-/** Tone for a proposal's state label: open reads system, closing soon warns, passed succeeds, rejected fails. */
-function proposalStateTone(
-  status: string,
-  votingEnds: Date,
-  now: number,
-): StateTone {
-  if (status === "Active")
-    return votingEnds.getTime() - now <= CLOSING_SOON_MS ? "warning" : "system";
-  if (status === "Passed" || status === "Executed") return "success";
-  if (status === "Rejected") return "danger";
-  return "neutral";
-}
-
 /**
  * What a sponsor reads for a proposal's actual type, keyed on the value the API serialises
  * (ArdaNova.Domain.Models.Enums.ProposalType, e.g. "SHARES") — never on the browse page's own
@@ -242,19 +222,75 @@ function formatTimeRemaining(date: Date): string {
   return "< 1h left";
 }
 
-function formatRelativeTime(date: Date): string {
-  const now = new Date();
-  const diffMs = now.getTime() - date.getTime();
-  const diffDay = Math.floor(diffMs / (1000 * 60 * 60 * 24));
-
-  if (diffDay === 0) return "Today";
-  if (diffDay === 1) return "Yesterday";
-  if (diffDay < 7) return `${diffDay}d ago`;
-  return date.toLocaleDateString();
-}
-
 function labelFor(filters: { id: string; label: string }[], id: string) {
   return filters.find((filter) => filter.id === id)?.label ?? id;
+}
+
+/** List-only facts of a proposal: its type, turnout, quorum, time left and the per-option tally. */
+function ProposalTally({ proposal }: { proposal: DisplayProposal }) {
+  return (
+    <>
+      <div className="mt-3 flex flex-wrap items-center gap-2">
+        <Badge variant={typeVariants[proposal.type] ?? "secondary"} size="sm">
+          {proposalTypeLabel(proposal.type)}
+        </Badge>
+      </div>
+      <div className="text-muted-foreground mt-3 flex flex-wrap items-center gap-x-4 gap-y-2 text-sm">
+        <div className="flex items-center gap-1">
+          <Users className="size-4 shrink-0" />
+          <span>
+            {proposal.totalVotes} votes · {proposal.eligibleMembers} members can
+            vote
+          </span>
+        </div>
+        <div className="flex items-center gap-1">
+          <Scale className="size-4 shrink-0" />
+          <span>
+            {proposal.eligibleMembers > 0
+              ? `Quorum: ${proposal.totalVotes} of ${proposal.votesNeededForQuorum} members${proposal.quorumReached ? " (reached)" : ""}`
+              : "Quorum: no confirmed members yet"}
+          </span>
+        </div>
+        {proposal.status === "Active" && (
+          <div className="text-warning flex items-center gap-1">
+            <Timer className="size-4 shrink-0" />
+            <span>{formatTimeRemaining(proposal.votingEnds)}</span>
+          </div>
+        )}
+      </div>
+      <div className="mt-4 space-y-2">
+        {proposal.options.map((option, i) => (
+          <div key={i} className="space-y-1">
+            <div className="flex items-center justify-between text-sm">
+              <div className="flex items-center gap-2">
+                {option.label === "For" && (
+                  <ThumbsUp className="text-neon-green size-3" />
+                )}
+                {option.label === "Against" && (
+                  <ThumbsDown className="text-destructive size-3" />
+                )}
+                <span className="text-foreground">{option.label}</span>
+              </div>
+              <span className="text-muted-foreground">
+                {option.percentage}%
+              </span>
+            </div>
+            <Progress
+              value={option.percentage}
+              variant={
+                option.label === "For"
+                  ? "success"
+                  : option.label === "Against"
+                    ? "warning"
+                    : "default"
+              }
+              className="h-2"
+            />
+          </div>
+        ))}
+      </div>
+    </>
+  );
 }
 
 export default function GovernancePage() {
@@ -665,125 +701,13 @@ export default function GovernancePage() {
           {() => (
             <div className="-mx-4">
               {filteredProposals.map((proposal) => (
-                <FeedItemCard
+                <FeedCard
                   key={proposal.id}
-                  author={{
-                    name: proposal.creator.name,
-                    href: `/dashboard/profile/${proposal.creator.id}`,
-                    image: proposal.creator.avatar,
+                  card={proposalCard(proposal)}
+                  listing={{
+                    extra: <ProposalTally proposal={proposal} />,
                   }}
-                  byline={
-                    <>
-                      <FeedBylineDot />
-                      {proposal.project.slug ? (
-                        <FeedMetaLink
-                          href={`/projects/${proposal.project.slug}`}
-                        >
-                          {proposal.project.name}
-                        </FeedMetaLink>
-                      ) : (
-                        <span className="text-muted-foreground text-sm">
-                          {proposal.project.name}
-                        </span>
-                      )}
-                      <FeedBylineDot />
-                      <span className="text-muted-foreground text-sm">
-                        {formatRelativeTime(proposal.createdAt)}
-                      </span>
-                    </>
-                  }
-                  badges={
-                    <>
-                      <Badge
-                        variant={typeVariants[proposal.type] ?? "secondary"}
-                        size="sm"
-                      >
-                        {proposalTypeLabel(proposal.type)}
-                      </Badge>
-                      <StateBadge
-                        tone={proposalStateTone(
-                          proposal.status,
-                          proposal.votingEnds,
-                          Date.now(),
-                        )}
-                      >
-                        {proposal.status}
-                      </StateBadge>
-                    </>
-                  }
-                  title={proposal.title}
-                  href={`/governance/${proposal.id}`}
-                  summary={proposal.description}
-                  meta={
-                    <>
-                      <div className="flex items-center gap-1">
-                        <Users className="size-4 shrink-0" />
-                        <span>
-                          {proposal.totalVotes} votes ·{" "}
-                          {proposal.eligibleMembers} members can vote
-                        </span>
-                      </div>
-                      <div className="flex items-center gap-1">
-                        <Scale className="size-4 shrink-0" />
-                        <span>
-                          {proposal.eligibleMembers > 0
-                            ? `Quorum: ${proposal.totalVotes} of ${proposal.votesNeededForQuorum} members${proposal.quorumReached ? " (reached)" : ""}`
-                            : "Quorum: no confirmed members yet"}
-                        </span>
-                      </div>
-                      {proposal.status === "Active" && (
-                        <div className="text-warning flex items-center gap-1">
-                          <Timer className="size-4 shrink-0" />
-                          <span>
-                            {formatTimeRemaining(proposal.votingEnds)}
-                          </span>
-                        </div>
-                      )}
-                    </>
-                  }
-                  action={
-                    <Button variant="outline" size="sm" asChild>
-                      <Link href={`/governance/${proposal.id}`}>
-                        Open proposal
-                        <ArrowUpRight className="ml-2 size-4" />
-                      </Link>
-                    </Button>
-                  }
-                >
-                  <div className="mt-4 space-y-2">
-                    {proposal.options.map((option, i) => (
-                      <div key={i} className="space-y-1">
-                        <div className="flex items-center justify-between text-sm">
-                          <div className="flex items-center gap-2">
-                            {option.label === "For" && (
-                              <ThumbsUp className="text-neon-green size-3" />
-                            )}
-                            {option.label === "Against" && (
-                              <ThumbsDown className="text-destructive size-3" />
-                            )}
-                            <span className="text-foreground">
-                              {option.label}
-                            </span>
-                          </div>
-                          <span className="text-muted-foreground">
-                            {option.percentage}%
-                          </span>
-                        </div>
-                        <Progress
-                          value={option.percentage}
-                          variant={
-                            option.label === "For"
-                              ? "success"
-                              : option.label === "Against"
-                                ? "warning"
-                                : "default"
-                          }
-                          className="h-2"
-                        />
-                      </div>
-                    ))}
-                  </div>
-                </FeedItemCard>
+                />
               ))}
               {totalPages > 1 && (
                 <nav

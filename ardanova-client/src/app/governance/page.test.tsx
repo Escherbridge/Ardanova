@@ -126,7 +126,7 @@ describe("GovernancePage states", () => {
       "textContent",
       expect.stringContaining("Fund the east wall"),
     );
-    const openBadge = within(screen.getByRole("article")).getByText("Active");
+    const openBadge = within(screen.getByRole("article")).getByText("Opened");
     expect(openBadge.getAttribute("data-tone")).toBe("system");
     const headings = screen.getAllByRole("heading", { level: 1 });
     expect(headings).toHaveLength(1);
@@ -143,15 +143,17 @@ describe("GovernancePage states", () => {
     expect(browse.className).not.toContain("bg-primary");
   });
 
-  it("renders each proposal through the shared feed card with Open proposal reachable", () => {
+  it("renders each proposal as the stream's proposal card: Vote and the title go to the same page", () => {
     state.proposals = loaded([treasuryProposal]);
     render(<GovernancePage />);
     const card = screen.getByRole("article");
     expect(card.hasAttribute("data-feed-item-card")).toBe(true);
+    const vote = within(card).getByRole("link", { name: "Vote" });
+    expect(vote.getAttribute("href")).toMatch(/^\/governance\//);
     expect(
       within(card)
-        .getByRole("link", { name: "Open proposal" })
+        .getByRole("link", { name: "Fund the east wall" })
         .getAttribute("href"),
-    ).toMatch(/^\/governance\//);
+    ).toBe(vote.getAttribute("href"));
   });
 });

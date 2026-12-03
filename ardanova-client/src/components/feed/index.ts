@@ -1,6 +1,11 @@
 export { FieldNoteComposer } from "./field-note-composer";
 export { requestCompose } from "./composer/compose-request";
-export { FeedViews, useFeedFilters } from "./feed-views";
+export {
+  FeedKindEmpty,
+  FeedKindFilter,
+  FeedViews,
+  useFeedFilters,
+} from "./feed-views";
 export { IntroduceYourself } from "./introduce-yourself";
 export { UpdatedPill } from "./updated-pill";
 export {
