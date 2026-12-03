@@ -9,19 +9,29 @@ import {
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import GovernancePage from "./page";
+import { socialPostFor } from "~/lib/feed/list-social-test-support";
 
+const social = vi.hoisted(() => ({
+  items: [] as unknown[],
+  failing: false,
+}));
 const state = vi.hoisted(() => ({
   proposals: {} as Record<string, unknown>,
 }));
 
 vi.mock("next/navigation", () => ({ usePathname: () => "/governance" }));
+vi.mock("next-auth/react", () => ({
+  useSession: () => ({
+    data: { user: { id: "member-1" } },
+    status: "authenticated",
+  }),
+}));
 // Network edge: the tRPC hook. The page's own filter, tab and status logic runs for real.
-vi.mock("~/trpc/react", () => ({
-  api: {
-    governance: {
-      getAll: { useQuery: () => state.proposals },
-    },
-  },
+vi.mock("~/trpc/react", async () => ({
+  api: (await import("~/lib/feed/list-social-test-support")).withListSocial(
+    { governance: { getAll: { useQuery: () => state.proposals } } },
+    social,
+  ),
 }));
 
 const treasuryProposal = {
@@ -60,6 +70,8 @@ function loaded(items: unknown[]) {
 
 beforeEach(() => {
   state.proposals = loaded([]);
+  social.items = [];
+  social.failing = false;
 });
 afterEach(cleanup);
 
@@ -155,5 +167,24 @@ describe("GovernancePage states", () => {
         .getByRole("link", { name: "Fund the east wall" })
         .getAttribute("href"),
     ).toBe(vote.getAttribute("href"));
+  });
+});
+
+describe("GovernancePage: a row's feed post", () => {
+  it("shows the stream card's likes and replies for an object with a post, and none without", () => {
+    state.proposals = loaded([treasuryProposal]);
+    social.items = [socialPostFor("PROPOSAL", "proposal-1")];
+    render(<GovernancePage />);
+    const article = screen.getByRole("article");
+    expect(article.textContent).toMatch(/3\s*likes/);
+    expect(article.textContent).toMatch(/2\s*repl/);
+    // The proposal is by the signed-in member, so the card shows the count without a toggle.
+    cleanup();
+
+    social.items = [];
+    render(<GovernancePage />);
+    const bare = screen.getByRole("article");
+    expect(bare.textContent).not.toMatch(/\d\s*likes/);
+    expect(within(bare).queryByRole("button", { name: /^Like/ })).toBeNull();
   });
 });

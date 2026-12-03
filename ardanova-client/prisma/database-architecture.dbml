@@ -1746,6 +1746,7 @@ Table Post {
     (sourceType, sourceId) [unique, note: 'One envelope per source row; NULL pairs (authored posts) never collide']
     opportunityId
     eventId
+    (subjectKind, subjectId)
     hashtags [note: 'gin: serves the feed tag scope (hashtags @> ARRAY[tag])']
   }
 }

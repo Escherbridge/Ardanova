@@ -2,6 +2,7 @@
 
 import { useMemo, useState } from "react";
 import { useSession } from "next-auth/react";
+import { useListSocial } from "~/lib/feed/use-list-social";
 import { api } from "~/trpc/react";
 import type { Event as ApiEvent } from "~/lib/api/ardanova/endpoints/events";
 import { Badge } from "~/components/ui/badge";
@@ -342,6 +343,11 @@ export default function EventsPage() {
         ),
       };
 
+  const social = useListSocial(
+    "EVENT",
+    filteredEvents.map((event) => event.id),
+  );
+
   return (
     <FeedLayout
       sidebar={
@@ -593,12 +599,15 @@ export default function EventsPage() {
                 {filteredEvents.map((event) => (
                   <FeedCard
                     key={event.id}
-                    card={eventCard({
-                      ...event,
-                      startsAt: event.start,
-                      endsAt: event.end,
-                      location: event.location === "—" ? null : event.location,
-                    })}
+                    {...social.cardProps(
+                      eventCard({
+                        ...event,
+                        startsAt: event.start,
+                        endsAt: event.end,
+                        location:
+                          event.location === "—" ? null : event.location,
+                      }),
+                    )}
                     viewerId={session?.user?.id}
                     className="-mt-px first:mt-0"
                     listing={{

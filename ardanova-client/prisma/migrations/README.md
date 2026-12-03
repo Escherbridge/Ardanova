@@ -90,6 +90,13 @@ They exist only in a migration file; this list is their record. Never drop one b
   picks one canonical card has not run, so running code could violate it. Ships only after the backfill and the projector change, with a
   guard that raises a readable error when a duplicate remains.
 
+## Manual rollback of a SUCCESSFUL apply: 20261208000000_post_subject_index
+
+Run in one transaction (`psql -1`). Loses nothing (an index); list pages and card lookups fall back to scanning `Post`:
+
+    DROP INDEX IF EXISTS "Post_subjectKind_subjectId_idx";
+    DELETE FROM _prisma_migrations WHERE migration_name = '20261208000000_post_subject_index';
+
 ## Manual rollback of a SUCCESSFUL apply: 20261207000000_skill_taxonomy
 
 Run in one transaction (`psql -1`). Loses the skill tree, every custom skill members added, and the skill-to-node links; the original text in `UserSkill.skill` and `Opportunity.skills` is untouched, so nothing a member typed is lost. Roll the backend back first if it already maps these tables:

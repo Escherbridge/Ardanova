@@ -293,6 +293,27 @@ export const feedNewSinceSchema = z.object({
   capped: z.boolean(),
 });
 
+/** The most object ids one `feed.social` call takes; the API refuses more. */
+export const FEED_SOCIAL_MAX_IDS = 50;
+
+/** GET /api/feed/social: a listed object's feed post and the social facts its card shows (see components/feed/AGENTS.md list rows). */
+export const feedSocialSchema = z.object({
+  subjectKind: feedSubjectKindSchema,
+  subjectId: z.string().min(1),
+  /** The post a like, reply or follow acts on. */
+  postId: z.string().min(1),
+  counters: feedCardSchema.shape.counters,
+  viewer: feedCardSchema.shape.viewer,
+  activity: feedCardSchema.shape.activity,
+  project: feedCardSchema.shape.project,
+  guild: feedCardSchema.shape.guild,
+});
+
+export const feedSocialPageSchema = z.object({
+  items: z.array(feedSocialSchema),
+});
+
+export type FeedSocial = z.infer<typeof feedSocialSchema>;
 export type FeedNewSince = z.infer<typeof feedNewSinceSchema>;
 export type FeedDetail = z.infer<typeof feedDetailSchema>;
 export type FeedTag = z.infer<typeof feedTagSchema>;

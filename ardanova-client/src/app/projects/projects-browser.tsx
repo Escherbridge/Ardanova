@@ -11,6 +11,7 @@ import {
   Vote,
 } from "lucide-react";
 
+import { useListSocial } from "~/lib/feed/use-list-social";
 import { api } from "~/trpc/react";
 import { Badge } from "~/components/ui/badge";
 import { Button } from "~/components/ui/button";
@@ -179,6 +180,10 @@ export default function ProjectsPage() {
     [categoryQuery.options, projects],
   );
 
+  const social = useListSocial(
+    "PROJECT",
+    projects.map((project) => project.id),
+  );
   const viewProjects = useMemo(
     () => applyTabView(projects, activeTab),
     [projects, activeTab],
@@ -443,7 +448,11 @@ export default function ProjectsPage() {
                   ) : (
                     <div>
                       {viewProjects.map((project) => (
-                        <ProjectRecord key={project.id} project={project} />
+                        <ProjectRecord
+                          key={project.id}
+                          project={project}
+                          cardProps={social.cardProps}
+                        />
                       ))}
                     </div>
                   )}
@@ -493,7 +502,13 @@ export default function ProjectsPage() {
   );
 }
 
-function ProjectRecord({ project }: { project: Project }) {
+function ProjectRecord({
+  project,
+  cardProps,
+}: {
+  project: Project;
+  cardProps: ReturnType<typeof useListSocial>["cardProps"];
+}) {
   const routeId = project.slug || project.id;
   const fundingProgress =
     project.fundingGoal && project.fundingGoal > 0
@@ -508,17 +523,19 @@ function ProjectRecord({ project }: { project: Project }) {
 
   return (
     <FeedCard
-      card={projectCard({
-        ...project,
-        slug: routeId,
-        fundingPercent: fundingProgress,
-        tags,
-        creator: {
-          id: project.createdById,
-          name: project.createdBy?.name ?? "Unknown creator",
-          image: project.createdBy?.image,
-        },
-      })}
+      {...cardProps(
+        projectCard({
+          ...project,
+          slug: routeId,
+          fundingPercent: fundingProgress,
+          tags,
+          creator: {
+            id: project.createdById,
+            name: project.createdBy?.name ?? "Unknown creator",
+            image: project.createdBy?.image,
+          },
+        }),
+      )}
       className="-mt-px first:mt-0"
       listing={{
         extra: (

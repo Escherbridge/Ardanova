@@ -33,6 +33,7 @@ import { handleTabListKeyDown } from "~/lib/accessibility";
 import { FeedLayout } from "~/components/layouts/feed-layout";
 import { SkillPicker } from "~/components/skills/skill-picker";
 import type { SelectedSkill } from "~/lib/contracts/skill-contract";
+import { useListSocial } from "~/lib/feed/use-list-social";
 import { api } from "~/trpc/react";
 import { GeoFilterBar } from "~/components/geo/geo-filter-bar";
 import { DiscoveryMap } from "~/components/geo/place-map";
@@ -338,6 +339,11 @@ function OpportunitiesBrowser() {
   const mostActiveOpportunitiesInView = [...filteredOpportunities]
     .sort((a, b) => (b.applicationsCount || 0) - (a.applicationsCount || 0))
     .slice(0, 3);
+
+  const social = useListSocial(
+    "OPPORTUNITY",
+    filteredOpportunities.map((opp) => opp.id),
+  );
 
   return (
     <FeedLayout
@@ -660,15 +666,17 @@ function OpportunitiesBrowser() {
                   filteredOpportunities.map((opp) => (
                     <FeedCard
                       key={opp.id}
-                      card={opportunityCard({
-                        ...opp,
-                        skills: opp.skills?.split(","),
-                        poster: {
-                          id: opp.posterId,
-                          name: opp.poster?.name ?? "Unknown",
-                          image: opp.poster?.image,
-                        },
-                      })}
+                      {...social.cardProps(
+                        opportunityCard({
+                          ...opp,
+                          skills: opp.skills?.split(","),
+                          poster: {
+                            id: opp.posterId,
+                            name: opp.poster?.name ?? "Unknown",
+                            image: opp.poster?.image,
+                          },
+                        }),
+                      )}
                       className="-mt-px first:mt-0"
                       listing={{ extra: <OpportunityExtras opp={opp} /> }}
                     />

@@ -2187,6 +2187,7 @@ model Post {
   @@index([authorId, createdAt])
   @@index([opportunityId])
   @@index([eventId])
+  @@index([subjectKind, subjectId])
   @@index([hashtags], type: Gin)
 }
 

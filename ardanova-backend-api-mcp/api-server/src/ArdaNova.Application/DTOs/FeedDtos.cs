@@ -166,3 +166,19 @@ public sealed record FeedProjectDetailDto(string Problem, string Stage);
 /// <param name="MemberCount">The guild page's own member count (Guild.membersCount).</param>
 /// <param name="ProjectCount">The guild page's own project count (Guild.projectsCount).</param>
 public sealed record FeedGuildDetailDto(string? Description, int MemberCount, int ProjectCount);
+
+/// <summary>A listed object's feed post and what its card shows socially; absent from the page when the object has no readable post.</summary>
+/// <param name="SubjectKind">A FeedSubjectKind name.</param>
+/// <param name="PostId">The card's post: the id a like, reply or follow acts on.</param>
+/// <param name="Project">The post's project, so Follow has a subject even where the list row names none.</param>
+public sealed record FeedSocialDto(
+    string SubjectKind,
+    string SubjectId,
+    string PostId,
+    FeedCountersDto Counters,
+    FeedViewerRelationDto Viewer,
+    FeedActivityDto Activity,
+    FeedProjectSummaryDto? Project,
+    FeedGuildSummaryDto? Guild);
+
+public sealed record FeedSocialPageDto(IReadOnlyList<FeedSocialDto> Items);
