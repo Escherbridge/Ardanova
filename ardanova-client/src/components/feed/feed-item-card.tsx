@@ -1,4 +1,9 @@
-import { useId, type ReactNode } from "react";
+import {
+  useId,
+  type CSSProperties,
+  type HTMLAttributes,
+  type ReactNode,
+} from "react";
 import Link from "next/link";
 
 import { Avatar, AvatarFallback, AvatarImage } from "~/components/ui/avatar";
@@ -22,9 +27,10 @@ export interface FeedItemCardProps {
   byline?: ReactNode;
   /** State and type badges; they wrap under the byline so a narrow screen never clips them. */
   badges?: ReactNode;
-  title: string;
+  /** Omit with `href` when the body carries its own heading (stream cards). */
+  title?: string;
   /** Where the title goes. */
-  href: string;
+  href?: string;
   summary?: ReactNode;
   /** Extra per-object body between the summary and the chips (e.g. vote bars). */
   children?: ReactNode;
@@ -33,6 +39,18 @@ export interface FeedItemCardProps {
   meta?: ReactNode;
   /** The one primary action (and its siblings), full width on mobile. */
   action: ReactNode;
+  /** Footer, left: counters and the like toggle. */
+  counters?: ReactNode;
+  /** Context line above the body ("Following Barn raising"). */
+  reason?: ReactNode;
+  /** Red left rule for a raised card. */
+  ruled?: boolean;
+  /** Under the footer, e.g. the open inline reply. */
+  reply?: ReactNode;
+  /** ARIA feed position and test hooks; `aria-labelledby` here replaces the title label. */
+  articleProps?: HTMLAttributes<HTMLElement> &
+    Record<`data-${string}`, string | undefined>;
+  style?: CSSProperties;
   className?: string;
 }
 
@@ -64,8 +82,8 @@ export function FeedBylineDot() {
 }
 
 /**
- * The one card every list page shares (Governance, Guilds, Events, Opportunities, Projects):
- * author row, badges, title, summary, chips, facts, footer action. Layout only; pages pass the data.
+ * The one card every feed surface shares (Home, tag, project stream, Governance, Guilds, Events, Opportunities,
+ * Projects): author row, badges, title, body, chips, facts, footer action. Layout only; callers pass the data.
  * See `AGENTS.md` §Feed item card.
  */
 export function FeedItemCard({
@@ -80,6 +98,12 @@ export function FeedItemCard({
   chips,
   meta,
   action,
+  counters,
+  reason,
+  ruled,
+  reply,
+  articleProps,
+  style,
   className,
 }: FeedItemCardProps) {
   const titleId = useId();
@@ -95,10 +119,13 @@ export function FeedItemCard({
 
   return (
     <article
-      aria-labelledby={titleId}
+      aria-labelledby={title ? titleId : undefined}
+      {...articleProps}
       data-feed-item-card=""
+      style={style}
       className={cn(
         "border-border bg-card hover:bg-card/80 min-w-0 border-b-2 break-words transition-colors",
+        ruled && "border-l-primary border-l-[3px]",
         className,
       )}
     >
@@ -140,14 +167,21 @@ export function FeedItemCard({
         </div>
 
         <div className="mt-2 sm:pl-14">
-          <h3 id={titleId} className="text-lg font-semibold break-words">
-            <Link
-              href={href}
-              className="text-foreground hover:text-primary focus-visible:outline-ring -my-2 block py-2 transition-colors focus-visible:outline-2"
-            >
-              {title}
-            </Link>
-          </h3>
+          {reason ? (
+            <p className="text-muted-foreground mb-1 flex items-center gap-1.5 font-mono text-xs">
+              {reason}
+            </p>
+          ) : null}
+          {title && href ? (
+            <h3 id={titleId} className="text-lg font-semibold break-words">
+              <Link
+                href={href}
+                className="text-foreground hover:text-primary focus-visible:outline-ring -my-2 block py-2 transition-colors focus-visible:outline-2"
+              >
+                {title}
+              </Link>
+            </h3>
+          ) : null}
           {summary ? (
             <div className="text-foreground mt-1 line-clamp-3 break-words">
               {summary}
@@ -162,9 +196,22 @@ export function FeedItemCard({
               {meta}
             </div>
           ) : null}
-          <div className="mt-4 flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-end [&_a]:min-h-11 [&_button]:min-h-11">
-            {action}
-          </div>
+          <footer
+            className={cn(
+              "mt-4 flex flex-col gap-2 sm:flex-row sm:items-center [&_a]:min-h-11 [&_button]:min-h-11",
+              counters ? "sm:justify-between" : "sm:justify-end",
+            )}
+          >
+            {counters ? (
+              <div className="text-muted-foreground flex items-center gap-3 font-mono text-xs">
+                {counters}
+              </div>
+            ) : null}
+            <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+              {action}
+            </div>
+          </footer>
+          {reply}
         </div>
       </div>
     </article>

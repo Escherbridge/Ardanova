@@ -9,7 +9,7 @@ Plan: `conductor/tracks/mvp-readiness-loop_20261026/SR-03-PHASE3-PLAN.md` ยง1, ย
 ## page.tsx, top to bottom
 
 Main column (<=40rem): the Feed | Market switch -> in the feed panel: `SetupPrompt` -> `IntroduceYourself` (only when
-`feed.intro().show`) -> the composer (`<section id="compose">`) -> `FeedViews` (tabs + kind chips) -> `FeedStream
+`feed.intro().show`) -> the composer (`<section id="compose">`) -> `FeedViews` (the shared `FeedFilterToolbar` for kinds + view tabs) -> `FeedStream
 scope="home"` with the "N updated" pill -> the end row. Rail (lg+, sticky): "Your work" -> the record notes. Below lg
 the record notes close the stream (rendered by `renderEnd`) instead of preceding its first card.
 

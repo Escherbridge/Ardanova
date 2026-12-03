@@ -34,10 +34,11 @@ export interface FeedCardMetaProps {
 }
 
 /**
- * The fixed meta row: avatar, author, KIND LABEL (with its icon), time, subject chip, then at most one state
- * badge at the right. Every slot carries `data-meta` so the order is testable and the same on every card.
+ * The fixed meta slots, handed to `FeedItemCard`: `leading` (avatar), `byline` (author, KIND LABEL with its icon,
+ * time, subject chip) and `badges` (at most one state badge). Every slot carries `data-meta` so the order is
+ * testable and the same on every card.
  */
-export function FeedCardMeta({
+export function feedCardMetaParts({
   card,
   ids,
   kindLabel,
@@ -51,23 +52,25 @@ export function FeedCardMeta({
 }: FeedCardMetaProps) {
   const authorName = card.author.name?.trim() || "Someone";
   const ownSubject = isOwnSubjectCard(card);
-  return (
-    <header className="flex flex-wrap items-center gap-x-2.5 gap-y-2">
-      <span data-meta="avatar">
-        <Avatar className="border-border size-8 border">
-          {card.author.image ? (
-            <AvatarImage src={card.author.image} alt="" />
-          ) : null}
-          <AvatarFallback className="font-mono text-xs font-semibold">
-            {initialsOf(authorName)}
-          </AvatarFallback>
-        </Avatar>
-      </span>
+  const leading = (
+    <span data-meta="avatar" className="shrink-0">
+      <Avatar className="border-border size-11 border-2">
+        {card.author.image ? (
+          <AvatarImage src={card.author.image} alt="" />
+        ) : null}
+        <AvatarFallback className="font-mono text-xs font-semibold">
+          {initialsOf(authorName)}
+        </AvatarFallback>
+      </Avatar>
+    </span>
+  );
+  const byline = (
+    <>
       <Link
         id={ids.author}
         data-meta="author"
         href={feedRoutes.person(card.author.id)}
-        className="max-w-[12rem] truncate text-sm font-semibold hover:underline"
+        className="text-foreground hover:text-primary focus-visible:outline-ring inline-flex min-h-11 max-w-[12rem] items-center truncate font-medium transition-colors focus-visible:outline-2"
       >
         {authorName}
       </Link>
@@ -104,13 +107,14 @@ export function FeedCardMeta({
           />
         </span>
       ) : null}
-      {state ? (
-        <span data-meta="state" className="ml-auto">
-          <FeedStateBadge state={state} />
-        </span>
-      ) : null}
-    </header>
+    </>
   );
+  const badges = state ? (
+    <span data-meta="state">
+      <FeedStateBadge state={state} />
+    </span>
+  ) : null;
+  return { leading, byline, badges };
 }
 
 function initialsOf(name: string): string {

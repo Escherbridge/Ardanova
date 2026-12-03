@@ -109,6 +109,7 @@ export default function HomePage() {
             kinds={filters.kinds}
             onSelectView={filters.selectView}
             onToggleKind={filters.toggleKind}
+            onClearKinds={filters.clearKinds}
           />
           <FeedStream
             ref={streamRef}

@@ -1,6 +1,11 @@
 "use client";
 
-import { useCallback, useMemo, useSyncExternalStore } from "react";
+import {
+  useCallback,
+  useMemo,
+  useState,
+  useSyncExternalStore,
+} from "react";
 
 import {
   FEED_SUBJECT_KINDS,
@@ -8,9 +13,11 @@ import {
   type FeedSubjectKind,
   type FeedView,
 } from "~/lib/contracts/feed-contract";
+import { FilterChip } from "~/components/ui/filter-bar";
 import { cn } from "~/lib/utils";
 
 import { FEED_KIND_LABELS } from "./composer/composer-kinds";
+import { FeedFilterToolbar } from "./feed-filter-toolbar";
 
 export const FEED_VIEW_LABELS: Record<FeedView, string> = {
   all: "All",
@@ -96,20 +103,65 @@ export function useFeedFilters() {
 const chipClass =
   "focus-visible:outline-ring inline-flex min-h-11 items-center border px-3 text-sm font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2";
 
-/** The view tabs (a nav whose current page is `aria-current`) and the kind filter chips under them. */
+/** The shared filter toolbar (kinds, as in every list page) above the view tabs (a nav whose current page is `aria-current`). */
 export function FeedViews({
   view,
   kinds,
   onSelectView,
   onToggleKind,
+  onClearKinds,
 }: {
   view: FeedView;
   kinds: readonly FeedSubjectKind[];
   onSelectView: (view: FeedView) => void;
   onToggleKind: (kind: FeedSubjectKind) => void;
+  onClearKinds: () => void;
 }) {
+  const [expanded, setExpanded] = useState(kinds.length > 0);
   return (
     <div className="space-y-3">
+      <FeedFilterToolbar
+        idPrefix="feed"
+        expanded={expanded}
+        onExpandedChange={setExpanded}
+        activeFilterCount={kinds.length}
+        isFiltered={kinds.length > 0}
+        onClearAll={onClearKinds}
+        chips={kinds.map((kind) => (
+          <FilterChip
+            key={kind}
+            label={FEED_KIND_LABELS[kind].plural}
+            onClear={() => onToggleKind(kind)}
+          />
+        ))}
+      >
+        <div
+          role="group"
+          aria-label="Filter by kind"
+          className="col-span-full flex flex-wrap gap-2"
+        >
+          {FEED_SUBJECT_KINDS.map((kind) => {
+            const active = kinds.includes(kind);
+            return (
+              <button
+                key={kind}
+                type="button"
+                aria-pressed={active}
+                onClick={() => onToggleKind(kind)}
+                className={cn(
+                  chipClass,
+                  active
+                    ? "border-foreground bg-foreground text-background"
+                    : "border-border bg-card hover:border-foreground",
+                )}
+              >
+                {FEED_KIND_LABELS[kind].plural}
+              </button>
+            );
+          })}
+        </div>
+      </FeedFilterToolbar>
+
       <nav aria-label="Feed views">
         <ul className="border-border flex flex-wrap gap-x-5 gap-y-1 border-b">
           {FEED_VIEWS.map((option) => {
@@ -137,32 +189,6 @@ export function FeedViews({
           })}
         </ul>
       </nav>
-
-      <div
-        role="group"
-        aria-label="Filter by kind"
-        className="flex flex-wrap gap-2"
-      >
-        {FEED_SUBJECT_KINDS.map((kind) => {
-          const active = kinds.includes(kind);
-          return (
-            <button
-              key={kind}
-              type="button"
-              aria-pressed={active}
-              onClick={() => onToggleKind(kind)}
-              className={cn(
-                chipClass,
-                active
-                  ? "border-foreground bg-foreground text-background"
-                  : "border-border bg-card hover:border-foreground",
-              )}
-            >
-              {FEED_KIND_LABELS[kind].plural}
-            </button>
-          );
-        })}
-      </div>
     </div>
   );
 }

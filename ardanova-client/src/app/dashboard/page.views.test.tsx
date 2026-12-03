@@ -193,6 +193,7 @@ describe("Home views and filters", () => {
     );
     expect(needsYouReads.map((query) => query.get("cursor"))).toEqual([null]);
 
+    fireEvent.click(screen.getByRole("button", { name: "Filters" }));
     fireEvent.click(screen.getByRole("button", { name: "Projects" }));
     await waitFor(() =>
       expect(
@@ -265,6 +266,7 @@ describe("Home views and filters", () => {
     await screen.findByRole("heading", { name: "Nothing needs you" });
     expect(screen.queryByRole("button", { name: "Clear filter" })).toBeNull();
 
+    fireEvent.click(screen.getByRole("button", { name: "Filters" }));
     fireEvent.click(screen.getByRole("button", { name: "Projects" }));
     await screen.findByRole("heading", { name: "No projects here" });
     fireEvent.click(screen.getByRole("button", { name: "Clear filter" }));

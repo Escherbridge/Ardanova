@@ -19,7 +19,7 @@ final join); the old project field-notes list and card were deleted at the final
 | `FeedStateBadge`                            | `feed-state-badge.tsx`                      | The card's one state badge (wraps `ui/state-badge`; tone from `lib/feed/state-tones.ts`)                                                                        |
 | bodies                                      | `bodies/*`                                  | `NoteBody`, `TaskBody`, `ProjectBody`, `OpportunityBody`, `EventBody`, `GuildBody`, `ProposalBody`, `ProductBody`, `MemberBody`, `ActivityStrip`, legacy bodies |
 | `WithdrawWordsButton`                       | `withdraw-words-button.tsx`                 | "Remove my note" on a card carrying the reader's own shared words (`feed.withdrawWords`)                                                                        |
-| `FeedViews`, `useFeedFilters`               | `feed-views.tsx`                            | View tabs (`?view=`) and kind chips (`?kinds=`) in the URL; see `app/dashboard/AGENTS.md`                                                                       |
+| `FeedViews`, `useFeedFilters`               | `feed-views.tsx`                            | View tabs (`?view=`) and kind filter (`?kinds=`, in the shared `FeedFilterToolbar` panel) in the URL; see `app/dashboard/AGENTS.md`                                                                       |
 | `UpdatedPill`                               | `updated-pill.tsx`                          | "N updated" / "99+ updated" button in a zero-height live region                                                                                                 |
 | `IntroduceYourself`                         | `introduce-yourself.tsx`                    | One quiet card above the stream while `feed.intro` says `show`                                                                                                  |
 | `PostToFeedControls`, `ShareToFeedButton`   | `post-to-feed.tsx`                          | "Post to the feed" checkbox on create forms (and a proposal's Publish); "Share to feed" on object pages (`usePostToFeed`)                                       |
@@ -199,6 +199,14 @@ approval, so a card carries a quiet "Like" toggle beside its counters and never 
   comment DTO carries a display name.
 - No virtualisation; plan §10 trigger: sessions past ~200 cards.
 
-## Feed item card
+## One card, one toolbar
 
-`FeedItemCard` (`feed-item-card.tsx`) is the one card for the list pages (Governance, Guilds, Events, Opportunities, Projects): author row, wrapping badges, title link, summary, chips, facts, footer action (full width on mobile, 44px targets). `FeedFilterToolbar` + `FeedFilterSelect` (`feed-filter-toolbar.tsx`) are the matching search / Filters / chips bar. They carry layout only; each page keeps its own data calls, filters and action. `FeedCardFrame` stays the data-bound card for the home/tag stream. Projects keeps its always-visible server-side filter row (no expand toggle) and adopts the card only.
+`FeedItemCard` (`feed-item-card.tsx`) is the only card shell; `FeedFilterToolbar` + `FeedFilterSelect` (`feed-filter-toolbar.tsx`) are the only filter bar. Layout only: callers pass data. Surfaces:
+
+| Surface | Card | Toolbar |
+| --- | --- | --- |
+| Home (`app/dashboard`), tag (`app/tag/[tag]`), project Feed tab | `FeedStream` -> `FeedCard` -> `FeedCardFrame` -> `FeedItemCard` | Home: `FeedViews` (toolbar + view tabs); tag and project: none (their scope is the filter) |
+| Governance, Guilds, Events, Opportunities | `FeedItemCard` directly | `FeedFilterToolbar` with search |
+| Projects browser | `FeedItemCard` directly | its own always-visible server-side row |
+
+`FeedCardFrame` only maps a feed card onto `FeedItemCard` slots: `leading` (avatar), `byline` (author, kind, time, subject), `badges` (state), `reason`, `chips` (tags), `counters`, `action`, `reply`, `ruled`, and `articleProps` (ARIA feed position, `data-*`). A page that needs less passes fewer slots (no `title`/`href` when the body carries its own heading); never fork the card. The toolbar's search is optional (`onQueryChange` omitted) because the feed API has no text search. Deferred: stream bodies still draw their own heading and facts, so list pages and the stream share the shell, not yet the body.
