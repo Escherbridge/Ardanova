@@ -35,6 +35,8 @@ export interface FeedCardMetaProps {
   authorHref?: string | null;
   /** Avatar only; the author name is left out (and out of the card's accessible name). */
   hideAuthorName?: boolean;
+  /** Leaves the time slot out where the row has no honest time (a market row with no recorded activity). */
+  hideTime?: boolean;
 }
 
 /**
@@ -55,12 +57,13 @@ export function feedCardMetaParts({
   followPending,
   authorHref,
   hideAuthorName,
+  hideTime,
 }: FeedCardMetaProps) {
   const authorName = card.author.name?.trim() || "Someone";
   const ownSubject = isOwnSubjectCard(card);
   const leading = (
     <span data-meta="avatar" className="shrink-0">
-      <Avatar className="border-border size-11 border-2">
+      <Avatar className="border-border size-11 border-2 group-data-[density=compact]/card:size-8">
         {card.author.image ? (
           <AvatarImage src={card.author.image} alt="" />
         ) : null}
@@ -98,15 +101,19 @@ export function feedCardMetaParts({
         <KindIcon aria-hidden className="size-3.5 shrink-0" />
         {kindLabel}
       </span>
-      <time
-        id={ids.time}
-        data-meta="time"
-        dateTime={card.occurredAt}
-        suppressHydrationWarning
-        className="text-muted-foreground font-mono text-xs"
-      >
-        {formatNoteAge(card.occurredAt)}
-      </time>
+      {hideTime ? (
+        <span id={ids.time} className="sr-only" />
+      ) : (
+        <time
+          id={ids.time}
+          data-meta="time"
+          dateTime={card.occurredAt}
+          suppressHydrationWarning
+          className="text-muted-foreground font-mono text-xs"
+        >
+          {formatNoteAge(card.occurredAt)}
+        </time>
+      )}
       {raised ? (
         <span id={ids.updated} className="sr-only">
           Updated

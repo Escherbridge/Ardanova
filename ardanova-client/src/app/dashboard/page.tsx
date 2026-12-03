@@ -29,6 +29,8 @@ import { SetupPrompt } from "~/components/onboarding/setup-prompt";
 import { Button } from "~/components/ui/button";
 import { EmptyState } from "~/components/ui/empty-state";
 import type { FeedSubjectKind, FeedView } from "~/lib/contracts/feed-contract";
+import { FeedCard } from "~/components/feed/feed-card";
+import { primaryActionFor } from "~/lib/feed/primary-action";
 import { feedRoutes } from "~/lib/feed/routes";
 import type { FeedKitCard } from "~/lib/feed/types";
 import { useSubjectFollow } from "~/lib/feed/use-subject-follow";
@@ -250,35 +252,30 @@ function YourWork({ enabled }: { enabled: boolean }) {
           </Link>
         </div>
       ) : (
-        <ol>
+        <div role="list" className="flex flex-col">
           {items.map((card) => {
             const href = railHrefFor(card);
-            const content = (
-              <>
-                <span className="text-muted-foreground block font-mono text-xs tracking-[0.06em] uppercase">
-                  {card.state?.label ?? "Needs you"}
-                </span>
-                <span className="mt-0.5 line-clamp-2 block text-sm leading-snug font-semibold">
-                  {card.title ?? card.body}
-                </span>
-              </>
-            );
             return (
-              <li key={card.id} className="border-border border-b">
-                {href ? (
-                  <Link
-                    href={href}
-                    className="hover:bg-secondary focus-visible:bg-secondary block py-3 transition-colors"
-                  >
-                    {content}
-                  </Link>
-                ) : (
-                  <div className="py-3">{content}</div>
-                )}
-              </li>
+              <div role="listitem" key={card.id}>
+                <FeedCard
+                  card={card}
+                  density="compact"
+                  listing={{
+                    // A card whose own action is a reply still leads somewhere from the rail.
+                    action:
+                      href && primaryActionFor(card).kind === "reply" ? (
+                        <Button asChild size="sm" variant="outline">
+                          <Link href={href} data-primary-action="">
+                            Open
+                          </Link>
+                        </Button>
+                      ) : undefined,
+                  }}
+                />
+              </div>
             );
           })}
-        </ol>
+        </div>
       )}
     </section>
   );

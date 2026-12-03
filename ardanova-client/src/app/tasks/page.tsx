@@ -4,56 +4,35 @@ import { describeMutationError } from "~/components/ui/query-error-copy";
 
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
-import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { useSession } from "next-auth/react";
-import {
-  CheckSquare,
-  Plus,
-  Filter,
-  LayoutGrid,
-  List,
-  MoreHorizontal,
-  Search,
-  FolderKanban,
-  Zap,
-  Target,
-} from "lucide-react";
+import { CheckSquare, Plus, LayoutGrid, List, Zap, Target } from "lucide-react";
 
 import { Button } from "~/components/ui/button";
-import { Card, CardContent } from "~/components/ui/card";
 import { Badge } from "~/components/ui/badge";
-import { Avatar, AvatarFallback, AvatarImage } from "~/components/ui/avatar";
 import { buildSignInHref } from "~/lib/auth-navigation";
 import { Progress } from "~/components/ui/progress";
-import { EmptyState } from "~/components/ui/empty-state";
-import { FilterBar, FilterChip } from "~/components/ui/filter-bar";
 import { PageFrame } from "~/components/ui/page-frame";
 import { PageHeader } from "~/components/ui/page-header";
-import { QueryRegion } from "~/components/ui/query-region";
 import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuTrigger,
-  DropdownMenuSeparator,
 } from "~/components/ui/dropdown-menu";
+import { FeedListToolbar } from "~/components/feed/feed-list-toolbar";
 import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "~/components/ui/select";
-import {
-  cn,
-  daysUntilDateOnly,
-  formatDateOnly,
-  isDateOnlyPast,
-} from "~/lib/utils";
+  FeedListFooter,
+  FeedListRegion,
+  useRevealMore,
+} from "~/components/feed/feed-list-parts";
+import { useUrlFilters } from "~/components/feed/use-url-filters";
+import { TaskListCard } from "~/components/tasks/task-list-card";
+import { feedRoutes } from "~/lib/feed/routes";
+import type { TaskRow as CardTaskRow } from "~/lib/feed/list-cards";
+import { cn } from "~/lib/utils";
 import { api } from "~/trpc/react";
 import type { RouterOutputs } from "~/trpc/react";
 import { toast } from "sonner";
-import { TaskEconomicState } from "~/components/tasks/task-economic-state";
 
 type ApiTask = RouterOutputs["task"]["getMyTasks"]["items"][number];
 type ApiPbi = RouterOutputs["backlog"]["getPbisByProjectId"][number];
@@ -169,6 +148,7 @@ type TaskRow = {
   /** Only a backlog item carries story points; a task's hour estimate is not converted into one. */
   storyPoints: number | null;
   estimatedHours: number | null;
+  createdAt: Date | null;
 };
 
 function mapApiTaskToRow(task: ApiTask): TaskRow {
@@ -212,6 +192,7 @@ function mapApiTaskToRow(task: ApiTask): TaskRow {
     tags: task.taskType ? [String(task.taskType)] : [],
     storyPoints: null,
     estimatedHours: typeof hours === "number" && hours > 0 ? hours : null,
+    createdAt: task.createdAt ? new Date(task.createdAt) : null,
   };
 }
 
@@ -246,166 +227,64 @@ function mapPbiToRow(pbi: ApiPbi): TaskRow | null {
     tags: pbi.type ? [String(pbi.type)] : [],
     storyPoints: typeof pbi.storyPoints === "number" ? pbi.storyPoints : null,
     estimatedHours: null,
+    createdAt: pbi.createdAt ? new Date(pbi.createdAt) : null,
   };
 }
 
-function formatDueDate(date: Date | null): string {
-  const diffDays = daysUntilDateOnly(date);
-  if (diffDays === null) return "—";
+const ITEM_OPTIONS = [
+  { id: "all", label: "All items" },
+  { id: "task", label: "Tasks only" },
+  { id: "pbi", label: "Backlog items only" },
+] as const;
 
-  if (diffDays < -1) return `${Math.abs(diffDays)}d overdue`;
-  if (diffDays === -1) return "1d overdue";
-  if (diffDays === 0) return "Due today";
-  if (diffDays === 1) return "Due tomorrow";
-  if (diffDays < 7) return `${diffDays}d left`;
-  return formatDateOnly(date);
-}
+const TASK_FILTER_DEFAULTS = {
+  q: "",
+  item: "all",
+  project: "all",
+  view: "board",
+} as const;
 
-function TaskCard({
-  task,
-  isDragging = false,
-  onMove,
-}: {
-  task: TaskRow;
-  isDragging?: boolean;
-  onMove: (taskId: string, column: TaskColumnId) => void;
-}) {
-  const priority = priorityConfig[task.priority];
-  const isOverdue = isDateOnlyPast(task.dueDate) && task.column !== "done";
+const COLUMN_OPTIONS = taskStatuses.map(({ id, label }) => ({ id, label }));
 
-  return (
-    <div
-      className={cn(
-        "bg-card border-border cursor-grab border-2 p-3 transition-all active:cursor-grabbing",
-        isDragging && "rotate-2 opacity-50",
-        "hover:border-primary",
-      )}
-    >
-      <div className="mb-2 flex items-start justify-between gap-2">
-        <div className="flex items-center gap-2">
-          <Badge
-            variant={task.kind === "pbi" ? "neon-purple" : "info"}
-            size="sm"
-            className="text-[10px]"
-          >
-            {task.kind === "pbi" ? "PBI" : "Task"}
-          </Badge>
-          <Badge variant={priority.badge} size="sm">
-            {priority.label}
-          </Badge>
-          {task.tags.slice(0, 1).map((tag) => (
-            <Badge key={tag} variant="secondary" size="sm">
-              {tag}
-            </Badge>
-          ))}
-        </div>
-        <DropdownMenu>
-          <DropdownMenuTrigger asChild>
-            <Button
-              variant="ghost"
-              size="icon"
-              className="size-11"
-              aria-label={`Task actions for ${task.title}`}
-            >
-              <MoreHorizontal className="size-4" aria-hidden="true" />
-            </Button>
-          </DropdownMenuTrigger>
-          <DropdownMenuContent align="end">
-            <DropdownMenuItem disabled>Move to</DropdownMenuItem>
-            {taskStatuses.map((s) => (
-              <DropdownMenuItem
-                key={s.id}
-                disabled={task.column === s.id}
-                onClick={() => onMove(task.id, s.id)}
-              >
-                {s.label}
-              </DropdownMenuItem>
-            ))}
-            <DropdownMenuSeparator />
-            <DropdownMenuItem className="text-destructive" disabled>
-              Delete
-            </DropdownMenuItem>
-          </DropdownMenuContent>
-        </DropdownMenu>
-      </div>
+const COLUMN_TO_STATUS: Record<TaskColumnId, string> = {
+  todo: "TODO",
+  in_progress: "IN_PROGRESS",
+  review: "REVIEW",
+  blocked: "BLOCKED",
+  done: "COMPLETED",
+};
 
-      <h4 className="text-foreground mb-1 line-clamp-2 text-sm font-medium">
-        {task.title}
-      </h4>
-      <p className="text-muted-foreground mb-3 line-clamp-2 text-xs">
-        {task.description}
-      </p>
-
-      <div className="flex items-center justify-between">
-        <div className="flex items-center gap-2">
-          {task.assignee ? (
-            <Avatar className="border-border size-6 border">
-              <AvatarImage src={task.assignee.avatar} />
-              <AvatarFallback className="text-xs">
-                {task.assignee.name.charAt(0)}
-              </AvatarFallback>
-            </Avatar>
-          ) : (
-            <div className="border-border flex size-6 items-center justify-center rounded-none border-2 border-dashed">
-              <Plus className="text-muted-foreground size-3" />
-            </div>
-          )}
-          <span
-            className={cn(
-              "text-xs",
-              isOverdue ? "text-destructive" : "text-muted-foreground",
-            )}
-          >
-            {formatDueDate(task.dueDate)}
-          </span>
-        </div>
-        <div className="text-muted-foreground flex items-center gap-2 text-xs">
-          <span className="text-neon-green font-medium">
-            {task.reward} units
-          </span>
-          <TaskEconomicState
-            allocationUnits={task.reward}
-            escrowStatus={task.escrowStatus}
-          />
-          {task.storyPoints !== null ? (
-            <Badge variant="secondary" size="sm" className="px-1 text-[10px]">
-              {task.storyPoints} SP
-            </Badge>
-          ) : task.estimatedHours !== null ? (
-            <Badge variant="secondary" size="sm" className="px-1 text-[10px]">
-              {task.estimatedHours}h
-            </Badge>
-          ) : null}
-        </div>
-      </div>
-    </div>
-  );
+/** The page row as the shared task card's row; a backlog item keeps no task page, so its action opens the project board. */
+function cardRowOf(task: TaskRow): CardTaskRow {
+  return {
+    id: task.id,
+    title: task.title,
+    description: task.description,
+    status: COLUMN_TO_STATUS[task.column],
+    priority: task.priority,
+    taskType: task.tags[0] ?? null,
+    assignee: task.assignee
+      ? {
+          id: task.assignee.id,
+          name: task.assignee.name,
+          image: task.assignee.avatar,
+        }
+      : null,
+    project: { id: task.project.id, name: task.project.name },
+    createdAt: task.createdAt,
+    dueDate: task.dueDate,
+    kind: task.kind,
+  };
 }
 
 export default function TasksPage() {
   const { status: sessionStatus } = useSession();
-  const searchParams = useSearchParams();
-  const router = useRouter();
-  const pathname = usePathname();
 
-  const [viewMode, setViewMode] = useState<"board" | "list">("board");
-  const [itemFilter, setItemFilter] = useState<"all" | "task" | "pbi">("all");
-  const [selectedProject, setSelectedProject] = useState(
-    () => searchParams.get("project") ?? "all",
-  );
-  const [searchQuery, setSearchQuery] = useState(
-    () => searchParams.get("q") ?? "",
-  );
-
-  useEffect(() => {
-    const params = new URLSearchParams();
-    const t = searchQuery.trim();
-    if (t) params.set("q", t);
-    if (selectedProject !== "all") params.set("project", selectedProject);
-    const qs = params.toString();
-    const next = qs ? `${pathname}?${qs}` : pathname;
-    router.replace(next, { scroll: false });
-  }, [searchQuery, selectedProject, pathname, router]);
+  const { values, set, reset } = useUrlFilters(TASK_FILTER_DEFAULTS);
+  const viewMode = values.view === "list" ? "list" : "board";
+  const itemFilter = values.item;
+  const selectedProject = values.project;
+  const searchQuery = values.q;
 
   const {
     data: tasksData,
@@ -489,24 +368,24 @@ export default function TasksPage() {
   );
   const rows = useMemo(() => [...taskRows, ...pbiRows], [taskRows, pbiRows]);
 
+  const query = searchQuery.trim().toLowerCase();
   const filteredRows = useMemo(() => {
     return rows.filter((task) => {
       if (itemFilter !== "all" && task.kind !== itemFilter) return false;
       if (selectedProject !== "all" && task.project.id !== selectedProject)
         return false;
-      if (searchQuery) {
-        const q = searchQuery.toLowerCase();
+      if (query) {
         if (
-          !task.title.toLowerCase().includes(q) &&
-          !task.description.toLowerCase().includes(q) &&
-          !task.project.name.toLowerCase().includes(q)
+          !task.title.toLowerCase().includes(query) &&
+          !task.description.toLowerCase().includes(query) &&
+          !task.project.name.toLowerCase().includes(query)
         ) {
           return false;
         }
       }
       return true;
     });
-  }, [rows, selectedProject, searchQuery, itemFilter]);
+  }, [rows, selectedProject, query, itemFilter]);
 
   const tasksByStatus = useMemo(() => {
     const acc = {} as Record<TaskColumnId, TaskRow[]>;
@@ -564,15 +443,11 @@ export default function TasksPage() {
     }
   };
 
+  const filterKeys = ["q", "item", "project"] as const;
   const hasFilters =
-    searchQuery.trim().length > 0 ||
-    itemFilter !== "all" ||
-    selectedProject !== "all";
-  const clearFilters = () => {
-    setSearchQuery("");
-    setItemFilter("all");
-    setSelectedProject("all");
-  };
+    query.length > 0 || itemFilter !== "all" || selectedProject !== "all";
+  const revealKey = `${query}|${itemFilter}|${selectedProject}`;
+  const reveal = useRevealMore(filteredRows, revealKey);
 
   if (sessionStatus === "loading") {
     return (
@@ -592,6 +467,40 @@ export default function TasksPage() {
       </div>
     );
   }
+
+  const renderCard = (task: TaskRow, density: "compact" | "comfortable") => (
+    <TaskListCard
+      key={task.id}
+      row={cardRowOf(task)}
+      density={density}
+      reward={task.reward}
+      escrowStatus={task.escrowStatus}
+      estimatedHours={task.estimatedHours}
+      storyPoints={task.storyPoints}
+      move={{
+        value: task.column,
+        options: COLUMN_OPTIONS,
+        onMove: (id) => handleMove(task.id, id as TaskColumnId),
+      }}
+      action={
+        task.kind === "pbi" ? (
+          <Button asChild size="sm" variant="outline">
+            <Link
+              href={feedRoutes.projectBoard(task.project.id)}
+              data-primary-action=""
+            >
+              Open board
+            </Link>
+          </Button>
+        ) : undefined
+      }
+      titleHref={
+        task.kind === "pbi"
+          ? feedRoutes.projectBoard(task.project.id)
+          : undefined
+      }
+    />
+  );
 
   return (
     <div className="bg-background min-h-screen">
@@ -637,9 +546,36 @@ export default function TasksPage() {
             />
 
             <div className="mt-4">
-              <FilterBar
-                className="pb-4"
-                trailing={
+              <FeedListToolbar
+                idPrefix="tasks"
+                searchLabel="Search tasks"
+                query={searchQuery}
+                onQueryChange={(value) => set({ q: value }, { replace: true })}
+                fields={[
+                  {
+                    id: "item",
+                    label: "Type",
+                    value: itemFilter,
+                    defaultValue: TASK_FILTER_DEFAULTS.item,
+                    options: ITEM_OPTIONS,
+                  },
+                  {
+                    id: "project",
+                    label: "Project",
+                    value: selectedProject,
+                    defaultValue: TASK_FILTER_DEFAULTS.project,
+                    options: [
+                      { id: "all", label: "All projects" },
+                      ...projects.map((project) => ({
+                        id: project.id,
+                        label: project.name,
+                      })),
+                    ],
+                  },
+                ]}
+                onFieldChange={(id, value) => set({ [id]: value })}
+                onClearAll={() => reset(filterKeys)}
+                actions={
                   <div
                     className="border-border flex border-2"
                     role="group"
@@ -648,7 +584,8 @@ export default function TasksPage() {
                     <Button
                       variant={viewMode === "board" ? "secondary" : "ghost"}
                       size="sm"
-                      onClick={() => setViewMode("board")}
+                      className="min-h-11"
+                      onClick={() => set({ view: "board" })}
                       aria-pressed={viewMode === "board"}
                     >
                       <LayoutGrid className="mr-1 size-4" />
@@ -657,7 +594,8 @@ export default function TasksPage() {
                     <Button
                       variant={viewMode === "list" ? "secondary" : "ghost"}
                       size="sm"
-                      onClick={() => setViewMode("list")}
+                      className="min-h-11"
+                      onClick={() => set({ view: "list" })}
                       aria-pressed={viewMode === "list"}
                     >
                       <List className="mr-1 size-4" />
@@ -665,90 +603,7 @@ export default function TasksPage() {
                     </Button>
                   </div>
                 }
-              >
-                <div className="relative w-full sm:w-72">
-                  <label htmlFor="tasks-search" className="sr-only">
-                    Search tasks
-                  </label>
-                  <Search className="text-muted-foreground absolute top-1/2 left-3 size-4 -translate-y-1/2" />
-                  <input
-                    type="text"
-                    id="tasks-search"
-                    value={searchQuery}
-                    onChange={(e) => setSearchQuery(e.target.value)}
-                    placeholder="Search tasks..."
-                    className="bg-card border-border text-foreground placeholder:text-muted-foreground focus-visible:outline-ring w-full border-2 py-2 pr-4 pl-10 text-sm focus-visible:outline-2"
-                  />
-                </div>
-                <Select
-                  value={itemFilter}
-                  onValueChange={(v) =>
-                    setItemFilter(v as "all" | "task" | "pbi")
-                  }
-                >
-                  <SelectTrigger
-                    aria-label="Filter by work item type"
-                    className="w-full border-2 sm:w-36"
-                  >
-                    <SelectValue placeholder="All Items" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="all">All Items</SelectItem>
-                    <SelectItem value="task">Tasks Only</SelectItem>
-                    <SelectItem value="pbi">PBIs Only</SelectItem>
-                  </SelectContent>
-                </Select>
-                <Select
-                  value={selectedProject}
-                  onValueChange={setSelectedProject}
-                >
-                  <SelectTrigger
-                    aria-label="Filter by project"
-                    className="w-full border-2 sm:w-48"
-                  >
-                    <FolderKanban className="text-muted-foreground mr-2 size-4" />
-                    <SelectValue placeholder="All Projects" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="all">All Projects</SelectItem>
-                    {projects.map((project) => (
-                      <SelectItem key={project.id} value={project.id}>
-                        {project.name}
-                      </SelectItem>
-                    ))}
-                  </SelectContent>
-                </Select>
-                {searchQuery.trim() && (
-                  <FilterChip
-                    label={`Search: ${searchQuery.trim()}`}
-                    onClear={() => setSearchQuery("")}
-                  />
-                )}
-                {itemFilter !== "all" && (
-                  <FilterChip
-                    label={itemFilter === "task" ? "Tasks only" : "PBIs only"}
-                    onClear={() => setItemFilter("all")}
-                  />
-                )}
-                {selectedProject !== "all" && (
-                  <FilterChip
-                    label={
-                      projects.find((project) => project.id === selectedProject)
-                        ?.name ?? "Project"
-                    }
-                    onClear={() => setSelectedProject("all")}
-                  />
-                )}
-                <Button
-                  variant="outline"
-                  size="sm"
-                  type="button"
-                  onClick={() => void refetch()}
-                >
-                  <Filter className="mr-2 size-4" />
-                  Refresh
-                </Button>
-              </FilterBar>
+              />
             </div>
           </div>
 
@@ -795,235 +650,77 @@ export default function TasksPage() {
           </div>
         </div>
 
-        <QueryRegion
-          query={{
-            data: tasksData,
-            isLoading,
-            isError: Boolean(error),
-            error,
-            refetch,
-          }}
-          label="tasks"
-          isEmpty={() => rows.length === 0}
-          empty={{
-            title: hasFilters ? "No matches" : "No tasks yet",
-            action: hasFilters ? (
-              <Button variant="outline" onClick={clearFilters}>
-                Clear filters
-              </Button>
-            ) : (
-              <Button variant="outline" asChild>
-                <Link href="/tasks/create?type=task">New task</Link>
-              </Button>
-            ),
-          }}
-        >
-          {() =>
-            filteredRows.length === 0 ? (
-              <EmptyState
-                title="No matches"
-                action={
-                  <Button variant="outline" onClick={clearFilters}>
-                    Clear filters
-                  </Button>
-                }
-              />
-            ) : viewMode === "board" ? (
-              <div className="p-4">
-                <div className="flex gap-4 overflow-x-auto pb-4">
-                  {taskStatuses.map((status) => {
-                    const tasks = tasksByStatus[status.id] || [];
+        <div className="p-4">
+          <FeedListRegion
+            isPending={isLoading}
+            error={error}
+            onRetry={() => void refetch()}
+            errorTitle="Tasks didn't load."
+            count={filteredRows.length}
+            filtered={hasFilters}
+            empty={{
+              title: "No tasks yet",
+              action: (
+                <Button variant="outline" asChild>
+                  <Link href="/tasks/create?type=task">New task</Link>
+                </Button>
+              ),
+            }}
+          >
+            {viewMode === "board" ? (
+              <div className="flex gap-4 overflow-x-auto pb-4">
+                {taskStatuses.map((status) => {
+                  const tasks = tasksByStatus[status.id] || [];
 
-                    return (
+                  return (
+                    <div
+                      key={status.id}
+                      className="w-[min(20rem,calc(100vw-2rem))] flex-shrink-0"
+                    >
                       <div
-                        key={status.id}
-                        className="w-[min(20rem,calc(100vw-2rem))] flex-shrink-0"
+                        className={cn(
+                          "border-border mb-3 flex items-center justify-between border-2 p-3",
+                          status.bgColor,
+                        )}
                       >
-                        <div
-                          className={cn(
-                            "border-border mb-3 flex items-center justify-between border-2 p-3",
-                            status.bgColor,
-                          )}
-                        >
-                          <div className="flex items-center gap-2">
-                            <span className={cn("font-medium", status.color)}>
-                              {status.label}
-                            </span>
-                            <Badge variant="secondary" size="sm">
-                              {tasks.length}
-                            </Badge>
-                          </div>
-                        </div>
-
-                        <div className="min-h-[200px] space-y-3">
-                          {tasks.map((task) => (
-                            <TaskCard
-                              key={task.id}
-                              task={task}
-                              onMove={handleMove}
-                            />
-                          ))}
-                          {tasks.length === 0 && (
-                            <div className="border-border text-muted-foreground border-2 border-dashed p-4 text-center text-sm">
-                              No tasks
-                            </div>
-                          )}
+                        <div className="flex items-center gap-2">
+                          <span className={cn("font-medium", status.color)}>
+                            {status.label}
+                          </span>
+                          <Badge variant="secondary" size="sm">
+                            {tasks.length}
+                          </Badge>
                         </div>
                       </div>
-                    );
-                  })}
-                </div>
+
+                      <div className="flex min-h-[200px] flex-col">
+                        {tasks.map((task) => renderCard(task, "compact"))}
+                        {tasks.length === 0 && (
+                          <div className="border-border text-muted-foreground border-2 border-dashed p-4 text-center text-sm">
+                            No tasks
+                          </div>
+                        )}
+                      </div>
+                    </div>
+                  );
+                })}
               </div>
             ) : (
-              <div className="p-4">
-                <div className="space-y-3 md:hidden">
-                  {filteredRows.map((task) => (
-                    <TaskCard key={task.id} task={task} onMove={handleMove} />
-                  ))}
+              <>
+                <div className="flex flex-col">
+                  {reveal.visible.map((task) =>
+                    renderCard(task, "comfortable"),
+                  )}
                 </div>
-                <Card className="hidden md:block">
-                  <CardContent className="p-0">
-                    <div className="overflow-x-auto">
-                      <table className="w-full min-w-[800px]">
-                        <thead>
-                          <tr className="border-border border-b-2">
-                            <th className="text-muted-foreground p-3 text-left text-sm font-medium">
-                              Type
-                            </th>
-                            <th className="text-muted-foreground p-3 text-left text-sm font-medium">
-                              Task
-                            </th>
-                            <th className="text-muted-foreground p-3 text-left text-sm font-medium">
-                              Project
-                            </th>
-                            <th className="text-muted-foreground p-3 text-left text-sm font-medium">
-                              Status
-                            </th>
-                            <th className="text-muted-foreground p-3 text-left text-sm font-medium">
-                              Priority
-                            </th>
-                            <th className="text-muted-foreground p-3 text-left text-sm font-medium">
-                              Assignee
-                            </th>
-                            <th className="text-muted-foreground p-3 text-left text-sm font-medium">
-                              Due Date
-                            </th>
-                            <th className="text-muted-foreground p-3 text-left text-sm font-medium">
-                              Reward
-                            </th>
-                          </tr>
-                        </thead>
-                        <tbody>
-                          {filteredRows.map((task) => {
-                            const status = taskStatuses.find(
-                              (s) => s.id === task.column,
-                            );
-                            const priority = priorityConfig[task.priority];
-                            const isOverdue =
-                              isDateOnlyPast(task.dueDate) &&
-                              task.column !== "done";
-
-                            return (
-                              <tr
-                                key={task.id}
-                                className="border-border hover:bg-card/50 border-b transition-colors"
-                              >
-                                <td className="p-3">
-                                  <Badge
-                                    variant={
-                                      task.kind === "pbi"
-                                        ? "neon-purple"
-                                        : "info"
-                                    }
-                                    size="sm"
-                                    className="text-[10px]"
-                                  >
-                                    {task.kind === "pbi" ? "PBI" : "Task"}
-                                  </Badge>
-                                </td>
-                                <td className="p-3">
-                                  <div className="text-foreground text-sm font-medium">
-                                    {task.title}
-                                  </div>
-                                  <div className="text-muted-foreground line-clamp-1 text-xs">
-                                    {task.description}
-                                  </div>
-                                </td>
-                                <td className="p-3">
-                                  <Badge variant="secondary" size="sm">
-                                    {task.project.name}
-                                  </Badge>
-                                </td>
-                                <td className="p-3">
-                                  <Badge
-                                    variant="secondary"
-                                    size="sm"
-                                    className={status?.color}
-                                  >
-                                    {status?.label}
-                                  </Badge>
-                                </td>
-                                <td className="p-3">
-                                  <Badge variant={priority.badge} size="sm">
-                                    {priority.label}
-                                  </Badge>
-                                </td>
-                                <td className="p-3">
-                                  {task.assignee ? (
-                                    <div className="flex items-center gap-2">
-                                      <Avatar className="size-6">
-                                        <AvatarImage
-                                          src={task.assignee.avatar}
-                                        />
-                                        <AvatarFallback className="text-xs">
-                                          {task.assignee.name.charAt(0)}
-                                        </AvatarFallback>
-                                      </Avatar>
-                                      <span className="text-muted-foreground text-sm">
-                                        {task.assignee.name}
-                                      </span>
-                                    </div>
-                                  ) : (
-                                    <span className="text-muted-foreground text-sm">
-                                      Unassigned
-                                    </span>
-                                  )}
-                                </td>
-                                <td className="p-3">
-                                  <span
-                                    className={cn(
-                                      "text-sm",
-                                      isOverdue
-                                        ? "text-destructive"
-                                        : "text-muted-foreground",
-                                    )}
-                                  >
-                                    {formatDueDate(task.dueDate)}
-                                  </span>
-                                </td>
-                                <td className="p-3">
-                                  <div className="flex items-center gap-2">
-                                    <span className="text-neon-green text-sm font-medium">
-                                      {task.reward} units
-                                    </span>
-                                    <TaskEconomicState
-                                      allocationUnits={task.reward}
-                                      escrowStatus={task.escrowStatus}
-                                    />
-                                  </div>
-                                </td>
-                              </tr>
-                            );
-                          })}
-                        </tbody>
-                      </table>
-                    </div>
-                  </CardContent>
-                </Card>
-              </div>
-            )
-          }
-        </QueryRegion>
+                <FeedListFooter
+                  hasMore={reveal.hasMore}
+                  loadedCount={reveal.loadedCount}
+                  onLoadMore={reveal.loadMore}
+                />
+              </>
+            )}
+          </FeedListRegion>
+        </div>
       </PageFrame>
     </div>
   );
