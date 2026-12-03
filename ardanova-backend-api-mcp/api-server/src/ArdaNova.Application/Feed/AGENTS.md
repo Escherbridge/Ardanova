@@ -838,3 +838,19 @@ A NOTE publish may carry up to `FeedPostMedia.MaxItems` images (`FeedPublishRequ
 own upload under `posts/` (`FeedPostMedia.IsAllowedKey`: well formed, public folder, owner segment); anything else is a 400.
 They are stored in `Post.metadata` as `{"media":[{"bucketPath","alt"}]}` and read back into `FeedCardDto.Media` for a person's
 own post only, re-checked on read. Clients render them through `/api/media/<key>`.
+
+
+## List rows (feed post per listed object)
+
+A list page (Governance, Guilds, Events, Opportunities, Projects) shows the same card as the stream, so it needs each object's feed post:
+`IFeedService.GetSocialAsync` (`FeedService.Social.cs`), `GET /api/feed/social?kind=&ids=` (comma-separated, at most 100), tRPC `feed.social`,
+client hook `useListSocial`. A list DTO carries no post id, and five services own five DTOs, so the join lives here once instead of in each.
+
+- **Found by subject.** `Post.subjectKind = kind AND subjectId IN ids`, through the stream's own gate (`ReadableBy`, `OnAReadableSubject`: audience, draft
+  project, retraction, moderation). More than one card for an object reads as the oldest (the publish lane's lookup order). An object with no readable
+  card is simply absent from the answer; the client shows no social controls for it.
+- **Same facts as the stream card.** `FeedSocialDto`: `PostId`, `Counters` (likes, `commentsCount`), `Viewer` (`RelationOf`, so `IsFollowing` is the
+  card's project or guild follow), `Activity` (`ActivityOf`, only when `ReadableObjectsAsync` passes), and the post's project or guild so Follow has a subject
+  where the list row names none (an event, an opportunity). There is no per-viewer "liked" fact on the stream card either; the toggle starts unpressed.
+- **Query count is independent of the page size.** One posts query, then one batch each: viewer follows (signed in only), subject projects and visible projects
+  (project-hanging kinds only), activity, names. `AListPage_IssuesTheSameNumberOfQueries_ForOneObjectOrTwelve` pins it. Revisit trigger: a list page over 100 rows.

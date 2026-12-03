@@ -6,6 +6,7 @@ import type {
   FeedPage,
   FeedPostTypeCode,
   FeedScope,
+  FeedSocial,
   FeedView,
 } from "~/lib/contracts/feed-contract";
 
@@ -123,6 +124,17 @@ export class FeedEndpoint {
   /** One mutation for a note, an object's single card or a member's introduction. */
   publish(params: FeedPublishParams): Promise<ApiResponse<FeedPublishResult>> {
     return this.client.post<FeedPublishResult>("/api/feed/items", params);
+  }
+
+  /** The feed post behind each listed object (at most 100 ids of one kind) with its counters, follow and activity. */
+  social(
+    kind: FeedSubjectKind,
+    ids: readonly string[],
+  ): Promise<ApiResponse<{ items: FeedSocial[] }>> {
+    const q = query({ kind, ids: ids.join(",") });
+    return this.client.get<{ items: FeedSocial[] }>(
+      apiPath`/api/feed/social${q}`,
+    );
   }
 
   /** Cards that moved since `asOf`, capped at 99 (`capped` = "99+"). Same read gate as `getPage`. */

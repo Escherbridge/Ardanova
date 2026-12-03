@@ -9,7 +9,9 @@ import {
   opportunityCard,
   projectCard,
   proposalCard,
+  withSocial,
 } from "~/lib/feed/list-cards";
+import type { FeedSocial } from "~/lib/contracts/feed-contract";
 import type { FeedKitCard } from "~/lib/feed/types";
 
 import { FeedCard } from "./feed-card";
@@ -296,5 +298,112 @@ describe("a row is not a post", () => {
         .map((link) => link.getAttribute("href"))
         .filter((href) => href?.startsWith("/tag/")),
     ).toEqual(["/tag/timber-frame", "/tag/off-grid"]);
+  });
+});
+
+describe("a list row with its feed post shows the stream card's social controls", () => {
+  const BARN = {
+    id: "pj-barn",
+    title: "Barn raising",
+    slug: "barn-raising",
+    summary: null,
+    sectors: [],
+  };
+  const activity = {
+    count: 1,
+    latest: [
+      {
+        kind: "SHARED",
+        state: null,
+        actorName: "Bo",
+        occurredAt: WHEN.toISOString(),
+        text: "Moved to Saturday",
+      },
+    ],
+  };
+  const counters = { likes: 3, replies: 2, shares: 0 };
+  const viewer = { isMember: false, isFollowing: true, canClaim: false };
+
+  /** The post the API would return for this pair's object; objects that hang off a project name it for Follow. */
+  const socialFor = (pair: (typeof PAIRS)[number]): FeedSocial => ({
+    subjectKind: pair.stream.subject!.kind,
+    subjectId: pair.stream.subject!.id,
+    postId: `post-${pair.kind}`,
+    counters,
+    viewer,
+    activity,
+    project: ["Event", "Opportunity"].includes(pair.kind) ? BARN : null,
+    guild: null,
+  });
+
+  /** What the social layer draws: like toggle, counts, activity lines, Follow state. */
+  function socialSeen(article: HTMLElement) {
+    return {
+      like: within(article).queryByRole("button", { name: /^like/i }) !== null,
+      counts: article.textContent?.match(/3\s*likes?|2\s*repl(?:y|ies)/gi),
+      activity: article.querySelector('[aria-label="Recent activity"]')
+        ?.textContent,
+      follow: within(article)
+        .queryByRole("button", { name: /^(follow|following)\b/i })
+        ?.getAttribute("aria-label"),
+    };
+  }
+
+  it.each(PAIRS)(
+    "$kind: likes, replies, activity and Follow match the stream card",
+    (pair) => {
+      const social = socialFor(pair);
+      const row = withSocial(pair.list, social);
+      const post = {
+        ...pair.stream,
+        id: social.postId,
+        counters,
+        viewer,
+        activity,
+        project: pair.list.project ?? social.project,
+      };
+
+      render(
+        <FeedCard
+          card={row}
+          postBacked
+          listing={{}}
+          viewerId="viewer-b"
+          onToggleFollow={() => undefined}
+        />,
+      );
+      const onList = socialSeen(screen.getByRole("article"));
+      cleanup();
+      render(
+        <FeedCard
+          card={post}
+          viewerId="viewer-b"
+          onToggleFollow={() => undefined}
+        />,
+      );
+      const inStream = socialSeen(screen.getByRole("article"));
+
+      expect(onList.like).toBe(true);
+      expect(onList.counts).toHaveLength(2);
+      expect(onList.follow).toMatch(/^Following /);
+      expect(onList).toEqual(inStream);
+    },
+  );
+
+  it("a row whose object has no post shows no like, counts or Follow", () => {
+    for (const { list } of PAIRS) {
+      render(
+        <FeedCard
+          card={withSocial(list, undefined)}
+          listing={{}}
+          viewerId="viewer-b"
+        />,
+      );
+      const seenOnRow = socialSeen(screen.getByRole("article"));
+      expect(seenOnRow.like).toBe(false);
+      expect(seenOnRow.counts).toBeNull();
+      expect(seenOnRow.follow).toBeUndefined();
+      cleanup();
+    }
   });
 });

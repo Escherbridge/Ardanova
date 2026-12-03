@@ -1,3 +1,5 @@
+import type { FeedSocial } from "~/lib/contracts/feed-contract";
+
 import type { FeedKitCard } from "./types";
 
 /** One client mapper per kind: a list page's row becomes the feed card the stream renders (see components/feed/AGENTS.md §One card). */
@@ -6,6 +8,26 @@ interface Person {
   id: string;
   name: string | null | undefined;
   image?: string | null;
+}
+
+/**
+ * A list row's card plus its object's feed post: the card takes the post's id, counters, activity and the reader's follow,
+ * so a like, reply or Follow acts on the post exactly as on the stream. No post: the row is returned as mapped.
+ */
+export function withSocial(
+  card: FeedKitCard,
+  social: FeedSocial | undefined,
+): FeedKitCard {
+  if (!social) return card;
+  return {
+    ...card,
+    id: social.postId,
+    counters: social.counters,
+    viewer: social.viewer,
+    activity: social.activity,
+    project: card.project ?? social.project,
+    guild: card.guild ?? social.guild,
+  };
 }
 
 const iso = (when: Date | string): string => new Date(when).toISOString();

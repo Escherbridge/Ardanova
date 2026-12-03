@@ -17,6 +17,7 @@ import {
   feedNewSinceSchema,
   feedPageSchema,
   feedScopeSchema,
+  feedSocialPageSchema,
   feedViewSchema,
 } from "~/lib/contracts/feed-contract";
 
@@ -176,6 +177,38 @@ export const feedRouter = createTRPCRouter({
     }
     return response.data;
   }),
+
+  /** The feed post and social facts behind one list page's objects: one batched read, same read gate as getPage. */
+  social: publicProcedure
+    .input(
+      z.object({
+        kind: z.enum(FEED_SUBJECT_KINDS),
+        ids: z.array(z.string().min(1).max(100)).max(100),
+      }),
+    )
+    .query(async ({ input, ctx }) => {
+      if (input.ids.length === 0) return { items: [] };
+      const response = await readAsViewer(ctx.session?.user, () =>
+        apiClient.feed.social(input.kind, input.ids),
+      );
+
+      if (response.error || !response.data) {
+        throw new TRPCError({
+          code:
+            response.status === 400 ? "BAD_REQUEST" : "INTERNAL_SERVER_ERROR",
+          message: response.error ?? "Failed to load the feed posts",
+        });
+      }
+
+      const page = feedSocialPageSchema.safeParse(response.data);
+      if (!page.success) {
+        throw new TRPCError({
+          code: "BAD_GATEWAY",
+          message: "Feed response did not match the feed API contract",
+        });
+      }
+      return page.data;
+    }),
 
   /** How many cards moved since the page was pinned (the "N updated" pill); same gate as getPage. */
   newSince: publicProcedure

@@ -68,5 +68,24 @@ public sealed class FeedController : ControllerBase
         };
     }
 
+    /// <summary>
+    /// The feed post behind each listed object (kind: PROJECT | GUILD | EVENT | OPPORTUNITY | PROPOSAL, ids: comma-separated, at most 100)
+    /// with its counters, the viewer's follow, and activity; an object with no readable post is simply absent. Same read gate as the feed.
+    /// </summary>
+    [HttpGet("social")]
+    public async Task<IActionResult> Social(
+        [FromQuery] string? kind = null,
+        [FromQuery] string? ids = null,
+        CancellationToken ct = default)
+    {
+        var subjectIds = (ids ?? string.Empty).Split(',', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        var result = await _feed.GetSocialAsync(new FeedSocialRequest(ViewerId, kind, subjectIds), ct);
+        return result.Type switch
+        {
+            ResultType.Success => Ok(result.Value),
+            _ => BadRequest(new { error = result.Error }),
+        };
+    }
+
     private string? ViewerId => ActorAssertionMiddleware.TryGetActorId(User, out var actorId) ? actorId : null;
 }

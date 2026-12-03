@@ -32,7 +32,7 @@ import { LikeCount, LikeToggle } from "./like-toggle";
 import type { FollowToggleHandler } from "./subject-chip";
 import { WithdrawWordsButton } from "./withdraw-words-button";
 
-/** What a list page adds to the same card: its own action, list-only facts, and no per-post interactions. */
+/** What a list page adds to the same card: its own action and list-only facts. */
 export interface FeedCardListing {
   /** Replaces the primary action where the page acts in place (Register). */
   action?: ReactNode;
@@ -46,8 +46,10 @@ export interface FeedCardListing {
 
 export interface FeedCardProps {
   card: FeedKitCard;
-  /** Set on a list page: the card then has no like, reply, message or withdraw (a row is not a post). */
+  /** Set on a list page. Its interactions (like, reply, message, withdraw) need `postBacked`: a row with no feed post has none. */
   listing?: FeedCardListing;
+  /** The list row's `card.id` is its object's feed post (`withSocial`), so the card is interactive like the stream's. */
+  postBacked?: boolean;
   /** The signed-in reader; enables "Message" on help asks and labels their own replies. */
   viewerId?: string | null;
   /** The reader's display name; with it, a card carrying their own shared words offers "Remove my note". */
@@ -70,6 +72,7 @@ export interface FeedCardProps {
 export function FeedCard({
   card,
   listing,
+  postBacked = false,
   viewerId,
   viewerName,
   scope,
@@ -82,6 +85,8 @@ export function FeedCard({
   className,
 }: FeedCardProps) {
   const baseId = useId();
+  // A stream card is always a post; a list row only once it carries its object's post.
+  const interactive = !listing || postBacked;
   const [replyOpen, setReplyOpen] = useState(false);
   const [repliesSent, setRepliesSent] = useState(0);
 
@@ -150,7 +155,7 @@ export function FeedCard({
       style={style}
       className={className}
       counters={
-        listing ? null : (
+        !interactive ? null : (
           <>
             {/* Signed-in readers approve others' cards; the author and a signed-out reader see the count only. */}
             {viewerId && viewerId !== card.author.id ? (
@@ -167,8 +172,8 @@ export function FeedCard({
         )
       }
       actions={
-        listing ? (
-          // A row has no post to reply to: a reply action (no page to link) draws nothing.
+        !interactive ? (
+          // A row with no post has nothing to reply to: a reply action (no page to link) draws nothing.
           action.kind === "reply" ? null : (
             <PrimaryAction
               action={action}
