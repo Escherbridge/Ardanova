@@ -28,6 +28,7 @@ const TONE_BY_STATE: Record<string, StateTone> = {
   PASSED: "success",
   EXECUTED: "success",
   FILLED: "success",
+  VERIFIED: "success",
   MILESTONE_COMPLETED: "success",
   // closing soon
   CLOSING_SOON: "warning",

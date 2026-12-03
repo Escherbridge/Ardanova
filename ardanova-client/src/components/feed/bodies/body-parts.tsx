@@ -22,7 +22,7 @@ export function BodyTitle({
   return (
     <h3
       className={cn(
-        "mt-3 text-base leading-snug font-semibold break-words",
+        "mt-3 text-base leading-snug font-semibold break-words group-data-[density=compact]/card:mt-1 group-data-[density=compact]/card:text-sm",
         className,
       )}
     >

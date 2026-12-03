@@ -466,7 +466,12 @@ export default function ProjectDetailPage() {
           />
         )}
         {activeTab === "tasks" && (
-          <TasksTab projectId={project.id} isOwner={isOwner} />
+          <TasksTab
+            projectId={project.id}
+            isOwner={isOwner}
+            projectName={project.title}
+            projectSlug={project.slug ?? undefined}
+          />
         )}
         {activeTab === "roadmap" && (
           <RoadmapTab projectId={project.id} isOwner={isOwner} />

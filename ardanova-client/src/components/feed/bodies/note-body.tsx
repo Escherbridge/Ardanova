@@ -4,6 +4,7 @@ import { cn } from "~/lib/utils";
 import { PostMediaStrip } from "~/components/media/post-media-strip";
 
 import { ActivityStrip } from "./activity-strip";
+import { BodyTitle } from "./body-parts";
 import type { FeedBodyProps } from "./types";
 
 /** A person's note shows their words in full; a legacy system line (no author words) shows muted over its title. */
@@ -24,9 +25,9 @@ export function NoteBody({ card }: FeedBodyProps) {
   return (
     <>
       {card.title ? (
-        <h3 className="mt-3 text-base leading-snug font-semibold">
+        <BodyTitle>
           <HashtagText text={card.title} />
-        </h3>
+        </BodyTitle>
       ) : null}
       <div
         className={cn(

@@ -22,6 +22,8 @@ export interface FeedFilterToolbarProps {
   onClearAll: () => void;
   /** One FilterChip per active filter. */
   chips?: ReactNode;
+  /** Beside the Filters button (a Board / List switch). */
+  actions?: ReactNode;
   /** The FeedFilterSelect fields, shown while expanded. */
   children: ReactNode;
 }
@@ -39,6 +41,7 @@ export function FeedFilterToolbar({
   isFiltered,
   onClearAll,
   chips,
+  actions,
   children,
 }: FeedFilterToolbarProps) {
   const panelId = `${idPrefix}-filters`;
@@ -84,6 +87,7 @@ export function FeedFilterToolbar({
             </Badge>
           ) : null}
         </Button>
+        {actions}
         {chips}
       </FilterBar>
 

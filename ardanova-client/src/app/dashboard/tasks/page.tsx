@@ -3,40 +3,21 @@
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useSession } from "next-auth/react";
-import {
-  CheckSquare,
-  Plus,
-  LayoutGrid,
-  List,
-  Search,
-  FolderKanban,
-  User,
-  Coins,
-  ArrowUpDown,
-} from "lucide-react";
+import { LayoutGrid, List, Plus, FolderKanban } from "lucide-react";
 
 import { Button } from "~/components/ui/button";
-import { EmptyState } from "~/components/ui/empty-state";
-import { FilterBar, FilterChip } from "~/components/ui/filter-bar";
 import { PageFrame } from "~/components/ui/page-frame";
 import { PageHeader } from "~/components/ui/page-header";
-import { QueryRegion } from "~/components/ui/query-region";
-import { Card, CardContent } from "~/components/ui/card";
-import { Badge } from "~/components/ui/badge";
-import { Avatar, AvatarFallback, AvatarImage } from "~/components/ui/avatar";
+import { FeedListToolbar } from "~/components/feed/feed-list-toolbar";
 import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-} from "~/components/ui/select";
-import {
-  cn,
-  daysUntilDateOnly,
-  formatDateOnly,
-  isDateOnlyPast,
-} from "~/lib/utils";
+  FeedListFooter,
+  FeedListRegion,
+  useRevealMore,
+} from "~/components/feed/feed-list-parts";
+import { useUrlFilters } from "~/components/feed/use-url-filters";
+import { TaskListCard } from "~/components/tasks/task-list-card";
+import type { TaskRow as CardTaskRow } from "~/lib/feed/list-cards";
+import { cn, isDateOnlyPast } from "~/lib/utils";
 import { buildSignInHref } from "~/lib/auth-navigation";
 import { handleTabListKeyDown } from "~/lib/accessibility";
 import { api } from "~/trpc/react";
@@ -73,31 +54,8 @@ type NormalizedTask = {
   dueDate: Date | null;
   equityReward: number;
   estimatedHours: number | null;
-};
-
-// ─── Badge variant maps ────────────────────────────────────────────────────────
-
-const statusVariant: Record<TaskStatus, string> = {
-  TODO: "outline",
-  IN_PROGRESS: "neon",
-  REVIEW: "neon-purple",
-  COMPLETED: "neon-green",
-  BLOCKED: "destructive",
-};
-
-const statusLabel: Record<TaskStatus, string> = {
-  TODO: "To Do",
-  IN_PROGRESS: "In Progress",
-  REVIEW: "Review",
-  COMPLETED: "Done",
-  BLOCKED: "Blocked",
-};
-
-const priorityVariant: Record<TaskPriority, string> = {
-  LOW: "secondary",
-  MEDIUM: "outline",
-  HIGH: "warning",
-  URGENT: "destructive",
+  createdAt: Date | null;
+  escrowStatus: string | null;
 };
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
@@ -167,26 +125,13 @@ function mapMyTask(task: ApiTask): NormalizedTask {
     equityReward: typeof ext.equityReward === "number" ? ext.equityReward : 0,
     estimatedHours:
       typeof ext.estimatedHours === "number" ? ext.estimatedHours : null,
+    createdAt: task.createdAt ? new Date(task.createdAt) : null,
+    escrowStatus: task.escrowStatus ?? null,
   };
 }
 
 function mapAllTask(task: AllApiTask): NormalizedTask {
   return mapMyTask(task);
-}
-
-function formatDue(date: Date | null): string {
-  const diff = daysUntilDateOnly(date);
-  if (diff === null) return "—";
-  if (diff < -1) return `${Math.abs(diff)}d overdue`;
-  if (diff === -1) return "1d overdue";
-  if (diff === 0) return "Today";
-  if (diff === 1) return "Tomorrow";
-  if (diff < 7) return `${diff}d left`;
-  return formatDateOnly(date, { month: "short", day: "numeric" }, "en-US");
-}
-
-function isOverdue(task: NormalizedTask): boolean {
-  return isDateOnlyPast(task.dueDate) && task.status !== "COMPLETED";
 }
 
 // ─── Stat card ────────────────────────────────────────────────────────────────
@@ -219,157 +164,83 @@ function StatCard({
   );
 }
 
-// ─── Grid task card ───────────────────────────────────────────────────────────
-
-function TaskGridCard({ task }: { task: NormalizedTask }) {
-  const overdue = isOverdue(task);
-  return (
-    <div className="bg-card border-border hover:border-primary flex flex-col gap-3 border-2 p-4 transition-colors">
-      {/* title */}
-      <div>
-        <p className="text-foreground line-clamp-2 text-sm leading-snug font-medium">
-          {task.title}
-        </p>
-        <p className="text-muted-foreground mt-0.5 line-clamp-1 text-xs">
-          {task.project.name}
-        </p>
-      </div>
-
-      {/* badges */}
-      <div className="flex flex-wrap gap-1">
-        <Badge variant={statusVariant[task.status] as "outline"} size="sm">
-          {statusLabel[task.status]}
-        </Badge>
-        <Badge variant={priorityVariant[task.priority] as "outline"} size="sm">
-          {task.priority}
-        </Badge>
-        {task.type && (
-          <Badge variant="secondary" size="sm">
-            {task.type}
-          </Badge>
-        )}
-      </div>
-
-      {/* footer */}
-      <div className="border-border/50 mt-auto flex items-center justify-between border-t pt-1">
-        <div className="flex items-center gap-1.5">
-          {task.assignee ? (
-            <Avatar className="border-border size-5 border">
-              <AvatarImage src={task.assignee.avatar} />
-              <AvatarFallback className="text-[10px]">
-                {task.assignee.name.charAt(0)}
-              </AvatarFallback>
-            </Avatar>
-          ) : (
-            <User className="text-muted-foreground size-4" />
-          )}
-          <span
-            className={cn(
-              "text-xs",
-              overdue ? "text-destructive" : "text-muted-foreground",
-            )}
-          >
-            {formatDue(task.dueDate)}
-          </span>
-        </div>
-        <div className="flex items-center gap-1.5">
-          {task.equityReward > 0 && (
-            <span className="text-neon-green font-mono text-xs font-medium">
-              {task.equityReward} units
-            </span>
-          )}
-          {task.estimatedHours !== null && (
-            <Badge variant="secondary" size="sm" className="px-1 text-[10px]">
-              {task.estimatedHours}h estimate
-            </Badge>
-          )}
-        </div>
-      </div>
-    </div>
-  );
-}
-
-// ─── List row ─────────────────────────────────────────────────────────────────
-
-function TaskListRow({ task }: { task: NormalizedTask }) {
-  const overdue = isOverdue(task);
-  return (
-    <tr className="border-border hover:bg-card/50 border-b transition-colors">
-      <td className="p-3">
-        <div className="text-foreground line-clamp-1 text-sm font-medium">
-          {task.title}
-        </div>
-        {task.description && (
-          <div className="text-muted-foreground line-clamp-1 text-xs">
-            {task.description}
-          </div>
-        )}
-      </td>
-      <td className="p-3">
-        <Badge variant="secondary" size="sm">
-          {task.project.name}
-        </Badge>
-      </td>
-      <td className="p-3">
-        <Badge variant={statusVariant[task.status] as "outline"} size="sm">
-          {statusLabel[task.status]}
-        </Badge>
-      </td>
-      <td className="p-3">
-        <Badge variant={priorityVariant[task.priority] as "outline"} size="sm">
-          {task.priority}
-        </Badge>
-      </td>
-      <td className="p-3">
-        {task.type ? (
-          <Badge variant="secondary" size="sm">
-            {task.type}
-          </Badge>
-        ) : (
-          <span className="text-muted-foreground text-xs">—</span>
-        )}
-      </td>
-      <td className="p-3">
-        {task.assignee ? (
-          <div className="flex items-center gap-1.5">
-            <Avatar className="size-5">
-              <AvatarImage src={task.assignee.avatar} />
-              <AvatarFallback className="text-[10px]">
-                {task.assignee.name.charAt(0)}
-              </AvatarFallback>
-            </Avatar>
-            <span className="text-muted-foreground text-xs">
-              {task.assignee.name}
-            </span>
-          </div>
-        ) : (
-          <span className="text-muted-foreground text-xs">Unassigned</span>
-        )}
-      </td>
-      <td className="p-3">
-        <span
-          className={cn(
-            "font-mono text-xs",
-            overdue ? "text-destructive" : "text-muted-foreground",
-          )}
-        >
-          {formatDue(task.dueDate)}
-        </span>
-      </td>
-      <td className="p-3">
-        <span className="text-neon-green font-mono text-xs font-medium">
-          {task.equityReward > 0 ? `${task.equityReward} units` : "—"}
-        </span>
-      </td>
-    </tr>
-  );
-}
-
 // ─── Main page ────────────────────────────────────────────────────────────────
 
 type ActiveTab = "mine" | "all";
 type ViewMode = "list" | "grid";
 type SortBy = "dueDate" | "priority" | "status" | "createdAt";
+
+const TASK_FILTER_DEFAULTS = {
+  tab: "mine",
+  q: "",
+  status: "ALL",
+  priority: "ALL",
+  type: "ALL",
+  sort: "dueDate",
+  view: "list",
+} as const;
+
+const toOptions = (entries: ReadonlyArray<readonly [string, string]>) =>
+  entries.map(([id, label]) => ({ id, label }));
+
+const STATUS_OPTIONS = toOptions([
+  ["ALL", "All statuses"],
+  ["TODO", "To do"],
+  ["IN_PROGRESS", "In progress"],
+  ["REVIEW", "In review"],
+  ["COMPLETED", "Completed"],
+  ["BLOCKED", "Blocked"],
+]);
+const PRIORITY_OPTIONS = toOptions([
+  ["ALL", "All priorities"],
+  ["LOW", "Low"],
+  ["MEDIUM", "Medium"],
+  ["HIGH", "High"],
+  ["URGENT", "Urgent"],
+]);
+const TYPE_OPTIONS = toOptions([
+  ["ALL", "All types"],
+  ["FEATURE", "Feature"],
+  ["BUG", "Bug"],
+  ["ENHANCEMENT", "Enhancement"],
+  ["DOCUMENTATION", "Documentation"],
+  ["RESEARCH", "Research"],
+  ["DESIGN", "Design"],
+  ["TESTING", "Testing"],
+  ["REVIEW", "Review"],
+  ["MAINTENANCE", "Maintenance"],
+  ["OTHER", "Other"],
+]);
+const SORT_OPTIONS = toOptions([
+  ["dueDate", "Due date"],
+  ["priority", "Priority"],
+  ["status", "Status"],
+  ["createdAt", "Newest"],
+]);
+
+const FILTER_KEYS = ["q", "status", "priority", "type"] as const;
+
+/** The normalized row as the shared task card's row. */
+function cardRowOf(task: NormalizedTask): CardTaskRow {
+  return {
+    id: task.id,
+    title: task.title,
+    description: task.description,
+    status: task.status,
+    priority: task.priority,
+    taskType: task.type,
+    assignee: task.assignee
+      ? {
+          id: task.assignee.id,
+          name: task.assignee.name,
+          image: task.assignee.avatar,
+        }
+      : null,
+    project: task.project,
+    createdAt: task.createdAt,
+    dueDate: task.dueDate,
+  };
+}
 
 const PRIORITY_RANK: Record<TaskPriority, number> = {
   URGENT: 0,
@@ -388,20 +259,17 @@ const STATUS_RANK: Record<TaskStatus, number> = {
 export default function DashboardTasksPage() {
   const { status: sessionStatus } = useSession();
 
-  const [activeTab, setActiveTab] = useState<ActiveTab>("mine");
-  const [viewMode, setViewMode] = useState<ViewMode>("list");
-
-  // Filters
-  const [search, setSearch] = useState("");
-  const [debouncedSearch, setDebouncedSearch] = useState("");
-  const [statusFilter, setStatusFilter] = useState<TaskStatus | "ALL">("ALL");
-  const [priorityFilter, setPriorityFilter] = useState<TaskPriority | "ALL">(
-    "ALL",
-  );
-  const [typeFilter, setTypeFilter] = useState<TaskType | "ALL">("ALL");
-  const [sortBy, setSortBy] = useState<SortBy>("dueDate");
+  const { values, set, reset } = useUrlFilters(TASK_FILTER_DEFAULTS);
+  const activeTab: ActiveTab = values.tab === "all" ? "all" : "mine";
+  const viewMode: ViewMode = values.view === "grid" ? "grid" : "list";
+  const search = values.q;
+  const statusFilter = values.status as TaskStatus | "ALL";
+  const priorityFilter = values.priority as TaskPriority | "ALL";
+  const typeFilter = values.type as TaskType | "ALL";
+  const sortBy = values.sort as SortBy;
 
   // Debounce search
+  const [debouncedSearch, setDebouncedSearch] = useState(search.trim());
   useEffect(() => {
     const t = setTimeout(() => setDebouncedSearch(search.trim()), 300);
     return () => clearTimeout(t);
@@ -495,6 +363,8 @@ export default function DashboardTasksPage() {
           if (!b.dueDate) return -1;
           return a.dueDate.getTime() - b.dueDate.getTime();
         }
+        case "createdAt":
+          return (b.createdAt?.getTime() ?? 0) - (a.createdAt?.getTime() ?? 0);
         default:
           return 0;
       }
@@ -544,12 +414,10 @@ export default function DashboardTasksPage() {
     statusFilter !== "ALL" ||
     priorityFilter !== "ALL" ||
     typeFilter !== "ALL";
-  const clearFilters = () => {
-    setSearch("");
-    setStatusFilter("ALL");
-    setPriorityFilter("ALL");
-    setTypeFilter("ALL");
-  };
+  const reveal = useRevealMore(
+    filtered,
+    `${activeTab}|${debouncedSearch}|${statusFilter}|${priorityFilter}|${typeFilter}|${sortBy}`,
+  );
 
   if (sessionStatus === "loading") {
     return (
@@ -601,7 +469,7 @@ export default function DashboardTasksPage() {
                 <button
                   key={tab.id}
                   type="button"
-                  onClick={() => setActiveTab(tab.id)}
+                  onClick={() => set({ tab: tab.id })}
                   role="tab"
                   id={`dashboard-tasks-tab-${tab.id}`}
                   aria-selected={activeTab === tab.id}
@@ -620,169 +488,76 @@ export default function DashboardTasksPage() {
             </div>
           </div>
 
-          {/* Filter bar */}
-          <FilterBar
-            className="px-4 pt-3"
-            trailing={
-              <div
-                className="border-border flex border-2"
-                role="group"
-                aria-label="Task view"
-              >
-                <Button
-                  type="button"
-                  variant={viewMode === "list" ? "secondary" : "ghost"}
-                  size="icon"
-                  onClick={() => setViewMode("list")}
-                  aria-label="List view"
-                  aria-pressed={viewMode === "list"}
+          <div className="px-4 pt-3">
+            <FeedListToolbar
+              idPrefix="dashboard-tasks"
+              searchLabel="Search tasks"
+              query={search}
+              onQueryChange={(value) => set({ q: value }, { replace: true })}
+              fields={[
+                {
+                  id: "status",
+                  label: "Status",
+                  value: statusFilter,
+                  defaultValue: TASK_FILTER_DEFAULTS.status,
+                  options: STATUS_OPTIONS,
+                },
+                {
+                  id: "priority",
+                  label: "Priority",
+                  value: priorityFilter,
+                  defaultValue: TASK_FILTER_DEFAULTS.priority,
+                  options: PRIORITY_OPTIONS,
+                },
+                {
+                  id: "type",
+                  label: "Type",
+                  value: typeFilter,
+                  defaultValue: TASK_FILTER_DEFAULTS.type,
+                  options: TYPE_OPTIONS,
+                },
+                {
+                  id: "sort",
+                  label: "Sort by",
+                  value: sortBy,
+                  defaultValue: TASK_FILTER_DEFAULTS.sort,
+                  options: SORT_OPTIONS,
+                },
+              ]}
+              onFieldChange={(id, value) => set({ [id]: value })}
+              onClearAll={() => reset(FILTER_KEYS)}
+              actions={
+                <div
+                  className="border-border flex border-2"
+                  role="group"
+                  aria-label="Task view"
                 >
-                  <List />
-                </Button>
-                <Button
-                  type="button"
-                  variant={viewMode === "grid" ? "secondary" : "ghost"}
-                  size="icon"
-                  onClick={() => setViewMode("grid")}
-                  aria-label="Grid view"
-                  aria-pressed={viewMode === "grid"}
-                >
-                  <LayoutGrid />
-                </Button>
-              </div>
-            }
-          >
-            {/* Search */}
-            <div className="relative min-w-0">
-              <label htmlFor="dashboard-task-search" className="sr-only">
-                Search tasks
-              </label>
-              <Search className="text-muted-foreground absolute top-1/2 left-3 size-3.5 -translate-y-1/2" />
-              <input
-                type="text"
-                id="dashboard-task-search"
-                value={search}
-                onChange={(e) => setSearch(e.target.value)}
-                placeholder="Search tasks…"
-                className="bg-card border-border text-foreground placeholder:text-muted-foreground focus-visible:outline-ring min-h-11 w-full border-2 py-1.5 pr-4 pl-9 text-sm focus-visible:outline-2 lg:w-52"
-              />
-            </div>
-
-            {/* Status */}
-            <Select
-              value={statusFilter}
-              onValueChange={(v) => setStatusFilter(v as TaskStatus | "ALL")}
-            >
-              <SelectTrigger
-                aria-label="Filter by status"
-                className="min-h-11 w-full border-2 text-xs lg:w-36"
-              >
-                <SelectValue placeholder="Status" />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="ALL">All Statuses</SelectItem>
-                <SelectItem value="TODO">To Do</SelectItem>
-                <SelectItem value="IN_PROGRESS">In Progress</SelectItem>
-                <SelectItem value="REVIEW">Review</SelectItem>
-                <SelectItem value="COMPLETED">Completed</SelectItem>
-                <SelectItem value="BLOCKED">Blocked</SelectItem>
-              </SelectContent>
-            </Select>
-
-            {/* Priority */}
-            <Select
-              value={priorityFilter}
-              onValueChange={(v) =>
-                setPriorityFilter(v as TaskPriority | "ALL")
+                  <Button
+                    type="button"
+                    variant={viewMode === "list" ? "secondary" : "ghost"}
+                    size="icon"
+                    className="min-h-11 min-w-11"
+                    onClick={() => set({ view: "list" })}
+                    aria-label="List view"
+                    aria-pressed={viewMode === "list"}
+                  >
+                    <List />
+                  </Button>
+                  <Button
+                    type="button"
+                    variant={viewMode === "grid" ? "secondary" : "ghost"}
+                    size="icon"
+                    className="min-h-11 min-w-11"
+                    onClick={() => set({ view: "grid" })}
+                    aria-label="Grid view"
+                    aria-pressed={viewMode === "grid"}
+                  >
+                    <LayoutGrid />
+                  </Button>
+                </div>
               }
-            >
-              <SelectTrigger
-                aria-label="Filter by priority"
-                className="min-h-11 w-full border-2 text-xs lg:w-36"
-              >
-                <SelectValue placeholder="Priority" />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="ALL">All Priorities</SelectItem>
-                <SelectItem value="LOW">Low</SelectItem>
-                <SelectItem value="MEDIUM">Medium</SelectItem>
-                <SelectItem value="HIGH">High</SelectItem>
-                <SelectItem value="URGENT">Urgent</SelectItem>
-              </SelectContent>
-            </Select>
-
-            {/* Type */}
-            <Select
-              value={typeFilter}
-              onValueChange={(v) => setTypeFilter(v as TaskType | "ALL")}
-            >
-              <SelectTrigger
-                aria-label="Filter by task type"
-                className="min-h-11 w-full border-2 text-xs lg:w-40"
-              >
-                <SelectValue placeholder="Type" />
-              </SelectTrigger>
-              <SelectContent>
-                <SelectItem value="ALL">All Types</SelectItem>
-                <SelectItem value="FEATURE">Feature</SelectItem>
-                <SelectItem value="BUG">Bug</SelectItem>
-                <SelectItem value="ENHANCEMENT">Enhancement</SelectItem>
-                <SelectItem value="DOCUMENTATION">Documentation</SelectItem>
-                <SelectItem value="RESEARCH">Research</SelectItem>
-                <SelectItem value="DESIGN">Design</SelectItem>
-                <SelectItem value="TESTING">Testing</SelectItem>
-                <SelectItem value="REVIEW">Review</SelectItem>
-                <SelectItem value="MAINTENANCE">Maintenance</SelectItem>
-                <SelectItem value="OTHER">Other</SelectItem>
-              </SelectContent>
-            </Select>
-
-            {/* Sort */}
-            <div className="flex min-w-0 items-center gap-1.5 lg:ml-auto">
-              <ArrowUpDown className="text-muted-foreground size-3.5" />
-              <Select
-                value={sortBy}
-                onValueChange={(v) => setSortBy(v as SortBy)}
-              >
-                <SelectTrigger
-                  aria-label="Sort tasks"
-                  className="min-h-11 w-full border-2 text-xs lg:w-36"
-                >
-                  <SelectValue placeholder="Sort by" />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="dueDate">Due Date</SelectItem>
-                  <SelectItem value="priority">Priority</SelectItem>
-                  <SelectItem value="status">Status</SelectItem>
-                  <SelectItem value="createdAt">Created Date</SelectItem>
-                </SelectContent>
-              </Select>
-            </div>
-            {search.trim() && (
-              <FilterChip
-                label={`Search: ${search.trim()}`}
-                onClear={() => setSearch("")}
-              />
-            )}
-            {statusFilter !== "ALL" && (
-              <FilterChip
-                label={statusFilter.replace("_", " ")}
-                onClear={() => setStatusFilter("ALL")}
-              />
-            )}
-            {priorityFilter !== "ALL" && (
-              <FilterChip
-                label={priorityFilter}
-                onClear={() => setPriorityFilter("ALL")}
-              />
-            )}
-            {typeFilter !== "ALL" && (
-              <FilterChip
-                label={typeFilter}
-                onClear={() => setTypeFilter("ALL")}
-              />
-            )}
-          </FilterBar>
+            />
+          </div>
         </div>
 
         {/* ── Stats bar ── */}
@@ -824,102 +599,46 @@ export default function DashboardTasksPage() {
           id={`dashboard-tasks-panel-${activeTab}`}
           aria-labelledby={`dashboard-tasks-tab-${activeTab}`}
         >
-          <QueryRegion
-            query={{
-              data: activeTab === "mine" ? myTasksData : allTasksData,
-              isLoading,
-              isError: Boolean(activeError),
-              error: activeError,
-              refetch: refetchActive,
-            }}
-            label="tasks"
-            isEmpty={() => rawTasks.length === 0}
+          <FeedListRegion
+            isPending={isLoading}
+            error={activeError}
+            onRetry={() => void refetchActive()}
+            errorTitle="Tasks didn't load."
+            count={filtered.length}
+            filtered={hasFilters}
             empty={{
-              title: hasFilters ? "No matches" : "No tasks yet",
-              action: hasFilters ? (
-                <Button variant="outline" onClick={clearFilters}>
-                  Clear filters
-                </Button>
-              ) : (
-                <Button asChild>
+              title: "No tasks yet",
+              action: (
+                <Button asChild variant="outline">
                   <Link href="/tasks/create">New task</Link>
                 </Button>
               ),
             }}
           >
-            {() =>
-              filtered.length === 0 ? (
-                <EmptyState
-                  title="No matches"
-                  action={
-                    <Button variant="outline" onClick={clearFilters}>
-                      Clear filters
-                    </Button>
-                  }
+            <div
+              className={cn(
+                viewMode === "grid"
+                  ? "grid grid-cols-1 gap-x-4 sm:grid-cols-2 lg:grid-cols-3"
+                  : "flex flex-col",
+              )}
+            >
+              {reveal.visible.map((task) => (
+                <TaskListCard
+                  key={task.id}
+                  row={cardRowOf(task)}
+                  density={viewMode === "grid" ? "compact" : "comfortable"}
+                  reward={task.equityReward}
+                  escrowStatus={task.escrowStatus}
+                  estimatedHours={task.estimatedHours}
                 />
-              ) : viewMode === "grid" ? (
-                /* ── Grid view ── */
-                <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
-                  {filtered.map((task) => (
-                    <TaskGridCard key={task.id} task={task} />
-                  ))}
-                </div>
-              ) : (
-                /* ── List view ── */
-                <>
-                  <div className="grid grid-cols-1 gap-4 md:hidden">
-                    {filtered.map((task) => (
-                      <TaskGridCard key={task.id} task={task} />
-                    ))}
-                  </div>
-                  <Card className="hidden md:block">
-                    <CardContent className="p-0">
-                      <div className="overflow-x-auto">
-                        <table className="w-full min-w-[800px]">
-                          <thead>
-                            <tr className="border-border border-b-2">
-                              <th className="text-muted-foreground p-3 text-left font-mono text-xs tracking-widest uppercase">
-                                Title
-                              </th>
-                              <th className="text-muted-foreground p-3 text-left font-mono text-xs tracking-widest uppercase">
-                                Project
-                              </th>
-                              <th className="text-muted-foreground p-3 text-left font-mono text-xs tracking-widest uppercase">
-                                Status
-                              </th>
-                              <th className="text-muted-foreground p-3 text-left font-mono text-xs tracking-widest uppercase">
-                                Priority
-                              </th>
-                              <th className="text-muted-foreground p-3 text-left font-mono text-xs tracking-widest uppercase">
-                                Type
-                              </th>
-                              <th className="text-muted-foreground p-3 text-left font-mono text-xs tracking-widest uppercase">
-                                Assignee
-                              </th>
-                              <th className="text-muted-foreground p-3 text-left font-mono text-xs tracking-widest uppercase">
-                                Due
-                              </th>
-                              <th className="text-muted-foreground p-3 text-left font-mono text-xs tracking-widest uppercase">
-                                <div className="flex items-center gap-1">
-                                  <Coins className="size-3" />
-                                  Project stake
-                                </div>
-                              </th>
-                            </tr>
-                          </thead>
-                          <tbody>
-                            {filtered.map((task) => (
-                              <TaskListRow key={task.id} task={task} />
-                            ))}
-                          </tbody>
-                        </table>
-                      </div>
-                    </CardContent>
-                  </Card>
-                </>
-              )
-            }
-          </QueryRegion>
+              ))}
+            </div>
+            <FeedListFooter
+              hasMore={reveal.hasMore}
+              loadedCount={reveal.loadedCount}
+              onLoadMore={reveal.loadMore}
+            />
+          </FeedListRegion>
         </div>
       </PageFrame>
     </div>

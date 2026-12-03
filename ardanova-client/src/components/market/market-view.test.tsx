@@ -96,10 +96,11 @@ function render(routes: DotNetRoutes) {
   return dotNet;
 }
 
-const bodyRows = () => screen.getAllByRole("row").slice(1);
+const bodyRows = () => screen.getAllByRole("article");
 
 afterEach(() => {
   cleanup();
+  window.history.replaceState(null, "", "/");
   vi.unstubAllGlobals();
 });
 afterAll(() => vi.unstubAllEnvs());
@@ -149,7 +150,7 @@ describe("Market view", () => {
     expect(screen.queryByText("Practice economy")).toBeNull();
   });
 
-  it("sorts from a column header, marks it with aria-sort, and pages with the cursor the API issued", async () => {
+  it("sorts from the toolbar, keeps the choice in the URL, and pages with the cursor the API issued", async () => {
     const dotNet = render(
       market((call) => {
         const search = new URLSearchParams(call.search);
@@ -160,19 +161,11 @@ describe("Market view", () => {
     );
 
     await screen.findByRole("link", { name: "Barn raising" });
-    const holdersHeader = screen.getByRole("columnheader", { name: "Holders" });
-    expect(holdersHeader.getAttribute("aria-sort")).toBe("none");
-
-    fireEvent.click(
-      within(holdersHeader).getByRole("button", { name: "Holders" }),
-    );
-    await waitFor(() =>
-      expect(
-        screen
-          .getByRole("columnheader", { name: /Holders/ })
-          .getAttribute("aria-sort"),
-      ).toBe("descending"),
-    );
+    fireEvent.click(screen.getByRole("button", { name: "Filters" }));
+    fireEvent.change(screen.getByLabelText("Sort by"), {
+      target: { value: "holders" },
+    });
+    expect(window.location.search).toBe("?msort=holders");
     await waitFor(() =>
       expect(
         dotNet.calls.some(
@@ -181,7 +174,7 @@ describe("Market view", () => {
       ).toBe(true),
     );
 
-    fireEvent.click(await screen.findByRole("button", { name: "Show more" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Load more" }));
     await screen.findByRole("link", { name: "Seed library" });
     const paged = dotNet.calls.find(
       (call) => new URLSearchParams(call.search).get("cursor") === "after-barn",
@@ -194,14 +187,20 @@ describe("Market view", () => {
     const dotNet = render(market(() => ({ body: marketPageFixture([]) })));
 
     expect(await screen.findByText("No market data yet")).toBeTruthy();
-    expect(screen.queryByText("No projects match")).toBeNull();
 
-    fireEvent.change(screen.getByRole("combobox", { name: "Stage" }), {
+    fireEvent.click(screen.getByRole("button", { name: "Filters" }));
+    fireEvent.change(screen.getByLabelText("Stage"), {
       target: { value: "COMPLETED" },
     });
-    expect(await screen.findByText("No projects match")).toBeTruthy();
+    expect(
+      await screen.findByText("Nothing matches these filters"),
+    ).toBeTruthy();
+    // The toolbar's Clear all is the only clear button; the empty state adds none.
+    expect(screen.getAllByRole("button", { name: "Clear all" })).toHaveLength(
+      1,
+    );
 
-    fireEvent.click(screen.getByRole("button", { name: "Clear filters" }));
+    fireEvent.click(screen.getByRole("button", { name: "Clear all" }));
     expect(await screen.findByText("No market data yet")).toBeTruthy();
     // Let the refetch the clear started finish, so it cannot reach the next test's fetch stub.
     await waitFor(() =>
@@ -230,7 +229,7 @@ describe("Market view", () => {
     );
 
     expect((await screen.findByRole("status")).textContent).toContain(
-      "Loading the market",
+      "Loading",
     );
     release();
 
@@ -238,7 +237,7 @@ describe("Market view", () => {
     expect(within(alert).getByText("The market didn't load")).toBeTruthy();
     expect(alert.textContent).not.toContain("backend unavailable");
 
-    fireEvent.click(within(alert).getByRole("button", { name: "Try again" }));
+    fireEvent.click(within(alert).getByRole("button", { name: "Retry" }));
     expect(
       await screen.findByRole("link", { name: "Barn raising" }),
     ).toBeTruthy();

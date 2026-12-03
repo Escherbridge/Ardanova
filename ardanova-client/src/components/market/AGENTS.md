@@ -7,16 +7,16 @@ type: reference
 Server side: `ArdaNova.Application/Market/AGENTS.md` (every field's source, visibility, paging). Proxy: `src/server/api/routers/market.ts`
 (`market.getPage`, `market.economy`). Contract: `src/lib/contracts/market-contract.ts`.
 
-| File                   | Role                                                                                                             |
-| ---------------------- | ---------------------------------------------------------------------------------------------------------------- |
-| `market-view.tsx`      | `MarketView`: economy note, filters, table, loading / error (retry) / "No projects match" / "No market data yet" |
-| `market-table.tsx`     | One `<table>`: dense at md+, stacked rows (project line + three numbers) below; sortable `aria-sort` headers     |
-| `market-filters.tsx`   | Labelled search, category, stage and sort controls; sort is also the phone way to order rows                     |
-| `market-movers.tsx`    | Home rail in market mode; built from the same query as the table's default view                                  |
-| `home-mode.tsx`        | `HomeModeSwitch` (tablist) and `useHomeMode` (URL state, remembered choice, scroll per mode, prefetch)           |
-| `market-sparkline.tsx` | Funding marks as a step line, only with two or more recorded marks                                               |
-| `economy-note.tsx`     | "Practice economy" / "Test network" / "Live economy" beside the numbers, from `/health`                          |
-| `use-market-pages.ts`  | `marketInput` + `useMarketPages`: one cache key shared by table, rail and prefetch                               |
+| File                   | Role                                                                                                                                                                        |
+| ---------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `market-view.tsx`      | `MarketView`: economy note, toolbar, cards, loading / error (retry) / filtered-empty / "No market data yet"                                                                 |
+| `market-card.tsx`      | One project as the shared `FeedCard` (compact): stage badge, funding mark, categories; holders, supply, latest, offer and your quote as facts                               |
+| (toolbar)              | `MarketView` uses the shared `FeedListToolbar`: search, category, stage, sort in the URL (`mq mcategory mstage msort`), one "Clear all"; cursor paging via `FeedListFooter` |
+| `market-movers.tsx`    | Home rail in market mode; built from the same query as the table's default view                                                                                             |
+| `home-mode.tsx`        | `HomeModeSwitch` (tablist) and `useHomeMode` (URL state, remembered choice, scroll per mode, prefetch)                                                                      |
+| `market-sparkline.tsx` | Funding marks as a step line, only with two or more recorded marks                                                                                                          |
+| `economy-note.tsx`     | "Practice economy" / "Test network" / "Live economy" beside the numbers, from `/health`                                                                                     |
+| `use-market-pages.ts`  | `marketInput` + `useMarketPages`: one cache key shared by table, rail and prefetch                                                                                          |
 
 ## Honesty rules
 
