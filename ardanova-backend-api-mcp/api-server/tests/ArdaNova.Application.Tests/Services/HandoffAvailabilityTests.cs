@@ -25,7 +25,8 @@ public sealed class HandoffAvailabilityTests
 
     // The node answers with `nodeDelivery`, the value a real node returns; `claimedLapsed` makes the member a claimed account with no permission.
     private static Rig NewRig(string? configuredDelivery, string nodeDelivery = "email", string userId = "u",
-        string? stubPrefix = null, bool claimedLapsed = false)
+        string? stubPrefix = null, bool claimedLapsed = false, bool claimedGranted = false,
+        DateTimeOffset? consentExpires = null, bool statusFails = false)
     {
         var user = new User { id = userId, email = "u@example.test", emailVerified = DateTime.UtcNow, azoaAvatarId = Target };
         var users = new Mock<IRepository<User>>();
@@ -33,12 +34,17 @@ public sealed class HandoffAvailabilityTests
         var gateway = new Mock<IAzoaCustodialAccountGateway>();
         var node = gateway.As<IAzoaAccountHandoffGateway>();
         var members = gateway.As<IAzoaMemberLinkGateway>();
+        members.Setup(g => g.ConfirmMemberLinkAsync(userId, It.IsAny<string>(), It.IsAny<CancellationToken>())).ReturnsAsync(Result<bool>.Success(true));
         var delivered = Result<AccountHandoff>.Success(new(Guid.NewGuid().ToString(), Target, "custodial", "pending", DateTimeOffset.UtcNow.AddHours(1), nodeDelivery));
         node.Setup(g => g.BeginHandoffAsync(userId, user.email, "https://app.example/portfolio/withdraw", null, It.IsAny<CancellationToken>())).ReturnsAsync(delivered);
         node.Setup(g => g.ReadHandoffAsync(userId, It.IsAny<string>(), It.IsAny<CancellationToken>())).ReturnsAsync(delivered);
+        var claimed = claimedLapsed || claimedGranted;
         gateway.Setup(g => g.GetStatusAsync(It.IsAny<AzoaCustodialAccountBinding>(), It.IsAny<CancellationToken>()))
-            .ReturnsAsync(Result<AzoaCustodialAccountStatus>.Success(new(Tenant, userId, Target, null, null, AzoaKycStatus.Unknown,
-                false, false, false, false, Ownership: claimedLapsed ? "claimed" : "custodial", Consent: claimedLapsed ? "none" : "granted")));
+            .ReturnsAsync(statusFails
+                ? Result<AzoaCustodialAccountStatus>.Failure("The node is unreachable.")
+                : Result<AzoaCustodialAccountStatus>.Success(new(Tenant, userId, Target, null, null, AzoaKycStatus.Unknown,
+                    false, false, false, false, Ownership: claimed ? "claimed" : "custodial",
+                    Consent: claimedLapsed ? "none" : "granted", ConsentExpiresAt: consentExpires)));
         var values = new Dictionary<string, string?>
         {
             ["Azoa:ClaimInvites:Enabled"] = "true",
@@ -49,8 +55,10 @@ public sealed class HandoffAvailabilityTests
         };
         var config = new ConfigurationBuilder().AddInMemoryCollection(values).Build();
         var handoff = new AzoaAccountHandoffService(users.Object, gateway.Object, config);
-        var link = new AzoaAccountLinkService(users.Object, new Mock<IUnitOfWork>().Object, gateway.Object,
-            new Mock<IAzoaCustodialAccountService>().Object, config);
+        var accounts = new Mock<IAzoaCustodialAccountService>();
+        accounts.Setup(service => service.GetStatusAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(Result<AzoaCustodialAccountStatusDto>.Failure("not read in this test"));
+        var link = new AzoaAccountLinkService(users.Object, new Mock<IUnitOfWork>().Object, gateway.Object, accounts.Object, config);
         return new Rig(handoff, link, node, members, userId);
     }
 
@@ -118,5 +126,66 @@ public sealed class HandoffAvailabilityTests
         result.IsSuccess.Should().BeFalse();
         result.Code.Should().Be(AccountLinkCodes.Unavailable);
         rig.Members.Verify(g => g.ConfirmMemberLinkAsync(It.IsAny<string>(), It.IsAny<string>(), It.IsAny<CancellationToken>()), Times.Never());
+    }
+
+    [Fact]
+    public async Task ALapsedClaimedMemberOnAStubNodeIsOfferedTheStepButTheBeginIsRefusedAndNothingIsShown()
+    {
+        // The server cannot know the node's mode before a begin; the refusal is typed so the page stops offering the button.
+        var rig = NewRig(null, "operator_stub", claimedLapsed: true);
+
+        (await rig.Handoff.GetEligibilityAsync("u")).Value!.Available.Should().BeTrue();
+        var begin = await rig.Handoff.BeginAsync("u", null);
+
+        begin.Type.Should().Be(ResultType.Conflict);
+        begin.Value.Should().BeNull();
+    }
+
+    [Theory]
+    [InlineData(-5, true)]
+    [InlineData(60, false)]
+    public async Task AGrantedPermissionIsLapsedOnceItsExpiryHasPassed(int expiresInMinutes, bool offered)
+    {
+        var rig = NewRig(null, claimedGranted: true, consentExpires: DateTimeOffset.UtcNow.AddMinutes(expiresInMinutes));
+
+        (await rig.Handoff.GetEligibilityAsync("u")).Value!.Available.Should().Be(offered);
+    }
+
+    [Theory]
+    [InlineData("", "cuid-member")]
+    [InlineData(" ", "cuid-member")]
+    [InlineData("c", "cuid-member")]
+    [InlineData("qa", "qa-amara")]
+    public async Task APrefixShorterThanThreeCharactersIsIgnoredSoItCannotMatchRealMembers(string prefix, string userId)
+    {
+        var rig = NewRig(null, "operator_stub", userId: userId, stubPrefix: prefix);
+
+        (await rig.Handoff.GetEligibilityAsync(userId)).Value!.Available.Should().BeFalse();
+        (await rig.Handoff.BeginAsync(userId, null)).Type.Should().Be(ResultType.Conflict);
+    }
+
+    [Fact]
+    public async Task ANodeThatCannotAnswerTheConsentCheckSaysTryAgainNotNotAvailable()
+    {
+        var rig = NewRig(null, statusFails: true);
+
+        var eligibility = await rig.Handoff.GetEligibilityAsync("u");
+        var begin = await rig.Handoff.BeginAsync("u", null);
+
+        eligibility.IsSuccess.Should().BeFalse();
+        eligibility.Type.Should().NotBe(ResultType.Conflict);
+        begin.IsSuccess.Should().BeFalse();
+        begin.Type.Should().NotBe(ResultType.Conflict);
+    }
+
+    [Fact]
+    public async Task ALinkCodeFromALapsedClaimedMemberOrAQaSubjectIsNotRefusedAsUnavailable()
+    {
+        var lapsed = NewRig(null, claimedLapsed: true);
+        var qa = NewRig(null, userId: "qa-amara", stubPrefix: "qa-");
+
+        // The lapsed member's mock account is already linked on the node, so passing the gate ends in success; the QA member is only not refused as unavailable.
+        (await lapsed.Link.ConfirmAsync("u", "one-time-code")).IsSuccess.Should().BeTrue();
+        (await qa.Link.ConfirmAsync("qa-amara", "one-time-code")).Code.Should().NotBe(AccountLinkCodes.Unavailable);
     }
 }

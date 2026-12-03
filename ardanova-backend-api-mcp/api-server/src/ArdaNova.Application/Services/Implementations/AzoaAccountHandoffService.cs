@@ -6,10 +6,27 @@ using ArdaNova.Application.Common.Results;
 using ArdaNova.Application.Services.Interfaces;
 using ArdaNova.Domain.Models.Entities;
 using Microsoft.Extensions.Configuration;
+using Microsoft.Extensions.Logging;
 
 public sealed class AzoaAccountHandoffService(IRepository<User> users, IAzoaCustodialAccountGateway custody,
-    IConfiguration configuration) : IAzoaAccountHandoffService
+    IConfiguration configuration, ILogger<AzoaAccountHandoffService>? logger = null) : IAzoaAccountHandoffService
 {
+    private static int _warnedAboutShortPrefixes;
+
+    private void WarnOnceAboutShortPrefixes()
+    {
+        var rejected = HandoffAvailability.RejectedPrefixCount(configuration);
+        if (rejected > 0 && Interlocked.Exchange(ref _warnedAboutShortPrefixes, 1) == 0)
+            logger?.LogWarning("{Key} ignored {Count} entries shorter than {Minimum} characters.",
+                HandoffAvailability.OperatorStubPrefixesKey, rejected, ArdaNova.Application.Settings.DirectoryOptions.MinimumPrefixLength);
+    }
+
+    // Closed: the usual conflict. Unknown: a failed node read, so the caller says "try again" instead of "not available".
+    private static Result<T> Refusal<T>(HandoffOffer offer)
+        => offer == HandoffOffer.Unknown
+            ? Result<T>.Failure(HandoffAvailability.CouldNotCheck)
+            : Result<T>.Conflict(HandoffAvailability.Unavailable);
+
     public async Task<Result<AccountHandoff>> BeginAsync(string userId, string? requestId, CancellationToken ct = default)
     {
         if (!HandoffAvailability.Enabled(configuration) || custody is not IAzoaAccountHandoffGateway gateway)
@@ -19,8 +36,9 @@ public sealed class AzoaAccountHandoffService(IRepository<User> users, IAzoaCust
         var user = await users.GetByIdAsync(userId, ct);
         if (user is null || !MailAddress.TryCreate(user.email, out var email) || email.Address != user.email)
             return Result<AccountHandoff>.Forbidden("Sign in with your verified account before continuing.");
-        if (!await HandoffAvailability.AvailableAsync(configuration, custody, user, ct))
-            return Result<AccountHandoff>.Conflict(HandoffAvailability.Unavailable);
+        WarnOnceAboutShortPrefixes();
+        var offer = await HandoffAvailability.OfferAsync(configuration, custody, user, ct);
+        if (offer != HandoffOffer.Open) return Refusal<AccountHandoff>(offer);
         if (SetupStepFor(user) is { } step)
             return Result<AccountHandoff>.Forbidden(step.Sentence).WithCode(UpstreamFailureCodes.SetupRequired);
         if (!Uri.TryCreate(configuration["NEXTJS_URL"], UriKind.Absolute, out var origin)
@@ -38,7 +56,8 @@ public sealed class AzoaAccountHandoffService(IRepository<User> users, IAzoaCust
         Result<AccountHandoff> result;
         if (gateway is IAzoaTargetedHandoffGateway targeted)
             result = await targeted.BeginHandoffAsync(userId, email.Address,
-                new Uri(origin, "/portfolio/withdraw").AbsoluteUri, requestId, target.Value!, AzoaMemberLabel.From(user.name), ct);
+                new Uri(origin, "/portfolio/withdraw").AbsoluteUri, requestId, target.Value!, AzoaMemberLabel.From(user.name),
+                !HandoffAvailability.IsOperatorStubSubject(configuration, userId), ct);
         else
         {
             if (requestId is not null)
@@ -88,8 +107,10 @@ public sealed class AzoaAccountHandoffService(IRepository<User> users, IAzoaCust
             return Result<AccountHandoffEligibility>.Success(new(false, null, false));
         var user = await users.GetByIdAsync(userId, ct);
         if (user is null) return Result<AccountHandoffEligibility>.NotFound("That account could not be found.");
-        if (!await HandoffAvailability.AvailableAsync(configuration, custody, user, ct))
-            return Result<AccountHandoffEligibility>.Success(new(false, null, false));
+        WarnOnceAboutShortPrefixes();
+        var offer = await HandoffAvailability.OfferAsync(configuration, custody, user, ct);
+        if (offer == HandoffOffer.Unknown) return Refusal<AccountHandoffEligibility>(offer);
+        if (offer == HandoffOffer.Closed) return Result<AccountHandoffEligibility>.Success(new(false, null, false));
         var step = SetupStepFor(user);
         return Result<AccountHandoffEligibility>.Success(new(step is null, step?.Name, true));
     }
@@ -110,8 +131,8 @@ public sealed class AzoaAccountHandoffService(IRepository<User> users, IAzoaCust
         var user = await users.GetByIdAsync(userId, ct);
         if (user is null)
             return Result<AccountHandoff>.NotFound("That account could not be found.");
-        if (!await HandoffAvailability.AvailableAsync(configuration, custody, user, ct))
-            return Result<AccountHandoff>.Conflict(HandoffAvailability.Unavailable);
+        var offer = await HandoffAvailability.OfferAsync(configuration, custody, user, ct);
+        if (offer != HandoffOffer.Open) return Refusal<AccountHandoff>(offer);
         var target = await ExpectedTargetAsync(user, create: false, ct);
         if (target.IsFailure)
             return target.Type == ResultType.NotFound
@@ -129,8 +150,9 @@ public sealed class AzoaAccountHandoffService(IRepository<User> users, IAzoaCust
 /// <summary>A handoff gateway that checks every handoff it reaches against the member's expected target.</summary>
 public interface IAzoaTargetedHandoffGateway : IAzoaAccountHandoffGateway
 {
+    /// <param name="restartStubDelivery">True when a pending operator_stub handoff (nothing reaches the member) may be restarted, so a node that later emails is not blocked by a replayed stub.</param>
     Task<Result<AccountHandoff>> BeginHandoffAsync(string externalSubject, string email, string returnUrl,
-        string? requestId, string? expectedTarget, string? memberLabel, CancellationToken ct);
+        string? requestId, string? expectedTarget, string? memberLabel, bool restartStubDelivery, CancellationToken ct);
 }
 
 /// <summary>The optional plain-text label the node shows the person ("member label"): at most 80 safe characters, or none.</summary>

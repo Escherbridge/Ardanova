@@ -26,6 +26,7 @@ public sealed class HandoffRestartFlowTests : IAsyncLifetime
     private const string Origin = "https://app.example";
     private readonly string _avatarA = Guid.NewGuid().ToString();
     private readonly string _avatarB = Guid.NewGuid().ToString();
+    private readonly string _avatarQa = Guid.NewGuid().ToString();
     private DbContextOptions<ArdaNovaDbContext>? _options;
     private NpgsqlDataSource? _source;
 
@@ -48,6 +49,7 @@ public sealed class HandoffRestartFlowTests : IAsyncLifetime
         await db.Database.EnsureCreatedAsync();
         db.Users.Add(Member("a", _avatarA));
         db.Users.Add(Member("b", _avatarB));
+        db.Users.Add(Member("qa-amara", _avatarQa));
         db.Users.Add(Member("fresh", null));
         var unverified = Member("unverified", Guid.NewGuid().ToString());
         unverified.emailVerified = null;
@@ -313,16 +315,35 @@ public sealed class HandoffRestartFlowTests : IAsyncLifetime
         begin.Type.Should().Be(ResultType.Conflict);
         begin.Value.Should().BeNull();
         // The row the node made is unreadable through us too: no entry can show a request nothing reaches the member for.
-        var read = await rig.Service.ReadAsync("a", Guid.NewGuid().ToString());
-        read.IsSuccess.Should().BeFalse();
+        var read = await rig.Service.ReadAsync("a", rig.Azoa.LastRequestId!);
+        read.Type.Should().Be(ResultType.Conflict);
+        read.Error.Should().Be("Account handoff is not available on this deployment.");
+        read.Value.Should().BeNull();
+    }
+
+    [PostgresFact]
+    public async Task AMemberRefusedDuringTheStubPeriodIsNotBlockedOnceTheNodeStartsEmailing()
+    {
+        var rig = Rig(delivery: "operator_stub", replayKeys: true);
+        (await rig.Service.BeginAsync("a", null)).Type.Should().Be(ResultType.Conflict);
+        // Pressed again in the same hour: the node replays its stub answers, still refused.
+        (await rig.Service.BeginAsync("a", null)).Type.Should().Be(ResultType.Conflict);
+
+        rig.Azoa.Delivery = "email";
+        // The next hour bucket restarts the replayed stub under a fresh key (still inside the stub's own 1 h + leeway).
+        rig.Clock.Advance(TimeSpan.FromMinutes(61));
+        var begin = await rig.Service.BeginAsync("a", null);
+
+        begin.IsSuccess.Should().BeTrue();
+        begin.Value!.Delivery.Should().Be("email");
     }
 
     [PostgresFact]
     public async Task AQaSubjectPrefixLetsThatMemberUseTheLoggedDeliveryAndNobodyElse()
     {
-        var rig = Rig(delivery: "operator_stub", stubPrefix: "a");
+        var rig = Rig(delivery: "operator_stub", stubPrefix: "qa-");
 
-        (await rig.Service.BeginAsync("a", null)).IsSuccess.Should().BeTrue();
+        (await rig.Service.BeginAsync("qa-amara", null)).IsSuccess.Should().BeTrue();
         (await rig.Service.BeginAsync("b", null)).Type.Should().Be(ResultType.Conflict);
     }
 
@@ -337,7 +358,7 @@ public sealed class HandoffRestartFlowTests : IAsyncLifetime
     private Rigging Rig(string? enabled = "true", string delivery = "email", bool leaky = false, bool replayKeys = false, string? stubPrefix = null)
     {
         var clock = new ManualClock();
-        var azoa = new FakeAzoa(clock, delivery, leaky, new() { ["a"] = _avatarA, ["b"] = _avatarB }) { ReplayKeys = replayKeys };
+        var azoa = new FakeAzoa(clock, delivery, leaky, new() { ["a"] = _avatarA, ["b"] = _avatarB, ["qa-amara"] = _avatarQa }) { ReplayKeys = replayKeys };
         var gateway = new AzoaCustodialAccountGateway(new AzoaCustodialNodeClient(
             new HttpClient(azoa) { BaseAddress = new Uri("https://node.example") }, NullLogger<AzoaCustodialNodeClient>.Instance),
             clock: clock);
@@ -360,7 +381,7 @@ public sealed class HandoffRestartFlowTests : IAsyncLifetime
     private sealed class FakeAzoa(ManualClock clock, string delivery, bool leaky, Dictionary<string, string> avatars)
         : HttpMessageHandler
     {
-        private sealed record Row(string Id, string Subject, string Status, DateTimeOffset ExpiresAt);
+        private sealed record Row(string Id, string Subject, string Status, DateTimeOffset ExpiresAt, string Delivery);
         private readonly Dictionary<string, Row> _rows = [];
         private readonly Dictionary<string, string> _replays = [];
         public int Created { get; private set; }
@@ -369,6 +390,8 @@ public sealed class HandoffRestartFlowTests : IAsyncLifetime
         public int ResendCalls { get; private set; }
         public List<string> CreateKeys { get; } = [];
         public List<string?> DeliveryEmails { get; } = [];
+        public string Delivery { get; set; } = delivery;
+        public string? LastRequestId { get; private set; }
         public bool RefuseRestart { get; set; }
         public bool ReplayKeys { get; set; }
         public bool ForeignDeclinedSecond { get; set; }
@@ -404,8 +427,9 @@ public sealed class HandoffRestartFlowTests : IAsyncLifetime
                 Created++;
                 var foreign = ForeignDeclinedSecond && Created == 2;
                 var row = new Row(Guid.NewGuid().ToString(), foreign ? "b" : subject, foreign ? "declined" : "pending",
-                    clock.GetUtcNow().AddHours(1));
+                    clock.GetUtcNow().AddHours(1), Delivery);
                 _rows[row.Id] = row;
+                LastRequestId = row.Id;
                 body = Snapshot(row);
             }
             _replays[key] = body;
@@ -415,7 +439,7 @@ public sealed class HandoffRestartFlowTests : IAsyncLifetime
         private string Snapshot(Row row) => JsonSerializer.Serialize(new
         {
             requestId = row.Id, targetUserId = avatars[row.Subject], ownership = "custodial", status = row.Status,
-            expiresAt = row.ExpiresAt, delivery,
+            expiresAt = row.ExpiresAt, delivery = row.Delivery,
         });
 
         private static HttpResponseMessage Ok(string result) => new(HttpStatusCode.OK)
