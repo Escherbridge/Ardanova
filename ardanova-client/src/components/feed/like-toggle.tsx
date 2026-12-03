@@ -5,6 +5,7 @@ import { Heart } from "lucide-react";
 import { toast } from "sonner";
 
 import { describeMutationError } from "~/components/ui/query-error-copy";
+import { useInvalidateFeedSurfaces } from "~/lib/feed/use-invalidate-feed-surfaces";
 import { cn } from "~/lib/utils";
 import { api } from "~/trpc/react";
 
@@ -41,6 +42,7 @@ export function LikeToggle({
   const [pending, setPending] = useState(false);
   const like = api.post.like.useMutation();
   const unlike = api.post.unlike.useMutation();
+  const invalidateSurfaces = useInvalidateFeedSurfaces();
 
   const liked = settled?.liked ?? false;
   const shown = settled?.likes ?? likes;
@@ -54,7 +56,10 @@ export function LikeToggle({
     setPending(true);
     (next ? like : unlike)
       .mutateAsync({ id: postId })
-      .then((post) => setSettled({ liked: next, likes: post.likesCount }))
+      .then((post) => {
+        setSettled({ liked: next, likes: post.likesCount });
+        void invalidateSurfaces();
+      })
       .catch((error: unknown) => {
         setSettled(before);
         toast.error(

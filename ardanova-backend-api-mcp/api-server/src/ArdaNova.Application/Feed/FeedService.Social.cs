@@ -13,51 +13,46 @@ public sealed record FeedSocialRequest(string? ViewerId, string? SubjectKind, IR
 /// <summary>List-row social read: see Feed/AGENTS.md section List rows.</summary>
 public sealed partial class FeedService
 {
-    public const int MaxSocialSubjects = 100;
+    /// <summary>The largest page any list page asks for.</summary>
+    public const int MaxSocialSubjects = 50;
+
+    private const int MaxSocialIdLength = 100;
+
+    private static readonly HashSet<string> SocialKinds = Enum.GetNames<FeedSubjectKind>()
+        .Where(name => name is not nameof(FeedSubjectKind.NOTE) and not nameof(FeedSubjectKind.MEMBER))
+        .ToHashSet(StringComparer.Ordinal);
 
     /// <inheritdoc/>
     public async Task<Result<FeedSocialPageDto>> GetSocialAsync(FeedSocialRequest request, CancellationToken ct = default)
     {
-        if (!Enum.TryParse<FeedSubjectKind>(request.SubjectKind, ignoreCase: true, out var kind)
-            || kind is FeedSubjectKind.NOTE or FeedSubjectKind.MEMBER)
+        // Exact names only: Enum.TryParse would accept "4".
+        if (request.SubjectKind is null || !SocialKinds.Contains(request.SubjectKind))
             return Result<FeedSocialPageDto>.ValidationError("Unknown subject kind; use PROJECT, GUILD, EVENT, OPPORTUNITY, PROPOSAL, TASK or PRODUCT");
+        var kind = Enum.Parse<FeedSubjectKind>(request.SubjectKind);
 
-        var wanted = request.SubjectIds.Where(id => !string.IsNullOrWhiteSpace(id)).Distinct(StringComparer.Ordinal).ToArray();
+        var wanted = request.SubjectIds.Distinct(StringComparer.Ordinal).ToArray();
         if (wanted.Length > MaxSocialSubjects)
             return Result<FeedSocialPageDto>.ValidationError($"Ask for at most {MaxSocialSubjects} objects at a time");
+        if (wanted.Any(id => id.Length is 0 or > MaxSocialIdLength || !id.All(IsSocialIdChar)))
+            return Result<FeedSocialPageDto>.ValidationError("An object id is malformed");
         if (wanted.Length == 0)
             return Result<FeedSocialPageDto>.Success(new FeedSocialPageDto([]));
 
         var viewerId = string.IsNullOrWhiteSpace(request.ViewerId) ? null : request.ViewerId;
 
-        // Query 1: the cards, through the same gate the stream reads (audience, draft project, retraction, moderation).
-        var found = await OnAReadableSubject(_posts.Query().AsNoTracking().ReadableBy(viewerId), viewerId)
-            .Where(post => post.subjectKind == kind && post.subjectId != null && wanted.Contains(post.subjectId))
-            .Select(post => new HydrationRow
-            {
-                Id = post.id,
-                AuthorId = post.authorId,
-                ProjectId = post.projectId,
-                GuildId = post.guildId,
-                Likes = post.likesCount,
-                Comments = post.commentsCount,
-                Shares = post.sharesCount,
-                CreatedAt = post.createdAt,
-                SubjectKind = post.subjectKind,
-                SubjectId = post.subjectId,
-                ActivityCount = post.activityCount,
-            })
+        // The stream's one gate, then its "still servable" re-check, so an unreadable or vanished object reads as no object.
+        var found = await HydrationRowsOf(ReadableCards(viewerId)
+                .Where(post => post.subjectKind == kind && post.subjectId != null && wanted.Contains(post.subjectId)))
             .ToListAsync(ct);
+        var (_, _, live, _) = await ServableAsync(found, ct);
 
         // An object's oldest card is its canonical one (the order the publish lane looks it up in).
-        var rows = found
+        var rows = live
             .GroupBy(row => row.SubjectId!, StringComparer.Ordinal)
             .Select(group => group.OrderBy(row => row.CreatedAt).ThenBy(row => row.Id, StringComparer.Ordinal).First())
             .ToList();
-        if (rows.Count == 0)
-            return Result<FeedSocialPageDto>.Success(new FeedSocialPageDto([]));
 
-        // Then one batch each for the whole page: viewer follows, subject projects, visible projects, activity, names.
+        // No early return when nothing is readable: the same reads run, so latency does not tell a hidden object from a visible one.
         var viewer = viewerId is null
             ? FeedViewer.Anonymous
             : ViewerFrom(viewerId, await _reads.ReadViewerAsync(viewerId, ct), FeedTopicCanon.Build([]));
@@ -83,4 +78,6 @@ public sealed partial class FeedService
                 : null)).ToList();
         return Result<FeedSocialPageDto>.Success(new FeedSocialPageDto(items));
     }
+
+    private static bool IsSocialIdChar(char c) => char.IsAsciiLetterOrDigit(c) || c is '-' or '_';
 }

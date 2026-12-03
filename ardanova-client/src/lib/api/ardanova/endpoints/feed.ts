@@ -126,14 +126,17 @@ export class FeedEndpoint {
     return this.client.post<FeedPublishResult>("/api/feed/items", params);
   }
 
-  /** The feed post behind each listed object (at most 100 ids of one kind) with its counters, follow and activity. */
+  /** The feed post behind each listed object (at most 50 ids of one kind) with its counters, follow and activity. */
   social(
     kind: FeedSubjectKind,
     ids: readonly string[],
+    clientIp?: string | null,
   ): Promise<ApiResponse<{ items: FeedSocial[] }>> {
     const q = query({ kind, ids: ids.join(",") });
     return this.client.get<{ items: FeedSocial[] }>(
       apiPath`/api/feed/social${q}`,
+      // Anonymous readers are rate-limited per address; only the BFF may name it.
+      clientIp ? { "X-Forwarded-Client-Ip": clientIp } : undefined,
     );
   }
 

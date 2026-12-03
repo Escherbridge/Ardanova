@@ -4,7 +4,11 @@ import { useCallback, useMemo } from "react";
 import { useSession } from "next-auth/react";
 
 import type { FeedCardProps } from "~/components/feed/feed-card";
-import type { FeedSubjectKind } from "~/lib/contracts/feed-contract";
+import {
+  FEED_SOCIAL_MAX_IDS,
+  type FeedSocial,
+  type FeedSubjectKind,
+} from "~/lib/contracts/feed-contract";
 import { feedSubjectOf } from "~/lib/feed/stream";
 import type { FeedKitCard } from "~/lib/feed/types";
 import { withSocial } from "~/lib/feed/list-cards";
@@ -29,15 +33,35 @@ type ListCardProps = Pick<
  */
 export function useListSocial(kind: FeedSubjectKind, ids: readonly string[]) {
   const { data: session } = useSession();
-  const sortedIds = useMemo(() => [...new Set(ids)].sort(), [ids]);
-  const { data } = api.feed.social.useQuery(
-    { kind, ids: sortedIds },
-    { enabled: sortedIds.length > 0, staleTime: 30_000 },
+  // The API takes one page of ids at a time (opportunities list up to 100 rows): one call per chunk.
+  const idKey = [...new Set(ids)]
+    .filter((id) => /^[A-Za-z0-9_-]{1,100}$/.test(id))
+    .sort()
+    .join(",");
+  const chunks = useMemo(() => {
+    const sorted = idKey ? idKey.split(",") : [];
+    return Array.from(
+      { length: Math.ceil(sorted.length / FEED_SOCIAL_MAX_IDS) },
+      (_, index) =>
+        sorted.slice(
+          index * FEED_SOCIAL_MAX_IDS,
+          (index + 1) * FEED_SOCIAL_MAX_IDS,
+        ),
+    );
+  }, [idKey]);
+  const results = api.useQueries((t) =>
+    chunks.map((chunk) =>
+      t.feed.social({ kind, ids: chunk }, { staleTime: 30_000 }),
+    ),
   );
-  const bySubject = useMemo(
-    () => new Map((data?.items ?? []).map((item) => [item.subjectId, item])),
-    [data],
-  );
+  const bySubject = useMemo(() => {
+    const items = new Map<string, FeedSocial>();
+    for (const result of results)
+      for (const item of result.data?.items ?? [])
+        items.set(item.subjectId, item);
+    return items;
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- `results` is a new array each render; its data identities are what matter.
+  }, [results.map((result) => result.dataUpdatedAt).join(",")]);
   const { followOverrides, followPending, toggleFollow } =
     useOptimisticFollow(useSubjectFollow());
 

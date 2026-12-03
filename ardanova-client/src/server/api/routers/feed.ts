@@ -8,6 +8,7 @@ import {
 import { runWithActorAssertion } from "~/server/actor-assertion";
 import { errorWithRetryAfter } from "~/server/api/retry-after-error";
 import { apiClient } from "~/lib/api";
+import { trustedClientIp } from "~/lib/media-rate-limit";
 import {
   POST_MEDIA_MAX_ITEMS,
   postMediaItemSchema,
@@ -16,6 +17,7 @@ import {
   FEED_SUBJECT_KINDS,
   feedNewSinceSchema,
   feedPageSchema,
+  FEED_SOCIAL_MAX_IDS,
   feedScopeSchema,
   feedSocialPageSchema,
   feedViewSchema,
@@ -183,13 +185,19 @@ export const feedRouter = createTRPCRouter({
     .input(
       z.object({
         kind: z.enum(FEED_SUBJECT_KINDS),
-        ids: z.array(z.string().min(1).max(100)).max(100),
+        ids: z
+          .array(z.string().regex(/^[A-Za-z0-9_-]{1,100}$/))
+          .max(FEED_SOCIAL_MAX_IDS),
       }),
     )
     .query(async ({ input, ctx }) => {
       if (input.ids.length === 0) return { items: [] };
       const response = await readAsViewer(ctx.session?.user, () =>
-        apiClient.feed.social(input.kind, input.ids),
+        apiClient.feed.social(
+          input.kind,
+          input.ids,
+          trustedClientIp(ctx.headers),
+        ),
       );
 
       if (response.error || !response.data) {

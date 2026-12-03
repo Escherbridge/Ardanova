@@ -4,6 +4,7 @@ using ArdaNova.API.Middleware;
 using ArdaNova.Application.Common.Results;
 using ArdaNova.Application.Feed;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.AspNetCore.RateLimiting;
 
 /// <summary>The one polymorphic feed: infinite ranked scroll, home or scoped; see Application/Feed/AGENTS.md §Paging.</summary>
 /// <remarks>
@@ -69,10 +70,11 @@ public sealed class FeedController : ControllerBase
     }
 
     /// <summary>
-    /// The feed post behind each listed object (kind: PROJECT | GUILD | EVENT | OPPORTUNITY | PROPOSAL, ids: comma-separated, at most 100)
+    /// The feed post behind each listed object (kind: PROJECT | GUILD | EVENT | OPPORTUNITY | PROPOSAL, ids: comma-separated, at most 50)
     /// with its counters, the viewer's follow, and activity; an object with no readable post is simply absent. Same read gate as the feed.
     /// </summary>
     [HttpGet("social")]
+    [EnableRateLimiting(ActorRateLimiting.FeedSocialReadPolicy)]
     public async Task<IActionResult> Social(
         [FromQuery] string? kind = null,
         [FromQuery] string? ids = null,

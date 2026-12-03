@@ -122,6 +122,7 @@ namespace ArdaNova.Application.Services.Implementations
         private readonly IRepository<Project> _projects;
         private readonly IHierarchyAuthorizationService _authorization;
         private readonly INotificationService _notifications;
+        private readonly Settings.DirectoryOptions _directory;
 
         /// <param name="tasks">Resolves a HELP_WANTED's task.</param>
         /// <param name="projects">Limits that task to projects its author may see, so a hidden draft reads as missing.</param>
@@ -138,8 +139,10 @@ namespace ArdaNova.Application.Services.Implementations
             IRepository<ProjectTask> tasks,
             IRepository<Project> projects,
             IHierarchyAuthorizationService authorization,
-            INotificationService notifications)
+            INotificationService notifications,
+            Settings.DirectoryOptions? directory = null)
         {
+            _directory = directory ?? Settings.DirectoryOptions.None;
             _posts = posts;
             _likes = likes;
             _comments = comments;
@@ -699,10 +702,15 @@ namespace ArdaNova.Application.Services.Implementations
         /// reply, share and bookmark all answer it with the same not-found as a missing post.</remarks>
         private async Task<Post?> LoadVisibleAsync(string postId, string? viewerId, CancellationToken ct)
         {
-            var post = await _posts.Query()
+            // The stream's own exclusions apply to everyone but the author: a moderator's hold, and a hidden account's cards.
+            var readable = _posts.Query()
                 .Where(p => p.id == postId)
                 .ReadableBy(viewerId)
-                .FirstOrDefaultAsync(ct);
+                .Where(p => p.authorId == viewerId || !p.FeedActivities.Any(held => held.kind == FeedActivityKinds.Moderated
+                    && !p.FeedActivities.Any(lift => lift.kind == FeedActivityKinds.ModerationLifted && lift.occurredAt > held.occurredAt)));
+            if (_directory.VisibleTo<Post>(p => p.authorId, viewerId) is { } notHidden)
+                readable = readable.Where(notHidden);
+            var post = await readable.FirstOrDefaultAsync(ct);
             if (post is not null || string.IsNullOrEmpty(viewerId))
                 return post;
 

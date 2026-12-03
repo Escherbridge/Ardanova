@@ -372,7 +372,21 @@ describe("a list row with its feed post shows the stream card's social controls"
           onToggleFollow={() => undefined}
         />,
       );
-      const onList = socialSeen(screen.getByRole("article"));
+      const rowArticle = screen.getByRole("article");
+      const onList = socialSeen(rowArticle);
+      // Still exactly one primary action, and every control is named.
+      expect(rowArticle.querySelectorAll("[data-primary-action]")).toHaveLength(
+        1,
+      );
+      for (const control of within(rowArticle).getAllByRole("button")) {
+        expect(
+          (
+            control.getAttribute("aria-label") ??
+            control.textContent ??
+            ""
+          ).trim(),
+        ).not.toBe("");
+      }
       cleanup();
       render(
         <FeedCard

@@ -7,6 +7,7 @@ import { formatNoteAge } from "~/components/feed/field-note-audience";
 import { MutationErrorNotice } from "~/components/ui/query-error-state";
 import { Button } from "~/components/ui/button";
 import { Textarea } from "~/components/ui/textarea";
+import { useInvalidateFeedSurfaces } from "~/lib/feed/use-invalidate-feed-surfaces";
 import { api } from "~/trpc/react";
 
 interface ReplyLike {
@@ -49,10 +50,12 @@ export function InlineReply({
   const [draft, setDraft] = useState("");
 
   const replies = api.post.getComments.useQuery({ id: postId });
+  const invalidateSurfaces = useInvalidateFeedSurfaces();
   const send = api.post.addComment.useMutation({
     onSuccess: async () => {
       setDraft("");
       onSent();
+      void invalidateSurfaces();
       await replies.refetch();
     },
   });

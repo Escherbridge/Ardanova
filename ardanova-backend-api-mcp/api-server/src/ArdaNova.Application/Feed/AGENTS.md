@@ -843,14 +843,22 @@ own post only, re-checked on read. Clients render them through `/api/media/<key>
 ## List rows (feed post per listed object)
 
 A list page (Governance, Guilds, Events, Opportunities, Projects) shows the same card as the stream, so it needs each object's feed post:
-`IFeedService.GetSocialAsync` (`FeedService.Social.cs`), `GET /api/feed/social?kind=&ids=` (comma-separated, at most 100), tRPC `feed.social`,
+`IFeedService.GetSocialAsync` (`FeedService.Social.cs`), `GET /api/feed/social?kind=&ids=` (comma-separated, at most 50: the largest page a list page asks for in one chunk; ids are `[A-Za-z0-9_-]{1,100}`, kinds are exact names, so `4` is refused), tRPC `feed.social`,
 client hook `useListSocial`. A list DTO carries no post id, and five services own five DTOs, so the join lives here once instead of in each.
 
-- **Found by subject.** `Post.subjectKind = kind AND subjectId IN ids`, through the stream's own gate (`ReadableBy`, `OnAReadableSubject`: audience, draft
-  project, retraction, moderation). More than one card for an object reads as the oldest (the publish lane's lookup order). An object with no readable
+- **One gate, shared.** `FeedService.ReadableCards(viewerId)` is THE read gate (`ReadableBy`, `OnAReadableSubject`, the hidden-account rule); page candidates, `HydrateAsync`,
+  `CountNewSinceAsync` and `GetSocialAsync` all compose it, so a gate change cannot miss one. `GetSocialAsync` then runs the stream's "still servable" re-check
+  (`ServableAsync`) and builds everything from the live set.
+- **Found by subject.** `Post.subjectKind = kind AND subjectId IN ids`, through that gate. More than one card for an object reads as the oldest (the publish lane's lookup order). An object with no readable
   card is simply absent from the answer; the client shows no social controls for it.
 - **Same facts as the stream card.** `FeedSocialDto`: `PostId`, `Counters` (likes, `commentsCount`), `Viewer` (`RelationOf`, so `IsFollowing` is the
   card's project or guild follow), `Activity` (`ActivityOf`, only when `ReadableObjectsAsync` passes), and the post's project or guild so Follow has a subject
   where the list row names none (an event, an opportunity). There is no per-viewer "liked" fact on the stream card either; the toggle starts unpressed.
 - **Query count is independent of the page size.** One posts query, then one batch each: viewer follows (signed in only), subject projects and visible projects
-  (project-hanging kinds only), activity, names. `AListPage_IssuesTheSameNumberOfQueries_ForOneObjectOrTwelve` pins it. Revisit trigger: a list page over 100 rows.
+  (project-hanging kinds only), activity, names. `AListPage_IssuesTheSameNumberOfQueries_ForOneObjectOrTwelve` pins it. Revisit trigger: a list page over 50 rows in one chunk.
+- **Indistinguishable.** A hidden, private, moderated, retracted or vanished object answers exactly like one that never existed (empty `Items`), and there is no early return when nothing is
+  readable, so the same reads run. Residual: the store skips its own empty-input queries (activity, names), a sub-millisecond difference.
+- **Index and rate limit.** Plain `Post(subjectKind, subjectId)` index (migration `20261208000000_post_subject_index`; the partial unique one is still owed). Policy
+  `feed-social-read`: per actor, else per `X-Forwarded-Client-Ip` (which the BFF sets from the trusted `x-real-ip`), else one tight shared bucket.
+- **Acting on a post id.** Like, reply, share and bookmark resolve the post through `PostService.LoadVisibleAsync`: `ReadableBy`, plus (for everyone but the author) the moderation hold and
+  the hidden-account rule, so a post id from a list row lets nobody act on a post they cannot read.

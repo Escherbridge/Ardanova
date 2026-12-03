@@ -212,26 +212,7 @@ public sealed partial class FeedService : IFeedService
         var servable = 0;
         if (head.Count > 0)
         {
-            var rows = await _posts.Query().AsNoTracking()
-                .Where(post => head.Contains(post.id))
-                .ReadableBy(viewerId)
-                .Select(post => new HydrationRow
-                {
-                    Id = post.id,
-                    Type = post.type,
-                    SourceType = post.sourceType,
-                    SourceId = post.sourceId,
-                    AuthorId = post.authorId,
-                    ProjectId = post.projectId,
-                    GuildId = post.guildId,
-                    OpportunityId = post.opportunityId,
-                    EventId = post.eventId,
-                    Visibility = post.visibility,
-                    TaskId = post.taskId,
-                    SubjectKind = post.subjectKind,
-                    SubjectId = post.subjectId,
-                })
-                .ToListAsync(ct);
+            var rows = await HydrationRowsOf(ReadableCards(viewerId).Where(post => head.Contains(post.id))).ToListAsync(ct);
             var (_, _, live, _) = await ServableAsync(rows, ct);
             servable = (await ReadableObjectsAsync(context.ViewerId, live, ct)).Count;
         }
@@ -415,13 +396,23 @@ public sealed partial class FeedService : IFeedService
     /// draft rule, retraction), the scope's filter, then the view and kinds. The gate comes first and the rest only
     /// narrow it; a tampered cursor narrows this too, nothing widens it.
     /// </summary>
+    /// <summary>
+    /// THE read gate every feed read composes (page candidates, hydration, new-since, list-row social): the shared post gate,
+    /// the subject's own page rule, and the hidden-account rule (Directory:HiddenAccountIdPrefixes: such cards reach nobody
+    /// but their author). A new gate goes here and nowhere else.
+    /// </summary>
+    private IQueryable<Post> ReadableCards(string? viewerId)
+    {
+        var posts = OnAReadableSubject(_posts.Query().AsNoTracking().ReadableBy(viewerId), viewerId);
+        if (_directory.VisibleTo<Post>(post => post.authorId, viewerId) is { } notHidden)
+            posts = posts.Where(notHidden);
+        return posts;
+    }
+
     private IQueryable<Post> Readable(
         FeedScope scope, string? viewerId, string? tagSector, FeedFilter filter, FeedViewer viewer, DateTime asOf)
     {
-        var posts = OnAReadableSubject(_posts.Query().AsNoTracking().ReadableBy(viewerId), viewerId);
-        // Cards by a hidden account (Directory:HiddenAccountIdPrefixes) reach nobody but their author; only ever narrows.
-        if (_directory.VisibleTo<Post>(post => post.authorId, viewerId) is { } notHidden)
-            posts = posts.Where(notHidden);
+        var posts = ReadableCards(viewerId);
         posts = scope.Kind switch
         {
             FeedScopeKind.Project => posts.Where(post => post.projectId == scope.Id),
@@ -553,38 +544,7 @@ public sealed partial class FeedService : IFeedService
             return cards;
 
         var ids = placements.Select(placement => placement.Card.Candidate.PostId).ToArray();
-        var rows = (await _posts.Query().AsNoTracking()
-                .Where(post => ids.Contains(post.id))
-                .ReadableBy(context.ViewerId)
-                .Select(post => new HydrationRow
-                {
-                    Id = post.id,
-                    Type = post.type,
-                    SourceType = post.sourceType,
-                    SourceId = post.sourceId,
-                    AuthorId = post.authorId,
-                    ProjectId = post.projectId,
-                    GuildId = post.guildId,
-                    OpportunityId = post.opportunityId,
-                    EventId = post.eventId,
-                    Visibility = post.visibility,
-                    Title = post.title,
-                    Content = post.content,
-                    Metadata = post.metadata,
-                    Hashtags = post.hashtags,
-                    Likes = post.likesCount,
-                    Comments = post.commentsCount,
-                    Shares = post.sharesCount,
-                    CreatedAt = post.createdAt,
-                    TaskId = post.taskId,
-                    SubjectKind = post.subjectKind,
-                    SubjectId = post.subjectId,
-                    LastActivityAt = post.lastActivityAt,
-                    ActivityState = post.activityState,
-                    ActivityCount = post.activityCount,
-                    Snapshot = post.snapshot,
-                })
-                .ToListAsync(ct))
+        var rows = (await HydrationRowsOf(ReadableCards(context.ViewerId).Where(post => ids.Contains(post.id))).ToListAsync(ct))
             .ToDictionary(row => row.Id, StringComparer.Ordinal);
 
         var (sources, helpTasks, live, subjects) = await ServableAsync(rows.Values, ct);
@@ -659,6 +619,38 @@ public sealed partial class FeedService : IFeedService
 
         return cards;
     }
+
+    /// <summary>The full row hydration, the servable check and the list-row social read all work from.</summary>
+    private static IQueryable<HydrationRow> HydrationRowsOf(IQueryable<Post> posts)
+        => posts
+            .Select(post => new HydrationRow
+            {
+                Id = post.id,
+                Type = post.type,
+                SourceType = post.sourceType,
+                SourceId = post.sourceId,
+                AuthorId = post.authorId,
+                ProjectId = post.projectId,
+                GuildId = post.guildId,
+                OpportunityId = post.opportunityId,
+                EventId = post.eventId,
+                Visibility = post.visibility,
+                Title = post.title,
+                Content = post.content,
+                Metadata = post.metadata,
+                Hashtags = post.hashtags,
+                Likes = post.likesCount,
+                Comments = post.commentsCount,
+                Shares = post.sharesCount,
+                CreatedAt = post.createdAt,
+                TaskId = post.taskId,
+                SubjectKind = post.subjectKind,
+                SubjectId = post.subjectId,
+                LastActivityAt = post.lastActivityAt,
+                ActivityState = post.activityState,
+                ActivityCount = post.activityCount,
+                Snapshot = post.snapshot,
+            });
 
     private async Task<IReadOnlyDictionary<string, FeedDetailDto>> DetailsAsync(IReadOnlyList<HydrationRow> rows, CancellationToken ct)
     {
