@@ -206,11 +206,11 @@ public sealed class AzoaCustodialAccountGateway
 
     public Task<Result<AccountHandoff>> BeginHandoffAsync(string externalSubject, string email,
         string returnUrl, string? requestId, CancellationToken ct)
-        => BeginHandoffAsync(externalSubject, email, returnUrl, requestId, null, null, ct);
+        => BeginHandoffAsync(externalSubject, email, returnUrl, requestId, null, null, false, ct);
 
     // Attempt keys: first, then one per previous request id. No stored state; AZOA replays each key.
     public async Task<Result<AccountHandoff>> BeginHandoffAsync(string externalSubject, string email,
-        string returnUrl, string? requestId, string? expectedTarget, string? memberLabel, CancellationToken ct)
+        string returnUrl, string? requestId, string? expectedTarget, string? memberLabel, bool restartStubDelivery, CancellationToken ct)
     {
         // memberLabel is optional on the node; omitted entirely when there is none.
         object body = memberLabel is null ? new { deliveryEmail = email, returnUrl } : new { deliveryEmail = email, returnUrl, memberLabel };
@@ -238,9 +238,14 @@ public sealed class AzoaCustodialAccountGateway
             last = existing.Value;
         }
 
+        // A pending operator_stub handoff reaches nobody and the node replays its key, so (once per call) it is restarted under an
+        // hour-bucketed key: a node that starts emailing is not blocked until the stub expires. Not applied to QA subjects.
+        var stubRestarted = false;
+        string? stubKeySuffix = null;
         for (var step = 0; step < MaximumWalkSteps; step++)
         {
-            var key = previous is null ? $"ardanova-handoff:{externalSubject}:first" : $"ardanova-handoff:{externalSubject}:after:{previous}";
+            var key = previous is null ? $"ardanova-handoff:{externalSubject}:first" : $"ardanova-handoff:{externalSubject}:after:{previous}{stubKeySuffix}";
+            stubKeySuffix = null;
             var posted = NotConfiguredWhenRejected(await _node.PostAsync<AccountHandoff>($"{AccountPath(externalSubject)}/handoff", body, key, ct));
             // AZOA still holding the previous one open is a resume, not an error.
             if (posted.IsFailure && previous is not null && posted.Type == ResultType.Conflict)
@@ -251,7 +256,15 @@ public sealed class AzoaCustodialAccountGateway
                 return Checked(await ReadHandoffAsync(externalSubject, previous, ct));
             // A replayed key returns its first answer, so confirm the current state before deciding.
             var current = Checked(await ReadHandoffAsync(externalSubject, posted.Value.RequestId, ct));
-            if (current.IsFailure || !IsRestartable(current.Value!)) return current;
+            if (current.IsFailure) return current;
+            if (!IsRestartable(current.Value!))
+            {
+                var stub = restartStubDelivery && !stubRestarted
+                    && current.Value!.Status == "pending" && current.Value.Delivery == "operator_stub";
+                if (!stub) return current;
+                stubRestarted = true;
+                stubKeySuffix = $":stub{_clock.GetUtcNow().ToUnixTimeSeconds() / 3600}";
+            }
             last = current.Value;
             previous = last!.RequestId;
         }

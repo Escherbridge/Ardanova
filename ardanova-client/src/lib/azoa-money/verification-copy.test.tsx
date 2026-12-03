@@ -22,6 +22,7 @@ const edge = vi.hoisted(() => ({
   ready: false,
   consent: "none",
   eligibilityError: false,
+  beginError: null as null | { data: { code: string } },
 }));
 vi.mock("next-auth/react", () => ({
   useSession: () => ({
@@ -104,7 +105,11 @@ vi.mock("~/trpc/react", () => {
                     : read(undefined),
             useMutation:
               name === "createHandoff"
-                ? () => ({ ...mutation(), mutate: edge.beginHandoff })
+                ? () => ({
+                    ...mutation(),
+                    mutate: edge.beginHandoff,
+                    error: edge.beginError,
+                  })
                 : mutation,
           }),
         },
@@ -125,6 +130,7 @@ beforeEach(() => {
   edge.ready = false;
   edge.consent = "none";
   edge.eligibilityError = false;
+  edge.beginError = null;
 });
 afterEach(cleanup);
 
@@ -520,6 +526,20 @@ describe("the secure account access step follows account state and the server's 
         .getAttribute("href"),
     ).toBe("/contact");
     expect(document.body.textContent).not.toContain("secure account page");
+  });
+
+  it("a refused begin ends the offer: the sentence and support replace the retryable button", async () => {
+    edge.ownership = "claimed";
+    edge.consent = "none";
+    edge.beginError = { data: { code: "CONFLICT" } };
+    render(<VerificationScreen />);
+    await screen.findByText(
+      /Reconnecting your account is not available right now/u,
+    );
+    expect(
+      screen.queryByRole("button", { name: "Continue secure setup" }),
+    ).toBeNull();
+    expect(screen.getByRole("link", { name: "Contact support" })).toBeDefined();
   });
 
   it("says it could not check, with a retry, when the eligibility read fails", async () => {

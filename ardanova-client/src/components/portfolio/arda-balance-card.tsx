@@ -66,7 +66,7 @@ export function ArdaBalanceCard({
             {hasError
               ? "We couldn\u2019t read your balance just now. This is not a zero balance \u2014 nothing has changed."
               : unitMissing
-                ? "Your balance will appear here once they are."
+                ? "Your balance will appear here once it is."
                 : amount
                   ? `${formatInteger(amount.balance)} ARDA in total, including anything still held after a recent backing.`
                   : "Nothing to show yet. Add funds to start backing projects."}

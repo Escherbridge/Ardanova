@@ -27,6 +27,15 @@ const RATE_LIMIT_WAIT_MS = { begin: 60 * 60 * 1000, resend: 60 * 1000 };
 const EMAIL_STEP_TEXT =
   "Your email address isn't verified. Contact support to have it verified.";
 
+/** True for a 409: the begin was refused because the path cannot complete here (never worth another press). */
+export function isConflict(error: unknown): boolean {
+  return (
+    typeof error === "object" &&
+    error !== null &&
+    (error as { data?: { code?: unknown } }).data?.code === "CONFLICT"
+  );
+}
+
 /** True for the limiter's 429, which the BFF carries as the tRPC code. */
 export function isRateLimited(error: unknown): boolean {
   return (
@@ -261,6 +270,9 @@ export function AccountAccessStep({
     }
   }, [stage, onApproved]);
   const needsConsent = account.gate === "revoked";
+  // One refused begin or resend ends the offer for this page view, so a closed path never spends another hourly begin.
+  const refusedUnavailable =
+    isConflict(begin.error) || isConflict(resend.error);
   if (!payout && !needsConsent && !requestId) return null;
   if (account.gate === "loading")
     return <p role="status">Checking account access.</p>;
@@ -284,15 +296,16 @@ export function AccountAccessStep({
       </section>
     );
   if (!eligibility.data) return null;
-  if (!available)
-    return needsConsent ? (
+  if (!available || refusedUnavailable)
+    return needsConsent || refusedUnavailable ? (
       <section
         className="border-border space-y-3 border p-5"
         aria-label="Secure account access"
       >
         <p role="status">
-          Reconnecting your account is not available right now. Your balance and
-          holdings are unchanged.
+          {needsConsent
+            ? "Reconnecting your account is not available right now. Your balance and holdings are unchanged."
+            : "Account setup is not available here right now."}
         </p>
         <Link
           className="inline-flex min-h-11 items-center underline"
