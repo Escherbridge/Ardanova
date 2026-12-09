@@ -839,7 +839,6 @@ own upload under `posts/` (`FeedPostMedia.IsAllowedKey`: well formed, public fol
 They are stored in `Post.metadata` as `{"media":[{"bucketPath","alt"}]}` and read back into `FeedCardDto.Media` for a person's
 own post only, re-checked on read. Clients render them through `/api/media/<key>`.
 
-
 ## List rows (feed post per listed object)
 
 A list page (Governance, Guilds, Events, Opportunities, Projects) shows the same card as the stream, so it needs each object's feed post:
