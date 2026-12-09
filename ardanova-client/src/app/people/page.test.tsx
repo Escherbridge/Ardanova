@@ -192,11 +192,9 @@ describe("PeoplePage filters live in the URL", () => {
 
     render(<PeoplePage />);
     expect(
-      (
-        screen.getByRole("searchbox", {
-          name: "Search people",
-        }) as HTMLInputElement
-      ).value,
+      screen.getByRole<HTMLInputElement>("searchbox", {
+        name: "Search people",
+      }).value,
     ).toBe("haddad");
     expect(screen.getAllByRole("listitem")).toHaveLength(1);
     expect(screen.getByText("Cy Haddad")).toBeTruthy();

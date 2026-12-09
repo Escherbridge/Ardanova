@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import Link from "next/link";
 import { cleanup, render, screen, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 
@@ -359,9 +360,9 @@ describe("list rows with no feed action of their own", () => {
           authorHref: null,
           titleHref: "/notes/ownership",
           action: (
-            <a href="/notes/ownership" data-primary-action="">
+            <Link href="/notes/ownership" data-primary-action="">
               Read note
-            </a>
+            </Link>
           ),
         }}
       />,
