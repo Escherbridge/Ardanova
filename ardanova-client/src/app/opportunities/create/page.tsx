@@ -1,7 +1,10 @@
+import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { authForPage } from "~/server/auth";
 import { buildSignInHref } from "~/lib/auth-navigation";
 import { OpportunityForm } from "~/components/opportunity-form";
+
+export const metadata: Metadata = { title: "Create opportunity" };
 
 interface CreateOpportunityPageProps {
   searchParams: Promise<{

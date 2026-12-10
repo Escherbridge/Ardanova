@@ -1,8 +1,11 @@
+import type { Metadata } from "next";
 import { redirect, notFound } from "next/navigation";
 import { auth } from "~/server/auth";
 import { apiClient } from "~/lib/api";
 import { buildSignInHref } from "~/lib/auth-navigation";
 import { GuildForm } from "~/components/guild-form";
+
+export const metadata: Metadata = { title: "Edit guild" };
 
 interface EditGuildPageProps {
   params: Promise<{

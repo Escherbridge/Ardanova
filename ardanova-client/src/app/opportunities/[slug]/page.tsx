@@ -1,9 +1,12 @@
+import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { auth } from "~/server/auth";
 import { apiClient } from "~/lib/api";
 import { runWithActorAssertion } from "~/server/actor-assertion";
 import { OpportunityDetailView } from "~/components/opportunity-detail-view";
 import { toOpportunityPageData } from "./opportunity-page-contract";
+
+export const metadata: Metadata = { title: "Opportunity" };
 
 interface OpportunityDetailPageProps {
   params: Promise<{

@@ -11,12 +11,12 @@ const GLOBALS_CSS = path.join(SRC, "styles", "globals.css");
 /** Known misses owned by other lanes; all cleared to zero. */
 const KNOWN_UNDEFINED_TOKENS = new Set<string>();
 
-/** Ceilings re-measured at Wave 24. Lower them when debt is paid; never raise them. */
+/** Ceilings re-measured at Wave 28. Lower them when debt is paid; never raise them. */
 const RAW_PALETTE_CEILING = 117;
 const RAW_ERROR_MESSAGE_CEILING = 0;
 const RAW_ERROR_NOTIFIER_CEILING = 0;
 const WHITE_ALPHA_BORDER_CEILING = 0;
-const UNTITLED_PAGE_CEILING = 33;
+const UNTITLED_PAGE_CEILING = 20;
 const SUB_12PX_TEXT_CEILING = 99;
 
 /** WCAG 2.x AA for normal-size text. */
@@ -202,7 +202,8 @@ function extractJsxOpeningTags(source: string, tagName: string): string[] {
     let braceDepth = 0;
     let quote: '"' | "'" | "`" | null = null;
     while (i < source.length) {
-      const ch = source[i]!;
+      const ch = source[i];
+      if (!ch) break;
       if (quote) {
         if (ch === "\\") {
           i += 2;

@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { revalidatePath } from "next/cache";
@@ -11,6 +12,8 @@ import { Textarea } from "~/components/ui/textarea";
 import { auth } from "~/server/auth";
 import { getAdminApiClient } from "~/server/admin-api-client";
 import { runWithActorAssertion } from "~/server/actor-assertion";
+
+export const metadata: Metadata = { title: "Identity verification review" };
 
 // ---------------------------------------------------------------------------
 // Wire shapes returned by ArdaNova.API.Controllers.AdminAzoaBindingController
