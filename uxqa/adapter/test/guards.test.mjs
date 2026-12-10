@@ -371,10 +371,12 @@ test("claim mode: persona steps, claim flow order, no register/link, token never
     handoffApprove: async (bearer, id) => calls.push(["approve", bearer, id]),
   };
   const saved = [];
-  const trpc = async (p, _k, input) => (
-    calls.push([p, input]),
-    { requestId: "r1", ownership: "custodial" }
-  );
+  const trpc = async (p, _k, input) => {
+    calls.push([p, input]);
+    if (p === "money.accountStatus")
+      return { ownership: "none", kycReady: false };
+    return { requestId: "r1", ownership: "custodial" };
+  };
   await claimMember({
     handle: "qa-amara",
     node,
@@ -386,6 +388,7 @@ test("claim mode: persona steps, claim flow order, no register/link, token never
     log: (l) => lines.push(l),
   });
   assert.deepEqual(calls, [
+    ["money.accountStatus", { expectedSubject: "qa-amara" }],
     ["money.createHandoff", { expectedSubject: "qa-amara" }],
     ["claim", "t1", "secret-claim"],
     ["approve", "member-bearer", "r1"],
@@ -463,4 +466,69 @@ test("claim mode: attesting the claimed child keeps every G3 guard and targets t
     }),
     Refusal,
   );
+});
+
+test("claim mode: skips already-claimed server-verified persona without createHandoff and seedAzoa continues past per-persona failures", async () => {
+  const calls = [];
+  const lines = [];
+  const store = {};
+  await claimMember({
+    handle: "qa-tomas",
+    node: {},
+    trpc: async (p, _k, input) => {
+      calls.push([p, input]);
+      return { ownership: "claimed", kycReady: true };
+    },
+    sessionCookieValue: "c",
+    operator: {},
+    store,
+    saveEntry: (h, patch) => {
+      store[h] = { ...(store[h] ?? {}), ...patch };
+    },
+    log: (l) => lines.push(l),
+  });
+  assert.deepEqual(calls, [
+    ["money.accountStatus", { expectedSubject: "qa-tomas" }],
+  ]);
+  assert.deepEqual(lines, ["AZOA-CLAIMED qa-tomas (already)"]);
+
+  await attestClaimed({
+    handle: "qa-tomas",
+    node: {},
+    store,
+    posture: testnetLive,
+    adapterGuardOk: true,
+    operator: {},
+    saveEntry() {},
+    log: (l) => lines.push(l),
+  });
+  assert.deepEqual(lines, [
+    "AZOA-CLAIMED qa-tomas (already)",
+    "ATTESTED qa-tomas (already)",
+  ]);
+
+  const visited = [];
+  const batchLogs = [];
+  await assert.rejects(
+    seedAzoa({
+      personas: [
+        { handle: "qa-first", seed: { azoa: { link: true, attest: true } } },
+        { handle: "qa-second", seed: { azoa: { link: true, attest: true } } },
+      ],
+      posture: testnetLive,
+      mode: "claim",
+      run: async (step, handle) => {
+        visited.push([handle, step]);
+        if (handle === "qa-first") throw new Error("boom");
+      },
+      log: (l) => batchLogs.push(l),
+    }),
+    /1 failure\(s\): qa-first:claim/,
+  );
+  assert.deepEqual(visited, [
+    ["qa-first", "claim"],
+    ["qa-second", "claim"],
+    ["qa-second", "attest-claimed"],
+  ]);
+  assert.ok(batchLogs.some((l) => l.includes("ERROR qa-first (claim): boom")));
 });

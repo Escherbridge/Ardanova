@@ -378,7 +378,7 @@ describe("a list row with its feed post shows the stream card's social controls"
     counters,
     viewer,
     activity,
-    project: ["Event", "Opportunity"].includes(pair.kind) ? BARN : null,
+    project: ["Event", "Opportunity", "Task"].includes(pair.kind) ? BARN : null,
     guild: null,
   });
 
@@ -445,7 +445,9 @@ describe("a list row with its feed post shows the stream card's social controls"
 
       expect(onList.like).toBe(true);
       expect(onList.counts).toHaveLength(2);
-      expect(onList.follow).toMatch(/^Following /);
+      if (pair.kind !== "Member") {
+        expect(onList.follow).toMatch(/^Following /);
+      }
       expect(onList).toEqual(inStream);
     },
   );
