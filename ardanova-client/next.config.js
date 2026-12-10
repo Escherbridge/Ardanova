@@ -11,6 +11,29 @@ const config = {
   // Enable standalone output for Docker deployment
   output: "standalone",
   serverExternalPackages: ["@microsoft/signalr"],
+  // `@microsoft/signalr` dynamically requires its Node transport/cookie dependencies via
+  // `__non_webpack_require__` at runtime, which Next's static NFT tracer omits from standalone output.
+  outputFileTracingIncludes: {
+    "/api/realtime": [
+      "./node_modules/abort-controller/**/*",
+      "./node_modules/event-target-shim/**/*",
+      "./node_modules/eventsource/**/*",
+      "./node_modules/fetch-cookie/**/*",
+      "./node_modules/node-fetch/**/*",
+      "./node_modules/psl/**/*",
+      "./node_modules/punycode/**/*",
+      "./node_modules/querystringify/**/*",
+      "./node_modules/requires-port/**/*",
+      "./node_modules/set-cookie-parser/**/*",
+      "./node_modules/tough-cookie/**/*",
+      "./node_modules/tr46/**/*",
+      "./node_modules/universalify/**/*",
+      "./node_modules/url-parse/**/*",
+      "./node_modules/webidl-conversions/**/*",
+      "./node_modules/whatwg-url/**/*",
+      "./node_modules/ws/**/*",
+    ],
+  },
   typescript: {
     ignoreBuildErrors: false,
   },

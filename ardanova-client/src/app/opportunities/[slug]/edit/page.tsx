@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import { redirect, notFound } from "next/navigation";
 import { auth } from "~/server/auth";
 import { apiClient } from "~/lib/api";
@@ -5,6 +6,8 @@ import { runWithActorAssertion } from "~/server/actor-assertion";
 import { buildSignInHref } from "~/lib/auth-navigation";
 import { OpportunityForm } from "~/components/opportunity-form";
 import { toOpportunityPageData } from "../opportunity-page-contract";
+
+export const metadata: Metadata = { title: "Edit opportunity" };
 
 interface EditOpportunityPageProps {
   params: Promise<{

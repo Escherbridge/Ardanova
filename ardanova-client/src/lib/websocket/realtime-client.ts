@@ -21,6 +21,7 @@ export class RealtimeClient {
   private reconnectAttempts = 0;
   private maxReconnectAttempts = 10;
   private baseReconnectDelay = 1000;
+  private isDisconnecting = false;
 
   private stateChangeCallbacks = new Set<(state: ConnectionState) => void>();
 
@@ -28,25 +29,35 @@ export class RealtimeClient {
    * Connects to the SSE endpoint.
    */
   connect(): void {
-    if (this.eventSource?.readyState === EventSource.OPEN) {
+    if (
+      this.eventSource?.readyState === EventSource.CONNECTING ||
+      this.eventSource?.readyState === EventSource.OPEN
+    ) {
       return;
     }
 
+    this.isDisconnecting = false;
     this.connectionState = "connecting";
     this.notifyStateChange();
 
-    this.eventSource = new EventSource("/api/realtime");
+    const source = new EventSource("/api/realtime");
+    this.eventSource = source;
 
-    this.eventSource.onopen = () => {
+    source.onopen = () => {
+      if (this.isDisconnecting || this.eventSource !== source) {
+        return;
+      }
       this.connectionState = "connected";
       this.reconnectAttempts = 0;
       this.notifyStateChange();
     };
 
-    this.eventSource.onerror = () => {
-      console.error("[RealtimeClient] Connection error");
+    source.onerror = () => {
+      if (this.isDisconnecting || this.eventSource !== source) {
+        return;
+      }
 
-      if (this.eventSource?.readyState === EventSource.CLOSED) {
+      if (source.readyState === EventSource.CLOSED) {
         this.connectionState = "disconnected";
         this.notifyStateChange();
         this.scheduleReconnect();
@@ -57,7 +68,10 @@ export class RealtimeClient {
     };
 
     // Handle the generic message event
-    this.eventSource.onmessage = (event) => {
+    source.onmessage = (event) => {
+      if (this.isDisconnecting || this.eventSource !== source) {
+        return;
+      }
       try {
         const data: unknown = JSON.parse(String(event.data));
         if (isArdaNovaEvent(data)) {
@@ -88,7 +102,10 @@ export class RealtimeClient {
     ];
 
     eventTypes.forEach((eventType) => {
-      this.eventSource?.addEventListener(eventType, (event) => {
+      source.addEventListener(eventType, (event) => {
+        if (this.isDisconnecting || this.eventSource !== source) {
+          return;
+        }
         try {
           const data: unknown = JSON.parse(String(event.data));
           if (isArdaNovaEvent(data)) {
@@ -103,9 +120,16 @@ export class RealtimeClient {
       });
     });
 
-    // Handle error event from server
-    this.eventSource.addEventListener("error", () => {
-      console.error("[RealtimeClient] Realtime connection reported an error");
+    // Handle explicit server-side failure events without colliding with DOM EventSource errors.
+    source.addEventListener("realtime.error", () => {
+      if (this.isDisconnecting || this.eventSource !== source) {
+        return;
+      }
+      source.close();
+      this.eventSource = null;
+      this.connectionState = "disconnected";
+      this.notifyStateChange();
+      this.scheduleReconnect();
     });
   }
 
@@ -113,6 +137,7 @@ export class RealtimeClient {
    * Disconnects from the SSE endpoint.
    */
   disconnect(): void {
+    this.isDisconnecting = true;
     if (this.reconnectTimeout) {
       clearTimeout(this.reconnectTimeout);
       this.reconnectTimeout = null;

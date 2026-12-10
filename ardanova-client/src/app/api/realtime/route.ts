@@ -80,8 +80,10 @@ export async function GET(request: NextRequest) {
           }
         });
       } catch (error) {
-        console.error("[SSE] Error starting stream:", error);
-        const errorMessage = `event: error\ndata: ${JSON.stringify({ error: "Failed to connect" })}\n\n`;
+        console.error("[SSE] Error starting stream:", {
+          error: error instanceof Error ? error.name : "UnknownError",
+        });
+        const errorMessage = `event: realtime.error\ndata: ${JSON.stringify({ error: "Realtime connection unavailable" })}\n\n`;
         controller.enqueue(encoder.encode(errorMessage));
         controller.close();
       }

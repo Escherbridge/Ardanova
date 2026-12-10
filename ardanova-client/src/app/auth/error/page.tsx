@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import { AlertTriangle, ArrowLeft, RotateCcw } from "lucide-react";
 import Link from "next/link";
 
@@ -10,6 +11,8 @@ import {
   retrySignInHref,
 } from "./copy";
 import { authErrorSecondaryButtonClass } from "./styles";
+
+export const metadata: Metadata = { title: "Sign-in error" };
 
 interface ErrorPageProps {
   searchParams: Promise<{ error?: string; callbackUrl?: string | string[] }>;
