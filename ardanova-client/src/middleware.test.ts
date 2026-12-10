@@ -25,6 +25,9 @@ describe("edge middleware", () => {
       expect(response.headers.get("Referrer-Policy")).toBe(
         "strict-origin-when-cross-origin",
       );
+      expect(response.headers.get("Permissions-Policy")).toBe(
+        "camera=(), microphone=(), geolocation=(self)",
+      );
       expect(response.headers.get("Strict-Transport-Security")).toBeNull();
     },
   );
