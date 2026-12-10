@@ -11,9 +11,7 @@ import {
   type ReactNode,
 } from "react";
 import { Loader2 } from "lucide-react";
-import { toast } from "sonner";
 
-import { describeMutationError } from "~/components/ui/query-error-copy";
 import { QueryErrorState } from "~/components/ui/query-error-state";
 import { Button } from "~/components/ui/button";
 import type {
@@ -22,6 +20,7 @@ import type {
   FeedView,
 } from "~/lib/contracts/feed-contract";
 import { feedSubjectOf, mergeFeedPages, sectorsSeen } from "~/lib/feed/stream";
+import { useOptimisticFollow } from "~/lib/feed/use-optimistic-follow";
 import type { FeedKitCard, FeedSubject } from "~/lib/feed/types";
 import { cn } from "~/lib/utils";
 import { api } from "~/trpc/react";
@@ -351,52 +350,6 @@ export const FeedStream = forwardRef<FeedStreamHandle, FeedStreamProps>(
     );
   },
 );
-
-/** Per-subject optimistic Follow state, so every card of one project flips together and a failure reverts. */
-function useOptimisticFollow(
-  onToggleFollow: FeedStreamProps["onToggleFollow"],
-) {
-  const [followOverrides, setFollowOverrides] = useState<
-    Record<string, boolean>
-  >({});
-  const [followPending, setFollowPending] = useState<ReadonlySet<string>>(
-    () => new Set(),
-  );
-
-  const toggleFollow = useCallback(
-    (subject: FeedSubject, follow: boolean) => {
-      if (!onToggleFollow) return;
-      const settle = (pending: boolean) =>
-        setFollowPending((current) => {
-          const next = new Set(current);
-          if (pending) next.add(subject.key);
-          else next.delete(subject.key);
-          return next;
-        });
-
-      setFollowOverrides((current) => ({ ...current, [subject.key]: follow }));
-      settle(true);
-      void Promise.resolve()
-        .then(() => onToggleFollow(subject, follow))
-        .catch((error: unknown) => {
-          setFollowOverrides((current) => ({
-            ...current,
-            [subject.key]: !follow,
-          }));
-          toast.error(
-            describeMutationError(
-              error,
-              `${follow ? "follow" : "unfollow"} ${subject.name}`,
-            ),
-          );
-        })
-        .finally(() => settle(false));
-    },
-    [onToggleFollow],
-  );
-
-  return { followOverrides, followPending, toggleFollow };
-}
 
 /** ARIA feed pattern: Page Down / Page Up move focus between articles. */
 function moveBetweenArticles(event: KeyboardEvent<HTMLDivElement>) {

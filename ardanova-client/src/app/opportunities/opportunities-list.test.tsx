@@ -7,7 +7,12 @@ import {
   within,
 } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { socialPostFor } from "~/lib/feed/list-social-test-support";
 
+const social = vi.hoisted(() => ({
+  items: [] as unknown[],
+  failing: false,
+}));
 const listQuery = vi.hoisted(() => ({
   current: {} as Record<string, unknown>,
 }));
@@ -16,13 +21,26 @@ const listQuery = vi.hoisted(() => ({
 vi.mock("~/components/geo/geo-filter-bar", () => ({
   GeoFilterBar: () => null,
 }));
-vi.mock("~/trpc/react", () => ({
-  api: { opportunity: { getAll: { useQuery: () => listQuery.current } } },
+vi.mock("next-auth/react", () => ({
+  useSession: () => ({
+    data: { user: { id: "member-1" } },
+    status: "authenticated",
+  }),
+}));
+vi.mock("~/trpc/react", async () => ({
+  api: (await import("~/lib/feed/list-social-test-support")).withListSocial(
+    { opportunity: { getAll: { useQuery: () => listQuery.current } } },
+    social,
+  ),
 }));
 
 const { default: OpportunitiesPage } = await import("./page");
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  social.items = [];
+  social.failing = false;
+});
 
 function setQuery(overrides: Record<string, unknown>) {
   listQuery.current = {
@@ -151,5 +169,48 @@ describe("/opportunities: deadlines are calendar dates", () => {
 
     expect(screen.getAllByText("Today").length).toBeGreaterThan(0);
     expect(screen.queryByText("Expired")).toBeNull();
+  });
+});
+
+describe("OpportunitiesPage: a row's feed post", () => {
+  it("shows the stream card's likes and replies for an object with a post, and none without", () => {
+    setQuery({
+      data: {
+        items: [
+          {
+            id: "opp-1",
+            title: "Frame the east wall",
+            slug: "frame-the-east-wall",
+            description: "Two hands for a Saturday build.",
+            type: "TASK_BOUNTY",
+            status: "OPEN",
+            origin: "TASK_GENERATED",
+            deadline: "2099-03-10T00:00:00.000Z",
+            isRemote: true,
+            applicationsCount: 0,
+            posterId: "user-1",
+            poster: { id: "user-1", name: "Bea" },
+            createdAt: "2026-03-01T12:00:00Z",
+            updatedAt: "2026-03-01T12:00:00Z",
+          },
+        ],
+        page: 1,
+        totalCount: 1,
+        totalPages: 1,
+      },
+    });
+    social.items = [socialPostFor("OPPORTUNITY", "opp-1")];
+    render(<OpportunitiesPage />);
+    const article = screen.getByRole("article");
+    expect(article.textContent).toMatch(/3\s*likes/);
+    expect(article.textContent).toMatch(/2\s*repl/);
+    expect(within(article).getByRole("button", { name: /^Like/ })).toBeTruthy();
+    cleanup();
+
+    social.items = [];
+    render(<OpportunitiesPage />);
+    const bare = screen.getByRole("article");
+    expect(bare.textContent).not.toMatch(/\d\s*likes/);
+    expect(within(bare).queryByRole("button", { name: /^Like/ })).toBeNull();
   });
 });

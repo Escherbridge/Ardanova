@@ -22,6 +22,8 @@ public static class ActorRateLimiting
     public const int AccountHandoffBeginPermitsPerHour = 3;
     public const string MediaReadPolicy = "media-read";
     public const int MediaReadPermitsPerMinute = 600;
+    /// <summary>List-row social reads: per actor, else per forwarded address (the media-read partitioning).</summary>
+    public const string FeedSocialReadPolicy = "feed-social-read";
     public const int MediaUnknownReaderPermitsPerMinute = 120;
     /// <summary>Total across every media reader, i.e. per service-key caller (the only caller there is).</summary>
     public const int MediaReadGlobalPermitsPerMinute = 60_000;
@@ -87,6 +89,7 @@ public static class ActorRateLimiting
                     })
                     : RateLimitPartition.GetNoLimiter(string.Empty));
             options.AddPolicy(MediaReadPolicy, MediaReadPartition);
+            options.AddPolicy(FeedSocialReadPolicy, MediaReadPartition);
             options.OnRejected = (rejection, _) =>
             {
                 if (rejection.Lease.TryGetMetadata(MetadataName.RetryAfter, out var retryAfter))

@@ -28,6 +28,7 @@ import { Progress } from "~/components/ui/progress";
 import { QueryRegion } from "~/components/ui/query-region";
 import { cn } from "~/lib/utils";
 import { handleTabListKeyDown } from "~/lib/accessibility";
+import { useListSocial } from "~/lib/feed/use-list-social";
 import { api } from "~/trpc/react";
 import { FeedLayout } from "~/components/layouts/feed-layout";
 import type { Proposal as ApiProposal } from "~/lib/api/ardanova/endpoints/governance";
@@ -453,6 +454,11 @@ export default function GovernancePage() {
         ),
       };
 
+  const social = useListSocial(
+    "PROPOSAL",
+    filteredProposals.map((proposal) => proposal.id),
+  );
+
   return (
     <FeedLayout
       sidebar={
@@ -703,7 +709,7 @@ export default function GovernancePage() {
               {filteredProposals.map((proposal) => (
                 <FeedCard
                   key={proposal.id}
-                  card={proposalCard(proposal)}
+                  {...social.cardProps(proposalCard(proposal))}
                   className="-mt-px first:mt-0"
                   listing={{
                     extra: <ProposalTally proposal={proposal} />,

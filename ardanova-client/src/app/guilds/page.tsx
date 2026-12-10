@@ -30,6 +30,7 @@ import { PageHeader } from "~/components/ui/page-header";
 import { QueryRegion } from "~/components/ui/query-region";
 import { cn } from "~/lib/utils";
 import { handleTabListKeyDown } from "~/lib/accessibility";
+import { useListSocial } from "~/lib/feed/use-list-social";
 import { api } from "~/trpc/react";
 import { FeedLayout } from "~/components/layouts/feed-layout";
 import { MyGuildInvitations } from "~/components/guilds/my-guild-invitations";
@@ -289,6 +290,11 @@ export default function GuildsPage() {
             </Button>
           ),
         };
+
+  const social = useListSocial(
+    "GUILD",
+    filteredGuilds.map((guild) => guild.id),
+  );
 
   return (
     <FeedLayout
@@ -552,14 +558,16 @@ export default function GuildsPage() {
               {filteredGuilds.map((guild) => (
                 <FeedCard
                   key={guild.id}
-                  card={guildCard({
-                    ...guild,
-                    slug: guild.slug ?? guild.id,
-                    logo: guild.logo ?? guild.logoUrl,
-                    membersCount: guild.membersCount ?? 0,
-                    projectsCount: guild.projectsCount ?? 0,
-                    specialties: guild.specialties?.split(",").slice(0, 4),
-                  })}
+                  {...social.cardProps(
+                    guildCard({
+                      ...guild,
+                      slug: guild.slug ?? guild.id,
+                      logo: guild.logo ?? guild.logoUrl,
+                      membersCount: guild.membersCount ?? 0,
+                      projectsCount: guild.projectsCount ?? 0,
+                      specialties: guild.specialties?.split(",").slice(0, 4),
+                    }),
+                  )}
                   className="-mt-px first:mt-0"
                   listing={{
                     hideAuthorName: true,

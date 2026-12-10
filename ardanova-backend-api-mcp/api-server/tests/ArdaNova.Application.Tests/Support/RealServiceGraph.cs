@@ -15,7 +15,7 @@ using UnitOfWorkOverContext = ArdaNova.Infrastructure.UnitOfWork.UnitOfWork;
 /// </summary>
 public static class RealServiceGraph
 {
-    public static PostService Posts(ArdaNovaDbContext context, IMapper mapper, IUnitOfWork? unitOfWork = null) => new(
+    public static PostService Posts(ArdaNovaDbContext context, IMapper mapper, IUnitOfWork? unitOfWork = null, ArdaNova.Application.Settings.DirectoryOptions? directory = null) => new(
         new Repository<Post>(context),
         new Repository<PostLike>(context),
         new Repository<PostComment>(context),
@@ -26,7 +26,8 @@ public static class RealServiceGraph
         new Repository<ProjectTask>(context),
         new Repository<Project>(context),
         Authorization(context, mapper),
-        Notifications(context, mapper));
+        Notifications(context, mapper),
+        directory);
 
     public static TaskService Tasks(ArdaNovaDbContext context, IMapper mapper, IUnitOfWork? unitOfWork = null) => new(
         new Repository<ProjectTask>(context),

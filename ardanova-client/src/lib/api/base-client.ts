@@ -135,8 +135,11 @@ export class BaseApiClient {
     }
   }
 
-  get<T>(endpoint: string): Promise<ApiResponse<T>> {
-    return this.request<T>(endpoint, { method: "GET" });
+  get<T>(
+    endpoint: string,
+    extraHeaders?: Record<string, string>,
+  ): Promise<ApiResponse<T>> {
+    return this.request<T>(endpoint, { method: "GET", headers: extraHeaders });
   }
 
   post<T>(
