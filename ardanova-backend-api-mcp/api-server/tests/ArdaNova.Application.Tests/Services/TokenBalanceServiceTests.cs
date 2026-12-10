@@ -407,7 +407,6 @@ public class TokenBalanceServiceTests
         var projectTokenConfigId = "ptc1";
         var amount = -100;
         var holderClass = TokenHolderClass.CONTRIBUTOR;
-        var isPlatformToken = false;
 
         // Act
         var result = await _sut.CreditAsync(userId, projectTokenConfigId, amount, holderClass, CancellationToken.None);
@@ -816,5 +815,27 @@ public class TokenBalanceServiceTests
         // Assert
         result.IsSuccess.Should().BeTrue();
         result.Value.Should().BeTrue();
+    }
+
+    [Fact]
+    public async Task IsBalanceLiquidAsync_NullConfigAndNoBalance_ReturnsFailure()
+    {
+        // Arrange
+        var userId = "user1";
+
+        _tokenBalanceRepo.Setup(r => r.FindOneAsync(
+            It.IsAny<Expression<Func<TokenBalance, bool>>>(),
+            It.IsAny<CancellationToken>()))
+            .ReturnsAsync((TokenBalance?)null);
+
+        // Act
+        var result = await _sut.IsBalanceLiquidAsync(userId, null, TokenHolderClass.CONTRIBUTOR, CancellationToken.None);
+
+        // Assert
+        result.IsSuccess.Should().BeFalse();
+        result.Error.Should().Be("Project token configuration not found");
+        _projectTokenConfigRepo.Verify(
+            r => r.GetByIdAsync(It.IsAny<string>(), It.IsAny<CancellationToken>()),
+            Times.Never);
     }
 }

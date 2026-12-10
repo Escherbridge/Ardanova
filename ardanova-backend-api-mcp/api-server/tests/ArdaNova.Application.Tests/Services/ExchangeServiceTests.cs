@@ -250,13 +250,14 @@ public class ExchangeServiceTests
         // Assert
         result.IsSuccess.Should().BeTrue();
         result.Value.Should().NotBeNull();
-        result.Value.SourceTokenAmount.Should().Be(tokenAmount);
+        var preview = result.Value!;
+        preview.SourceTokenAmount.Should().Be(tokenAmount);
         // projectTokenValue = 10000 / 1000 = 10
         // usdValue = 100 * 10 = 1000
         // ardaValue = (6000 + 3000 + 1000) / 5000 = 2
         // ardaAmount = 1000 / 2 = 500
-        result.Value.UsdValue.Should().Be(1000.0);
-        result.Value.ArdaAmount.Should().Be(500);
+        preview.UsdValue.Should().Be(1000.0);
+        preview.ArdaAmount.Should().Be(500);
     }
 
     [Fact]

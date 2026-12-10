@@ -7,7 +7,6 @@ using ArdaNova.Application.Services.Implementations;
 using ArdaNova.Application.Tests.Support;
 using ArdaNova.Domain.Models.Entities;
 using ArdaNova.Domain.Models.Enums;
-using ArdaNova.Application.Common.Results;
 using ArdaNova.Infrastructure.Feed;
 using FluentAssertions;
 using Microsoft.EntityFrameworkCore;

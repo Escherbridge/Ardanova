@@ -520,7 +520,7 @@ public class TokenBalanceService : ITokenBalanceService
     /// </remarks>
     public async Task<Result<bool>> IsBalanceLiquidAsync(
         string userId,
-        string projectTokenConfigId,
+        string? projectTokenConfigId,
         TokenHolderClass holderClass,
         CancellationToken ct = default)
     {
@@ -542,7 +542,7 @@ public class TokenBalanceService : ITokenBalanceService
     /// </remarks>
     private async Task<Result<HoldingLiquidity>> ReadLiquidityAsync(
         string userId,
-        string projectTokenConfigId,
+        string? projectTokenConfigId,
         TokenHolderClass holderClass,
         CancellationToken ct)
     {
@@ -555,6 +555,11 @@ public class TokenBalanceService : ITokenBalanceService
         if (balance != null && balance.isPlatformToken)
         {
             return Result<HoldingLiquidity>.Success(HoldingLiquidity.Free);
+        }
+
+        if (string.IsNullOrEmpty(projectTokenConfigId))
+        {
+            return Result<HoldingLiquidity>.Failure("Project token configuration not found");
         }
 
         var config = await _projectTokenConfigRepository.GetByIdAsync(projectTokenConfigId, ct);
