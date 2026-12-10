@@ -58,7 +58,8 @@ const STATUS_EXPLANATION: Record<EscrowStatus, string> = {
   RELEASED: "This money has been handed over to the person who did the work.",
   DISPUTED:
     "This money is frozen while the disagreement is reviewed. Nothing moves until it is resolved.",
-  REFUNDED: "This money went back to where it came from. Nothing is set aside now.",
+  REFUNDED:
+    "This money went back to where it came from. Nothing is set aside now.",
 };
 
 function DetailRow({
@@ -127,7 +128,7 @@ export function EscrowDetailCard({
     isFunder && (escrow.status === "FUNDED" || escrow.status === "DISPUTED");
 
   return (
-    <Card className={cn("border-2 border-white/10", className)}>
+    <Card className={cn("border-border border-2", className)}>
       <CardHeader className="pb-2">
         <div className="flex items-center justify-between">
           <CardTitle className="text-base">Money set aside</CardTitle>
@@ -145,7 +146,7 @@ export function EscrowDetailCard({
         </div>
       </CardHeader>
 
-      <CardContent className="space-y-1 divide-y divide-white/5">
+      <CardContent className="divide-border space-y-1 divide-y">
         <DetailRow
           icon="amount"
           label={taskTitle ? `Set aside for “${taskTitle}”` : "Set aside"}
@@ -210,7 +211,7 @@ export function EscrowDetailCard({
       </CardContent>
 
       {(canFund || canRelease || canDispute || canRefund) && (
-        <CardFooter className="flex flex-wrap gap-2 border-t border-white/10 pt-4">
+        <CardFooter className="border-border flex flex-wrap gap-2 border-t pt-4">
           {canFund && (
             <p className="text-muted-foreground w-full text-xs">
               Confirming checks that the money for this work really is set aside

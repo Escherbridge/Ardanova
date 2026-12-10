@@ -502,7 +502,12 @@ function EpicCard({ epic }: { epic: Epic }) {
             )}
           </div>
           {progress > 0 && (
-            <Progress value={progress} variant="neon" className="h-1.5" />
+            <Progress
+              value={progress}
+              variant="neon"
+              className="h-1.5"
+              aria-label={`${epic.title} progress: ${progress}%`}
+            />
           )}
         </div>
 

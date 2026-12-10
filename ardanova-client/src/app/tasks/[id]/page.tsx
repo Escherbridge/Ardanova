@@ -201,7 +201,7 @@ export default function TaskDetailPage() {
       )}
 
       {sessionStatus !== "authenticated" && (
-        <Card className="border-2 border-white/10">
+        <Card className="border-border border-2">
           <CardContent className="text-muted-foreground py-6 text-sm">
             Sign in to see whether money is set aside for this work.
           </CardContent>
@@ -217,7 +217,7 @@ export default function TaskDetailPage() {
       {sessionStatus === "authenticated" &&
         !escrowQuery.isLoading &&
         !escrow && (
-          <Card className="border-2 border-white/10">
+          <Card className="border-border border-2">
             <CardHeader className="pb-2">
               <CardTitle className="flex items-center gap-2 text-base">
                 <CircleDollarSign className="text-muted-foreground size-5" />
