@@ -12,6 +12,7 @@ import {
 
 import { Badge } from "~/components/ui/badge";
 import { Button } from "~/components/ui/button";
+import { describeQueryError } from "~/components/ui/query-error-copy";
 import { Card, CardContent, CardHeader, CardTitle } from "~/components/ui/card";
 import { asDollarFigure } from "~/lib/commerce/money-figures";
 import { api, type RouterOutputs } from "~/trpc/react";
@@ -67,8 +68,9 @@ export default function MoneyTab({ projectId }: MoneyTabProps) {
             Money is unavailable right now
           </p>
           <p className="text-muted-foreground mt-1 text-xs">
-            {moneyQuery.error?.message ??
-              "Nothing about this project's money is inferred while the service is unreachable."}
+            {moneyQuery.error
+              ? describeQueryError(moneyQuery.error).explanation
+              : "Nothing about this project's money is inferred while the service is unreachable."}
           </p>
         </div>
       </div>

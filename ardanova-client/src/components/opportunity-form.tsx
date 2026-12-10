@@ -12,6 +12,7 @@ import Link from "next/link";
 import { ArrowLeft, Loader2, Briefcase, DollarSign } from "lucide-react";
 
 import { Button } from "~/components/ui/button";
+import { describeMutationError } from "~/components/ui/query-error-copy";
 import { Card, CardContent, CardHeader, CardTitle } from "~/components/ui/card";
 import { SkillPicker } from "~/components/skills/skill-picker";
 import type { SelectedSkill } from "~/lib/contracts/skill-contract";
@@ -177,7 +178,9 @@ export function OpportunityForm({
       );
     },
     onError: (error) => {
-      setErrors({ submit: error.message });
+      setErrors({
+        submit: describeMutationError(error, "create the opportunity"),
+      });
       setIsSubmitting(false);
     },
   });
@@ -191,7 +194,9 @@ export function OpportunityForm({
       }
     },
     onError: (error) => {
-      setErrors({ submit: error.message });
+      setErrors({
+        submit: describeMutationError(error, "save the opportunity changes"),
+      });
       setIsSubmitting(false);
     },
   });

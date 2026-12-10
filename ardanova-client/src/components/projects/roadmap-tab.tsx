@@ -1,6 +1,9 @@
 "use client";
 
-import { describeMutationError } from "~/components/ui/query-error-copy";
+import {
+  describeMutationError,
+  describeQueryError,
+} from "~/components/ui/query-error-copy";
 
 import { useState } from "react";
 import {
@@ -116,7 +119,9 @@ export default function RoadmapTab({ projectId, isOwner }: RoadmapTabProps) {
           <p className="text-destructive font-mono text-sm font-bold">
             Roadmap didn&apos;t load.
           </p>
-          <p className="text-muted-foreground mt-1 text-xs">{error.message}</p>
+          <p className="text-muted-foreground mt-1 text-xs">
+            {describeQueryError(error).explanation}
+          </p>
         </div>
         <Button
           type="button"
@@ -364,7 +369,8 @@ function MilestoneNode({
             ) : epicsError ? (
               <div className="border-destructive/40 bg-destructive/5 flex flex-col items-start gap-3 border p-3 sm:flex-row sm:items-center sm:justify-between">
                 <p className="text-destructive text-xs">
-                  Epics didn&apos;t load: {epicsError.message}
+                  Epics didn&apos;t load.{" "}
+                  {describeQueryError(epicsError).explanation}
                 </p>
                 <Button
                   type="button"
@@ -531,7 +537,8 @@ function EpicCard({ epic }: { epic: Epic }) {
           ) : sprintsError ? (
             <div className="border-destructive/40 bg-destructive/5 flex flex-col items-start gap-3 border p-3 sm:flex-row sm:items-center sm:justify-between">
               <p className="text-destructive text-[10px]">
-                Sprints didn&apos;t load: {sprintsError.message}
+                Sprints didn&apos;t load.{" "}
+                {describeQueryError(sprintsError).explanation}
               </p>
               <Button
                 type="button"

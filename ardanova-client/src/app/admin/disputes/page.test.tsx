@@ -1,8 +1,14 @@
 // @vitest-environment jsdom
 import { cleanup, render, screen } from "@testing-library/react";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import AdminDisputesPage from "./page";
+
+const queryState = vi.hoisted(() => ({
+  data: [] as unknown[] | undefined,
+  isLoading: false,
+  error: null as Error | null,
+}));
 
 vi.mock("next-auth/react", () => ({
   useSession: () => ({
@@ -20,16 +26,17 @@ vi.mock("~/trpc/react", () => ({
     }),
     taskEscrow: {
       listDisputed: {
-        useQuery: () => ({
-          data: [],
-          isLoading: false,
-          error: null,
-        }),
+        useQuery: () => queryState,
       },
     },
   },
 }));
 
+beforeEach(() => {
+  queryState.data = [];
+  queryState.isLoading = false;
+  queryState.error = null;
+});
 afterEach(cleanup);
 
 describe("AdminDisputesPage", () => {
@@ -46,5 +53,16 @@ describe("AdminDisputesPage", () => {
     expect(emptySubtext.className).toContain("text-muted-foreground");
     expect(emptySubtext.className).not.toContain("text-muted-foreground/60");
     expect(container.innerHTML).not.toContain("border-white/");
+  });
+
+  it("renders plain query-error copy and never leaks raw error.message", () => {
+    queryState.data = undefined;
+    queryState.error = new Error("prisma socket ECONNRESET 10.0.0.4");
+    render(<AdminDisputesPage />);
+
+    expect(screen.getByText("Failed to load disputes")).toBeTruthy();
+    expect(document.body.textContent).not.toContain("prisma socket");
+    expect(document.body.textContent).not.toContain("ECONNRESET");
+    expect(document.body.textContent).toContain("connection or service error");
   });
 });
