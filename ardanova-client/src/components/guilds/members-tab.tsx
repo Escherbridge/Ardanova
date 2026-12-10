@@ -414,7 +414,10 @@ export function MembersTab({ guildId, isOwner, canManage }: MembersTabProps) {
               </div>
               {inviteMemberMutation.error && (
                 <p role="alert" className="text-destructive text-sm">
-                  {inviteMemberMutation.error.message}
+                  {describeMutationError(
+                    inviteMemberMutation.error,
+                    "send the invitation",
+                  )}
                 </p>
               )}
             </div>

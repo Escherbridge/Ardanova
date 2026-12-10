@@ -7,6 +7,7 @@ import {
   OwnershipReceiptsPanel,
 } from "azoa-sdk/react";
 import { api } from "~/trpc/react";
+import { describeMutationError } from "~/components/ui/query-error-copy";
 import { ardaMoneySlots } from "~/lib/azoa-money/slots";
 import { memberDeferralNotices } from "~/lib/azoa-money/deferral-copy";
 
@@ -67,11 +68,7 @@ export function CommercialCenter({
       await task();
       if (onDone) await onDone();
     } catch (error) {
-      setActionError(
-        error instanceof Error
-          ? error.message
-          : "Request could not be completed.",
-      );
+      setActionError(describeMutationError(error, "complete the request"));
     }
   }
 

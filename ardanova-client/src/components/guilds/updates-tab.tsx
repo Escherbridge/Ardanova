@@ -4,6 +4,10 @@ import { useState } from "react";
 import { api } from "~/trpc/react";
 import { Card, CardContent, CardHeader, CardTitle } from "~/components/ui/card";
 import { Button } from "~/components/ui/button";
+import {
+  describeMutationError,
+  describeQueryError,
+} from "~/components/ui/query-error-copy";
 import { Avatar, AvatarFallback } from "~/components/ui/avatar";
 import { Loader2, Bell, Plus, Trash2, Send } from "lucide-react";
 
@@ -211,8 +215,14 @@ export function UpdatesTab({ guildId, canManage }: UpdatesTabProps) {
                 </Button>
               </div>
               {createMutation.error && (
-                <div className="bg-destructive/10 border-destructive/30 text-destructive rounded border p-3 text-sm">
-                  Error: {createMutation.error.message}
+                <div
+                  className="bg-destructive/10 border-destructive/30 text-destructive rounded border p-3 text-sm"
+                  role="alert"
+                >
+                  {describeMutationError(
+                    createMutation.error,
+                    "post the update",
+                  )}
                 </div>
               )}
             </form>
@@ -231,8 +241,8 @@ export function UpdatesTab({ guildId, canManage }: UpdatesTabProps) {
       {error && (
         <Card className="border-destructive">
           <CardContent className="pt-6">
-            <p className="text-destructive text-sm">
-              Failed to load updates: {error.message}
+            <p className="text-destructive text-sm" role="alert">
+              Failed to load updates. {describeQueryError(error).explanation}
             </p>
           </CardContent>
         </Card>

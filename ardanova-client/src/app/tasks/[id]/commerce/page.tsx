@@ -11,6 +11,7 @@ import {
   Users,
 } from "lucide-react";
 import { Button } from "~/components/ui/button";
+import { describeMutationError } from "~/components/ui/query-error-copy";
 import { Card, CardContent, CardHeader, CardTitle } from "~/components/ui/card";
 import { TaskEconomicState } from "~/components/tasks/task-economic-state";
 import { api } from "~/trpc/react";
@@ -118,7 +119,11 @@ export default function TaskCommercePage() {
             approval={approval}
             isLoading={approvalQuery.isLoading}
             isApproving={approve.isPending}
-            failure={approve.error?.message ?? null}
+            failure={
+              approve.error
+                ? describeMutationError(approve.error, "approve the work")
+                : null
+            }
             onApprove={() => approve.mutate({ taskId })}
           />
           {/* Said in the worker's own terms, so it is not shown to the owner, for whom

@@ -1,6 +1,9 @@
 "use client";
 
-import { describeMutationError } from "~/components/ui/query-error-copy";
+import {
+  describeMutationError,
+  describeQueryError,
+} from "~/components/ui/query-error-copy";
 
 import { cloneElement, useEffect, useId, useRef, useState } from "react";
 import Link from "next/link";
@@ -465,7 +468,7 @@ function PbiSection({
     return (
       <QueryError
         label="backlog items"
-        message={error.message}
+        message={describeQueryError(error).explanation}
         onRetry={() => void refetch()}
       />
     );
@@ -568,7 +571,7 @@ function PbiNode({
           {tasksError && (
             <QueryError
               label="tasks"
-              message={tasksError.message}
+              message={describeQueryError(tasksError).explanation}
               onRetry={() => void refetchTasks()}
             />
           )}
@@ -642,7 +645,7 @@ function FeatureSection({
     return (
       <QueryError
         label="features"
-        message={error.message}
+        message={describeQueryError(error).explanation}
         onRetry={() => void refetch()}
       />
     );
@@ -775,7 +778,7 @@ function SprintSection({
     return (
       <QueryError
         label="sprints"
-        message={error.message}
+        message={describeQueryError(error).explanation}
         onRetry={() => void refetch()}
       />
     );
@@ -922,7 +925,7 @@ function EpicSection({
     return (
       <QueryError
         label="epics"
-        message={error.message}
+        message={describeQueryError(error).explanation}
         onRetry={() => void refetch()}
       />
     );
@@ -1887,7 +1890,7 @@ function TeamPositionsView({
     return (
       <QueryError
         label="team positions"
-        message={error.message}
+        message={describeQueryError(error).explanation}
         onRetry={() => void refetch()}
       />
     );
@@ -2022,14 +2025,14 @@ function FlatTasksView({
         {tasksError && (
           <QueryError
             label="tasks"
-            message={tasksError.message}
+            message={describeQueryError(tasksError).explanation}
             onRetry={() => void refetchTasks()}
           />
         )}
         {pbisError && (
           <QueryError
             label="backlog items"
-            message={pbisError.message}
+            message={describeQueryError(pbisError).explanation}
             onRetry={() => void refetchPbis()}
           />
         )}
@@ -2296,14 +2299,14 @@ export default function OpportunitiesTab({
       {viewMode === "hierarchy" && milestonesError && (
         <QueryError
           label="milestones"
-          message={milestonesError.message}
+          message={describeQueryError(milestonesError).explanation}
           onRetry={() => void refetchMilestones()}
         />
       )}
       {viewMode !== "team-positions" && projectOpportunitiesError && (
         <QueryError
           label="linked opportunities"
-          message={projectOpportunitiesError.message}
+          message={describeQueryError(projectOpportunitiesError).explanation}
           onRetry={() => void refetchProjectOpportunities()}
         />
       )}

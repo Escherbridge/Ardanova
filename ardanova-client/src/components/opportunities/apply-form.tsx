@@ -4,6 +4,7 @@ import { type FormEvent, useState } from "react";
 import { CheckCircle, Loader2, Send } from "lucide-react";
 
 import { Button } from "~/components/ui/button";
+import { describeMutationError } from "~/components/ui/query-error-copy";
 import { Card, CardContent, CardHeader, CardTitle } from "~/components/ui/card";
 import { Input } from "~/components/ui/input";
 import { Label } from "~/components/ui/label";
@@ -28,7 +29,10 @@ function isAbsoluteUrl(value: string): boolean {
 }
 
 /** Applies to a role; an accepted application seats the applicant on the project team (see components/opportunities/AGENTS.md). */
-export function ApplyForm({ opportunityId, opportunityStatus }: ApplyFormProps) {
+export function ApplyForm({
+  opportunityId,
+  opportunityStatus,
+}: ApplyFormProps) {
   const [coverLetter, setCoverLetter] = useState("");
   const [portfolio, setPortfolio] = useState("");
   const [validationError, setValidationError] = useState<string | null>(null);
@@ -110,9 +114,13 @@ export function ApplyForm({ opportunityId, opportunityStatus }: ApplyFormProps) 
               placeholder="Optional"
             />
           </div>
-          {(validationError ?? submitApplication.error?.message) && (
+          {(validationError ?? submitApplication.error) && (
             <p className="text-destructive text-sm" role="alert">
-              {validationError ?? submitApplication.error?.message}
+              {validationError ??
+                describeMutationError(
+                  submitApplication.error,
+                  "send your application",
+                )}
             </p>
           )}
           <Button type="submit" disabled={submitApplication.isPending}>

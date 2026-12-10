@@ -104,8 +104,9 @@ export function OpportunitiesTab({
     return (
       <Card className="border-destructive">
         <CardContent className="pt-6">
-          <p className="text-destructive text-sm">
-            Failed to load opportunities: {error.message}
+          <p className="text-destructive text-sm" role="alert">
+            Failed to load opportunities.{" "}
+            {describeQueryError(error).explanation}
           </p>
         </CardContent>
       </Card>

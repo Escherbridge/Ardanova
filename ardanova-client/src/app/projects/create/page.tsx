@@ -1,5 +1,6 @@
 "use client";
 
+import { describeMutationError } from "~/components/ui/query-error-copy";
 import {
   WorkModeFields,
   workModePayload,
@@ -420,34 +421,34 @@ export default function CreateProjectPage() {
 
       const uploads = issued.uploads ?? [];
       if (uploads.length !== accepted.length) {
-        throw new Error(
+        problems.push(
           "Storage issued a different number of upload links than files selected.",
         );
-      }
+      } else {
+        for (let index = 0; index < accepted.length; index += 1) {
+          const file = accepted[index];
+          const target = uploads[index];
+          const response = await fetch(target.uploadUrl, {
+            method: "PUT",
+            headers: { "Content-Type": file.type, ...(target.headers ?? {}) },
+            body: file,
+          });
 
-      for (let index = 0; index < accepted.length; index += 1) {
-        const file = accepted[index];
-        const target = uploads[index];
-        const response = await fetch(target.uploadUrl, {
-          method: "PUT",
-          headers: { "Content-Type": file.type, ...(target.headers ?? {}) },
-          body: file,
-        });
+          if (!response.ok) {
+            problems.push(
+              `${file.name}: upload failed (${response.status}). If this environment stores files locally, presigned uploads are not available.`,
+            );
+            continue;
+          }
 
-        if (!response.ok) {
-          problems.push(
-            `${file.name}: upload failed (${response.status}). If this environment stores files locally, presigned uploads are not available.`,
-          );
-          continue;
+          stored.push({
+            bucketPath: target.bucketPath,
+            url: target.publicUrl ?? "",
+            fileName: file.name,
+            contentType: file.type,
+            kind: classifyProjectMediaKind(file.type) ?? "document",
+          });
         }
-
-        stored.push({
-          bucketPath: target.bucketPath,
-          url: target.publicUrl ?? "",
-          fileName: file.name,
-          contentType: file.type,
-          kind: classifyProjectMediaKind(file.type) ?? "document",
-        });
       }
     } catch (error) {
       // Storage down or not set up: say so plainly; the rest of the form is unaffected.
@@ -458,9 +459,7 @@ export default function CreateProjectPage() {
       problems.push(
         unavailable
           ? "Photo upload isn't available right now. You can keep going without photos and add them later from Edit project."
-          : error instanceof Error
-            ? error.message
-            : "The files could not be uploaded.",
+          : describeMutationError(error, "upload project files"),
       );
     } finally {
       setIsUploadingMedia(false);
@@ -643,9 +642,11 @@ export default function CreateProjectPage() {
 
       try {
         parseFundingGoalDollars(formData.fundingGoal);
-      } catch (error) {
+      } catch (goalError) {
         newErrors.fundingGoal =
-          error instanceof Error ? error.message : "Enter a valid amount";
+          goalError instanceof Error
+            ? goalError.message
+            : "Enter a valid amount";
       }
     }
 
@@ -1076,24 +1077,35 @@ export default function CreateProjectPage() {
         } catch (e) {
           failedResourceIds.push(resource.id);
           partialWarnings.push(
-            `Resource "${resource.name}": ${e instanceof Error ? e.message : "could not be saved"}`,
+            `Resource "${resource.name}": ${describeMutationError(e, `save resource "${resource.name}"`)}`,
           );
         }
       }
 
       // 3. Save milestones
       for (const milestone of milestonesToSave) {
+        let targetDate: string | undefined;
+        try {
+          targetDate = toOptionalIsoDate(milestone.targetDate);
+        } catch (dateError) {
+          failedMilestoneIds.push(milestone.id);
+          partialWarnings.push(
+            `Milestone "${milestone.title}": ${dateError instanceof Error ? dateError.message : "Invalid milestone target date"}`,
+          );
+          continue;
+        }
+
         try {
           await addMilestoneMutation.mutateAsync({
             projectId: project.id,
             title: milestone.title,
             description: milestone.description || undefined,
-            targetDate: toOptionalIsoDate(milestone.targetDate),
+            targetDate,
           });
         } catch (e) {
           failedMilestoneIds.push(milestone.id);
           partialWarnings.push(
-            `Milestone "${milestone.title}": ${e instanceof Error ? e.message : "could not be saved"}`,
+            `Milestone "${milestone.title}": ${describeMutationError(e, `save milestone "${milestone.title}"`)}`,
           );
         }
       }
@@ -1112,7 +1124,7 @@ export default function CreateProjectPage() {
         } catch (e) {
           founderMembershipPending = true;
           partialWarnings.push(
-            `Founder membership: ${e instanceof Error ? e.message : "could not be saved"}`,
+            `Founder membership: ${describeMutationError(e, "save founder membership")}`,
           );
         }
       }
@@ -1131,7 +1143,7 @@ export default function CreateProjectPage() {
         } catch (e) {
           failedRoleIds.push(role.id);
           partialWarnings.push(
-            `Role "${role.title}": ${e instanceof Error ? e.message : "opportunity could not be created"}`,
+            `Role "${role.title}": ${describeMutationError(e, `create role "${role.title}"`)}`,
           );
         }
       }
@@ -1176,7 +1188,7 @@ export default function CreateProjectPage() {
             }
           } catch (e) {
             partialWarnings.push(
-              `Funding setup: ${e instanceof Error ? e.message : "could not be completed"}. Retry it on the project's Funding tab.`,
+              `Funding setup: ${describeMutationError(e, "complete funding setup")} Retry it on the project's Funding tab.`,
             );
           }
         }
@@ -1268,8 +1280,7 @@ export default function CreateProjectPage() {
         }
       }
       setErrors({
-        submit:
-          error instanceof Error ? error.message : "Failed to create project",
+        submit: describeMutationError(error, "create the project"),
       });
     } finally {
       setIsSubmitting(false);
