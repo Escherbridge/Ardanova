@@ -164,7 +164,10 @@ if (app.Environment.IsDevelopment())
     app.UseSwaggerUI();
 }
 
-app.UseHttpsRedirection();
+if (HttpsRedirectionPolicy.ShouldEnable(builder.Configuration))
+{
+    app.UseHttpsRedirection();
+}
 
 // Enable CORS for SignalR
 app.UseCors("SignalR");
