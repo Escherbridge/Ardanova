@@ -235,8 +235,7 @@ export default function CreateEventPage() {
       });
     } catch (error) {
       setErrors({
-        submit:
-          error instanceof Error ? error.message : "Event could not be created",
+        submit: describeMutationError(error, "create the event"),
       });
     } finally {
       setIsSubmitting(false);

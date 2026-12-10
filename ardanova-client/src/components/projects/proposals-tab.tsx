@@ -150,7 +150,9 @@ function ProposalVoteData({
       : undefined,
     hasData: votesQuery.data !== undefined,
     isLoading: votesQuery.isLoading,
-    errorMessage: votesQuery.error?.message ?? null,
+    errorMessage: votesQuery.error
+      ? describeQueryError(votesQuery.error).explanation
+      : null,
   });
 }
 

@@ -1,6 +1,9 @@
 "use client";
 
-import { describeMutationError } from "~/components/ui/query-error-copy";
+import {
+  describeMutationError,
+  describeQueryError,
+} from "~/components/ui/query-error-copy";
 
 import { useSession } from "next-auth/react";
 import Link from "next/link";
@@ -255,8 +258,7 @@ export default function ProfilePage() {
                 </div>
                 <p className="text-muted-foreground mb-2">{user?.email}</p>
                 <p className="text-muted-foreground mb-4 whitespace-pre-line">
-                  {meProfile?.bio ||
-                    "Add a bio."}
+                  {meProfile?.bio || "Add a bio."}
                 </p>
                 <div className="flex flex-wrap gap-6 text-sm">
                   <div className="flex items-center gap-2">
@@ -336,9 +338,20 @@ export default function ProfilePage() {
             status={custodyStatus.data}
             isLoading={custodyStatus.isLoading}
             isEnsuring={ensureCustody.isPending}
-            statusError={custodyStatus.error?.message}
+            statusError={
+              custodyStatus.error
+                ? describeQueryError(custodyStatus.error).explanation
+                : undefined
+            }
             statusErrorCode={custodyStatus.error?.data?.code}
-            ensureError={ensureCustody.error?.message}
+            ensureError={
+              ensureCustody.error
+                ? describeMutationError(
+                    ensureCustody.error,
+                    "set up your account",
+                  )
+                : undefined
+            }
             onEnsure={() => ensureCustody.mutate()}
           />
         </div>
@@ -383,9 +396,7 @@ export default function ProfilePage() {
                     Projects didn&apos;t load.
                   </p>
                 ) : (myProjects?.items.length ?? 0) === 0 ? (
-                  <p className="text-muted-foreground">
-                    No projects yet.
-                  </p>
+                  <p className="text-muted-foreground">No projects yet.</p>
                 ) : (
                   <ul className="space-y-2">
                     {myProjects?.items.map((project) => (
@@ -516,9 +527,7 @@ export default function ProfilePage() {
                     Guilds didn&apos;t load.
                   </p>
                 ) : myGuildRows.length === 0 ? (
-                  <p className="text-muted-foreground">
-                    No guilds yet.
-                  </p>
+                  <p className="text-muted-foreground">No guilds yet.</p>
                 ) : (
                   <ul className="space-y-2">
                     {myGuildRows.map((g) => (

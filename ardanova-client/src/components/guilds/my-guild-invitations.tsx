@@ -5,6 +5,7 @@ import { useSession } from "next-auth/react";
 import { Loader2, Mail } from "lucide-react";
 import { api } from "~/trpc/react";
 import { Button } from "~/components/ui/button";
+import { describeMutationError } from "~/components/ui/query-error-copy";
 import { Badge } from "~/components/ui/badge";
 import { Card, CardContent, CardHeader, CardTitle } from "~/components/ui/card";
 
@@ -70,7 +71,9 @@ export function MyGuildInvitations() {
                     })
                   }
                 >
-                  {isResponding && <Loader2 className="mr-2 size-4 animate-spin" />}
+                  {isResponding && (
+                    <Loader2 className="mr-2 size-4 animate-spin" />
+                  )}
                   Accept
                 </Button>
                 <Button
@@ -93,7 +96,7 @@ export function MyGuildInvitations() {
         })}
         {respond.error && (
           <p role="alert" className="text-destructive text-sm">
-            {respond.error.message}
+            {describeMutationError(respond.error, "respond to the invitation")}
           </p>
         )}
       </CardContent>

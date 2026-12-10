@@ -13,7 +13,7 @@ const KNOWN_UNDEFINED_TOKENS = new Set<string>();
 
 /** Ceilings re-measured at Wave 24. Lower them when debt is paid; never raise them. */
 const RAW_PALETTE_CEILING = 117;
-const RAW_ERROR_MESSAGE_CEILING = 20;
+const RAW_ERROR_MESSAGE_CEILING = 0;
 const RAW_ERROR_NOTIFIER_CEILING = 0;
 const WHITE_ALPHA_BORDER_CEILING = 0;
 const UNTITLED_PAGE_CEILING = 33;

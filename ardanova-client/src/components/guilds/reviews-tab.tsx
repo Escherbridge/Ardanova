@@ -1,6 +1,9 @@
 "use client";
 
-import { describeMutationError } from "~/components/ui/query-error-copy";
+import {
+  describeMutationError,
+  describeQueryError,
+} from "~/components/ui/query-error-copy";
 
 import { useState } from "react";
 import { api } from "~/trpc/react";
@@ -184,8 +187,8 @@ export function ReviewsTab({
     return (
       <Card className="border-destructive">
         <CardContent className="pt-6">
-          <p className="text-destructive text-sm">
-            Failed to load reviews: {error.message}
+          <p className="text-destructive text-sm" role="alert">
+            Failed to load reviews. {describeQueryError(error).explanation}
           </p>
         </CardContent>
       </Card>
