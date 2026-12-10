@@ -37,7 +37,7 @@ function DisputeCard({
         "border-2 transition-colors",
         expanded
           ? "border-neon-pink/40"
-          : "border-white/10 hover:border-white/20",
+          : "border-border hover:border-foreground/30",
       )}
     >
       {/* Summary row */}
@@ -100,7 +100,7 @@ function DisputeCard({
 
       {/* Expanded panel */}
       {expanded && (
-        <CardContent className="space-y-6 border-t border-white/10 pt-6">
+        <CardContent className="border-border space-y-6 border-t pt-6">
           <div className="grid gap-6 lg:grid-cols-2">
             <DisputeDetail escrow={escrow} onResolved={onResolved} />
             <EscrowTimeline
@@ -152,7 +152,7 @@ export default function AdminDisputesPage() {
   if (session.user.role !== "ADMIN") {
     return (
       <div className="flex min-h-[60vh] items-center justify-center">
-        <p className="text-white/60">
+        <p className="text-muted-foreground">
           You do not have permission to view this page.
         </p>
       </div>
@@ -160,9 +160,9 @@ export default function AdminDisputesPage() {
   }
 
   return (
-    <div className="container mx-auto max-w-5xl space-y-8 py-8">
+    <div className="container mx-auto max-w-5xl space-y-8 px-4 py-8">
       {/* Header */}
-      <div className="space-y-2 border-b border-white/10 pb-6">
+      <div className="border-border space-y-2 border-b pb-6">
         <div className="flex items-center gap-3">
           <Gavel className="text-neon-pink h-8 w-8" />
           <div>
@@ -190,9 +190,9 @@ export default function AdminDisputesPage() {
         and TaskEscrow carries disputedByUserId with no matching resolvedBy column. Say so here
         until it supports more.
       */}
-      <div className="border-neon-cyan/20 bg-neon-cyan/5 flex items-start gap-3 rounded-md border p-4 text-sm">
-        <Info className="text-neon-cyan mt-0.5 h-4 w-4 shrink-0" />
-        <div className="text-neon-cyan/80 space-y-2">
+      <div className="border-system/30 bg-system/5 flex items-start gap-3 rounded-md border p-4 text-sm">
+        <Info className="text-system mt-0.5 h-4 w-4 shrink-0" />
+        <div className="text-system space-y-2">
           <p>
             <span className="font-semibold">What this page can decide:</span>{" "}
             two outcomes, and only these two. You can return the money to the
@@ -234,13 +234,13 @@ export default function AdminDisputesPage() {
 
       {/* Empty state */}
       {!isLoading && !error && (disputedEscrows ?? []).length === 0 && (
-        <Card className="border-2 border-white/10">
+        <Card className="border-border border-2">
           <CardContent className="flex flex-col items-center justify-center py-20">
             <Gavel className="text-muted-foreground/30 mb-4 h-16 w-16" />
             <p className="text-muted-foreground text-lg font-medium">
               No open disputes
             </p>
-            <p className="text-muted-foreground/60 mt-1 text-sm">
+            <p className="text-muted-foreground mt-1 text-sm">
               All escrows are in good standing.
             </p>
           </CardContent>

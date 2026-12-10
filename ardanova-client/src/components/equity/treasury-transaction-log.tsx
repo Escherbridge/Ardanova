@@ -103,16 +103,19 @@ export function TreasuryTransactionLog({
   return (
     <div className="space-y-4">
       {/* Filter row */}
-      <div className="flex items-center justify-between">
+      <div className="flex flex-wrap items-center justify-between gap-3">
         <p className="text-muted-foreground font-mono text-sm">
           {filtered.length} transaction{filtered.length !== 1 ? "s" : ""}
         </p>
-        <div className="w-56">
+        <div className="w-full sm:w-56">
           <Select
             value={filterType ?? ALL_TYPES}
             onValueChange={onFilterChange}
           >
-            <SelectTrigger className="border-2 border-white/20 font-mono text-xs">
+            <SelectTrigger
+              aria-label="Filter transactions by type"
+              className="border-border border-2 font-mono text-xs"
+            >
               <SelectValue placeholder="Filter by type" />
             </SelectTrigger>
             <SelectContent>
@@ -128,71 +131,76 @@ export function TreasuryTransactionLog({
       </div>
 
       {/* Table */}
-      <div className="border-2 border-white/20">
-        {/* Header */}
-        <div className="grid grid-cols-[180px_160px_120px_1fr] gap-4 border-b-2 border-white/20 bg-white/5 px-4 py-2">
-          <span className="text-muted-foreground font-mono text-xs tracking-widest uppercase">
-            Date
-          </span>
-          <span className="text-muted-foreground font-mono text-xs tracking-widest uppercase">
-            Type
-          </span>
-          <span className="text-muted-foreground text-right font-mono text-xs tracking-widest uppercase">
-            Amount
-          </span>
-          <span className="text-muted-foreground font-mono text-xs tracking-widest uppercase">
-            Description
-          </span>
-        </div>
+      <div className="border-border bg-card border-2">
+        <div className="overflow-x-auto">
+          <div className="min-w-[640px]">
+            {/* Header */}
+            <div className="border-border bg-muted/50 grid grid-cols-[180px_160px_120px_1fr] gap-4 border-b-2 px-4 py-2">
+              <span className="text-muted-foreground font-mono text-xs tracking-widest uppercase">
+                Date
+              </span>
+              <span className="text-muted-foreground font-mono text-xs tracking-widest uppercase">
+                Type
+              </span>
+              <span className="text-muted-foreground text-right font-mono text-xs tracking-widest uppercase">
+                Amount
+              </span>
+              <span className="text-muted-foreground font-mono text-xs tracking-widest uppercase">
+                Description
+              </span>
+            </div>
 
-        {/* Rows */}
-        {filtered.length === 0 ? (
-          <div className="text-muted-foreground px-4 py-12 text-center text-sm">
-            No transactions found
-          </div>
-        ) : (
-          <div className="divide-y divide-white/10">
-            {filtered.map((tx) => (
-              <div
-                key={tx.id}
-                className="grid grid-cols-[180px_160px_120px_1fr] gap-4 px-4 py-3 transition-colors hover:bg-white/5"
-              >
-                <span className="text-muted-foreground font-mono text-xs">
-                  {formatDate(tx.createdAt)}
-                </span>
-                <div>
-                  <span
-                    className={cn(
-                      "inline-flex items-center border px-2 py-0.5 font-mono text-xs font-semibold tracking-wide uppercase",
-                      TYPE_COLORS[tx.type] ??
-                        "border-white/20 bg-white/5 text-white",
-                    )}
+            {/* Rows */}
+            {filtered.length > 0 && (
+              <div className="divide-border divide-y">
+                {filtered.map((tx) => (
+                  <div
+                    key={tx.id}
+                    className="hover:bg-muted/40 grid grid-cols-[180px_160px_120px_1fr] gap-4 px-4 py-3 transition-colors"
                   >
-                    {TYPE_LABELS[tx.type] ?? tx.type}
-                  </span>
-                </div>
-                <span
-                  className={cn(
-                    "text-right font-mono text-sm font-semibold",
-                    tx.type === "PAYOUT_DEBIT" ||
+                    <span className="text-muted-foreground font-mono text-xs">
+                      {formatDate(tx.createdAt)}
+                    </span>
+                    <div>
+                      <span
+                        className={cn(
+                          "inline-flex items-center border px-2 py-0.5 font-mono text-xs font-semibold tracking-wide uppercase",
+                          TYPE_COLORS[tx.type] ??
+                            "border-border bg-muted text-foreground",
+                        )}
+                      >
+                        {TYPE_LABELS[tx.type] ?? tx.type}
+                      </span>
+                    </div>
+                    <span
+                      className={cn(
+                        "text-right font-mono text-sm font-semibold",
+                        tx.type === "PAYOUT_DEBIT" ||
+                          tx.type === "TRUST_PROTECTION" ||
+                          tx.type === "FOUNDER_BURN"
+                          ? "text-destructive"
+                          : "text-success",
+                      )}
+                    >
+                      {tx.type === "PAYOUT_DEBIT" ||
                       tx.type === "TRUST_PROTECTION" ||
                       tx.type === "FOUNDER_BURN"
-                      ? "text-destructive"
-                      : "text-success",
-                  )}
-                >
-                  {tx.type === "PAYOUT_DEBIT" ||
-                  tx.type === "TRUST_PROTECTION" ||
-                  tx.type === "FOUNDER_BURN"
-                    ? "-"
-                    : "+"}
-                  {formatUsd(tx.amountUsd)}
-                </span>
-                <span className="text-muted-foreground truncate text-sm">
-                  {tx.description}
-                </span>
+                        ? "-"
+                        : "+"}
+                      {formatUsd(tx.amountUsd)}
+                    </span>
+                    <span className="text-muted-foreground truncate text-sm">
+                      {tx.description}
+                    </span>
+                  </div>
+                ))}
               </div>
-            ))}
+            )}
+          </div>
+        </div>
+        {filtered.length === 0 && (
+          <div className="text-muted-foreground px-4 py-12 text-center text-sm">
+            No transactions found
           </div>
         )}
       </div>

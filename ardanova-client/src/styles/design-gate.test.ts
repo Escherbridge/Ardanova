@@ -14,10 +14,10 @@ const KNOWN_UNDEFINED_TOKENS = new Set([
 ]);
 
 /** Ceilings re-measured at ui/s3-tokens (S3). Lower them when debt is paid; never raise them. */
-const RAW_PALETTE_CEILING = 143;
+const RAW_PALETTE_CEILING = 137;
 const RAW_ERROR_MESSAGE_CEILING = 39;
 const RAW_ERROR_NOTIFIER_CEILING = 1;
-const WHITE_ALPHA_BORDER_CEILING = 29;
+const WHITE_ALPHA_BORDER_CEILING = 7;
 const UNTITLED_PAGE_CEILING = 33;
 const SUB_12PX_TEXT_CEILING = 99;
 
