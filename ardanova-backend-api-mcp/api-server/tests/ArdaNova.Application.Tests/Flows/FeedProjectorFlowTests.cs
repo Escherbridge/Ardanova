@@ -319,7 +319,7 @@ public sealed partial class FeedProjectorFlowTests : IAsyncLifetime
         var noteId = await WriteFieldNoteAsync("Mixed into the same id range; must survive every batch.");
 
         await RunCycleAsync(options: options);
-        (await EnvelopesAsync()).Count(row => commentIds.Contains(row.sourceId)).Should().Be(5);
+        (await EnvelopesAsync()).Count(row => row.sourceId != null && commentIds.Contains(row.sourceId)).Should().Be(5);
 
         _clock.Advance(TimeSpan.FromDays(3));
         await using (var context = NewContext())
@@ -335,7 +335,7 @@ public sealed partial class FeedProjectorFlowTests : IAsyncLifetime
         var swept = await RunCycleAsync(sweep: true, options: options);
         swept.Removed.Should().Be(5, "every stale card must be reconciled in one sweep, however many batches of 2 it takes");
 
-        (await EnvelopesAsync()).Should().NotContain(row => commentIds.Contains(row.sourceId));
+        (await EnvelopesAsync()).Should().NotContain(row => row.sourceId != null && commentIds.Contains(row.sourceId));
         await using var check = NewContext();
         (await check.Posts.AnyAsync(post => post.id == noteId)).Should().BeTrue(
             "a person's own post must never be touched by the sweep, whichever batch its id falls into");

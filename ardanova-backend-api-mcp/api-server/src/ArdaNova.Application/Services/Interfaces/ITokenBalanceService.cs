@@ -16,5 +16,5 @@ public interface ITokenBalanceService
     Task<Result<TokenBalanceDto>> LockAsync(string userId, string projectTokenConfigId, int amount, TokenHolderClass holderClass, CancellationToken ct = default);
     Task<Result<TokenBalanceDto>> UnlockAsync(string userId, string projectTokenConfigId, int amount, TokenHolderClass holderClass, CancellationToken ct = default);
 
-    Task<Result<bool>> IsBalanceLiquidAsync(string userId, string projectTokenConfigId, TokenHolderClass holderClass, CancellationToken ct = default);
+    Task<Result<bool>> IsBalanceLiquidAsync(string userId, string? projectTokenConfigId, TokenHolderClass holderClass, CancellationToken ct = default);
 }

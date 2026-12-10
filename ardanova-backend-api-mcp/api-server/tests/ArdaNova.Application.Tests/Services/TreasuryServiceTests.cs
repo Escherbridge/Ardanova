@@ -619,7 +619,6 @@ public class TreasuryServiceTests
     {
         // Arrange
         var limit = 10;
-        var offset = 0;
 
         var transactions = new List<PlatformTreasuryTransaction>
         {

@@ -325,7 +325,9 @@ public sealed class MoneyRecordsMigrationFlowTests : IAsyncLifetime
             row.activityCount.Should().Be(2);
             row.lastActivityAt.Should().Be(at.AddMinutes(5));
             row.lastActivityAt!.Value.Kind.Should().Be(DateTimeKind.Utc);
-            JsonNode.DeepEquals(JsonNode.Parse(row.snapshot), JsonNode.Parse(subject.snapshot)).Should().BeTrue("jsonb keeps the document, whitespace aside");
+            row.snapshot.Should().NotBeNull();
+            subject.snapshot.Should().NotBeNull();
+            JsonNode.DeepEquals(JsonNode.Parse(row.snapshot!), JsonNode.Parse(subject.snapshot!)).Should().BeTrue("jsonb keeps the document, whitespace aside");
 
             var activity = await context.FeedActivities.SingleAsync(a => a.postId == "post-subject");
             activity.sourceKey.Should().Be("TASK:task-1:CLAIMED");
