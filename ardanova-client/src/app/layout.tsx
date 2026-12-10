@@ -1,6 +1,6 @@
 import "~/styles/globals.css";
 
-import { type Metadata } from "next";
+import { type Metadata, type Viewport } from "next";
 import { Toaster } from "sonner";
 
 import { OrganizationJsonLd } from "~/components/brand/organization-json-ld";
@@ -29,6 +29,11 @@ export const metadata: Metadata = {
   authors: [{ name: "Escherbridge" }],
   creator: "Escherbridge",
   publisher: "Escherbridge",
+  appleWebApp: {
+    capable: true,
+    title: "ArdaNova",
+    statusBarStyle: "default",
+  },
   icons: {
     icon: [
       { url: "/favicon.ico" },
@@ -61,6 +66,10 @@ export const metadata: Metadata = {
       },
     ],
   },
+};
+
+export const viewport: Viewport = {
+  themeColor: "#151513",
 };
 
 export default function RootLayout({

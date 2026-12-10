@@ -127,6 +127,11 @@ export const env = createEnv({
         ? adminApiKeySchema
         : adminApiKeySchema.optional(),
     ACTOR_ASSERTION_HMAC_KEY: actorAssertionKeySchema,
+    RESEND_API_KEY: z.string().min(1).optional(),
+    RESEND_FROM: z.string().min(1).optional(),
+    WEB_PUSH_VAPID_PUBLIC_KEY: z.string().min(1).optional(),
+    WEB_PUSH_VAPID_PRIVATE_KEY: z.string().min(1).optional(),
+    WEB_PUSH_VAPID_SUBJECT: z.string().min(1).optional(),
   },
 
   /**
@@ -158,6 +163,11 @@ export const env = createEnv({
     API_KEY: process.env.API_KEY,
     ADMIN_API_KEY: process.env.ADMIN_API_KEY,
     ACTOR_ASSERTION_HMAC_KEY: process.env.ACTOR_ASSERTION_HMAC_KEY,
+    RESEND_API_KEY: process.env.RESEND_API_KEY,
+    RESEND_FROM: process.env.RESEND_FROM,
+    WEB_PUSH_VAPID_PUBLIC_KEY: process.env.WEB_PUSH_VAPID_PUBLIC_KEY,
+    WEB_PUSH_VAPID_PRIVATE_KEY: process.env.WEB_PUSH_VAPID_PRIVATE_KEY,
+    WEB_PUSH_VAPID_SUBJECT: process.env.WEB_PUSH_VAPID_SUBJECT,
   },
   /**
    * Run `build` or `dev` with `SKIP_ENV_VALIDATION` to skip env validation. This is especially
