@@ -204,6 +204,23 @@ public class TokenBalanceServiceTests
     }
 
     [Fact]
+    public async Task GetArdaBalanceAsync_WhenNodeReportsNoWalletYet_ReturnsSetupRequired()
+    {
+        var userId = "user-claimed-no-wallet";
+        var avatarId = Guid.NewGuid();
+        ArrangeCustodialUser(userId, avatarId);
+
+        _holdings.Setup(m => m.GetHoldingAsync(avatarId, ArdaAssetId, It.IsAny<CancellationToken>()))
+            .ReturnsAsync(Result<AvatarHolding>.NotFound("No wallet exists on the requested chain."));
+
+        var result = await ChainBackedSut().GetArdaBalanceAsync(userId, CancellationToken.None);
+
+        result.IsSuccess.Should().BeFalse();
+        result.Code.Should().Be(TokenBalanceService.SetupRequiredCode);
+        result.Error.Should().Contain("no wallet");
+    }
+
+    [Fact]
     public async Task GetPortfolioAsync_ReturnsPortfolio()
     {
         // Arrange
