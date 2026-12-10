@@ -11,10 +11,10 @@ const GLOBALS_CSS = path.join(SRC, "styles", "globals.css");
 /** Known misses owned by other lanes; all cleared to zero. */
 const KNOWN_UNDEFINED_TOKENS = new Set<string>();
 
-/** Ceilings re-measured at Wave 23. Lower them when debt is paid; never raise them. */
-const RAW_PALETTE_CEILING = 135;
-const RAW_ERROR_MESSAGE_CEILING = 39;
-const RAW_ERROR_NOTIFIER_CEILING = 1;
+/** Ceilings re-measured at Wave 24. Lower them when debt is paid; never raise them. */
+const RAW_PALETTE_CEILING = 117;
+const RAW_ERROR_MESSAGE_CEILING = 20;
+const RAW_ERROR_NOTIFIER_CEILING = 0;
 const WHITE_ALPHA_BORDER_CEILING = 0;
 const UNTITLED_PAGE_CEILING = 33;
 const SUB_12PX_TEXT_CEILING = 99;

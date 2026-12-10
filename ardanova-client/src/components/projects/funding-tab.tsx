@@ -10,6 +10,10 @@ import GateTimeline from "~/components/equity/gate-timeline";
 import InvestorTable from "~/components/equity/investor-table";
 import MoneyTab from "~/components/projects/money-tab";
 import { Button } from "~/components/ui/button";
+import {
+  describeMutationError,
+  describeQueryError,
+} from "~/components/ui/query-error-copy";
 import { Card, CardContent, CardHeader, CardTitle } from "~/components/ui/card";
 import { Input } from "~/components/ui/input";
 import { Label } from "~/components/ui/label";
@@ -65,8 +69,9 @@ export default function FundingTab({
             Funding is unavailable right now
           </p>
           <p className="text-muted-foreground mt-1 text-xs">
-            {fundingQuery.error?.message ??
-              "Nothing about this project's funding is inferred while the service is unreachable."}
+            {fundingQuery.error
+              ? describeQueryError(fundingQuery.error).explanation
+              : "Nothing about this project's funding is inferred while the service is unreachable."}
           </p>
         </div>
       </div>
@@ -189,7 +194,8 @@ function FundingDeclarationForm({
       }
       onCompleted();
     },
-    onError: (mutationError) => setError(mutationError.message),
+    onError: (mutationError) =>
+      setError(describeMutationError(mutationError, "set up funding")),
   });
 
   const handleSubmit = (event: FormEvent<HTMLFormElement>) => {
@@ -271,9 +277,9 @@ function FundingDeclarationForm({
       </CardHeader>
       <CardContent>
         <p className="text-muted-foreground mb-4 text-xs leading-relaxed">
-          A stake is a share of this project. Sponsors receive stake when they put
-          funds in; workers receive stake for the work they do. You decide how much
-          exists and how it is divided.
+          A stake is a share of this project. Sponsors receive stake when they
+          put funds in; workers receive stake for the work they do. You decide
+          how much exists and how it is divided.
         </p>
 
         <form className="space-y-4" onSubmit={handleSubmit}>
@@ -354,10 +360,13 @@ function FundingDeclarationForm({
               required
             />
             {offerPerSponsorUnit ? (
-              <p className="text-muted-foreground text-xs" data-testid="funding-offer-per-unit">
-                Sponsors pay {offerPerSponsorUnit} a unit. What you are asking for is
-                spread across the {investorSupply} units you set aside for sponsors, and
-                the raise is complete when they are taken.
+              <p
+                className="text-muted-foreground text-xs"
+                data-testid="funding-offer-per-unit"
+              >
+                Sponsors pay {offerPerSponsorUnit} a unit. What you are asking
+                for is spread across the {investorSupply} units you set aside
+                for sponsors, and the raise is complete when they are taken.
               </p>
             ) : null}
           </div>

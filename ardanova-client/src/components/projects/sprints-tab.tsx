@@ -1,6 +1,9 @@
 "use client";
 
-import { describeMutationError } from "~/components/ui/query-error-copy";
+import {
+  describeMutationError,
+  describeQueryError,
+} from "~/components/ui/query-error-copy";
 
 import { useState } from "react";
 import {
@@ -87,7 +90,9 @@ export default function SprintsTab({ projectId, canManage }: SprintsTabProps) {
           <p className="text-destructive font-mono text-sm font-bold">
             Sprints didn&apos;t load.
           </p>
-          <p className="text-muted-foreground mt-1 text-xs">{error.message}</p>
+          <p className="text-muted-foreground mt-1 text-xs">
+            {describeQueryError(error).explanation}
+          </p>
         </div>
         <Button
           type="button"
@@ -227,7 +232,8 @@ function MilestoneAccordion({
               role="alert"
             >
               <p className="text-destructive text-[10px]">
-                Epics didn&apos;t load: {epicsError.message}
+                Epics didn&apos;t load.{" "}
+                {describeQueryError(epicsError).explanation}
               </p>
               <Button
                 type="button"
@@ -312,7 +318,8 @@ function EpicAccordion({
               role="alert"
             >
               <p className="text-destructive text-[10px]">
-                Sprints didn&apos;t load: {sprintsError.message}
+                Sprints didn&apos;t load.{" "}
+                {describeQueryError(sprintsError).explanation}
               </p>
               <Button
                 type="button"
@@ -444,7 +451,9 @@ function SprintDetail({
             SPRINT NOT FOUND
           </p>
           <p className="text-muted-foreground mt-1 text-xs">
-            {error?.message ?? "Sprint data unavailable."}
+            {error
+              ? describeQueryError(error).explanation
+              : "Sprint data unavailable."}
           </p>
         </div>
         <Button
@@ -488,7 +497,9 @@ function SprintDetail({
               Sprint work didn&apos;t load.
             </p>
             <p className="text-muted-foreground mt-1 text-xs">
-              {workError?.message ?? "Unknown error"}
+              {workError
+                ? describeQueryError(workError).explanation
+                : "Sprint work unavailable."}
             </p>
           </div>
         </div>

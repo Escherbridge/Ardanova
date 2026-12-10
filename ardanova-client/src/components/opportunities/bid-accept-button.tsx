@@ -40,11 +40,9 @@ export function BidAcceptButton({
     onSuccess: ({ commerceUrl }) => {
       try {
         navigateToAcceptedBidCommerce(commerceUrl, (href) => router.push(href));
-      } catch (error) {
+      } catch {
         toast.error(
-          error instanceof Error
-            ? error.message
-            : "Unable to open task commerce.",
+          "The bid was accepted, but we couldn't open the task commerce page. Reload and open it from the task.",
         );
       }
     },

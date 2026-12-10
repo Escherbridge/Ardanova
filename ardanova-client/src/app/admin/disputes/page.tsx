@@ -11,6 +11,7 @@ import {
   Info,
 } from "lucide-react";
 import { api } from "~/trpc/react";
+import { describeQueryError } from "~/components/ui/query-error-copy";
 import { Card, CardContent, CardHeader } from "~/components/ui/card";
 import { Button } from "~/components/ui/button";
 import { Badge } from "~/components/ui/badge";
@@ -226,7 +227,7 @@ export default function AdminDisputesPage() {
               Failed to load disputes
             </p>
             <p className="text-muted-foreground mt-1 text-sm">
-              {error.message}
+              {describeQueryError(error).explanation}
             </p>
           </CardContent>
         </Card>

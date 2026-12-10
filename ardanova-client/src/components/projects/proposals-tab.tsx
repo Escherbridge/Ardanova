@@ -1,6 +1,10 @@
 "use client";
 
 import { MutationErrorNotice } from "~/components/ui/query-error-state";
+import {
+  describeMutationError,
+  describeQueryError,
+} from "~/components/ui/query-error-copy";
 
 import { useState, useEffect, useRef, type ReactNode } from "react";
 import { useSession } from "next-auth/react";
@@ -507,30 +511,36 @@ export default function ProposalsTab({
       {
         error: closeMutation.error,
         target: closeMutation.variables?.proposalId,
+        action: "close the proposal",
       },
       {
         error: withdrawMutation.error,
         target: withdrawMutation.variables?.proposalId,
+        action: "withdraw the proposal",
       },
       {
         error: executeMutation.error,
         target: executeMutation.variables?.proposalId,
+        action: "execute the proposal",
       },
       {
         error: publishMutation.error,
         target: publishMutation.variables?.proposalId,
+        action: "publish the proposal",
       },
       {
         error: updateMutation.error,
         target: updateMutation.variables?.proposalId,
+        action: "save the proposal changes",
       },
     ];
 
-    return (
-      attempts.find(
-        (attempt) => attempt.error !== null && attempt.target === proposalId,
-      )?.error?.message ?? null
+    const match = attempts.find(
+      (attempt) => attempt.error !== null && attempt.target === proposalId,
     );
+    return match?.error
+      ? describeMutationError(match.error, match.action)
+      : null;
   };
 
   const handlePublishProposal = (proposalId: string) => {
@@ -621,8 +631,11 @@ export default function ProposalsTab({
 
   if (error) {
     return (
-      <div className="rounded-lg border border-red-200 bg-red-50 p-4 text-red-800">
-        Proposals didn&apos;t load: {error.message}
+      <div
+        className="border-destructive/40 bg-destructive/5 text-destructive border p-4 text-sm"
+        role="alert"
+      >
+        Proposals didn&apos;t load. {describeQueryError(error).explanation}
       </div>
     );
   }
@@ -1147,7 +1160,7 @@ export default function ProposalsTab({
                         {actionError && (
                           <p
                             role="alert"
-                            className="rounded-md border border-red-200 bg-red-50 p-3 text-sm text-red-800"
+                            className="border-destructive/40 bg-destructive/5 text-destructive border p-3 text-sm"
                           >
                             {actionError}
                           </p>

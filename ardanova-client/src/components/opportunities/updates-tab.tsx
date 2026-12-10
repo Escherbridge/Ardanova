@@ -4,6 +4,10 @@ import { useState } from "react";
 import { api } from "~/trpc/react";
 import { Card, CardContent, CardHeader, CardTitle } from "~/components/ui/card";
 import { Button } from "~/components/ui/button";
+import {
+  describeMutationError,
+  describeQueryError,
+} from "~/components/ui/query-error-copy";
 import { Avatar, AvatarFallback, AvatarImage } from "~/components/ui/avatar";
 import {
   Loader2,
@@ -80,7 +84,7 @@ export default function UpdatesTab({
       }
       setFeedback({
         type: "error",
-        message: err.message || "Failed to create update",
+        message: describeMutationError(err, "create the update"),
       });
       setTimeout(() => setFeedback(null), 3000);
     },
@@ -121,7 +125,7 @@ export default function UpdatesTab({
       }
       setFeedback({
         type: "error",
-        message: err.message || "Failed to delete update",
+        message: describeMutationError(err, "delete the update"),
       });
       setTimeout(() => setFeedback(null), 3000);
     },
@@ -190,10 +194,11 @@ export default function UpdatesTab({
       {/* Feedback notification */}
       {feedback && (
         <div
+          role={feedback.type === "error" ? "alert" : "status"}
           className={`flex items-center gap-2 rounded-none p-3 text-sm ${
             feedback.type === "success"
-              ? "border border-green-500/30 bg-green-500/10 text-green-500"
-              : "border border-red-500/30 bg-red-500/10 text-red-500"
+              ? "border-success/30 bg-success/10 text-success border"
+              : "border-destructive/30 bg-destructive/10 text-destructive border"
           }`}
         >
           {feedback.type === "success" ? (
@@ -304,8 +309,8 @@ export default function UpdatesTab({
       {error && (
         <Card className="border-destructive">
           <CardContent className="pt-6">
-            <p className="text-destructive text-sm">
-              Failed to load updates: {error.message}
+            <p className="text-destructive text-sm" role="alert">
+              Failed to load updates. {describeQueryError(error).explanation}
             </p>
           </CardContent>
         </Card>

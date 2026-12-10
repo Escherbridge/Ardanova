@@ -20,6 +20,7 @@ import {
 
 import { Button } from "~/components/ui/button";
 import { DeleteObjectControl } from "~/components/ui/delete-object-control";
+import { describeMutationError } from "~/components/ui/query-error-copy";
 import { Card, CardContent, CardHeader, CardTitle } from "~/components/ui/card";
 import {
   PostToFeedControls,
@@ -77,7 +78,7 @@ export function GuildForm({ mode, guild }: GuildFormProps) {
       );
     },
     onError: (error) => {
-      setErrors({ submit: error.message });
+      setErrors({ submit: describeMutationError(error, "create the guild") });
     },
   });
 
@@ -88,7 +89,9 @@ export function GuildForm({ mode, guild }: GuildFormProps) {
       router.push(`/guilds/${data.slug}`);
     },
     onError: (error) => {
-      setErrors({ submit: error.message });
+      setErrors({
+        submit: describeMutationError(error, "save the guild changes"),
+      });
     },
   });
 

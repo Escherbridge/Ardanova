@@ -1,6 +1,9 @@
 "use client";
 
-import { describeMutationError } from "~/components/ui/query-error-copy";
+import {
+  describeMutationError,
+  describeQueryError,
+} from "~/components/ui/query-error-copy";
 
 import { useState } from "react";
 import { useSession } from "next-auth/react";
@@ -162,7 +165,7 @@ export default function CommentsTab({ projectId }: CommentsTabProps) {
               Comments didn&apos;t load.
             </p>
             <p className="text-muted-foreground mt-1 text-xs">
-              {commentsError.message}
+              {describeQueryError(commentsError).explanation}
             </p>
           </div>
         </div>
@@ -218,8 +221,11 @@ export default function CommentsTab({ projectId }: CommentsTabProps) {
               </Button>
             </div>
             {addComment.error && (
-              <div className="bg-destructive/10 border-destructive/30 text-destructive rounded border p-3 text-sm">
-                Error: {addComment.error.message}
+              <div
+                className="bg-destructive/10 border-destructive/30 text-destructive rounded border p-3 text-sm"
+                role="alert"
+              >
+                {describeMutationError(addComment.error, "post your comment")}
               </div>
             )}
           </form>
