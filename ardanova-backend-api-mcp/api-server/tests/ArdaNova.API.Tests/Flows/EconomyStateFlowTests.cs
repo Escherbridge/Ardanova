@@ -251,7 +251,7 @@ public sealed class EconomyStateFlowTests : IAsyncLifetime
         });
         await _app.StartAsync();
         _startupLogger = _app.Services.GetRequiredService<ILoggerFactory>().CreateLogger("Startup");
-        _client = new HttpClient { BaseAddress = new Uri(_app.Urls.First()) };
+        _client = LoopbackHttp.CreateClient(_app.Urls.First());
     }
 
     private async Task<JsonElement> GetJsonAsync(string path)

@@ -572,7 +572,7 @@ public sealed class ReleaseMandateRearmFlowTests : IAsyncLifetime
         _app.UseAuthorization();
         _app.MapControllers();
         await _app.StartAsync();
-        _client = new HttpClient { BaseAddress = new Uri(_app.Urls.First()) };
+        _client = LoopbackHttp.CreateClient(_app.Urls.First());
     }
 
     private Task<Reply> GetAsync(string suffix, string? actor, string? role, bool adminKey)

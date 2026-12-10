@@ -472,7 +472,7 @@ public sealed partial class CashOutIntentFlowTests
         _adminApp.UseAuthorization();
         _adminApp.MapControllers();
         await _adminApp.StartAsync();
-        _adminClient = new HttpClient { BaseAddress = new Uri(_adminApp.Urls.First()) };
+        _adminClient = LoopbackHttp.CreateClient(_adminApp.Urls.First());
     }
 
     private async Task StopAdminHostAsync()
