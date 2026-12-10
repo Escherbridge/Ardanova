@@ -1,6 +1,9 @@
 "use client";
 
-import { describeMutationError } from "~/components/ui/query-error-copy";
+import {
+  describeMutationError,
+  describeQueryError,
+} from "~/components/ui/query-error-copy";
 
 import { useState, useEffect } from "react";
 import { useSession } from "next-auth/react";
@@ -706,7 +709,7 @@ export default function TeamTab({
               Team didn&apos;t load.
             </p>
             <p className="text-muted-foreground mt-1 text-xs">
-              {teamError?.message ?? "Unknown error"}
+              {describeQueryError(teamError).explanation}
             </p>
           </div>
         </div>
