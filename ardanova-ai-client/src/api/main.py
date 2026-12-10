@@ -10,6 +10,7 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
+from .security_headers import add_security_headers
 from ..config.settings import settings
 from ..core.agent_builder import AgentBuilder
 from ..core.crew_builder import CrewBuilder
@@ -56,6 +57,10 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
+# Register after CORSMiddleware: Starlette wraps middleware LIFO, so security
+# headers stay outermost and cover CORS preflight OPTIONS and error short-circuits.
+app.middleware("http")(add_security_headers)
 
 
 @app.get("/health")

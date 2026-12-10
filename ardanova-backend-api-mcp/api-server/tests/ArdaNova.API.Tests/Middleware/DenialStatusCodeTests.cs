@@ -43,7 +43,7 @@ public class DenialStatusCodeTests
         await middleware.Invoke(context);
 
         reachedEndpoint.Should().BeFalse();
-        context.Response.StatusCode.Should().Be(expectedStatus);
+        context.Response.StatusCode.Should().Be(expectedStatus, because: _case);
         (await ReadError(context)).Should().NotContain("authenticationScheme");
     }
 
