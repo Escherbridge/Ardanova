@@ -11,12 +11,12 @@ const GLOBALS_CSS = path.join(SRC, "styles", "globals.css");
 /** Known misses owned by other lanes; all cleared to zero. */
 const KNOWN_UNDEFINED_TOKENS = new Set<string>();
 
-/** Ceilings re-measured at Wave 28. Lower them when debt is paid; never raise them. */
+/** Ceilings re-measured at Wave 29. Lower them when debt is paid; never raise them. */
 const RAW_PALETTE_CEILING = 117;
 const RAW_ERROR_MESSAGE_CEILING = 0;
 const RAW_ERROR_NOTIFIER_CEILING = 0;
 const WHITE_ALPHA_BORDER_CEILING = 0;
-const UNTITLED_PAGE_CEILING = 20;
+const UNTITLED_PAGE_CEILING = 0;
 const SUB_12PX_TEXT_CEILING = 99;
 
 /** WCAG 2.x AA for normal-size text. */
@@ -72,8 +72,9 @@ const rawPaletteClass = new RegExp(
   `(?<![\\w-])(?:[\\w-]+:)*(?:${COLOR_PREFIXES})-(?:${PALETTE})-\\d{2,3}(?![\\w-])`,
   "g",
 );
-/** A JSX expression that renders a raw error message, e.g. `{mutation.error.message}`. */
-const rawErrorMessageExpression = /\{[^{}]*\berror\??\.message\b[^{}]*\}/g;
+/** A JSX expression that renders a raw error message, e.g. `{mutation.error.message}` or `{(a.error ?? b.error)?.message}`. */
+const rawErrorMessageExpression =
+  /(?<!\$)\{[^{};]*?\b\w*[Ee]rror\b\s*\)?\s*\??\.message\b[^{};]*?\}/gs;
 /** A toast/alert call (args may span lines, two paren levels deep) that shows any `x.message`. */
 const notifierCall =
   /\b(?:toast(?:\.\w+)?|alert)\(((?:[^()]|\((?:[^()]|\([^()]*\))*\))*)\)/g;
@@ -265,7 +266,10 @@ describe("design tokens", () => {
       .filter(({ relative }) => relative.endsWith(".tsx"))
       .reduce(
         (total, { text }) =>
-          total + (text.match(rawErrorMessageExpression)?.length ?? 0),
+          total +
+          [...text.matchAll(rawErrorMessageExpression)].filter(
+            (match) => !match[0].includes("=>") && !/\breturn\b/.test(match[0]),
+          ).length,
         0,
       );
     expect(count).toBeLessThanOrEqual(RAW_ERROR_MESSAGE_CEILING);

@@ -16,6 +16,10 @@ import {
 } from "~/components/ui/dialog";
 import { TreasuryBuckets } from "~/components/equity/treasury-buckets";
 import { TreasuryTransactionLog } from "~/components/equity/treasury-transaction-log";
+import {
+  describeMutationError,
+  describeQueryError,
+} from "~/components/ui/query-error-copy";
 import { Loader2, RefreshCw, TrendingUp, Scale } from "lucide-react";
 
 // ---------------------------------------------------------------------------
@@ -193,7 +197,7 @@ export default function TreasuryDashboard() {
             Failed to load treasury data
           </p>
           <p className="text-muted-foreground mt-1 text-xs">
-            {statusError?.message ?? "Unknown error"}
+            {describeQueryError(statusError).explanation}
           </p>
         </div>
       </div>
@@ -410,10 +414,11 @@ export default function TreasuryDashboard() {
         {(applyIndexReturn.isError ||
           rebalance.isError ||
           reconcile.isError) && (
-          <p className="text-destructive font-mono text-xs">
-            Error:{" "}
-            {(applyIndexReturn.error ?? rebalance.error ?? reconcile.error)
-              ?.message ?? "Unknown error"}
+          <p role="alert" className="text-destructive font-mono text-xs">
+            {describeMutationError(
+              applyIndexReturn.error ?? rebalance.error ?? reconcile.error,
+              "complete the treasury action",
+            )}
           </p>
         )}
       </section>

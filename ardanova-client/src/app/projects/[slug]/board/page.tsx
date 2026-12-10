@@ -1,6 +1,9 @@
 "use client";
 
-import { describeMutationError } from "~/components/ui/query-error-copy";
+import {
+  describeMutationError,
+  describeQueryError,
+} from "~/components/ui/query-error-copy";
 
 import { useMemo, useState } from "react";
 import Link from "next/link";
@@ -356,10 +359,8 @@ function QuickAddForm({
           )?.label;
           toast.success(`Task created in ${label ?? status}`);
         } catch (moveError) {
-          const message =
-            moveError instanceof Error ? moveError.message : "Unknown error";
           toast.error(
-            `Task was created in To Do, but could not be moved: ${message}`,
+            describeMutationError(moveError, "move the new task out of To Do"),
           );
         }
       } else {
@@ -368,9 +369,7 @@ function QuickAddForm({
 
       onCreated();
     } catch (createError) {
-      const message =
-        createError instanceof Error ? createError.message : "Unknown error";
-      toast.error(`Task was not created: ${message}`);
+      toast.error(describeMutationError(createError, "create the task"));
     }
   };
 
@@ -553,7 +552,7 @@ export default function ProjectBoardPage() {
                 Board didn&apos;t load.
               </p>
               <p className="text-muted-foreground mt-1 text-xs">
-                {loadError?.message ?? "Unknown error"}
+                {describeQueryError(loadError).explanation}
               </p>
             </div>
           </div>
