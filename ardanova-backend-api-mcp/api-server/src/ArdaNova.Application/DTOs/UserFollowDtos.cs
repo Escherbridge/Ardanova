@@ -2,9 +2,9 @@ namespace ArdaNova.Application.DTOs;
 
 public record UserFollowDto
 {
-    public string Id { get; init; }
-    public string FollowerId { get; init; }
-    public string FollowingId { get; init; }
+    public string Id { get; init; } = string.Empty;
+    public string FollowerId { get; init; } = string.Empty;
+    public string FollowingId { get; init; } = string.Empty;
     public DateTime CreatedAt { get; init; }
 }
 

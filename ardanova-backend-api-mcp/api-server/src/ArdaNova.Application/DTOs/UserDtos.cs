@@ -5,7 +5,7 @@ using ArdaNova.Domain.Models.Enums;
 
 public record UserDto
 {
-    public string Id { get; init; }
+    public string Id { get; init; } = string.Empty;
     public string Email { get; init; } = null!;
     public DateTime? EmailVerified { get; init; }
     public string? Name { get; init; }
@@ -92,8 +92,8 @@ public record AdminUpdateVerificationLevelDto
 
 public record UserSkillDto
 {
-    public string Id { get; init; }
-    public string UserId { get; init; }
+    public string Id { get; init; } = string.Empty;
+    public string UserId { get; init; } = string.Empty;
     public string Skill { get; init; } = null!;
     public int Level { get; init; }
     /// <summary>The taxonomy skill this is, when it is linked to one.</summary>
@@ -118,8 +118,8 @@ public record UpdateUserSkillDto
 
 public record UserExperienceDto
 {
-    public string Id { get; init; }
-    public string UserId { get; init; }
+    public string Id { get; init; } = string.Empty;
+    public string UserId { get; init; } = string.Empty;
     public string Title { get; init; } = null!;
     public string Company { get; init; } = null!;
     public string? Description { get; init; }
@@ -153,8 +153,8 @@ public record UpdateUserExperienceDto
 
 public record AccountDto
 {
-    public string Id { get; init; }
-    public string UserId { get; init; }
+    public string Id { get; init; } = string.Empty;
+    public string UserId { get; init; } = string.Empty;
     public string Type { get; init; } = null!;
     public string Provider { get; init; } = null!;
     public string ProviderAccountId { get; init; } = null!;
@@ -162,9 +162,9 @@ public record AccountDto
 
 public record SessionDto
 {
-    public string Id { get; init; }
+    public string Id { get; init; } = string.Empty;
     public string SessionToken { get; init; } = null!;
-    public string UserId { get; init; }
+    public string UserId { get; init; } = string.Empty;
     public DateTime Expires { get; init; }
 }
 

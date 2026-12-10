@@ -9,7 +9,7 @@ public record GuildDto
     public string? PlaceId { get; init; }
     /// <summary>The shared place shape; present when the guild works on site or hybrid.</summary>
     public PlaceDto? Place { get; init; }
-    public string Id { get; init; }
+    public string Id { get; init; } = string.Empty;
     public string Name { get; init; } = null!;
     public string Slug { get; init; } = null!;
     public string Description { get; init; } = null!;
@@ -26,7 +26,7 @@ public record GuildDto
     public int ProjectsCount { get; init; }
     public DateTime CreatedAt { get; init; }
     public DateTime UpdatedAt { get; init; }
-    public string OwnerId { get; init; }
+    public string OwnerId { get; init; } = string.Empty;
 }
 
 /// <summary>Fields the public guild page renders; no email, phone or street address.</summary>
@@ -105,9 +105,9 @@ public record UpdateGuildDto
 
 public record GuildMemberDto
 {
-    public string Id { get; init; }
-    public string GuildId { get; init; }
-    public string UserId { get; init; }
+    public string Id { get; init; } = string.Empty;
+    public string GuildId { get; init; } = string.Empty;
+    public string UserId { get; init; } = string.Empty;
     public GuildMemberRole Role { get; init; }
     public DateTime JoinedAt { get; init; }
     public GuildMemberUserDto? User { get; init; }
@@ -135,10 +135,10 @@ public record UpdateGuildMemberDto
 
 public record GuildReviewDto
 {
-    public string Id { get; init; }
-    public string GuildId { get; init; }
+    public string Id { get; init; } = string.Empty;
+    public string GuildId { get; init; } = string.Empty;
     public string? ProjectId { get; init; }
-    public string UserId { get; init; }
+    public string UserId { get; init; } = string.Empty;
     public int Rating { get; init; }
     public string? Comment { get; init; }
     public DateTime CreatedAt { get; init; }
@@ -160,13 +160,13 @@ public record UpdateGuildReviewDto
 
 public record GuildUpdateDto
 {
-    public string Id { get; init; }
-    public string GuildId { get; init; }
+    public string Id { get; init; } = string.Empty;
+    public string GuildId { get; init; } = string.Empty;
     public string Title { get; init; } = null!;
     public string Content { get; init; } = null!;
     public string? Images { get; init; }
     public DateTime CreatedAt { get; init; }
-    public string CreatedById { get; init; }
+    public string CreatedById { get; init; } = string.Empty;
 }
 
 /// <summary>A post to the routed guild by the signed actor.</summary>
@@ -179,9 +179,9 @@ public record CreateGuildUpdateDto
 
 public record GuildApplicationDto
 {
-    public string Id { get; init; }
-    public string GuildId { get; init; }
-    public string UserId { get; init; }
+    public string Id { get; init; } = string.Empty;
+    public string GuildId { get; init; } = string.Empty;
+    public string UserId { get; init; } = string.Empty;
     public string RequestedRole { get; init; } = null!;
     public string Message { get; init; } = null!;
     public string? Skills { get; init; }
@@ -215,11 +215,11 @@ public record ReviewGuildApplicationDto
 
 public record GuildInvitationDto
 {
-    public string Id { get; init; }
-    public string GuildId { get; init; }
+    public string Id { get; init; } = string.Empty;
+    public string GuildId { get; init; } = string.Empty;
     public string? GuildName { get; init; }
     public string? GuildSlug { get; init; }
-    public string InvitedById { get; init; }
+    public string InvitedById { get; init; } = string.Empty;
     public string? InvitedUserId { get; init; }
     public string? InvitedEmail { get; init; }
     public string Role { get; init; } = null!;
@@ -242,9 +242,9 @@ public record CreateGuildInvitationDto
 
 public record GuildFollowDto
 {
-    public string Id { get; init; }
-    public string GuildId { get; init; }
-    public string UserId { get; init; }
+    public string Id { get; init; } = string.Empty;
+    public string GuildId { get; init; } = string.Empty;
+    public string UserId { get; init; } = string.Empty;
     public bool NotifyUpdates { get; init; }
     public bool NotifyEvents { get; init; }
     public bool NotifyProjects { get; init; }

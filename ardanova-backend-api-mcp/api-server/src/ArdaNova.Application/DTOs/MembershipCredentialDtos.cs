@@ -2,15 +2,15 @@
 
 public record MembershipCredentialDto
 {
-    public string Id { get; init; }
+    public string Id { get; init; } = string.Empty;
     public string? ProjectId { get; init; }
     public string? GuildId { get; init; }
-    public string UserId { get; init; }
+    public string UserId { get; init; } = string.Empty;
     public string? AssetId { get; init; }
-    public string Status { get; init; }
+    public string Status { get; init; } = string.Empty;
     public bool IsTransferable { get; init; }
     public string? Tier { get; init; }
-    public string GrantedVia { get; init; }
+    public string GrantedVia { get; init; } = string.Empty;
     public string? GrantedByProposalId { get; init; }
     public string? MetadataUri { get; init; }
     public string? MintTxHash { get; init; }
