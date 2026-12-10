@@ -23,6 +23,9 @@ describe("settings tab strip", () => {
         .getByRole("link", { name: "Profile" })
         .getAttribute("aria-current"),
     ).toBeNull();
+    expect(
+      screen.getByRole("link", { name: "Notifications" }).getAttribute("href"),
+    ).toBe("/settings/notifications");
     const strip = nav.querySelector("ul");
     expect(strip?.className).toContain("border-border");
     expect(strip?.className).not.toContain("white/10");

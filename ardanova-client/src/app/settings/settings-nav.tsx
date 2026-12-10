@@ -9,6 +9,7 @@ const sections = [
   { href: "/settings/profile", label: "Profile" },
   { href: "/settings/verification", label: "Verification" },
   { href: "/settings/payouts", label: "Payouts" },
+  { href: "/settings/notifications", label: "Notifications" },
 ] as const;
 
 /** Tabs across the settings sections. */
@@ -19,7 +20,7 @@ export function SettingsNav() {
       aria-label="Settings sections"
       className="container mx-auto max-w-3xl pt-6"
     >
-      <ul className="border-border flex gap-2 overflow-x-auto border-b-2">
+      <ul className="border-border flex flex-wrap gap-2 border-b-2">
         {sections.map((section) => {
           const current =
             pathname === section.href ||
