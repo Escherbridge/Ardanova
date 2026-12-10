@@ -668,7 +668,15 @@ public class TokenBalanceService : ITokenBalanceService
                 .WithCode(PlatformUnitMissingCode);
         }
 
-        return await _holdingsReadModel.GetHoldingAsync(avatarId, ardaAssetId, ct);
+        var holding = await _holdingsReadModel.GetHoldingAsync(avatarId, ardaAssetId, ct);
+        if (holding.IsFailure && holding.Type == ResultType.NotFound)
+        {
+            return Result<AvatarHolding>.Failure(
+                "This account has no wallet on this chain yet, so it holds nothing to report.")
+                .WithCode(SetupRequiredCode);
+        }
+
+        return holding;
     }
 
     /// <summary>Projects a chain holding onto the balance DTO, stamped with its provenance.</summary>
