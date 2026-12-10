@@ -132,7 +132,12 @@ export function TreasuryTransactionLog({
 
       {/* Table */}
       <div className="border-border bg-card border-2">
-        <div className="overflow-x-auto">
+        <div
+          tabIndex={0}
+          role="region"
+          aria-label="Transaction audit log"
+          className="overflow-x-auto"
+        >
           <div className="min-w-[640px]">
             {/* Header */}
             <div className="border-border bg-muted/50 grid grid-cols-[180px_160px_120px_1fr] gap-4 border-b-2 px-4 py-2">

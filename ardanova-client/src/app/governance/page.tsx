@@ -278,6 +278,7 @@ function ProposalTally({ proposal }: { proposal: DisplayProposal }) {
             </div>
             <Progress
               value={option.percentage}
+              aria-label={`${option.label}: ${option.percentage}%`}
               variant={
                 option.label === "For"
                   ? "success"

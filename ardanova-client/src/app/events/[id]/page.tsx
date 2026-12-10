@@ -187,93 +187,75 @@ export default function EventDetailPage() {
               </div>
 
               <dl className="grid gap-4 text-sm sm:grid-cols-2">
-                <div className="flex gap-3">
-                  <CalendarDays
-                    aria-hidden
-                    className="mt-0.5 size-4 shrink-0"
-                  />
-                  <div>
-                    <dt className="text-muted-foreground font-mono text-xs uppercase">
-                      When
-                    </dt>
-                    <dd>
-                      {formatEventRange(loaded.startDate, loaded.endDate)}
-                    </dd>
-                  </div>
+                <div className="min-w-0 space-y-1">
+                  <dt className="text-muted-foreground inline-flex items-center gap-1.5 font-mono text-xs uppercase">
+                    <CalendarDays aria-hidden className="size-3.5 shrink-0" />
+                    When
+                  </dt>
+                  <dd>{formatEventRange(loaded.startDate, loaded.endDate)}</dd>
                 </div>
-                <div className="flex gap-3">
-                  <MapPin aria-hidden className="mt-0.5 size-4 shrink-0" />
-                  <div>
-                    <dt className="text-muted-foreground font-mono text-xs uppercase">
-                      Where
-                    </dt>
-                    <dd>
-                      {place ??
-                        (loaded.isOnline ? "Online" : "To be announced")}
-                    </dd>
-                  </div>
+                <div className="min-w-0 space-y-1">
+                  <dt className="text-muted-foreground inline-flex items-center gap-1.5 font-mono text-xs uppercase">
+                    <MapPin aria-hidden className="size-3.5 shrink-0" />
+                    Where
+                  </dt>
+                  <dd className="break-words">
+                    {place ?? (loaded.isOnline ? "Online" : "To be announced")}
+                  </dd>
                 </div>
-                <div className="flex gap-3">
-                  <Users aria-hidden className="mt-0.5 size-4 shrink-0" />
-                  <div>
-                    <dt className="text-muted-foreground font-mono text-xs uppercase">
-                      Attending
-                    </dt>
-                    <dd>
-                      {attendeesQuery.isError
-                        ? "Attendance unavailable"
-                        : attendeesQuery.data
-                          ? `${attending}${loaded.maxAttendees ? ` of ${loaded.maxAttendees}` : ""}`
-                          : "Counting"}
-                    </dd>
-                  </div>
+                <div className="min-w-0 space-y-1">
+                  <dt className="text-muted-foreground inline-flex items-center gap-1.5 font-mono text-xs uppercase">
+                    <Users aria-hidden className="size-3.5 shrink-0" />
+                    Attending
+                  </dt>
+                  <dd>
+                    {attendeesQuery.isError
+                      ? "Attendance unavailable"
+                      : attendeesQuery.data
+                        ? `${attending}${loaded.maxAttendees ? ` of ${loaded.maxAttendees}` : ""}`
+                        : "Counting"}
+                  </dd>
                 </div>
-                <div className="flex gap-3">
-                  <Users aria-hidden className="mt-0.5 size-4 shrink-0" />
-                  <div>
-                    <dt className="text-muted-foreground font-mono text-xs uppercase">
-                      Host
-                    </dt>
-                    <dd>
-                      <Link
-                        href={feedRoutes.person(loaded.organizerId)}
-                        className="hover:underline"
-                      >
-                        {hostName}
-                      </Link>
-                    </dd>
-                  </div>
+                <div className="min-w-0 space-y-1">
+                  <dt className="text-muted-foreground inline-flex items-center gap-1.5 font-mono text-xs uppercase">
+                    <Users aria-hidden className="size-3.5 shrink-0" />
+                    Host
+                  </dt>
+                  <dd>
+                    <Link
+                      href={feedRoutes.person(loaded.organizerId)}
+                      className="hover:underline"
+                    >
+                      {hostName}
+                    </Link>
+                  </dd>
                 </div>
                 {loaded.meetingUrl && (isRegistered || isOrganizer) ? (
-                  <div className="flex gap-3 sm:col-span-2">
-                    <Link2 aria-hidden className="mt-0.5 size-4 shrink-0" />
-                    <div className="min-w-0">
-                      <dt className="text-muted-foreground font-mono text-xs uppercase">
-                        Join link
-                      </dt>
-                      <dd className="break-all">
-                        {safeExternalUrl(loaded.meetingUrl) ? (
-                          <a
-                            href={
-                              safeExternalUrl(loaded.meetingUrl) ?? undefined
-                            }
-                            rel="noopener noreferrer"
-                            target="_blank"
-                            className="hover:underline"
-                          >
-                            {loaded.meetingUrl}
-                          </a>
-                        ) : (
-                          loaded.meetingUrl
-                        )}
-                      </dd>
-                    </div>
+                  <div className="min-w-0 space-y-1 sm:col-span-2">
+                    <dt className="text-muted-foreground inline-flex items-center gap-1.5 font-mono text-xs uppercase">
+                      <Link2 aria-hidden className="size-3.5 shrink-0" />
+                      Join link
+                    </dt>
+                    <dd className="break-all">
+                      {safeExternalUrl(loaded.meetingUrl) ? (
+                        <a
+                          href={safeExternalUrl(loaded.meetingUrl) ?? undefined}
+                          rel="noopener noreferrer"
+                          target="_blank"
+                          className="hover:underline"
+                        >
+                          {loaded.meetingUrl}
+                        </a>
+                      ) : (
+                        loaded.meetingUrl
+                      )}
+                    </dd>
                   </div>
                 ) : null}
               </dl>
 
               {loaded.description ? (
-                <p className="max-w-prose text-[15px] leading-relaxed whitespace-pre-wrap">
+                <p className="max-w-prose text-[15px] leading-relaxed [overflow-wrap:anywhere] break-words whitespace-pre-wrap">
                   {loaded.description}
                 </p>
               ) : null}

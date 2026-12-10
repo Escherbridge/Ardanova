@@ -190,7 +190,7 @@ export function GuildForm({ mode, guild }: GuildFormProps) {
           <CardContent>
             <Button
               asChild
-              className="bg-neon hover:bg-neon/90 w-full font-semibold text-black"
+              className="bg-system text-system-foreground hover:bg-system/90 w-full font-semibold"
             >
               <Link href={buildSignInHref(callbackUrl)}>Sign in</Link>
             </Button>
@@ -521,7 +521,7 @@ export function GuildForm({ mode, guild }: GuildFormProps) {
           <div className="flex flex-col gap-3 sm:flex-row sm:gap-4">
             <Button
               type="submit"
-              className="bg-neon hover:bg-neon/90 flex-1 py-6 font-semibold text-black"
+              className="bg-system text-system-foreground hover:bg-system/90 flex-1 py-6 font-semibold"
               disabled={isLoading || postToFeed.stalled}
             >
               {isLoading ? (

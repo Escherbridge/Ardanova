@@ -302,4 +302,27 @@ describe("Event page", () => {
     });
     await screen.findByText("Loading event");
   });
+
+  it("keeps valid <dl> child structure and wraps long unbroken descriptions", async () => {
+    const unbroken = "e".repeat(120);
+    renderWithTrpcEdge(
+      <EventDetailPage />,
+      edge({
+        event: () => ({ ...raisingDay, description: unbroken }),
+      }),
+    );
+
+    await screen.findByRole("heading", { level: 1, name: "Raising day" });
+    const dl = document.querySelector("dl");
+    expect(dl).toBeTruthy();
+    for (const group of Array.from(dl!.children)) {
+      expect(group.tagName).toBe("DIV");
+      const childTags = Array.from(group.children).map((el) => el.tagName);
+      expect(childTags).toEqual(["DT", "DD"]);
+    }
+
+    const desc = screen.getByText(unbroken);
+    expect(desc.className).toContain("break-words");
+    expect(desc.className).toContain("[overflow-wrap:anywhere]");
+  });
 });

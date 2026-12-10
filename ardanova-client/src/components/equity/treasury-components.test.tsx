@@ -30,7 +30,7 @@ describe("TreasuryBuckets", () => {
 
 describe("TreasuryTransactionLog", () => {
   it("exposes an accessible name on the filter combobox and wraps the wide table in overflow-x-auto", () => {
-    const { container } = render(
+    render(
       <TreasuryTransactionLog
         transactions={[
           {
@@ -51,9 +51,12 @@ describe("TreasuryTransactionLog", () => {
     });
     expect(filterCombobox).toBeTruthy();
 
-    const scrollWrapper = container.querySelector(".overflow-x-auto");
-    expect(scrollWrapper).toBeTruthy();
-    expect(scrollWrapper?.querySelector(".min-w-\\[640px\\]")).toBeTruthy();
+    const scrollWrapper = screen.getByRole("region", {
+      name: "Transaction audit log",
+    });
+    expect(scrollWrapper.tabIndex).toBe(0);
+    expect(scrollWrapper.className).toContain("overflow-x-auto");
+    expect(scrollWrapper.querySelector(".min-w-\\[640px\\]")).toBeTruthy();
     expect(screen.getByText("Initial seed")).toBeTruthy();
   });
 
