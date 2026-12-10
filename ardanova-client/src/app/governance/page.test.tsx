@@ -168,6 +168,15 @@ describe("GovernancePage states", () => {
         .getAttribute("href"),
     ).toBe(vote.getAttribute("href"));
   });
+
+  it("labels option progress bars for assistive technology", () => {
+    state.proposals = loaded([treasuryProposal]);
+    render(<GovernancePage />);
+    expect(screen.getByRole("progressbar", { name: "For: 75%" })).toBeTruthy();
+    expect(
+      screen.getByRole("progressbar", { name: "Against: 25%" }),
+    ).toBeTruthy();
+  });
 });
 
 describe("GovernancePage: a row's feed post", () => {

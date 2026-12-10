@@ -1360,8 +1360,8 @@ export default function CreateProjectPage() {
                   aria-current={currentStep === index ? "step" : undefined}
                   aria-label={`Step ${index + 1} of ${steps.length}: ${step.name}${currentStep > index ? ", completed" : ""}`}
                   className={cn(
-                    "flex min-h-11 min-w-20 flex-col items-center gap-2 px-1 transition-opacity",
-                    currentStep < index && "opacity-50",
+                    "flex min-h-11 min-w-20 flex-col items-center gap-2 px-1 transition-colors",
+                    currentStep < index && "text-muted-foreground",
                   )}
                 >
                   <div
@@ -1818,6 +1818,9 @@ export default function CreateProjectPage() {
                   </p>
                 </CardHeader>
                 <CardContent className="space-y-4">
+                  <label htmlFor="project-media-input" className="sr-only">
+                    Upload project photos, video, or documents
+                  </label>
                   <input
                     ref={mediaInputRef}
                     id="project-media-input"
