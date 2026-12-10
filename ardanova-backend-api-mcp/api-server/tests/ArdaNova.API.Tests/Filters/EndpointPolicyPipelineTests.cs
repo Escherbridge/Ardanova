@@ -91,7 +91,7 @@ public sealed class EndpointPolicyPipelineTests : IAsyncLifetime
         _serviceKey = ApiKeyMiddleware.GetApiKey(_app.Configuration)!;
         _adminKey = ApiKeyMiddleware.GetAdminApiKey(_app.Configuration)!;
         _actorKey = ActorAssertionMiddleware.GetSigningKey(_app.Configuration)!;
-        _client = new HttpClient { BaseAddress = new Uri(_app.Urls.First()) };
+        _client = LoopbackHttp.CreateClient(_app.Urls.First());
     }
 
     public async Task DisposeAsync()
