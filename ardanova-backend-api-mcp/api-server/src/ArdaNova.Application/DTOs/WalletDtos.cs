@@ -4,8 +4,8 @@ using ArdaNova.Domain.Models.Enums;
 
 public record WalletDto
 {
-    public string Id { get; init; }
-    public string UserId { get; init; }
+    public string Id { get; init; } = string.Empty;
+    public string UserId { get; init; } = string.Empty;
     public string Address { get; init; } = null!;
     public WalletProvider Provider { get; init; }
     public string? Label { get; init; }

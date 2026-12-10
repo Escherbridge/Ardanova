@@ -4,8 +4,8 @@ using ArdaNova.Domain.Models.Enums;
 
 public record NotificationDto
 {
-    public string Id { get; init; }
-    public string UserId { get; init; }
+    public string Id { get; init; } = string.Empty;
+    public string UserId { get; init; } = string.Empty;
     public NotificationType Type { get; init; }
     public string Title { get; init; } = null!;
     public string Message { get; init; } = null!;

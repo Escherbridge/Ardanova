@@ -4,10 +4,10 @@ using ArdaNova.Domain.Models.Enums;
 
 public record TaskEscrowDto
 {
-    public string Id { get; init; }
-    public string TaskId { get; init; }
-    public string FunderId { get; init; }
-    public string ShareId { get; init; }
+    public string Id { get; init; } = string.Empty;
+    public string TaskId { get; init; } = string.Empty;
+    public string FunderId { get; init; } = string.Empty;
+    public string ShareId { get; init; } = string.Empty;
     public decimal Amount { get; init; }
     public EscrowStatus Status { get; init; }
     public string? DisputeReason { get; init; }

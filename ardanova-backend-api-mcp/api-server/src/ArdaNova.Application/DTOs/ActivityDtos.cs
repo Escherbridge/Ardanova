@@ -4,8 +4,8 @@ using ArdaNova.Domain.Models.Enums;
 
 public record ActivityDto
 {
-    public string Id { get; init; }
-    public string UserId { get; init; }
+    public string Id { get; init; } = string.Empty;
+    public string UserId { get; init; } = string.Empty;
     public string? ProjectId { get; init; }
     public ActivityType Type { get; init; }
     public string EntityType { get; init; } = null!;

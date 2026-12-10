@@ -5,8 +5,8 @@ using ArdaNova.Domain.Models.Enums;
 // UserStreak DTOs
 public record UserStreakDto
 {
-    public string Id { get; init; }
-    public string UserId { get; init; }
+    public string Id { get; init; } = string.Empty;
+    public string UserId { get; init; } = string.Empty;
     public int CurrentStreak { get; init; }
     public int LongestStreak { get; init; }
     public DateTime? LastActivityDate { get; init; }
@@ -24,9 +24,9 @@ public record CreateUserStreakDto
 // Referral DTOs
 public record ReferralDto
 {
-    public string Id { get; init; }
-    public string ReferrerId { get; init; }
-    public string ReferredId { get; init; }
+    public string Id { get; init; } = string.Empty;
+    public string ReferrerId { get; init; } = string.Empty;
+    public string ReferredId { get; init; } = string.Empty;
     public string? ReferralCode { get; init; }
     public ReferralStatus Status { get; init; }
     public bool RewardClaimed { get; init; }
