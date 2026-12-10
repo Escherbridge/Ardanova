@@ -161,6 +161,18 @@ export async function claimMember({
   assertQaHandle(handle);
   if (store[handle]?.claim?.approved === true)
     return log(`AZOA-CLAIMED ${handle} (already)`);
+  const status = await trpc(
+    "money.accountStatus",
+    "query",
+    { expectedSubject: handle },
+    sessionCookieValue,
+  ).catch(() => null);
+  if (status?.ownership === "claimed" && status?.kycReady === true) {
+    saveEntry(handle, {
+      claim: { approved: true, serverVerified: true },
+    });
+    return log(`AZOA-CLAIMED ${handle} (already)`);
+  }
   const handoff = await trpc(
     "money.createHandoff",
     "mutation",
@@ -202,17 +214,28 @@ export async function claimMember({
 }
 
 /** Operator attestation of the CLAIMED account: same guards as G3, subject = the claimed child (the email is the handle's own qa address the handoff was delivered to). */
-export async function attestClaimed({ handle, store, saveEntry, ...rest }) {
+export async function attestClaimed({
+  handle,
+  store,
+  saveEntry,
+  log,
+  ...rest
+}) {
   const claim = store[handle]?.claim;
-  if (!claim?.userId)
+  if (!claim?.userId) {
+    if (claim?.approved === true && claim?.serverVerified === true) {
+      return log(`ATTESTED ${handle} (already)`);
+    }
     throw new Refusal(
       `no claimed AZOA account for ${handle}; run azoa-claim first`,
     );
+  }
   return attestMember({
     handle,
     store: { [handle]: { userId: claim.userId, email: claim.email } },
     saveEntry: (_handle, patch) =>
       saveEntry(handle, { claim: { ...claim, ...patch } }),
+    log,
     ...rest,
   });
 }
@@ -229,10 +252,23 @@ export async function seedAzoa({ personas, posture, run, log, mode = "link" }) {
     mode === "claim"
       ? { claim: 0, "attest-claimed": 0 }
       : { register: 0, attest: 0, link: 0 };
+  const failures = [];
   for (const persona of personas) {
     for (const step of azoaStepsFor(persona, mode)) {
-      await run(step, persona.handle);
-      counts[step] += 1;
+      try {
+        await run(step, persona.handle);
+        counts[step] += 1;
+      } catch (err) {
+        failures.push({
+          handle: persona.handle,
+          step,
+          message: err?.message ?? String(err),
+        });
+        log(
+          `ERROR ${persona.handle} (${step}): ${err?.message ?? String(err)}`,
+        );
+        break;
+      }
     }
   }
   if (mode === "claim") {
@@ -242,6 +278,11 @@ export async function seedAzoa({ personas, posture, run, log, mode = "link" }) {
     log(`AZOA-REGISTERED ${counts.register}`);
     log(`AZOA-ATTESTED ${counts.attest}`);
     log(`AZOA-LINKED ${counts.link}`);
+  }
+  if (failures.length > 0) {
+    throw new Error(
+      `seedAzoa had ${failures.length} failure(s): ${failures.map((f) => `${f.handle}:${f.step}`).join(", ")}`,
+    );
   }
   return { skipped: false, counts };
 }
