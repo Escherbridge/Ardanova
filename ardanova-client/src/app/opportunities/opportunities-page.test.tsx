@@ -31,6 +31,9 @@ vi.mock("~/components/geo/geo-filter-bar", () => ({
 }));
 vi.mock("server-only", () => ({}));
 vi.mock("~/server/auth", () => ({ auth: async () => null }));
+vi.mock("next-auth/react", () => ({
+  useSession: () => ({ data: null, status: "unauthenticated" }),
+}));
 
 const serverEnv: Record<string, string> = {
   SKIP_ENV_VALIDATION: "1",
