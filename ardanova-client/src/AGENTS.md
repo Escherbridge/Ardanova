@@ -78,7 +78,7 @@ Prefer a precise intermediate state over optimistic “success” copy. Retain t
 - `nosniff`;
 - framing denied, through both `X-Frame-Options: DENY` and the CSP `frame-ancestors 'none'`;
 - `strict-origin-when-cross-origin` referrers;
-- a `Permissions-Policy` that turns off camera, microphone and geolocation, none of which the app uses;
+- a `Permissions-Policy` that turns off camera and microphone and restricts geolocation to same-origin (`self`) for the geospatial "Near me" filter;
 - HSTS, in production only.
 
 Loop 4 QA found Next.js sent none of these.
