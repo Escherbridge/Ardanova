@@ -8,16 +8,14 @@ import { describe, expect, it } from "vitest";
 const SRC = path.resolve(__dirname, "..");
 const GLOBALS_CSS = path.join(SRC, "styles", "globals.css");
 
-/** Known misses owned by other lanes; each is a deferred item. Remove the entry when that lane fixes it. */
-const KNOWN_UNDEFINED_TOKENS = new Set([
-  "app/tasks/create/page.tsx:system-purple",
-]);
+/** Known misses owned by other lanes; all cleared to zero. */
+const KNOWN_UNDEFINED_TOKENS = new Set<string>();
 
-/** Ceilings re-measured at ui/s3-tokens (S3). Lower them when debt is paid; never raise them. */
-const RAW_PALETTE_CEILING = 137;
+/** Ceilings re-measured at Wave 23. Lower them when debt is paid; never raise them. */
+const RAW_PALETTE_CEILING = 135;
 const RAW_ERROR_MESSAGE_CEILING = 39;
 const RAW_ERROR_NOTIFIER_CEILING = 1;
-const WHITE_ALPHA_BORDER_CEILING = 7;
+const WHITE_ALPHA_BORDER_CEILING = 0;
 const UNTITLED_PAGE_CEILING = 33;
 const SUB_12PX_TEXT_CEILING = 99;
 
@@ -194,6 +192,38 @@ const themeColors = new Set(
   ),
 );
 
+/** Extracts JSX opening tags for `<TagName ...>` while respecting nested `{...}` brace depth and string literals. */
+function extractJsxOpeningTags(source: string, tagName: string): string[] {
+  const tags: string[] = [];
+  const opener = new RegExp(`<${tagName}(?=[\\s/>])`, "g");
+  let match: RegExpExecArray | null;
+  while ((match = opener.exec(source)) !== null) {
+    let i = match.index + tagName.length + 1;
+    let braceDepth = 0;
+    let quote: '"' | "'" | "`" | null = null;
+    while (i < source.length) {
+      const ch = source[i]!;
+      if (quote) {
+        if (ch === "\\") {
+          i += 2;
+          continue;
+        }
+        if (ch === quote) quote = null;
+      } else {
+        if (ch === '"' || ch === "'" || ch === "`") quote = ch;
+        else if (ch === "{") braceDepth += 1;
+        else if (ch === "}" && braceDepth > 0) braceDepth -= 1;
+        else if (ch === ">" && braceDepth === 0) {
+          tags.push(source.slice(match.index, i + 1));
+          break;
+        }
+      }
+      i += 1;
+    }
+  }
+  return tags;
+}
+
 describe("design tokens", () => {
   it("every semantic color class resolves to a --color-* token in globals.css", () => {
     const undefinedTokens = files.flatMap(({ relative, text }) =>
@@ -293,6 +323,21 @@ describe("design tokens", () => {
     expect(untitled.length, untitled.join("\n")).toBeLessThanOrEqual(
       UNTITLED_PAGE_CEILING,
     );
+  });
+
+  it("every Progress indicator declares an aria-label or aria-labelledby", () => {
+    const missing = files
+      .filter(
+        ({ relative }) =>
+          relative.endsWith(".tsx") &&
+          relative !== "components/ui/progress.tsx",
+      )
+      .flatMap(({ relative, text }) =>
+        extractJsxOpeningTags(text, "Progress")
+          .filter((tag) => !/\baria-label(?:ledby)?\s*=/.test(tag))
+          .map(() => relative),
+      );
+    expect([...new Set(missing)]).toEqual([]);
   });
 });
 

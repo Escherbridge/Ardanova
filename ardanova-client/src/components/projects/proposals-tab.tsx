@@ -1481,15 +1481,14 @@ export default function ProposalsTab({
                                     </div>
                                     <Progress
                                       value={turnout.progress}
+                                      aria-label="Proposal voter turnout"
+                                      variant={
+                                        turnout.progress >= 100
+                                          ? "success"
+                                          : "neon"
+                                      }
                                       className="h-2"
-                                    >
-                                      <div
-                                        className={`h-full rounded-full ${turnout.progress >= 100 ? "bg-green-600" : "bg-blue-600"}`}
-                                        style={{
-                                          width: `${turnout.progress}%`,
-                                        }}
-                                      />
-                                    </Progress>
+                                    />
                                     <p className="text-xs text-gray-500">
                                       {displayedTotalVotes} of{" "}
                                       {turnout.eligibleMembers} member

@@ -59,7 +59,7 @@ export function DisputeDetail({ escrow, onResolved }: DisputeDetailProps) {
       </CardHeader>
 
       <CardContent className="space-y-4">
-        <div className="grid gap-3 rounded-md border border-white/10 bg-white/5 p-3 text-sm sm:grid-cols-2">
+        <div className="border-border bg-muted/40 grid gap-3 rounded-md border p-3 text-sm sm:grid-cols-2">
           <div>
             <p className="text-muted-foreground text-xs">Escrow ID</p>
             <p className="font-mono text-xs break-all">
@@ -88,13 +88,12 @@ export function DisputeDetail({ escrow, onResolved }: DisputeDetailProps) {
         </div>
 
         {canResolve ? (
-          <div className="space-y-3 rounded-md border-2 border-white/10 bg-white/5 p-4">
+          <div className="border-border bg-muted/40 space-y-3 rounded-md border-2 p-4">
             <p className="font-medium">Resolve this dispute</p>
             <p className="text-muted-foreground text-sm">
-              Refund returns the held units to the pool they were reserved
-              from. Reject dismisses the dispute and restores the escrow to
-              funded, so the funder&apos;s own release action pays the
-              contributor next.
+              Refund returns the held units to the pool they were reserved from.
+              Reject dismisses the dispute and restores the escrow to funded, so
+              the funder&apos;s own release action pays the contributor next.
             </p>
             <div className="flex flex-wrap gap-2 pt-1">
               <Button

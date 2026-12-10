@@ -327,7 +327,7 @@ export default function CreateTaskPage() {
               className={`min-h-11 rounded-none border-2 px-4 py-2 text-sm font-medium transition-all ${
                 itemType === "pbi"
                   ? "border-system bg-system/10 text-system"
-                  : "border-border hover:border-system-purple/50"
+                  : "border-border hover:border-system/50"
               }`}
             >
               <Tag className="-mt-0.5 mr-1.5 inline h-4 w-4" />
