@@ -113,8 +113,10 @@ describe("Home's Feed | Market switch", () => {
 
     fireEvent.click(modeTab("Market"));
 
-    const table = await screen.findByRole("table", { name: "Project units" });
-    const barn = within(table).getByRole("link", { name: "Barn raising" });
+    const market = await screen.findByRole("region", { name: "Market" });
+    const barn = await within(market).findByRole("link", {
+      name: "Barn raising",
+    });
     expect(window.location.search).toBe("?mode=market");
     expect(modeTab("Market").getAttribute("aria-selected")).toBe("true");
     expect(screen.queryByRole("region", { name: "Post an update" })).toBeNull();
@@ -154,7 +156,7 @@ describe("Home's Feed | Market switch", () => {
     window.localStorage.setItem("ardanova.home.mode", "market");
     renderHome();
 
-    await screen.findByRole("table", { name: "Project units" });
+    await screen.findByRole("region", { name: "Market" });
     expect(modeTab("Market").getAttribute("aria-selected")).toBe("true");
     expect(window.location.search).toBe("?mode=market");
   });
@@ -166,7 +168,7 @@ describe("Home's Feed | Market switch", () => {
     modeTab("Feed").focus();
     fireEvent.keyDown(modeTab("Feed"), { key: "ArrowRight" });
 
-    await screen.findByRole("table", { name: "Project units" });
+    await screen.findByRole("region", { name: "Market" });
     expect(modeTab("Market").getAttribute("aria-selected")).toBe("true");
     expect(document.activeElement).toBe(modeTab("Market"));
     expect(modeTab("Feed").getAttribute("tabindex")).toBe("-1");
@@ -187,6 +189,6 @@ describe("Home's Feed | Market switch", () => {
 
     await waitFor(() => expect(marketCalls(dotNet).length).toBeGreaterThan(0));
     expect(modeTab("Feed").getAttribute("aria-selected")).toBe("true");
-    expect(screen.queryByRole("table")).toBeNull();
+    expect(screen.queryByRole("region", { name: "Market" })).toBeNull();
   });
 });

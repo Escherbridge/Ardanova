@@ -414,7 +414,7 @@ function moveBetweenArticles(event: KeyboardEvent<HTMLDivElement>) {
   next.focus();
 }
 
-function FeedSkeleton() {
+export function FeedSkeleton() {
   return (
     <div role="status" className="flex flex-col motion-safe:animate-pulse">
       <span className="sr-only">Loading</span>

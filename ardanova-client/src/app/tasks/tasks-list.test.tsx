@@ -44,7 +44,10 @@ vi.mock("~/trpc/react", () => {
 
 const { default: TasksPage } = await import("./page");
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  window.history.replaceState(null, "", "/");
+});
 
 function setQuery(overrides: Record<string, unknown>) {
   tasksQuery.current = {
@@ -64,7 +67,7 @@ describe("/tasks list states", () => {
   it("shows a labelled skeleton while tasks load", () => {
     setQuery({ isLoading: true });
     render(<TasksPage />);
-    expect(screen.getByRole("status").textContent).toContain("Loading tasks");
+    expect(screen.getByRole("status").textContent).toContain("Loading");
   });
 
   it("shows a failed load with Try again, which refetches, and no raw error text", () => {
@@ -79,7 +82,7 @@ describe("/tasks list states", () => {
       "Tasks didn't load",
     );
     expect(screen.queryByText(/raw zod dump/)).toBeNull();
-    fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+    fireEvent.click(screen.getByRole("button", { name: "Retry" }));
     expect(refetch).toHaveBeenCalledTimes(1);
   });
 
@@ -92,17 +95,19 @@ describe("/tasks list states", () => {
     expect(screen.getAllByRole("link", { name: "New task" })).toHaveLength(1);
   });
 
-  it("offers Clear filters when the search leaves nothing, and clearing empties the search", () => {
+  it("names the filters when the search leaves nothing, and the one Clear all empties the search", () => {
     setQuery({ data: emptyTasks });
     render(<TasksPage />);
-    const search = screen.getByRole("textbox", { name: "Search tasks" });
+    const search = screen.getByRole("searchbox", { name: "Search tasks" });
     fireEvent.change(search, { target: { value: "barn" } });
 
-    expect(
-      screen.getByRole("heading", { name: "No matches" }).textContent,
-    ).toBe("No matches");
-    fireEvent.click(screen.getByRole("button", { name: "Clear filters" }));
+    screen.getByRole("heading", { name: "Nothing matches these filters" });
+    expect(screen.getAllByRole("button", { name: "Clear all" })).toHaveLength(
+      1,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Clear all" }));
     expect((search as HTMLInputElement).value).toBe("");
+    expect(window.location.search).toBe("");
   });
 
   it("keeps one h1 titled My tasks, with New Item in the page header", () => {

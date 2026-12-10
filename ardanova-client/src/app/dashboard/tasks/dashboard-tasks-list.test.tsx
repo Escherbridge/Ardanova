@@ -26,7 +26,10 @@ vi.mock("~/trpc/react", () => ({
 
 const { default: DashboardTasksPage } = await import("./page");
 
-afterEach(cleanup);
+afterEach(() => {
+  cleanup();
+  window.history.replaceState(null, "", "/");
+});
 
 function setQuery(overrides: Record<string, unknown>) {
   tasksQuery.current = {
@@ -46,7 +49,7 @@ describe("/dashboard/tasks list states", () => {
   it("shows a labelled skeleton while tasks load", () => {
     setQuery({ isLoading: true });
     render(<DashboardTasksPage />);
-    expect(screen.getByRole("status").textContent).toContain("Loading tasks");
+    expect(screen.getByRole("status").textContent).toContain("Loading");
   });
 
   it("shows a failed load with Try again, which refetches, and no raw error text", () => {
@@ -61,7 +64,7 @@ describe("/dashboard/tasks list states", () => {
       "Tasks didn't load",
     );
     expect(screen.queryByText(/stack trace/)).toBeNull();
-    fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+    fireEvent.click(screen.getByRole("button", { name: "Retry" }));
     expect(refetch).toHaveBeenCalledTimes(1);
   });
 
@@ -77,20 +80,22 @@ describe("/dashboard/tasks list states", () => {
     ).toHaveLength(1);
   });
 
-  it("offers Clear filters when the search leaves nothing, and clearing empties the search", () => {
+  it("names the filters when the search leaves nothing, and the one Clear all empties the search", () => {
     setQuery({ data: emptyTasks });
     render(<DashboardTasksPage />);
-    const search = screen.getByRole("textbox", { name: "Search tasks" });
+    const search = screen.getByRole("searchbox", { name: "Search tasks" });
     fireEvent.change(search, { target: { value: "barn" } });
 
     const panel = screen.getByRole("tabpanel");
-    expect(
-      within(panel).getByRole("heading", { name: "No matches" }).textContent,
-    ).toBe("No matches");
-    fireEvent.click(
-      within(panel).getByRole("button", { name: "Clear filters" }),
+    within(panel).getByRole("heading", {
+      name: "Nothing matches these filters",
+    });
+    expect(screen.getAllByRole("button", { name: "Clear all" })).toHaveLength(
+      1,
     );
+    fireEvent.click(screen.getByRole("button", { name: "Clear all" }));
     expect((search as HTMLInputElement).value).toBe("");
+    expect(window.location.search).toBe("");
   });
 
   it("keeps one h1 titled Tasks and a single New Task action in the header", () => {
@@ -115,7 +120,7 @@ describe("/dashboard/tasks: due dates are calendar dates", () => {
     else process.env.TZ = originalTimeZone;
   });
 
-  it("calls a task due today 'Today' on its due evening west of UTC, not overdue", () => {
+  it("calls a task due today 'Due today' on its due evening west of UTC, not overdue", () => {
     process.env.TZ = "America/Denver";
     vi.useFakeTimers({ toFake: ["Date"] });
     // 10 Mar 20:00 in Denver is already 11 Mar 02:00 UTC.
@@ -141,7 +146,7 @@ describe("/dashboard/tasks: due dates are calendar dates", () => {
     });
     render(<DashboardTasksPage />);
 
-    expect(screen.getAllByText("Today").length).toBeGreaterThan(0);
+    expect(screen.getAllByText("Due today").length).toBeGreaterThan(0);
     expect(screen.queryByText(/overdue/)).toBeNull();
   });
 });

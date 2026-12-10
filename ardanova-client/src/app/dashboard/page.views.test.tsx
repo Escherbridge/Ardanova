@@ -116,8 +116,9 @@ const streamReads = (dotNet: ReturnType<typeof renderHome>) =>
     .map((call) => search(call))
     .filter((query) => query.get("limit") === "20");
 
+// The stream's own articles: the rail's compact cards are articles too.
 const bodies = () =>
-  screen
+  within(screen.getByRole("feed"))
     .getAllByRole("article")
     .map(
       (article) =>

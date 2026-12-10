@@ -7,6 +7,7 @@ import {
   within,
 } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { waitFor } from "@testing-library/react";
 
 import PeoplePage from "./page";
 
@@ -91,6 +92,7 @@ const idleQuery = {
 };
 
 beforeEach(() => {
+  window.history.replaceState(null, "", "/people");
   state.users = loaded([]);
   state.guildReads = 0;
 });
@@ -105,11 +107,16 @@ describe("PeoplePage lists members, not guilds", () => {
     render(<PeoplePage />);
 
     const list = screen.getByRole("list");
+    // Each member is the stream's member card, with View profile as its one primary action.
     expect(
-      within(list)
-        .getAllByRole("link", { name: /^Open .* profile$/ })
-        .map((link) => link.getAttribute("href")),
-    ).toEqual(["/dashboard/profile/member-1", "/dashboard/profile/member-2"]);
+      [...list.querySelectorAll("[data-primary-action]")].map((action) => [
+        action.textContent,
+        action.getAttribute("href"),
+      ]),
+    ).toEqual([
+      ["View profile", "/dashboard/profile/member-1"],
+      ["View profile", "/dashboard/profile/member-2"],
+    ]);
     expect(screen.getByText("Builds community batteries")).toBeTruthy();
     expect(screen.queryByRole("tab", { name: "Guilds" })).toBeNull();
     expect(screen.queryByText(/Create guild|Open guild/)).toBeNull();
@@ -126,24 +133,30 @@ describe("PeoplePage lists members, not guilds", () => {
     expect(document.body.textContent).not.toContain("bea@example.test");
   });
 
-  it("searches by name and brings the list back with Clear filters", () => {
+  it("searches by name and brings the list back with the one Clear all", () => {
     state.users = loaded([
       member({}),
       member({ id: "member-2", name: "Cy Haddad", bio: "Teaches welding" }),
     ]);
     render(<PeoplePage />);
 
-    fireEvent.change(screen.getByRole("textbox", { name: "Search people" }), {
+    fireEvent.change(screen.getByRole("searchbox", { name: "Search people" }), {
       target: { value: "haddad" },
     });
     expect(screen.getAllByRole("listitem")).toHaveLength(1);
     expect(screen.getByText("Cy Haddad")).toBeTruthy();
 
-    fireEvent.change(screen.getByRole("textbox", { name: "Search people" }), {
+    fireEvent.change(screen.getByRole("searchbox", { name: "Search people" }), {
       target: { value: "nobody" },
     });
-    fireEvent.click(screen.getByRole("button", { name: "Clear filters" }));
+    // Nothing matches: the empty state names the filters and the toolbar's Clear all is the only way out.
+    screen.getByRole("heading", { name: "Nothing matches these filters" });
+    expect(screen.getAllByRole("button", { name: "Clear all" })).toHaveLength(
+      1,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Clear all" }));
     expect(screen.getAllByRole("listitem")).toHaveLength(2);
+    expect(window.location.search).toBe("");
   });
 
   it("says when the list is only the first page of a larger directory", () => {
@@ -153,14 +166,63 @@ describe("PeoplePage lists members, not guilds", () => {
   });
 });
 
+describe("PeoplePage filters live in the URL", () => {
+  const directory = () =>
+    loaded([
+      member({}),
+      member({ id: "member-2", name: "Cy Haddad", verificationLevel: "EMAIL" }),
+      member({ id: "member-3", name: "Dee Ngata", verificationLevel: "EMAIL" }),
+    ]);
+  const chooseShow = (value: string) => {
+    if (!screen.queryByLabelText("Show")) {
+      fireEvent.click(screen.getByRole("button", { name: "Filters" }));
+    }
+    fireEvent.change(screen.getByLabelText("Show"), { target: { value } });
+  };
+
+  it("a reload keeps the search and the Show choice, and shows the Verified chip once", () => {
+    state.users = directory();
+    const first = render(<PeoplePage />);
+    fireEvent.change(screen.getByRole("searchbox", { name: "Search people" }), {
+      target: { value: "haddad" },
+    });
+    chooseShow("verified");
+    expect(window.location.search).toBe("?q=haddad&show=verified");
+    first.unmount();
+
+    render(<PeoplePage />);
+    expect(
+      screen.getByRole<HTMLInputElement>("searchbox", {
+        name: "Search people",
+      }).value,
+    ).toBe("haddad");
+    expect(screen.getAllByRole("listitem")).toHaveLength(1);
+    expect(screen.getByText("Cy Haddad")).toBeTruthy();
+    expect(
+      screen.getAllByRole("button", { name: "Clear Verified filter" }),
+    ).toHaveLength(1);
+  });
+
+  it("Back undoes the last filter change", async () => {
+    state.users = directory();
+    render(<PeoplePage />);
+    expect(screen.getAllByRole("listitem")).toHaveLength(3);
+    chooseShow("verified");
+    expect(screen.getAllByRole("listitem")).toHaveLength(2);
+
+    window.history.back();
+    await waitFor(() =>
+      expect(screen.getAllByRole("listitem")).toHaveLength(3),
+    );
+    expect(window.location.search).toBe("");
+  });
+});
+
 describe("PeoplePage states", () => {
   it("shows a skeleton labelled for people while they load", () => {
     state.users = idleQuery;
     render(<PeoplePage />);
-    expect(screen.getByRole("status")).toHaveProperty(
-      "textContent",
-      "Loading people",
-    );
+    expect(screen.getByRole("status").textContent).toContain("Loading");
   });
 
   it("shows the failure with Try again that refetches, and never the raw error text", () => {
@@ -181,7 +243,7 @@ describe("PeoplePage states", () => {
       expect.stringContaining("People didn't load"),
     );
     expect(document.body.textContent).not.toContain("shard 3");
-    fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+    fireEvent.click(screen.getByRole("button", { name: "Retry" }));
     expect(refetch).toHaveBeenCalledTimes(1);
   });
 

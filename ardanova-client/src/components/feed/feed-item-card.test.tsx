@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import Link from "next/link";
 import { cleanup, render, screen, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 
@@ -6,9 +7,13 @@ import { feedCardFixture } from "~/lib/feed/card-fixture";
 import {
   eventCard,
   guildCard,
+  marketCard,
+  noteCard,
   opportunityCard,
+  personCard,
   projectCard,
   proposalCard,
+  taskCard,
 } from "~/lib/feed/list-cards";
 import type { FeedKitCard } from "~/lib/feed/types";
 
@@ -196,6 +201,47 @@ const PAIRS: {
     action: "Open project",
     href: "/projects/barn-raising",
   },
+  {
+    kind: "Task",
+    list: taskCard({
+      id: "t1",
+      title: "Frame the roof",
+      description: "East side first",
+      status: "TODO",
+      assignee: PERSON,
+      createdAt: WHEN,
+    }),
+    stream: streamCard({
+      postType: "TASK_COMPLETED",
+      subject: { kind: "TASK", id: "t1" },
+      title: "Frame the roof",
+      body: "East side first",
+      state: state("OPEN", "To do"),
+    }),
+    action: "Open task",
+    href: "/tasks/t1",
+  },
+  {
+    kind: "Member",
+    list: personCard({
+      id: "m1",
+      name: "Ada Builder",
+      bio: "Builds community batteries",
+      location: "Flagstaff, AZ",
+      verified: true,
+      createdAt: WHEN,
+    }),
+    stream: streamCard({
+      postType: "MEMBER_JOINED",
+      subject: { kind: "MEMBER", id: "m1" },
+      author: { id: "m1", name: "Ada Builder", image: null },
+      body: "Builds community batteries",
+      state: state("VERIFIED", "Verified"),
+      detail: { member: { headline: "Flagstaff, AZ" } },
+    }),
+    action: "View profile",
+    href: "/dashboard/profile/m1",
+  },
 ];
 
 /** What a reader sees: kind, state, heading and its target, the body's facts, the one action. */
@@ -296,5 +342,77 @@ describe("a row is not a post", () => {
         .map((link) => link.getAttribute("href"))
         .filter((href) => href?.startsWith("/tag/")),
     ).toEqual(["/tag/timber-frame", "/tag/off-grid"]);
+  });
+});
+
+describe("list rows with no feed action of their own", () => {
+  it("a note page supplies Read note as the one primary action, and the title links to it", () => {
+    render(
+      <FeedCard
+        card={noteCard({
+          slug: "ownership",
+          title: "Notes on ownership",
+          description: "Who holds what",
+          publishedAt: "2026-11-29",
+          author: "Escherbridge",
+        })}
+        listing={{
+          authorHref: null,
+          titleHref: "/notes/ownership",
+          action: (
+            <Link href="/notes/ownership" data-primary-action="">
+              Read note
+            </Link>
+          ),
+        }}
+      />,
+    );
+    const article = screen.getByRole("article");
+    expect(article.querySelectorAll("[data-primary-action]")).toHaveLength(1);
+    expect(
+      within(article)
+        .getByRole("heading")
+        .querySelector("a")
+        ?.getAttribute("href"),
+    ).toBe("/notes/ownership");
+    expect(article.querySelector('[data-meta="kind"]')?.textContent).toBe(
+      "Note",
+    );
+    // The publisher is a name, not a profile link.
+    expect(article.querySelector('[data-meta="author"]')?.tagName).toBe("SPAN");
+  });
+
+  it("a market row opens the funding tab, shows no time when nothing was recorded, and keeps one action", () => {
+    cleanup();
+    render(
+      <FeedCard
+        card={marketCard({
+          id: "pr1",
+          name: "Barn raising",
+          slug: "barn-raising",
+          stage: "SEEKING_SUPPORT",
+          categories: ["Construction"],
+          fundingPercent: 50,
+          lastActivityAt: null,
+        })}
+        density="compact"
+        listing={{
+          hideAuthorName: true,
+          hideTime: true,
+          titleHref: "/projects/barn-raising?tab=funding",
+        }}
+      />,
+    );
+    const article = screen.getByRole("article");
+    expect(article.getAttribute("data-density")).toBe("compact");
+    expect(article.querySelector('[data-meta="time"]')).toBeNull();
+    expect(article.querySelectorAll("[data-primary-action]")).toHaveLength(1);
+    expect(
+      within(article)
+        .getByRole("heading")
+        .querySelector("a")
+        ?.getAttribute("href"),
+    ).toBe("/projects/barn-raising?tab=funding");
+    expect(screen.getByRole("progressbar", { name: "Funded" })).toBeTruthy();
   });
 });

@@ -1,5 +1,8 @@
 import Link from "next/link";
 
+import { FeedCard } from "~/components/feed/feed-card";
+import { Button } from "~/components/ui/button";
+import { noteCard } from "~/lib/feed/list-cards";
 import { JsonLd } from "~/components/brand/json-ld";
 import { NotesShell } from "~/components/brand/notes-shell";
 import { SimulationNotice } from "~/components/brand/simulation-notice";
@@ -46,37 +49,32 @@ export default function NotesIndexPage() {
           turning participants into tracked data.
         </p>
 
-        <ul className="grid gap-5 pt-2">
+        <div role="list" className="flex flex-col pt-2">
           {notes.map((note) => (
-            <li
-              className="bg-brand-paper-bright border border-black/70 p-6"
-              key={note.slug}
-            >
-              <p className="text-brand-signal-deep font-mono text-xs font-semibold tracking-[0.14em] uppercase">
-                {note.publishedAt} · Escherbridge
-              </p>
-              <h2 className="mt-2 text-2xl font-bold tracking-[-0.02em]">
-                <Link
-                  className="underline-offset-4 hover:underline"
-                  href={`/notes/${note.slug}`}
-                >
-                  {note.title}
-                </Link>
-              </h2>
-              <p className="text-muted-foreground mt-3 leading-relaxed">
-                {note.description}
-              </p>
-              <p className="mt-4">
-                <Link
-                  className="inline-flex min-h-11 items-center font-semibold underline underline-offset-4"
-                  href={`/notes/${note.slug}`}
-                >
-                  Read note
-                </Link>
-              </p>
-            </li>
+            <div role="listitem" key={note.slug}>
+              <FeedCard
+                card={noteCard({
+                  slug: note.slug,
+                  title: note.title,
+                  description: note.description,
+                  publishedAt: note.publishedAt,
+                  author: "Escherbridge",
+                })}
+                listing={{
+                  authorHref: null,
+                  titleHref: `/notes/${note.slug}`,
+                  action: (
+                    <Button asChild size="sm" variant="outline">
+                      <Link href={`/notes/${note.slug}`} data-primary-action="">
+                        Read note
+                      </Link>
+                    </Button>
+                  ),
+                }}
+              />
+            </div>
           ))}
-        </ul>
+        </div>
 
         <WorkspaceFunnelGate surface="notes-index" />
 

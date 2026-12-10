@@ -26,6 +26,7 @@ import type { FeedKitCard } from "~/lib/feed/types";
 import { BodyTitleHref } from "./bodies/body-parts";
 import { EventRegisterAction } from "./event-register-action";
 import { FeedCardFrame } from "./feed-card-frame";
+import type { FeedCardDensity } from "./feed-item-card";
 import type { FeedCardIds } from "./feed-card-meta";
 import { InlineReply } from "./inline-reply";
 import { LikeCount, LikeToggle } from "./like-toggle";
@@ -34,14 +35,20 @@ import { WithdrawWordsButton } from "./withdraw-words-button";
 
 /** What a list page adds to the same card: its own action, list-only facts, and no per-post interactions. */
 export interface FeedCardListing {
-  /** Replaces the primary action where the page acts in place (Register). */
+  /** The card's one primary action where the row has no feed action of its own (Read note). Wins over the derived one. */
   action?: ReactNode;
+  /** A quiet toggle beside the primary action (Follow): never a second primary. */
+  secondary?: ReactNode;
+  /** Where the title links when the derived action has no link (a note's page). */
+  titleHref?: string;
   /** List-only facts under the body (vote bars, attendance, chips). */
   extra?: ReactNode;
   /** `null` where the author has no profile (an event's organizer is a name only). */
   authorHref?: string | null;
   /** Avatar only: the object's title already names it (a guild). */
   hideAuthorName?: boolean;
+  /** No time slot (a row with no recorded time). */
+  hideTime?: boolean;
 }
 
 export interface FeedCardProps {
@@ -59,6 +66,8 @@ export interface FeedCardProps {
   /** Renders the Follow toggle on the subject chip; omitted for team members regardless. */
   onToggleFollow?: FollowToggleHandler;
   followPending?: boolean;
+  /** `compact` for boards and rails; same card, tighter. */
+  density?: FeedCardDensity;
   /** 1-based position and total for the ARIA feed pattern; total -1 while more may load. */
   position?: number;
   setSize?: number;
@@ -76,6 +85,7 @@ export function FeedCard({
   following,
   onToggleFollow,
   followPending,
+  density,
   position,
   setSize,
   style,
@@ -105,7 +115,8 @@ export function FeedCard({
     (card.tags ?? []).map((tag) => [tag.slug, tag.label]),
   );
   const replies = card.counters.replies + repliesSent;
-  const titleHref = action.kind === "link" ? action.href : null;
+  const titleHref =
+    listing?.titleHref ?? (action.kind === "link" ? action.href : null);
   // A signed-in reader registers for an upcoming event in place, on every surface.
   const registerEventId =
     viewerId && subjectKindOf(card) === "EVENT" && stateCodeOf(card) !== "ENDED"
@@ -137,6 +148,8 @@ export function FeedCard({
       reason={reasonFragment(card, scope)}
       authorHref={listing?.authorHref}
       hideAuthorName={listing?.hideAuthorName}
+      hideTime={listing?.hideTime}
+      density={density}
       body={
         <BodyTitleHref.Provider value={titleHref}>
           <object.Body card={card} />
@@ -168,16 +181,20 @@ export function FeedCard({
       }
       actions={
         listing ? (
-          // A row has no post to reply to: a reply action (no page to link) draws nothing.
-          action.kind === "reply" ? null : (
-            <PrimaryAction
-              action={action}
-              registerEventId={registerEventId}
-              replyOpen={false}
-              repliesId={ids.replies}
-              onToggleReply={() => undefined}
-            />
-          )
+          <>
+            {listing.secondary}
+            {listing.action ??
+              // A row has no post to reply to: a reply action (no page to link) draws nothing.
+              (action.kind === "reply" ? null : (
+                <PrimaryAction
+                  action={action}
+                  registerEventId={registerEventId}
+                  replyOpen={false}
+                  repliesId={ids.replies}
+                  onToggleReply={() => undefined}
+                />
+              ))}
+          </>
         ) : (
           <>
             {viewerId && hasOwnSharedWords(card, viewerName) ? (
