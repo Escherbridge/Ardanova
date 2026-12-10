@@ -153,6 +153,7 @@ EconomyStateResolution.ThrowIfTestNetworkInProduction(startupEconomyState, app.E
 // Configure the HTTP request pipeline
 // Correlation and request logging wrap the exception handler so even a 500 gets its log line and id.
 app.UseCorrelationId();
+app.UseApiSecurityHeaders();
 app.UseRequestLogging();
 app.UseExceptionHandling();
 app.UseUnhandledExceptionReporting();
