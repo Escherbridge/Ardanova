@@ -10,12 +10,22 @@ presentations, documents, and web pages from text prompts.
 
 from __future__ import annotations
 
+import logging
+import re
 import time
 from typing import Any, Literal, Type
 
 import httpx
 from crewai.tools import BaseTool
 from pydantic import BaseModel, Field
+
+logger = logging.getLogger(__name__)
+_GENERATION_ID_RE = re.compile(r"^[A-Za-z0-9_-]{1,128}$")
+
+
+def _validate_generation_id(raw_id: Any) -> str | None:
+    cleaned = raw_id.strip() if isinstance(raw_id, str) else ""
+    return cleaned if _GENERATION_ID_RE.fullmatch(cleaned) else None
 
 
 class GammaGenerateInput(BaseModel):
@@ -118,9 +128,10 @@ class GammaGenerateTool(BaseTool):
                 response.raise_for_status()
                 result = response.json()
 
-            generation_id = result.get("generationId")
+            raw_id = result.get("generationId") if isinstance(result, dict) else None
+            generation_id = _validate_generation_id(raw_id)
             if not generation_id:
-                return f"Error: No generation ID returned. Response: {result}"
+                return "Error: No valid generation ID returned."
 
             # Poll for completion (max 5 minutes, 5s intervals)
             with httpx.Client(timeout=30.0) as client:
@@ -143,18 +154,21 @@ class GammaGenerateTool(BaseTool):
                             f"Credits remaining: {credits.get('remaining', 'N/A')}"
                         )
                     elif status_data["status"] == "failed":
-                        return f"Generation failed: {status_data}"
+                        return "Generation failed."
 
             return f"Generation timed out. Check manually with ID: {generation_id}"
 
         except httpx.HTTPStatusError as e:
             if e.response.status_code == 403:
                 return "Insufficient credits or unauthorized. Check Gamma subscription."
-            elif e.response.status_code == 400:
-                return f"Invalid request: {e.response.text}"
-            return f"HTTP error {e.response.status_code}: {e.response.text}"
+            if e.response.status_code == 400:
+                logger.warning("Gamma generate rejected request (status=400)")
+                return "Invalid Gamma generation request."
+            logger.warning("Gamma generate HTTP error (status=%s)", e.response.status_code)
+            return f"Gamma API returned HTTP {e.response.status_code}."
         except Exception as e:
-            return f"Gamma API error: {e}"
+            logger.warning("Gamma generate failed (%s)", type(e).__name__)
+            return "Gamma API request failed."
 
 
 class GammaStatusInput(BaseModel):
@@ -182,12 +196,16 @@ class GammaStatusTool(BaseTool):
         if not self.api_key:
             return "Gamma API key not configured."
 
+        cleaned_id = _validate_generation_id(generation_id)
+        if not cleaned_id:
+            return "Invalid Gamma generation ID."
+
         headers = {"X-API-KEY": self.api_key}
 
         try:
             with httpx.Client(timeout=30.0) as client:
                 response = client.get(
-                    f"{self.base_url}/generations/{generation_id}",
+                    f"{self.base_url}/generations/{cleaned_id}",
                     headers=headers,
                 )
                 response.raise_for_status()
@@ -197,7 +215,8 @@ class GammaStatusTool(BaseTool):
             if status == "completed":
                 return f"Completed. URL: {data.get('gammaUrl', 'N/A')}"
             elif status == "failed":
-                return f"Failed: {data}"
+                return "Generation failed."
             return f"Status: {status}"
         except Exception as e:
-            return f"Error checking status: {e}"
+            logger.warning("Gamma status check failed (%s)", type(e).__name__)
+            return "Gamma status check failed."

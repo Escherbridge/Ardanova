@@ -5,6 +5,7 @@ Route definitions for the AI orchestrator service.
 Each endpoint delegates to a LangGraph workflow.
 """
 
+import logging
 from typing import Any
 
 from fastapi import APIRouter, Depends, HTTPException
@@ -15,6 +16,7 @@ from .auth import require_service_key
 from ..workflows.pitch_generation import deck_only_graph, pitch_generation_graph
 from ..workflows.project_analysis import project_analysis_graph
 
+logger = logging.getLogger(__name__)
 router = APIRouter(prefix="/api/agent", tags=["agent"], dependencies=[Depends(require_service_key)])
 
 
@@ -63,10 +65,11 @@ async def analyze_project(request: ProjectAnalysisRequest):
         result = await project_analysis_graph.ainvoke(initial_state)
         return result.get("result", {})
     except Exception as e:
+        logger.error("Project analysis workflow failed (%s)", type(e).__name__)
         raise HTTPException(
             status_code=500,
-            detail=f"Project analysis workflow failed: {e}",
-        )
+            detail="Project analysis workflow failed.",
+        ) from None
 
 
 # ── Pitch Generation Endpoints ─────────────────────────────────────────
@@ -144,10 +147,11 @@ async def generate_pitch(request: PitchGenerateRequest):
         result = await pitch_generation_graph.ainvoke(initial_state)
         return result.get("result", {})
     except Exception as e:
+        logger.error("Pitch generation workflow failed (%s)", type(e).__name__)
         raise HTTPException(
             status_code=500,
-            detail=f"Pitch generation workflow failed: {e}",
-        )
+            detail="Pitch generation workflow failed.",
+        ) from None
 
 
 @router.post("/pitch/enhance")
@@ -172,10 +176,11 @@ async def enhance_pitch(request: PitchEnhanceRequest):
         result = await pitch_generation_graph.ainvoke(initial_state)
         return result.get("result", {})
     except Exception as e:
+        logger.error("Pitch enhancement workflow failed (%s)", type(e).__name__)
         raise HTTPException(
             status_code=500,
-            detail=f"Pitch enhancement workflow failed: {e}",
-        )
+            detail="Pitch enhancement workflow failed.",
+        ) from None
 
 
 @router.post("/pitch/deck")
@@ -207,7 +212,8 @@ async def generate_deck(request: PitchDeckRequest):
         result = await deck_only_graph.ainvoke(initial_state)
         return result.get("result", {})
     except Exception as e:
+        logger.error("Deck generation workflow failed (%s)", type(e).__name__)
         raise HTTPException(
             status_code=500,
-            detail=f"Deck generation workflow failed: {e}",
-        )
+            detail="Deck generation workflow failed.",
+        ) from None
