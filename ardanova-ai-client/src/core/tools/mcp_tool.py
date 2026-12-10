@@ -9,12 +9,15 @@ from __future__ import annotations
 
 import asyncio
 import json
+import logging
 from typing import Any, Type
 
 from crewai.tools import BaseTool
 from pydantic import BaseModel, Field
 
 from ...mcp.client import MCPClient
+
+logger = logging.getLogger(__name__)
 
 
 class MCPToolInput(BaseModel):
@@ -47,7 +50,7 @@ class MCPTool(BaseTool):
         try:
             parsed_args = json.loads(arguments)
         except json.JSONDecodeError:
-            return f"Error: Invalid JSON arguments: {arguments}"
+            return "Error: Invalid JSON arguments."
 
         try:
             loop = asyncio.get_event_loop()
@@ -71,7 +74,8 @@ class MCPTool(BaseTool):
         except NotImplementedError:
             return f"MCP tool '{self.mcp_tool_name}' is not yet implemented"
         except Exception as e:
-            return f"Error calling MCP tool '{self.mcp_tool_name}': {e}"
+            logger.warning("MCP tool '%s' failed (%s)", self.mcp_tool_name, type(e).__name__)
+            return f"MCP tool '{self.mcp_tool_name}' is temporarily unavailable."
 
 
 # Registry of the MCP tools the .NET host exposes, organized by domain: (tool_name, description).
