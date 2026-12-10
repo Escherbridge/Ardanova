@@ -122,8 +122,8 @@ export default function GuildDetailPage() {
               aria-hidden="true"
               className={`h-5 w-5 ${
                 star <= rating
-                  ? "fill-yellow-400 text-yellow-400"
-                  : "text-slate-300"
+                  ? "fill-warning text-warning"
+                  : "text-muted-foreground/40"
               }`}
             />
           ))}
@@ -166,8 +166,8 @@ export default function GuildDetailPage() {
                   className="border-border size-20 rounded-none border-2 object-cover sm:size-24"
                 />
               ) : (
-                <div className="border-border flex size-20 items-center justify-center rounded-none border-2 bg-slate-200 sm:size-24">
-                  <Briefcase className="size-10 text-slate-400 sm:size-12" />
+                <div className="border-border bg-muted flex size-20 items-center justify-center rounded-none border-2 sm:size-24">
+                  <Briefcase className="text-muted-foreground size-10 sm:size-12" />
                 </div>
               )}
             </div>
@@ -178,7 +178,7 @@ export default function GuildDetailPage() {
                   <h1 className="text-foreground flex flex-wrap items-center gap-2 text-2xl font-bold break-words sm:text-3xl">
                     {guild.name}
                     {guild.isVerified && (
-                      <CheckCircle className="h-6 w-6 text-green-500" />
+                      <CheckCircle className="text-success h-6 w-6" />
                     )}
                   </h1>
                   <div className="mt-2">{renderRating(guild.rating)}</div>

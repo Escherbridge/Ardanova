@@ -255,7 +255,7 @@ export default async function KycOperationsPage({
         )}
 
         {params.unbound === "1" && (
-          <p className="border-2 border-emerald-600 p-3 font-mono text-sm text-emerald-600">
+          <p className="border-success text-success border-2 p-3 font-mono text-sm">
             AZOA binding cleared. The member can start account setup again on
             their next visit.
           </p>

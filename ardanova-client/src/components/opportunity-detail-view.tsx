@@ -66,7 +66,7 @@ const statusColors: Record<string, string> = {
   OPEN: "bg-neon-green/20 text-neon-green border-neon-green/30",
   CLOSED: "bg-muted text-muted-foreground border-border",
   FILLED: "bg-neon-pink/20 text-neon-pink border-neon-pink/30",
-  DRAFT: "bg-yellow-500/20 text-yellow-500 border-yellow-500/30",
+  DRAFT: "bg-warning/20 text-warning border-warning/30",
 };
 
 const roleLabels: Record<string, string> = {

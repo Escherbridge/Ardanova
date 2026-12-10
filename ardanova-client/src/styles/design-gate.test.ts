@@ -11,13 +11,13 @@ const GLOBALS_CSS = path.join(SRC, "styles", "globals.css");
 /** Known misses owned by other lanes; all cleared to zero. */
 const KNOWN_UNDEFINED_TOKENS = new Set<string>();
 
-/** Ceilings re-measured at Wave 29. Lower them when debt is paid; never raise them. */
-const RAW_PALETTE_CEILING = 117;
+/** Ceilings re-measured at Wave 30. Lower them when debt is paid; never raise them. */
+const RAW_PALETTE_CEILING = 71;
 const RAW_ERROR_MESSAGE_CEILING = 0;
 const RAW_ERROR_NOTIFIER_CEILING = 0;
 const WHITE_ALPHA_BORDER_CEILING = 0;
 const UNTITLED_PAGE_CEILING = 0;
-const SUB_12PX_TEXT_CEILING = 99;
+const SUB_12PX_TEXT_CEILING = 81;
 
 /** WCAG 2.x AA for normal-size text. */
 const AA_TEXT = 4.5;
@@ -46,8 +46,8 @@ const FILL_ONLY_TOKENS = [
   "ring",
   "border",
 ];
-/** Decorative, aria-hidden uses of a fill token as text; each is a deferred item for its lane. */
-const KNOWN_FILL_AS_TEXT = new Set(["app/dashboard/tasks/page.tsx:border"]);
+/** Decorative, aria-hidden uses of a fill token as text; cleared to zero. */
+const KNOWN_FILL_AS_TEXT = new Set<string>();
 /** Solid-fill pairs (`bg-X text-X-foreground`) used by Badge and Button. */
 const FILL_PAIRS = [
   "primary",

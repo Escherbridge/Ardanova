@@ -165,8 +165,8 @@ export function ReviewsTab({
             <Star
               className={`size-5 ${
                 star <= (interactive ? hoveredRating || starRating : starRating)
-                  ? "fill-yellow-400 text-yellow-400"
-                  : "text-gray-300"
+                  ? "fill-warning text-warning"
+                  : "text-muted-foreground/40"
               }`}
             />
           </button>
@@ -247,7 +247,7 @@ export function ReviewsTab({
                       <span className="w-8 text-sm">{stars} ★</span>
                       <div className="bg-muted h-2 flex-1 overflow-hidden rounded-none">
                         <div
-                          className="h-full bg-yellow-400"
+                          className="bg-warning h-full"
                           style={{ width: `${percentage}%` }}
                         />
                       </div>
