@@ -211,3 +211,83 @@ describe("mutation origins behind a trusted reverse proxy", () => {
     },
   );
 });
+
+describe("TRPC_ALLOWED_ORIGINS secondary exact origin allowlist", () => {
+  afterEach(() => {
+    vi.unstubAllEnvs();
+    vi.resetModules();
+    for (const [name, value] of Object.entries(releaseFixtures)) {
+      vi.stubEnv(name, value);
+    }
+  });
+
+  it("permits an explicitly allowlisted deployment origin alongside AUTH_URL while still blocking spoofed and cross-site requests", async () => {
+    vi.resetModules();
+    for (const [name, value] of Object.entries(releaseFixtures)) {
+      vi.stubEnv(name, value);
+    }
+    vi.stubEnv(
+      "TRPC_ALLOWED_ORIGINS",
+      "https://qa.ardanova.example, https://staging.ardanova.example",
+    );
+    const { POST: postWithAllowlist } = await import("./route");
+
+    const allowedSecondary = new NextRequest(
+      "http://0.0.0.0:8080/api/trpc/governance.create",
+      {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          origin: "https://qa.ardanova.example",
+          "sec-fetch-site": "same-origin",
+        },
+        body: "{}",
+      },
+    );
+    expect((await postWithAllowlist(allowedSecondary)).status).not.toBe(403);
+
+    const allowedPrimary = new NextRequest(
+      "http://0.0.0.0:8080/api/trpc/governance.create",
+      {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          origin: "https://ardanova.example",
+          "sec-fetch-site": "same-origin",
+        },
+        body: "{}",
+      },
+    );
+    expect((await postWithAllowlist(allowedPrimary)).status).not.toBe(403);
+
+    const rejectedCrossSite = new NextRequest(
+      "http://0.0.0.0:8080/api/trpc/governance.create",
+      {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          origin: "https://qa.ardanova.example",
+          "sec-fetch-site": "cross-site",
+        },
+        body: "{}",
+      },
+    );
+    expect((await postWithAllowlist(rejectedCrossSite)).status).toBe(403);
+    expect(rejectedCrossSite.bodyUsed).toBe(false);
+
+    const rejectedUnlisted = new NextRequest(
+      "http://0.0.0.0:8080/api/trpc/governance.create",
+      {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          origin: "https://evil.example",
+          "x-forwarded-host": "evil.example",
+        },
+        body: "{}",
+      },
+    );
+    expect((await postWithAllowlist(rejectedUnlisted)).status).toBe(403);
+    expect(rejectedUnlisted.bodyUsed).toBe(false);
+  });
+});
