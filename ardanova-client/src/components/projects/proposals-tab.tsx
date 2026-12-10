@@ -227,7 +227,7 @@ function ProposalDiscussion({
   if (isLoading) {
     return (
       <div className="flex items-center justify-center py-8">
-        <Loader2 className="h-6 w-6 animate-spin text-gray-400" />
+        <Loader2 className="text-muted-foreground h-6 w-6 animate-spin" />
       </div>
     );
   }
@@ -235,7 +235,7 @@ function ProposalDiscussion({
   return (
     <div className="space-y-4">
       {!comments || comments.length === 0 ? (
-        <div className="py-6 text-center text-sm text-gray-500">
+        <div className="text-muted-foreground py-6 text-center text-sm">
           No comments yet.
         </div>
       ) : (
@@ -243,32 +243,32 @@ function ProposalDiscussion({
           {comments.map((comment) => (
             <div
               key={comment.id}
-              className="rounded-md border border-gray-200 p-3"
+              className="border-border rounded-md border p-3"
             >
               <div className="mb-1 flex items-center justify-between">
-                <span className="text-sm font-medium text-gray-900">
+                <span className="text-foreground text-sm font-medium">
                   {comment.user?.name ?? "Anonymous"}
                 </span>
-                <span className="text-xs text-gray-500">
+                <span className="text-muted-foreground text-xs">
                   {new Date(comment.createdAt).toLocaleDateString()}
                 </span>
               </div>
-              <p className="text-sm whitespace-pre-wrap text-gray-700">
+              <p className="text-foreground text-sm whitespace-pre-wrap">
                 {comment.content}
               </p>
               {comment.replies && comment.replies.length > 0 && (
-                <div className="mt-2 ml-4 space-y-2 border-l-2 border-gray-100 pl-3">
+                <div className="border-border mt-2 ml-4 space-y-2 border-l-2 pl-3">
                   {comment.replies.map((reply) => (
                     <div key={reply.id} className="text-sm">
                       <div className="flex items-center justify-between">
-                        <span className="font-medium text-gray-900">
+                        <span className="text-foreground font-medium">
                           {reply.user?.name ?? "Anonymous"}
                         </span>
-                        <span className="text-xs text-gray-500">
+                        <span className="text-muted-foreground text-xs">
                           {new Date(reply.createdAt).toLocaleDateString()}
                         </span>
                       </div>
-                      <p className="whitespace-pre-wrap text-gray-700">
+                      <p className="text-foreground whitespace-pre-wrap">
                         {reply.content}
                       </p>
                     </div>
@@ -608,16 +608,21 @@ export default function ProposalsTab({
 
   const getTypeBadge = (type: string) => {
     const colors: Record<string, string> = {
-      TREASURY: "bg-green-100 text-green-800",
-      GOVERNANCE: "bg-blue-100 text-blue-800",
-      STRATEGIC: "bg-purple-100 text-purple-800",
-      OPERATIONAL: "bg-orange-100 text-orange-800",
-      EMERGENCY: "bg-red-100 text-red-800",
-      CONSTITUTIONAL: "bg-cyan-100 text-cyan-800",
-      SHARES: "bg-amber-100 text-amber-800",
+      TREASURY: "border-success/30 bg-success/10 text-success",
+      GOVERNANCE: "border-system/30 bg-system/10 text-system",
+      STRATEGIC: "border-neon-purple/30 bg-neon-purple/10 text-neon-purple",
+      OPERATIONAL: "border-warning/30 bg-warning/10 text-warning",
+      EMERGENCY: "border-destructive/30 bg-destructive/10 text-destructive",
+      CONSTITUTIONAL: "border-system/30 bg-system/20 text-system",
+      SHARES: "border-primary/30 bg-primary/10 text-primary",
     };
     return (
-      <Badge className={colors[type] || "bg-gray-100 text-gray-800"}>
+      <Badge
+        variant="outline"
+        className={
+          colors[type] || "border-border bg-secondary text-secondary-foreground"
+        }
+      >
         {type}
       </Badge>
     );
@@ -626,7 +631,7 @@ export default function ProposalsTab({
   if (isLoading) {
     return (
       <div className="flex items-center justify-center py-12">
-        <Loader2 className="h-8 w-8 animate-spin text-gray-400" />
+        <Loader2 className="text-muted-foreground h-8 w-8 animate-spin" />
       </div>
     );
   }
@@ -800,7 +805,7 @@ export default function ProposalsTab({
                       </button>
                     )}
                   </div>
-                  <p className="mt-1 text-xs text-gray-500">
+                  <p className="text-muted-foreground mt-1 text-xs">
                     At least 2 options required
                   </p>
                 </fieldset>
@@ -898,8 +903,8 @@ export default function ProposalsTab({
                 </div>
 
                 {showPreview && (
-                  <div className="space-y-2 rounded-lg border border-blue-200 bg-blue-50 p-4">
-                    <h4 className="font-semibold text-blue-900">Preview</h4>
+                  <div className="border-system/30 bg-system/10 space-y-2 rounded-lg border p-4">
+                    <h4 className="text-system font-semibold">Preview</h4>
                     <div className="space-y-1 text-sm">
                       <p>
                         <span className="font-medium">Type:</span>{" "}
@@ -966,8 +971,8 @@ export default function ProposalsTab({
       {!proposals || !Array.isArray(proposals) || proposals.length === 0 ? (
         <Card>
           <CardContent className="py-12 text-center">
-            <Vote className="mx-auto mb-4 h-12 w-12 text-gray-400" />
-            <h3 className="text-lg font-medium text-gray-900">
+            <Vote className="text-muted-foreground mx-auto mb-4 h-12 w-12" />
+            <h3 className="text-foreground text-lg font-medium">
               No proposals yet.
             </h3>
           </CardContent>
@@ -999,7 +1004,7 @@ export default function ProposalsTab({
                   return (
                     <Card
                       ref={isSelected ? selectedProposalRef : null}
-                      className={isSelected ? "ring-2 ring-blue-500" : ""}
+                      className={isSelected ? "ring-system ring-2" : ""}
                     >
                       <CardHeader>
                         <div className="flex items-start justify-between">
@@ -1154,7 +1159,7 @@ export default function ProposalsTab({
                         className="space-y-4"
                       >
                         {outcome && (
-                          <p className="rounded-md border border-gray-200 bg-gray-50 p-3 text-sm text-gray-700">
+                          <p className="border-border bg-muted text-foreground rounded-md border p-3 text-sm">
                             {outcome}
                           </p>
                         )}
@@ -1366,16 +1371,16 @@ export default function ProposalsTab({
                           <>
                             {!isExpanded ? (
                               <>
-                                <p className="line-clamp-2 text-gray-700">
+                                <p className="text-foreground line-clamp-2">
                                   {proposal.description}
                                 </p>
                                 {parsedOptions.length > 0 && (
-                                  <div className="rounded-md border border-gray-200 bg-gray-50 p-3">
+                                  <div className="border-border bg-muted rounded-md border p-3">
                                     <div className="mb-2 flex items-center justify-between">
-                                      <span className="text-xs font-medium text-gray-500 uppercase">
+                                      <span className="text-muted-foreground text-xs font-medium uppercase">
                                         Options
                                       </span>
-                                      <span className="text-xs text-gray-500">
+                                      <span className="text-muted-foreground text-xs">
                                         {displayedTotalVotes} vote
                                         {displayedTotalVotes !== 1 ? "s" : ""}
                                       </span>
@@ -1390,10 +1395,10 @@ export default function ProposalsTab({
                                             key={`${option.choice}-${index}`}
                                             className="flex items-center justify-between gap-3 text-sm"
                                           >
-                                            <span className="text-gray-700">
+                                            <span className="text-foreground">
                                               {option.label}
                                             </span>
-                                            <span className="font-medium text-gray-500">
+                                            <span className="text-muted-foreground font-medium">
                                               {stats?.voteCount ?? 0}
                                             </span>
                                           </div>
@@ -1423,7 +1428,7 @@ export default function ProposalsTab({
                                     <h4 className="mb-2 font-semibold">
                                       Description
                                     </h4>
-                                    <p className="whitespace-pre-wrap text-gray-700">
+                                    <p className="text-foreground whitespace-pre-wrap">
                                       {proposal.description}
                                     </p>
                                   </div>
@@ -1433,7 +1438,7 @@ export default function ProposalsTab({
                                       <h4 className="mb-2 font-semibold">
                                         Proposed by
                                       </h4>
-                                      <p className="text-sm text-gray-600">
+                                      <p className="text-muted-foreground text-sm">
                                         {proposal.creator.name ??
                                           "Unnamed member"}
                                       </p>
@@ -1445,13 +1450,13 @@ export default function ProposalsTab({
                                       <h4 className="font-semibold">
                                         Voting Options
                                       </h4>
-                                      <span className="text-sm text-gray-600">
+                                      <span className="text-muted-foreground text-sm">
                                         {displayedTotalVotes} total votes
                                       </span>
                                     </div>
 
                                     {parsedOptions.length > 0 ? (
-                                      <div className="space-y-2 rounded-md border border-gray-200 bg-gray-50 p-3">
+                                      <div className="border-border bg-muted space-y-2 rounded-md border p-3">
                                         {parsedOptions.map((option, index) => {
                                           const stats =
                                             voteSnapshot.byChoice.get(
@@ -1462,10 +1467,10 @@ export default function ProposalsTab({
                                               key={`${option.choice}-${index}`}
                                               className="flex items-center justify-between gap-3 text-sm"
                                             >
-                                              <span className="text-gray-700">
+                                              <span className="text-foreground">
                                                 {option.label}
                                               </span>
-                                              <span className="text-right font-medium text-gray-500">
+                                              <span className="text-muted-foreground text-right font-medium">
                                                 {stats?.voteCount ?? 0} vote
                                                 {(stats?.voteCount ?? 0) === 1
                                                   ? ""
@@ -1479,7 +1484,7 @@ export default function ProposalsTab({
                                         })}
                                       </div>
                                     ) : (
-                                      <p className="text-sm text-gray-500">
+                                      <p className="text-muted-foreground text-sm">
                                         No options defined
                                       </p>
                                     )}
@@ -1488,7 +1493,7 @@ export default function ProposalsTab({
                                   <div className="space-y-2">
                                     <div className="flex items-center justify-between">
                                       <h4 className="font-semibold">Turnout</h4>
-                                      <span className="text-sm text-gray-600">
+                                      <span className="text-muted-foreground text-sm">
                                         {turnout.membersStillNeeded > 0
                                           ? `${turnout.membersStillNeeded} more ${turnout.membersStillNeeded === 1 ? "member" : "members"} needed`
                                           : "Enough members have voted"}
@@ -1504,7 +1509,7 @@ export default function ProposalsTab({
                                       }
                                       className="h-2"
                                     />
-                                    <p className="text-xs text-gray-500">
+                                    <p className="text-muted-foreground text-xs">
                                       {displayedTotalVotes} of{" "}
                                       {turnout.eligibleMembers} member
                                       {turnout.eligibleMembers === 1
@@ -1514,9 +1519,9 @@ export default function ProposalsTab({
                                     </p>
                                   </div>
 
-                                  <div className="space-y-1 rounded-lg border border-gray-200 bg-gray-50 p-3 text-sm">
+                                  <div className="border-border bg-muted space-y-1 rounded-lg border p-3 text-sm">
                                     <div className="flex justify-between gap-4">
-                                      <span className="text-gray-600">
+                                      <span className="text-muted-foreground">
                                         To pass:
                                       </span>
                                       <span className="text-right font-medium">
@@ -1525,7 +1530,7 @@ export default function ProposalsTab({
                                     </div>
                                     {proposal.votingStart && (
                                       <div className="flex justify-between gap-4">
-                                        <span className="text-gray-600">
+                                        <span className="text-muted-foreground">
                                           Voting started:
                                         </span>
                                         <span className="text-right font-medium">
@@ -1537,7 +1542,7 @@ export default function ProposalsTab({
                                     )}
                                     {proposal.votingEnd && (
                                       <div className="flex justify-between">
-                                        <span className="text-gray-600">
+                                        <span className="text-muted-foreground">
                                           Ends:
                                         </span>
                                         <span className="font-medium">
@@ -1552,7 +1557,7 @@ export default function ProposalsTab({
                                   {isMember &&
                                     proposal.status === "ACTIVE" &&
                                     voteSnapshot.isLoading && (
-                                      <div className="flex items-center gap-2 border-t pt-3 text-sm text-gray-600">
+                                      <div className="text-muted-foreground flex items-center gap-2 border-t pt-3 text-sm">
                                         <Loader2 className="h-4 w-4 animate-spin" />
                                         Checking your voting status…
                                       </div>
@@ -1561,7 +1566,10 @@ export default function ProposalsTab({
                                   {isMember &&
                                     proposal.status === "ACTIVE" &&
                                     voteSnapshot.errorMessage && (
-                                      <div className="rounded-md border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900">
+                                      <div
+                                        role="status"
+                                        className="border-warning/30 bg-warning/10 text-warning rounded-md border p-3 text-sm"
+                                      >
                                         Vote history is temporarily unavailable.
                                         Voting is paused here to prevent a
                                         duplicate submission.
@@ -1580,7 +1588,7 @@ export default function ProposalsTab({
                                           Cast your vote
                                         </h4>
                                         {!mayVote && (
-                                          <p className="rounded-md border border-gray-200 bg-gray-50 p-3 text-sm text-gray-700">
+                                          <p className="border-border bg-muted text-foreground rounded-md border p-3 text-sm">
                                             You can vote here once a project
                                             organiser confirms your membership.
                                           </p>
@@ -1645,13 +1653,19 @@ export default function ProposalsTab({
                                     )}
 
                                   {voteSnapshot.currentUserVote && (
-                                    <div className="flex items-start gap-3 rounded-md border border-blue-200 bg-blue-50 p-4">
-                                      <Check className="mt-0.5 h-5 w-5 flex-shrink-0 text-blue-600" />
+                                    <div
+                                      role="status"
+                                      className="border-system/30 bg-system/10 flex items-start gap-3 rounded-md border p-4"
+                                    >
+                                      <Check
+                                        className="text-system mt-0.5 h-5 w-5 flex-shrink-0"
+                                        aria-hidden="true"
+                                      />
                                       <div>
-                                        <p className="font-medium text-blue-900">
+                                        <p className="text-system font-medium">
                                           You voted
                                         </p>
-                                        <p className="mt-1 text-sm text-blue-700">
+                                        <p className="text-foreground mt-1 text-sm">
                                           Your vote for{" "}
                                           {parsedOptions.find(
                                             (option) =>
