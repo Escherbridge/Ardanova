@@ -208,7 +208,7 @@ public static class ReconcileReasons
     public const string NodeUnavailable = "node_unavailable";
 }
 
-public class TreasuryService : ITreasuryService, IProjectBuyBackReadModel
+public class TreasuryService : ITreasuryService, IProjectBuyBackReadModel, IPlatformUnitSyncService
 {
     private readonly IRepository<PlatformTreasury> _treasuryRepository;
     private readonly IRepository<PlatformTreasuryTransaction> _transactionRepository;
@@ -221,6 +221,7 @@ public class TreasuryService : ITreasuryService, IProjectBuyBackReadModel
     private readonly IProjectUnitRateSource? _projectUnitRateSource;
     private readonly IProjectVisibility? _projectVisibility;
     private readonly IHierarchyAuthorizationService? _hierarchyAuthorization;
+    private readonly IAzoaPlatformUnitReadModel? _platformUnitReadModel;
 
     /// <param name="projectTreasuryReadModel">
     /// The node read-model. Optional in the constructor only so the type still constructs
@@ -244,7 +245,8 @@ public class TreasuryService : ITreasuryService, IProjectBuyBackReadModel
         IProjectVisibility? projectVisibility = null,
         IHierarchyAuthorizationService? hierarchyAuthorization = null,
         IRepository<FundingIntent>? fundingIntentRepository = null,
-        IConfiguration? configuration = null)
+        IConfiguration? configuration = null,
+        IAzoaPlatformUnitReadModel? platformUnitReadModel = null)
     {
         _fundingIntentRepository = fundingIntentRepository;
         _manualLedgerEnabled = AdminMoneySwitches.IsOn(configuration, AdminMoneySwitches.ManualLedgerKey);
@@ -257,6 +259,7 @@ public class TreasuryService : ITreasuryService, IProjectBuyBackReadModel
         _projectUnitRateSource = projectUnitRateSource;
         _projectVisibility = projectVisibility;
         _hierarchyAuthorization = hierarchyAuthorization;
+        _platformUnitReadModel = platformUnitReadModel;
     }
 
     public async Task<Result<bool>> ProcessFundingInflowAsync(
@@ -720,6 +723,46 @@ public class TreasuryService : ITreasuryService, IProjectBuyBackReadModel
         }
 
         return treasury;
+    }
+
+    /// <inheritdoc />
+    public async Task<Result<PlatformUnitSyncResult>> SyncPlatformUnitAsync(CancellationToken ct = default)
+    {
+        if (_platformUnitReadModel is null)
+        {
+            return Result<PlatformUnitSyncResult>.Failure(
+                "Platform unit read model is not configured; cannot synchronize ardaAssetId.");
+        }
+
+        var unit = await _platformUnitReadModel.GetPlatformUnitAsync(ct);
+        if (unit.IsFailure || unit.Value is null)
+        {
+            return Result<PlatformUnitSyncResult>.Failure(
+                unit.Error ?? "Could not read platform unit from the AZOA node.")
+                .WithCode(unit.Code);
+        }
+
+        var descriptor = unit.Value;
+        var treasury = await GetOrCreateTreasuryAsync(ct);
+        if (!string.IsNullOrWhiteSpace(treasury.ardaAssetId))
+        {
+            if (string.Equals(treasury.ardaAssetId, descriptor.AssetId, StringComparison.Ordinal))
+            {
+                return Result<PlatformUnitSyncResult>.Success(
+                    new PlatformUnitSyncResult(descriptor.AssetId, descriptor.UnitName, descriptor.Decimals, Updated: false));
+            }
+
+            return Result<PlatformUnitSyncResult>.Conflict(
+                $"PlatformTreasury already records a different ardaAssetId ({treasury.ardaAssetId}); refusing to overwrite with {descriptor.AssetId}.");
+        }
+
+        treasury.ardaAssetId = descriptor.AssetId;
+        treasury.updatedAt = DateTime.UtcNow;
+        await _treasuryRepository.UpdateAsync(treasury, ct);
+        await _unitOfWork.SaveChangesAsync(ct);
+
+        return Result<PlatformUnitSyncResult>.Success(
+            new PlatformUnitSyncResult(descriptor.AssetId, descriptor.UnitName, descriptor.Decimals, Updated: true));
     }
 
     /// <inheritdoc />

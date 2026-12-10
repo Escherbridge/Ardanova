@@ -145,6 +145,36 @@ namespace ArdaNova.Application.Services.Interfaces
             string assetId,
             CancellationToken ct = default);
     }
+
+    /// <summary>Verified platform-unit metadata surfaced by the AZOA node.</summary>
+    public sealed record PlatformUnitDescriptor(
+        string AssetId,
+        string UnitName,
+        int Decimals,
+        string ChainType,
+        string Network,
+        DateTimeOffset? ActivatedAt);
+
+    /// <summary>PORT for reading the AZOA node's verified platform unit.</summary>
+    public interface IAzoaPlatformUnitReadModel
+    {
+        Task<Result<PlatformUnitDescriptor>> GetPlatformUnitAsync(
+            CancellationToken ct = default);
+    }
+
+    /// <summary>Outcome of synchronizing ArdaNova's PlatformTreasury platform asset id with AZOA.</summary>
+    public sealed record PlatformUnitSyncResult(
+        string AssetId,
+        string UnitName,
+        int Decimals,
+        bool Updated);
+
+    /// <summary>Audited sync seam for stamping <c>PlatformTreasury.ardaAssetId</c> from AZOA.</summary>
+    public interface IPlatformUnitSyncService
+    {
+        Task<Result<PlatformUnitSyncResult>> SyncPlatformUnitAsync(
+            CancellationToken ct = default);
+    }
 }
 
 namespace ArdaNova.Application.Services.Implementations

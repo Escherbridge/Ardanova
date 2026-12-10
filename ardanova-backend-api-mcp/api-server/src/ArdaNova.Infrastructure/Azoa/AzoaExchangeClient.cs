@@ -36,18 +36,15 @@ using Microsoft.Extensions.Options;
 /// </para>
 /// </remarks>
 public sealed class AzoaExchangeClient
-    : IAzoaExchangeNode, IAzoaProjectTreasuryReadModel, IAzoaHoldingsReadModel
+    : IAzoaExchangeNode, IAzoaProjectTreasuryReadModel, IAzoaHoldingsReadModel, IAzoaPlatformUnitReadModel
 {
-    /// <summary>What has to exist on the node before the balance reads below can stop refusing.</summary>
-    public const string UnblockedBy =
-        "AZOA must expose a consumer balance read an API-key principal can reach: a tenant-scoped "
-        + "project-treasury balance route (today only Operator-policy /api/admin/project-treasuries) "
-        + "and a tenant-scoped holdings route for a child user (today /api/wallet/{id}/portfolio is "
-        + "scoped to the caller's own wallets).";
-
     private const string ExchangePrefix = "/api/exchange/";
     private const string ReceiptPrefix = "/api/exchange/receipt/";
+    private const string PlatformUnitPath = "/api/exchange/platform-unit";
+    private const string TreasuriesPrefix = "/api/exchange/treasuries/";
+    private const string HoldingsPrefix = "/api/exchange/holdings/";
     private const int MaxIdempotencyKeyLength = 128;
+    private const int MaxSegmentLength = 128;
 
     private readonly HttpClient _http;
     private readonly ILogger<AzoaExchangeClient> _logger;
@@ -121,43 +118,149 @@ public sealed class AzoaExchangeClient
     }
 
     /// <inheritdoc />
-    /// <remarks>STUB: refuses until the node exposes a consumer-reachable treasury balance read.</remarks>
-    public Task<Result<ProjectTreasuryBalance>> GetBalanceAsync(
+    public async Task<Result<ProjectTreasuryBalance>> GetBalanceAsync(
         string chainType,
         string projectReference,
         string? assetId,
         CancellationToken ct = default)
     {
-        _ = chainType;
-        _ = assetId;
-        _ = ct;
+        var effectiveChain = string.IsNullOrWhiteSpace(chainType) ? _settings.ChainType : chainType;
+        if (!TryNormalizeSegment(effectiveChain, out var chain)
+            || !TryNormalizeSegment(projectReference, out var projectRef))
+        {
+            return Result<ProjectTreasuryBalance>.Forbidden(
+                "The AZOA value credential is restricted to safe exchange treasury paths.")
+                .WithCode(UpstreamFailureCodes.RouteNotAllowed);
+        }
 
-        _logger.LogWarning(
-            "Project treasury balance read refused for {ProjectReference}: no consumer-reachable node route.",
-            projectReference);
+        string? normalizedAsset = null;
+        if (!string.IsNullOrWhiteSpace(assetId))
+        {
+            if (!TryNormalizeSegment(assetId, out normalizedAsset))
+            {
+                return Result<ProjectTreasuryBalance>.Forbidden(
+                    "The AZOA value credential is restricted to safe exchange asset paths.")
+                    .WithCode(UpstreamFailureCodes.RouteNotAllowed);
+            }
+        }
 
-        return Task.FromResult(Result<ProjectTreasuryBalance>.Failure(
-            "The project's treasury balance cannot be read from the node with a tenant credential. "
-            + UnblockedBy));
+        var path = normalizedAsset is null
+            ? $"{TreasuriesPrefix}{chain}/{projectRef}/balance"
+            : $"{TreasuriesPrefix}{chain}/{projectRef}/balance/{normalizedAsset}";
+
+        if (!IsTreasuryBalancePath(path))
+        {
+            return Result<ProjectTreasuryBalance>.Forbidden(
+                "The AZOA value credential is restricted to exchange endpoints.")
+                .WithCode(UpstreamFailureCodes.RouteNotAllowed);
+        }
+
+        var message = new HttpRequestMessage(HttpMethod.Get, path);
+        var wire = await AzoaNodeClient.SendAsync<AzoaProjectTreasuryBalanceWire>(
+            _http, _logger, message, ct, notFoundNeedsNodeCode: true);
+        if (wire.IsFailure)
+            return CopyFailure<ProjectTreasuryBalance, AzoaProjectTreasuryBalanceWire>(wire);
+
+        if (!long.TryParse(
+                wire.Value!.BalanceBaseUnits?.Trim(),
+                NumberStyles.None,
+                CultureInfo.InvariantCulture,
+                out var balanceBaseUnits))
+        {
+            return Result<ProjectTreasuryBalance>.Failure(
+                "AZOA node returned an invalid project treasury balance.");
+        }
+
+        return Result<ProjectTreasuryBalance>.Success(new ProjectTreasuryBalance(
+            ProjectReference: wire.Value.ProjectReference ?? projectRef,
+            ChainType: wire.Value.ChainType ?? chain,
+            Address: wire.Value.Address,
+            AssetId: wire.Value.AssetId ?? normalizedAsset,
+            BalanceBaseUnits: balanceBaseUnits,
+            ObservedAt: wire.Value.ObservedAt ?? DateTimeOffset.UtcNow));
     }
 
     /// <inheritdoc />
-    /// <remarks>STUB: refuses until the node exposes a tenant-scoped holdings read.</remarks>
-    public Task<Result<AvatarHolding>> GetHoldingAsync(
+    public async Task<Result<AvatarHolding>> GetHoldingAsync(
         Guid avatarId,
         string assetId,
         CancellationToken ct = default)
     {
-        _ = assetId;
-        _ = ct;
+        if (avatarId == Guid.Empty)
+        {
+            return Result<AvatarHolding>.ValidationError(
+                "A valid participant avatar id is required.");
+        }
 
-        _logger.LogWarning(
-            "Custodial holdings read refused for avatar {AvatarId}: no consumer-reachable node route.",
-            avatarId);
+        var chain = string.IsNullOrWhiteSpace(_settings.ChainType) ? "Algorand" : _settings.ChainType;
+        if (!TryNormalizeSegment(chain, out var normalizedChain)
+            || !TryNormalizeSegment(assetId, out var normalizedAsset))
+        {
+            return Result<AvatarHolding>.Forbidden(
+                "The AZOA value credential is restricted to safe exchange holding paths.")
+                .WithCode(UpstreamFailureCodes.RouteNotAllowed);
+        }
 
-        return Task.FromResult(Result<AvatarHolding>.Failure(
-            "This account's holdings cannot be read from the node with a tenant credential. "
-            + UnblockedBy));
+        var path = $"{HoldingsPrefix}{avatarId:D}/{normalizedChain}/{normalizedAsset}";
+        if (!IsHoldingPath(path))
+        {
+            return Result<AvatarHolding>.Forbidden(
+                "The AZOA value credential is restricted to exchange endpoints.")
+                .WithCode(UpstreamFailureCodes.RouteNotAllowed);
+        }
+
+        var message = new HttpRequestMessage(HttpMethod.Get, path);
+        var wire = await AzoaNodeClient.SendAsync<AzoaAvatarHoldingWire>(
+            _http, _logger, message, ct, notFoundNeedsNodeCode: true);
+        if (wire.IsFailure)
+            return CopyFailure<AvatarHolding, AzoaAvatarHoldingWire>(wire);
+
+        if (!long.TryParse(
+                wire.Value!.BalanceBaseUnits?.Trim(),
+                NumberStyles.None,
+                CultureInfo.InvariantCulture,
+                out var balanceBaseUnits))
+        {
+            return Result<AvatarHolding>.Failure(
+                "AZOA node returned an invalid holding balance.");
+        }
+
+        return Result<AvatarHolding>.Success(new AvatarHolding(
+            AssetId: wire.Value.AssetId ?? normalizedAsset,
+            WalletAddress: wire.Value.WalletAddress,
+            BalanceBaseUnits: balanceBaseUnits,
+            ObservedAt: wire.Value.ObservedAt ?? DateTimeOffset.UtcNow));
+    }
+
+    /// <inheritdoc />
+    public async Task<Result<PlatformUnitDescriptor>> GetPlatformUnitAsync(CancellationToken ct = default)
+    {
+        if (!IsPlatformUnitPath(PlatformUnitPath))
+        {
+            return Result<PlatformUnitDescriptor>.Forbidden(
+                "The AZOA value credential is restricted to exchange endpoints.")
+                .WithCode(UpstreamFailureCodes.RouteNotAllowed);
+        }
+
+        var message = new HttpRequestMessage(HttpMethod.Get, PlatformUnitPath);
+        var wire = await AzoaNodeClient.SendAsync<AzoaPlatformUnitWire>(
+            _http, _logger, message, ct, notFoundNeedsNodeCode: true);
+        if (wire.IsFailure)
+            return CopyFailure<PlatformUnitDescriptor, AzoaPlatformUnitWire>(wire);
+
+        if (string.IsNullOrWhiteSpace(wire.Value!.AssetId))
+        {
+            return Result<PlatformUnitDescriptor>.Failure(
+                "AZOA node returned a platform unit with no asset id.");
+        }
+
+        return Result<PlatformUnitDescriptor>.Success(new PlatformUnitDescriptor(
+            AssetId: wire.Value.AssetId.Trim(),
+            UnitName: wire.Value.UnitName ?? string.Empty,
+            Decimals: wire.Value.Decimals,
+            ChainType: wire.Value.ChainType ?? string.Empty,
+            Network: wire.Value.Network ?? string.Empty,
+            ActivatedAt: wire.Value.ActivatedAt));
     }
 
     /// <summary>Sends an exchange call, refusing any path outside the exchange route family.</summary>
@@ -226,17 +329,20 @@ public sealed class AzoaExchangeClient
 
     /// <summary>Re-wraps a transport failure, keeping the result type (including KYC_FORBIDDEN) and the node's machine code.</summary>
     private static Result<ArdaNovaExchangeReceipt> MapFailure(Result<AzoaExchangeWireReceipt> source)
+        => CopyFailure<ArdaNovaExchangeReceipt, AzoaExchangeWireReceipt>(source);
+
+    private static Result<TTarget> CopyFailure<TTarget, TSource>(Result<TSource> source)
     {
         var error = source.Error ?? "AZOA exchange failed.";
         return (source.Type switch
         {
-            ResultType.NotFound => Result<ArdaNovaExchangeReceipt>.NotFound(error),
-            ResultType.Forbidden => Result<ArdaNovaExchangeReceipt>.Forbidden(error),
-            ResultType.Unauthorized => Result<ArdaNovaExchangeReceipt>.Unauthorized(error),
-            ResultType.Conflict => Result<ArdaNovaExchangeReceipt>.Conflict(error),
-            ResultType.ValidationError => Result<ArdaNovaExchangeReceipt>.ValidationError(error),
-            ResultType.BadRequest => Result<ArdaNovaExchangeReceipt>.BadRequest(error),
-            _ => Result<ArdaNovaExchangeReceipt>.Failure(error),
+            ResultType.NotFound => Result<TTarget>.NotFound(error),
+            ResultType.Forbidden => Result<TTarget>.Forbidden(error),
+            ResultType.Unauthorized => Result<TTarget>.Unauthorized(error),
+            ResultType.Conflict => Result<TTarget>.Conflict(error),
+            ResultType.ValidationError => Result<TTarget>.ValidationError(error),
+            ResultType.BadRequest => Result<TTarget>.BadRequest(error),
+            _ => Result<TTarget>.Failure(error),
         }).WithCode(source.Code);
     }
 
@@ -251,6 +357,67 @@ public sealed class AzoaExchangeClient
         => AzoaNodePathPolicy.IsSafeApiPath(path)
             && path!.StartsWith(ReceiptPrefix, StringComparison.Ordinal)
             && IsAcceptableIdempotencyKey(path[ReceiptPrefix.Length..]);
+
+    private static bool IsPlatformUnitPath(string? path)
+        => AzoaNodePathPolicy.IsSafeApiPath(path)
+            && string.Equals(path, PlatformUnitPath, StringComparison.Ordinal);
+
+    private static bool IsTreasuryBalancePath(string? path)
+    {
+        if (!AzoaNodePathPolicy.IsSafeApiPath(path)
+            || !path!.StartsWith(TreasuriesPrefix, StringComparison.Ordinal))
+        {
+            return false;
+        }
+
+        var tail = path[TreasuriesPrefix.Length..].Split('/');
+        return tail.Length switch
+        {
+            3 => TryNormalizeSegment(tail[0], out _)
+                && TryNormalizeSegment(tail[1], out _)
+                && tail[2] == "balance",
+            4 => TryNormalizeSegment(tail[0], out _)
+                && TryNormalizeSegment(tail[1], out _)
+                && tail[2] == "balance"
+                && TryNormalizeSegment(tail[3], out _),
+            _ => false,
+        };
+    }
+
+    private static bool IsHoldingPath(string? path)
+    {
+        if (!AzoaNodePathPolicy.IsSafeApiPath(path)
+            || !path!.StartsWith(HoldingsPrefix, StringComparison.Ordinal))
+        {
+            return false;
+        }
+
+        var tail = path[HoldingsPrefix.Length..].Split('/');
+        return tail.Length == 3
+            && Guid.TryParseExact(tail[0], "D", out _)
+            && TryNormalizeSegment(tail[1], out _)
+            && TryNormalizeSegment(tail[2], out _);
+    }
+
+    private static bool TryNormalizeSegment(string? raw, out string normalized)
+    {
+        normalized = string.Empty;
+        if (string.IsNullOrWhiteSpace(raw))
+            return false;
+
+        var trimmed = raw.Trim();
+        if (trimmed.Length > MaxSegmentLength || trimmed is "." or "..")
+            return false;
+
+        foreach (var ch in trimmed)
+        {
+            if (char.IsWhiteSpace(ch) || char.IsControl(ch) || ch is '/' or '\\' or '?' or '#' or '%')
+                return false;
+        }
+
+        normalized = trimmed;
+        return true;
+    }
 
     /// <summary>The node's own key alphabet, applied before the key can reach a URL.</summary>
     private static bool IsAcceptableIdempotencyKey(string? key)
@@ -327,6 +494,36 @@ internal sealed class AzoaExchangeWireReceipt
     [JsonPropertyName("failureCode")] public string? FailureCode { get; set; }
 }
 
+internal sealed class AzoaProjectTreasuryBalanceWire
+{
+    [JsonPropertyName("projectReference")] public string? ProjectReference { get; set; }
+    [JsonPropertyName("chainType")] public string? ChainType { get; set; }
+    [JsonPropertyName("address")] public string? Address { get; set; }
+    [JsonPropertyName("assetId")] public string? AssetId { get; set; }
+    [JsonPropertyName("balanceBaseUnits")] public string? BalanceBaseUnits { get; set; }
+    [JsonPropertyName("observedAt")] public DateTimeOffset? ObservedAt { get; set; }
+}
+
+internal sealed class AzoaAvatarHoldingWire
+{
+    [JsonPropertyName("userId")] public Guid? UserId { get; set; }
+    [JsonPropertyName("chainType")] public string? ChainType { get; set; }
+    [JsonPropertyName("assetId")] public string? AssetId { get; set; }
+    [JsonPropertyName("walletAddress")] public string? WalletAddress { get; set; }
+    [JsonPropertyName("balanceBaseUnits")] public string? BalanceBaseUnits { get; set; }
+    [JsonPropertyName("observedAt")] public DateTimeOffset? ObservedAt { get; set; }
+}
+
+internal sealed class AzoaPlatformUnitWire
+{
+    [JsonPropertyName("assetId")] public string? AssetId { get; set; }
+    [JsonPropertyName("unitName")] public string? UnitName { get; set; }
+    [JsonPropertyName("decimals")] public int Decimals { get; set; }
+    [JsonPropertyName("chainType")] public string? ChainType { get; set; }
+    [JsonPropertyName("network")] public string? Network { get; set; }
+    [JsonPropertyName("activatedAt")] public DateTimeOffset? ActivatedAt { get; set; }
+}
+
 /// <summary>
 /// Registration for the exchange adapter, kept here so wiring it costs exactly one call in
 /// <c>Infrastructure.DependencyInjection</c> - the same arrangement AZOA uses for its own
@@ -335,7 +532,7 @@ internal sealed class AzoaExchangeWireReceipt
 public static class AzoaExchangeClientRegistration
 {
     /// <summary>
-    /// Registers the exchange transport and the three ports it satisfies. Redirect following
+    /// Registers the exchange transport and the four ports it satisfies. Redirect following
     /// stays off so a scoped key cannot cross origins.
     /// </summary>
     public static IServiceCollection AddAzoaExchangeClient(
@@ -361,10 +558,11 @@ public static class AzoaExchangeClientRegistration
             AllowAutoRedirect = false,
         });
 
-        // One instance behind all three ports: every exchange caller shares one adapter.
+        // One instance behind all four ports: every exchange caller shares one adapter.
         services.AddScoped<IAzoaExchangeNode>(provider => provider.GetRequiredService<AzoaExchangeClient>());
         services.AddScoped<IAzoaProjectTreasuryReadModel>(provider => provider.GetRequiredService<AzoaExchangeClient>());
         services.AddScoped<IAzoaHoldingsReadModel>(provider => provider.GetRequiredService<AzoaExchangeClient>());
+        services.AddScoped<IAzoaPlatformUnitReadModel>(provider => provider.GetRequiredService<AzoaExchangeClient>());
 
         return services;
     }

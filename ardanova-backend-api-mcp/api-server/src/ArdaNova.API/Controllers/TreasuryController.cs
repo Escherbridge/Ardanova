@@ -18,6 +18,7 @@ public class TreasuryController : ControllerBase
     private readonly ITreasuryService _treasuryService;
     private readonly IExchangeService _exchangeService;
     private readonly IProjectBuyBackReadModel? _projectBuyBack;
+    private readonly IPlatformUnitSyncService? _platformUnitSync;
     private readonly IConfiguration? _configuration;
 
     /// <summary>Shown when the wired treasury service cannot answer a project-scoped read.</summary>
@@ -29,16 +30,19 @@ public class TreasuryController : ControllerBase
     /// a deployment wired to a different implementation gets an honest 503 rather than a wrong
     /// number, and so the type still constructs without a container.
     /// </param>
+    /// <param name="platformUnitSync">Audited platform-unit sync off the same scoped treasury service.</param>
     public TreasuryController(
         ITreasuryService treasuryService,
         IExchangeService exchangeService,
         IProjectBuyBackReadModel? projectBuyBack = null,
-        IConfiguration? configuration = null)
+        IConfiguration? configuration = null,
+        IPlatformUnitSyncService? platformUnitSync = null)
     {
         _configuration = configuration;
         _treasuryService = treasuryService;
         _exchangeService = exchangeService;
         _projectBuyBack = projectBuyBack;
+        _platformUnitSync = platformUnitSync;
     }
 
     [HttpGet("status")]
@@ -105,6 +109,17 @@ public class TreasuryController : ControllerBase
         return result.Type == ResultType.Conflict
             ? Conflict(body)
             : StatusCode(StatusCodes.Status503ServiceUnavailable, body);
+    }
+
+    [HttpPost("sync-platform-unit")]
+    [Authorize(Policy = AuthorizationPolicies.AdminApiKey)]
+    public async Task<IActionResult> SyncPlatformUnit(CancellationToken ct)
+    {
+        if (_platformUnitSync is null)
+            return StatusCode(StatusCodes.Status503ServiceUnavailable, new { error = "Platform unit sync is not available on this deployment." });
+
+        var result = await _platformUnitSync.SyncPlatformUnitAsync(ct);
+        return ToActionResult(result);
     }
 
     /// <summary>Treasury:EnableManualLedger; absent means off.</summary>
