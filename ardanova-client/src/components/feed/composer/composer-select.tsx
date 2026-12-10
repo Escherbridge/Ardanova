@@ -24,7 +24,7 @@ export function ComposerSelect({
     <div className={cn("flex min-w-0 items-center gap-2", className)}>
       <label
         htmlFor={id}
-        className="text-muted-foreground shrink-0 font-mono text-[11px] font-semibold tracking-[0.08em] uppercase"
+        className="text-muted-foreground shrink-0 font-mono text-xs font-semibold tracking-[0.08em] uppercase"
       >
         {label}
       </label>

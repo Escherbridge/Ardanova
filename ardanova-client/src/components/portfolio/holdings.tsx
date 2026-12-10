@@ -90,7 +90,7 @@ function HoldingCard({
       <CardContent className="space-y-4 p-4">
         <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
           <div className="min-w-0">
-            <p className="text-muted-foreground font-mono text-[10px] tracking-widest uppercase">
+            <p className="text-muted-foreground font-mono text-xs tracking-widest uppercase">
               Project units
             </p>
             <p className="text-foreground mt-1 truncate font-mono text-sm font-bold">
@@ -106,7 +106,7 @@ function HoldingCard({
 
         <dl className="border-border grid grid-cols-2 gap-3 border-y py-3">
           <div>
-            <dt className="text-muted-foreground font-mono text-[10px] tracking-widest uppercase">
+            <dt className="text-muted-foreground font-mono text-xs tracking-widest uppercase">
               Available
             </dt>
             <dd className="text-foreground mt-1 font-mono text-base font-bold">
@@ -114,7 +114,7 @@ function HoldingCard({
             </dd>
           </div>
           <div>
-            <dt className="text-muted-foreground font-mono text-[10px] tracking-widest uppercase">
+            <dt className="text-muted-foreground font-mono text-xs tracking-widest uppercase">
               Pending
             </dt>
             <dd className="text-foreground mt-1 font-mono text-base font-bold">
@@ -155,7 +155,7 @@ function HoldingCard({
             governance rights. Those rights require a separate approved
             agreement.
           </p>
-          <p className="font-mono text-[10px] tracking-wide uppercase">
+          <p className="font-mono text-xs tracking-wide uppercase">
             Updated {formatDate(holding.updatedAt)}
           </p>
         </div>

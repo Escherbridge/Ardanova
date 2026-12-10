@@ -78,7 +78,7 @@ export default function PatternsPage() {
                     className="bg-brand-paper-bright border border-black/70 p-6"
                     key={pattern.slug}
                   >
-                    <p className="text-brand-signal-deep font-mono text-[11px] font-semibold tracking-[0.14em] uppercase">
+                    <p className="text-brand-signal-deep font-mono text-xs font-semibold tracking-[0.14em] uppercase">
                       {pattern.publishedAt}
                     </p>
                     <h3 className="mt-1.5 text-2xl font-bold tracking-[-0.02em]">

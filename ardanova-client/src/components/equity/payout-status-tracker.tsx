@@ -115,7 +115,7 @@ export function PayoutStatusTracker({
                   </div>
                   <span
                     className={cn(
-                      "font-mono text-[10px] tracking-wide uppercase",
+                      "font-mono text-xs tracking-wide uppercase",
                       isDone && "text-success",
                       isActive && "text-system",
                       !isDone && !isActive && "text-muted-foreground/40",

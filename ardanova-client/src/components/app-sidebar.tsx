@@ -194,7 +194,7 @@ export function WorkspaceNavigation({
 
         {user?.role === "ADMIN" && (
           <div role="group" aria-label="Administration">
-            <p className="text-sidebar-muted px-4 pt-4 pb-1 font-mono text-[0.65rem] font-bold tracking-[0.16em] uppercase">
+            <p className="text-sidebar-muted px-4 pt-4 pb-1 font-mono text-xs font-bold tracking-[0.16em] uppercase">
               Administration
             </p>
             <div className="px-2">

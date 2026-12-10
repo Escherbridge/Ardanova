@@ -84,7 +84,7 @@ export function InlineReply({
           <blockquote className="line-clamp-3 text-sm leading-relaxed whitespace-pre-wrap">
             {latest.content}
           </blockquote>
-          <figcaption className="text-muted-foreground mt-1 font-mono text-[11px]">
+          <figcaption className="text-muted-foreground mt-1 font-mono text-xs">
             {latestBy ? `${latestBy} · ` : ""}
             <time dateTime={latest.createdAt} suppressHydrationWarning>
               {formatNoteAge(latest.createdAt)}

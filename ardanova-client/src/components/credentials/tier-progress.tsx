@@ -60,7 +60,7 @@ export function TierProgress({ currentTier, className }: TierProgressProps) {
               </div>
               <span
                 className={cn(
-                  "text-[10px] font-medium",
+                  "text-xs font-medium",
                   isCurrent
                     ? config.accent
                         .split(" ")

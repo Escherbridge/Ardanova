@@ -23,7 +23,7 @@ export function AppTopbar({
       {authPreview && (
         <div
           role="status"
-          className="bg-primary text-primary-foreground flex min-h-8 items-center justify-center gap-2 border-b-2 px-4 text-center font-mono text-[0.65rem] font-bold tracking-[0.1em] uppercase"
+          className="bg-primary text-primary-foreground flex min-h-8 items-center justify-center gap-2 border-b-2 px-4 text-center font-mono text-xs font-bold tracking-[0.1em] uppercase"
         >
           <Radio className="size-3" aria-hidden="true" />
           Local preview session · provider sign-in bypassed; backend permissions

@@ -257,7 +257,7 @@ function InvestSuccessFlow() {
           quotedIntent.quantity > 0 && (
             <Card className="border-border bg-muted/20 border-2">
               <CardContent className="space-y-2 p-5">
-                <p className="text-muted-foreground font-mono text-[10px] font-bold tracking-widest uppercase">
+                <p className="text-muted-foreground font-mono text-xs font-bold tracking-widest uppercase">
                   Sponsorship summary
                 </p>
                 <p className="text-sm">
@@ -268,7 +268,7 @@ function InvestSuccessFlow() {
                   </strong>
                 </p>
                 {quotedIntent.dollarAmount != null && (
-                  <p className="text-muted-foreground font-mono text-[10px]">
+                  <p className="text-muted-foreground font-mono text-xs">
                     Settles as {formatArda(quotedIntent.ardaAmount)} from your
                     balance.
                   </p>

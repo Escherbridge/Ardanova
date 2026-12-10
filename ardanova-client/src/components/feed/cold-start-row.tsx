@@ -39,7 +39,7 @@ export function ColdStartRow({
         >
           <span
             aria-hidden
-            className="text-muted-foreground font-mono text-[11px] font-semibold tracking-[0.08em] uppercase"
+            className="text-muted-foreground font-mono text-xs font-semibold tracking-[0.08em] uppercase"
           >
             Sectors
           </span>

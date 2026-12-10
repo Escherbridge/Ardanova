@@ -79,7 +79,7 @@ export function LikeToggle({
         aria-label={`Like ${subjectName}`}
         onClick={toggle}
         className={cn(
-          "text-muted-foreground hover:text-foreground inline-flex min-h-8 items-center gap-1 px-1 font-mono text-[11px] font-semibold tracking-[0.06em] uppercase transition-colors",
+          "text-muted-foreground hover:text-foreground inline-flex min-h-8 items-center gap-1 px-1 font-mono text-xs font-semibold tracking-[0.06em] uppercase transition-colors",
           liked && "text-foreground",
         )}
       >

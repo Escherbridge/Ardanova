@@ -30,12 +30,14 @@ const stateByEscrowStatus: Record<
   },
   DISPUTED: {
     label: "DISPUTED",
-    detail: "This award is disputed; no payout should be assumed until it is resolved.",
+    detail:
+      "This award is disputed; no payout should be assumed until it is resolved.",
     variant: "destructive",
   },
   REFUNDED: {
     label: "REFUNDED",
-    detail: "The reserved units were returned; no payout was made on this award.",
+    detail:
+      "The reserved units were returned; no payout was made on this award.",
     variant: "secondary",
   },
 };
@@ -54,7 +56,7 @@ export function TaskEconomicState({
       title={state.detail}
       variant={state.variant}
       size="sm"
-      className="text-[10px]"
+      className="text-xs"
     >
       {state.label}
     </Badge>

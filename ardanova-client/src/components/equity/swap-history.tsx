@@ -87,7 +87,7 @@ export function SwapHistory({ swaps }: SwapHistoryProps) {
           <tr>
             <th
               scope="col"
-              className="text-muted-foreground px-4 py-2 text-left font-mono text-[10px] font-normal tracking-widest uppercase"
+              className="text-muted-foreground px-4 py-2 text-left font-mono text-xs font-normal tracking-widest uppercase"
             >
               From
             </th>
@@ -96,19 +96,19 @@ export function SwapHistory({ swaps }: SwapHistoryProps) {
             </th>
             <th
               scope="col"
-              className="text-muted-foreground px-4 py-2 text-left font-mono text-[10px] font-normal tracking-widest uppercase"
+              className="text-muted-foreground px-4 py-2 text-left font-mono text-xs font-normal tracking-widest uppercase"
             >
               To
             </th>
             <th
               scope="col"
-              className="text-muted-foreground px-4 py-2 text-left font-mono text-[10px] font-normal tracking-widest uppercase"
+              className="text-muted-foreground px-4 py-2 text-left font-mono text-xs font-normal tracking-widest uppercase"
             >
               Submitted
             </th>
             <th
               scope="col"
-              className="text-muted-foreground px-4 py-2 text-right font-mono text-[10px] font-normal tracking-widest uppercase"
+              className="text-muted-foreground px-4 py-2 text-right font-mono text-xs font-normal tracking-widest uppercase"
             >
               Status
             </th>
@@ -128,7 +128,7 @@ export function SwapHistory({ swaps }: SwapHistoryProps) {
                   {swap.sourceUnitName}
                 </p>
                 {swap.sourceUsdValue !== undefined && (
-                  <p className="text-muted-foreground font-mono text-[10px]">
+                  <p className="text-muted-foreground font-mono text-xs">
                     {formatUsd(swap.sourceUsdValue)}
                   </p>
                 )}
@@ -145,7 +145,7 @@ export function SwapHistory({ swaps }: SwapHistoryProps) {
                   {swap.targetUnitName}
                 </p>
                 {swap.targetUsdValue !== undefined && (
-                  <p className="text-muted-foreground font-mono text-[10px]">
+                  <p className="text-muted-foreground font-mono text-xs">
                     {formatUsd(swap.targetUsdValue)}
                   </p>
                 )}

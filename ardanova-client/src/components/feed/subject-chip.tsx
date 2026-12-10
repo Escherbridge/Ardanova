@@ -46,7 +46,7 @@ export function SubjectChip({
           onClick={() => onToggleFollow(subject, !following)}
           className={cn(
             showName && "border-border border-l",
-            "flex min-h-8 shrink-0 items-center gap-1 px-2 font-mono text-[11px] font-semibold tracking-[0.06em] uppercase transition-colors disabled:opacity-60",
+            "flex min-h-8 shrink-0 items-center gap-1 px-2 font-mono text-xs font-semibold tracking-[0.06em] uppercase transition-colors disabled:opacity-60",
             following
               ? "bg-foreground text-background hover:bg-foreground/85"
               : "hover:bg-secondary",

@@ -752,7 +752,7 @@ export default function ChatsPage() {
                             {lastMessageText}
                           </p>
                           {conversation.unreadCount > 0 && (
-                            <span className="border-primary bg-primary text-primary-foreground min-w-6 shrink-0 border px-1.5 py-0.5 text-center text-[0.68rem] font-black">
+                            <span className="border-primary bg-primary text-primary-foreground min-w-6 shrink-0 border px-1.5 py-0.5 text-center text-xs font-black">
                               {conversation.unreadCount > 99
                                 ? "99+"
                                 : conversation.unreadCount}

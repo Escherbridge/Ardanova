@@ -393,7 +393,7 @@ function TaskRow({
         <Badge
           variant={statusBadgeVariant(linkedOpp.status)}
           size="sm"
-          className="text-[9px]"
+          className="text-xs"
         >
           Opp: {formatStatus(linkedOpp.status)}
         </Badge>
@@ -864,9 +864,7 @@ function SprintNode({
         onDetail={() => onOpenDetail({ level: "sprint", item: sprint })}
         extra={
           dateLabel ? (
-            <span className="text-muted-foreground text-[10px]">
-              {dateLabel}
-            </span>
+            <span className="text-muted-foreground text-xs">{dateLabel}</span>
           ) : null
         }
       />
@@ -1069,7 +1067,7 @@ function MilestoneNode({
         onDetail={() => onOpenDetail({ level: "milestone", item: milestone })}
         extra={
           milestone.targetDate ? (
-            <span className="text-muted-foreground text-[10px]">
+            <span className="text-muted-foreground text-xs">
               Target: {formatDateOnly(milestone.targetDate)}
             </span>
           ) : null
@@ -1150,9 +1148,7 @@ function TreeRow({
         {title}
       </button>
       {childCount !== undefined && childCount > 0 && (
-        <span className="text-muted-foreground text-[10px]">
-          ({childCount})
-        </span>
+        <span className="text-muted-foreground text-xs">({childCount})</span>
       )}
       {extra}
       {status && (
@@ -2086,11 +2082,7 @@ function FlatTasksView({
                     {formatStatus(pbi.status)}
                   </Badge>
                   {pbi.guildId && (
-                    <Badge
-                      variant="neon-purple"
-                      size="sm"
-                      className="text-[9px]"
-                    >
+                    <Badge variant="neon-purple" size="sm" className="text-xs">
                       Guild
                     </Badge>
                   )}
@@ -2405,7 +2397,7 @@ export default function OpportunitiesTab({
 
           {/* Legend */}
           {!milestonesError && milestones && milestones.length > 0 && (
-            <div className="text-muted-foreground flex flex-wrap gap-3 px-1 text-[10px]">
+            <div className="text-muted-foreground flex flex-wrap gap-3 px-1 text-xs">
               {HIERARCHY_LEVELS.map((level) => (
                 <span key={level} className="flex items-center gap-1">
                   <HierarchyIcon

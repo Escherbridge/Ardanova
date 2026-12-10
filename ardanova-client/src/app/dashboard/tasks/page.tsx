@@ -156,7 +156,7 @@ function StatCard({
         >
           {value}
         </p>
-        <p className="text-muted-foreground mt-0.5 font-mono text-[10px] tracking-widest uppercase">
+        <p className="text-muted-foreground mt-0.5 font-mono text-xs tracking-widest uppercase">
           {label}
         </p>
       </div>

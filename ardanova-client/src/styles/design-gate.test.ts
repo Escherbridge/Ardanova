@@ -11,13 +11,13 @@ const GLOBALS_CSS = path.join(SRC, "styles", "globals.css");
 /** Known misses owned by other lanes; all cleared to zero. */
 const KNOWN_UNDEFINED_TOKENS = new Set<string>();
 
-/** Ceilings re-measured at Wave 31. Lower them when debt is paid; never raise them. */
+/** Ceilings re-measured at Wave 32. All 8 debt ceilings are now zero; never raise them. */
 const RAW_PALETTE_CEILING = 0;
 const RAW_ERROR_MESSAGE_CEILING = 0;
 const RAW_ERROR_NOTIFIER_CEILING = 0;
 const WHITE_ALPHA_BORDER_CEILING = 0;
 const UNTITLED_PAGE_CEILING = 0;
-const SUB_12PX_TEXT_CEILING = 81;
+const SUB_12PX_TEXT_CEILING = 0;
 
 /** WCAG 2.x AA for normal-size text. */
 const AA_TEXT = 4.5;
@@ -82,9 +82,9 @@ const rawMessageArgument = /\b\w+\??\.message\b/;
 /** Dark-theme leftovers such as `border-white/10`: invisible on the light paper background. */
 const whiteAlphaBorder =
   /(?<![\w-])(?:[\w-]+:)*(?:border(?:-[trblxy])?|divide(?:-[xy])?)-white\/\d+(?![\w-])/g;
-/** Arbitrary sub-12px type, e.g. `text-[10px]`; use `text-xs` or `text-meta`. */
+/** Arbitrary sub-12px (or sub-0.75rem) type, e.g. `text-[10px]` or `text-[0.65rem]`; use `text-xs` or `text-meta`. */
 const subTwelvePixelText =
-  /(?<![\w-])(?:[\w-]+:)*text-\[(?:9|10|11)px\](?![\w-])/g;
+  /(?<![\w-])(?:[\w-]+:)*text-\[(?:(?:\d|1[01])(?:\.\d+)?px|0?\.(?:[0-6]\d*|7[0-4]\d*)rem)\](?![\w-])/g;
 /** A page or layout that sets a document title (static `metadata.title` or `generateMetadata`). */
 const declaresTitle =
   /export\s+(?:async\s+)?function\s+generateMetadata\b|export\s+const\s+metadata\b[^;]*?\btitle\s*:/s;

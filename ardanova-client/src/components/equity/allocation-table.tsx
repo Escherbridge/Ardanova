@@ -159,14 +159,14 @@ export default function AllocationTable({ allocations }: AllocationTableProps) {
                 <div className="col-span-2 min-w-0 md:col-span-1">
                   <p className="truncate text-sm font-semibold">{reference}</p>
                   <p
-                    className="text-muted-foreground truncate font-mono text-[10px]"
+                    className="text-muted-foreground truncate font-mono text-xs"
                     title={allocation.id}
                   >
                     Ref {shortReference(allocation.id)}
                   </p>
                 </div>
                 <div>
-                  <span className="text-muted-foreground block text-[10px] md:hidden">
+                  <span className="text-muted-foreground block text-xs md:hidden">
                     Class
                   </span>
                   <span className="text-xs">
@@ -174,7 +174,7 @@ export default function AllocationTable({ allocations }: AllocationTableProps) {
                   </span>
                 </div>
                 <div className="text-right md:text-left">
-                  <span className="text-muted-foreground block text-[10px] md:hidden">
+                  <span className="text-muted-foreground block text-xs md:hidden">
                     Status
                   </span>
                   <Badge variant={statusVariant[allocation.status]} size="sm">
@@ -182,7 +182,7 @@ export default function AllocationTable({ allocations }: AllocationTableProps) {
                   </Badge>
                 </div>
                 <div>
-                  <span className="text-muted-foreground block text-[10px] md:hidden">
+                  <span className="text-muted-foreground block text-xs md:hidden">
                     Units
                   </span>
                   <span className="font-mono text-xs">
@@ -190,7 +190,7 @@ export default function AllocationTable({ allocations }: AllocationTableProps) {
                   </span>
                 </div>
                 <div className="text-right">
-                  <span className="text-muted-foreground block text-[10px] md:hidden">
+                  <span className="text-muted-foreground block text-xs md:hidden">
                     Allocation percentage
                   </span>
                   <span className="text-primary font-mono text-xs font-bold">

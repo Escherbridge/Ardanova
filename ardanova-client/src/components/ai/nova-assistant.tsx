@@ -598,7 +598,7 @@ export function NovaAssistant({ pathname }: { pathname: string }) {
             <Badge variant="outline" className="font-mono uppercase">
               {surface === "refine" ? "Nova" : "Interface preview"}
             </Badge>
-            <span className="text-muted-foreground font-mono text-[0.65rem] tracking-[0.12em] uppercase">
+            <span className="text-muted-foreground font-mono text-xs tracking-[0.12em] uppercase">
               {surface === "refine" ? (
                 refineCopy.subtitle
               ) : (
@@ -645,7 +645,7 @@ export function NovaAssistant({ pathname }: { pathname: string }) {
                 aria-pressed={surface === value}
                 disabled={isEditing}
                 className={cn(
-                  "min-h-11 border-r-2 border-b-2 px-2 font-mono text-[0.68rem] font-bold uppercase transition-colors disabled:cursor-not-allowed disabled:opacity-50",
+                  "min-h-11 border-r-2 border-b-2 px-2 font-mono text-xs font-bold uppercase transition-colors disabled:cursor-not-allowed disabled:opacity-50",
                   surface === value
                     ? "bg-foreground text-background"
                     : "bg-background hover:bg-muted",
@@ -679,7 +679,7 @@ export function NovaAssistant({ pathname }: { pathname: string }) {
               <section className="border-b-2 p-5">
                 <div className="border-foreground bg-muted/50 mb-5 space-y-3 border-2 p-3">
                   <div>
-                    <p className="mb-1 font-mono text-[0.65rem] font-bold tracking-[0.14em] uppercase">
+                    <p className="mb-1 font-mono text-xs font-bold tracking-[0.14em] uppercase">
                       Input used by this preview
                     </p>
                     <p className="text-sm leading-relaxed">
@@ -689,7 +689,7 @@ export function NovaAssistant({ pathname }: { pathname: string }) {
                     </p>
                   </div>
                   <div className="border-t pt-3">
-                    <p className="mb-1 font-mono text-[0.65rem] font-bold tracking-[0.14em] uppercase">
+                    <p className="mb-1 font-mono text-xs font-bold tracking-[0.14em] uppercase">
                       Potential connected scope
                     </p>
                     <p className="text-muted-foreground text-xs leading-relaxed">
@@ -700,7 +700,7 @@ export function NovaAssistant({ pathname }: { pathname: string }) {
                 </div>
 
                 <fieldset>
-                  <legend className="mb-2 font-mono text-[0.65rem] font-bold tracking-[0.14em] uppercase">
+                  <legend className="mb-2 font-mono text-xs font-bold tracking-[0.14em] uppercase">
                     Choose an interaction
                   </legend>
                   <div className="grid grid-cols-3 border-t-2 border-l-2 sm:grid-cols-5">
@@ -712,7 +712,7 @@ export function NovaAssistant({ pathname }: { pathname: string }) {
                         aria-pressed={mode === item}
                         disabled={isEditing || !canUseMode(item)}
                         className={cn(
-                          "min-h-11 border-r-2 border-b-2 px-2 font-mono text-[0.68rem] font-bold uppercase transition-colors disabled:cursor-not-allowed disabled:opacity-50",
+                          "min-h-11 border-r-2 border-b-2 px-2 font-mono text-xs font-bold uppercase transition-colors disabled:cursor-not-allowed disabled:opacity-50",
                           mode === item
                             ? "bg-foreground text-background"
                             : "bg-background hover:bg-muted",
@@ -746,7 +746,7 @@ export function NovaAssistant({ pathname }: { pathname: string }) {
 
                 <label
                   htmlFor="nova-prompt"
-                  className="mt-5 mb-2 block font-mono text-[0.65rem] font-bold tracking-[0.14em] uppercase"
+                  className="mt-5 mb-2 block font-mono text-xs font-bold tracking-[0.14em] uppercase"
                 >
                   {modeLead[mode]}
                 </label>
@@ -777,7 +777,7 @@ export function NovaAssistant({ pathname }: { pathname: string }) {
                 <section className="p-5">
                   <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
                     <div className="min-w-0">
-                      <p className="font-mono text-[0.65rem] font-bold tracking-[0.14em] uppercase">
+                      <p className="font-mono text-xs font-bold tracking-[0.14em] uppercase">
                         {mode} / Content v
                         {formatVersion(draftState.contentVersion)} /{" "}
                         {sessionSaveState === "saved"
@@ -956,7 +956,7 @@ export function NovaAssistant({ pathname }: { pathname: string }) {
                                 aria-label={label + " Nova state"}
                               >
                                 <div className="border-b-2 p-3">
-                                  <p className="font-mono text-[0.65rem] font-bold tracking-[0.12em] uppercase">
+                                  <p className="font-mono text-xs font-bold tracking-[0.12em] uppercase">
                                     {label} · Content v
                                     {formatVersion(item.contentVersion)} ·{" "}
                                     {itemStaleReason ? "stale" : item.decision}
@@ -1029,14 +1029,14 @@ export function NovaAssistant({ pathname }: { pathname: string }) {
         </div>
 
         <div className="bg-foreground text-background border-t-2 p-4">
-          <p className="mb-2 font-mono text-[0.65rem] font-bold tracking-[0.14em] uppercase">
+          <p className="mb-2 font-mono text-xs font-bold tracking-[0.14em] uppercase">
             Nova cannot
           </p>
           <p className="text-xs leading-relaxed">
             {NOVA_NON_ACTIONS.join(" · ")}
           </p>
           {refineCopy.showsProviderCredit && (
-            <p className="mt-3 font-mono text-[0.6rem] tracking-[0.12em] uppercase opacity-70">
+            <p className="mt-3 font-mono text-xs tracking-[0.12em] uppercase opacity-70">
               Nova project refinement is powered by OVERSEASGENAI
             </p>
           )}

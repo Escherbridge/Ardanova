@@ -834,7 +834,7 @@ export default function StudioPage() {
                               aria-label={label + " artifact state"}
                             >
                               <div className="border-b-2 p-3">
-                                <p className="font-mono text-[0.65rem] font-bold tracking-[0.12em] uppercase">
+                                <p className="font-mono text-xs font-bold tracking-[0.12em] uppercase">
                                   {label} · Content v
                                   {formatVersion(item.contentVersion)} ·{" "}
                                   {itemStaleReason ? "stale" : item.decision}
@@ -872,7 +872,7 @@ export default function StudioPage() {
           </div>
           <div className="p-4">
             <fieldset>
-              <legend className="mb-2 font-mono text-[0.65rem] font-bold tracking-[0.14em] uppercase">
+              <legend className="mb-2 font-mono text-xs font-bold tracking-[0.14em] uppercase">
                 Output mode
               </legend>
               <div className="space-y-2">
@@ -905,7 +905,7 @@ export default function StudioPage() {
 
             <div className="my-5 space-y-3 border-y-2 py-4">
               <div>
-                <p className="mb-1 font-mono text-[0.65rem] font-bold tracking-[0.14em] uppercase">
+                <p className="mb-1 font-mono text-xs font-bold tracking-[0.14em] uppercase">
                   Scope
                 </p>
                 <p className="text-sm leading-relaxed">{scopeLabel}</p>
@@ -944,7 +944,7 @@ export default function StudioPage() {
             </Button>
 
             <div className="mt-6">
-              <p className="mb-2 font-mono text-[0.65rem] font-bold tracking-[0.14em] uppercase">
+              <p className="mb-2 font-mono text-xs font-bold tracking-[0.14em] uppercase">
                 Only you can
               </p>
               <ul className="list-square list-inside space-y-2 text-xs leading-relaxed">
