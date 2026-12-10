@@ -1,6 +1,11 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 vi.mock("server-only", () => ({}));
+vi.mock("~/env", () => ({
+  env: {
+    AUTH_URL: "https://ardanova.example.test",
+  },
+}));
 
 const { currentSession, users } = vi.hoisted(() => ({
   currentSession: vi.fn<() => Promise<unknown>>(),
@@ -180,5 +185,37 @@ describe("profile edits", () => {
         endDate: new Date("2024-01-01"),
       }),
     ).rejects.toMatchObject({ code: "BAD_REQUEST" });
+  });
+
+  it("rejects updating an avatar owned by another user", async () => {
+    await expect(
+      (await callerAs(victim.id)).updateAvatar({
+        bucketPath: "avatars/user_other-user/2026/photo.png",
+      }),
+    ).rejects.toMatchObject({ code: "BAD_REQUEST" });
+    expect(users.update).not.toHaveBeenCalled();
+  });
+
+  it("resolves own avatar uploads against AUTH_URL when saving", async () => {
+    const expectedImage =
+      "https://ardanova.example.test/api/media/avatars/user_qa-auth-victim/2026/photo.png";
+    users.update.mockResolvedValue({
+      status: 200,
+      data: {
+        ...victim,
+        image: expectedImage,
+      },
+    });
+
+    const saved = await (
+      await callerAs(victim.id)
+    ).updateAvatar({
+      bucketPath: "avatars/user_qa-auth-victim/2026/photo.png",
+    });
+
+    expect(users.update).toHaveBeenCalledWith(victim.id, {
+      image: expectedImage,
+    });
+    expect(saved).toMatchObject({ image: expectedImage });
   });
 });
