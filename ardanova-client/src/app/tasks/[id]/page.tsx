@@ -473,7 +473,7 @@ function HelpAsk({
       aria-label={`Asked by ${askerName}`}
       className="bg-card border-border border-l-primary space-y-3 border border-l-[3px] px-4 py-4 sm:px-5"
     >
-      <p className="text-muted-foreground font-mono text-[11px] font-semibold tracking-[0.08em] uppercase">
+      <p className="text-muted-foreground font-mono text-xs font-semibold tracking-[0.08em] uppercase">
         Asked by{" "}
         <Link
           href={feedRoutes.person(ask.askerId)}

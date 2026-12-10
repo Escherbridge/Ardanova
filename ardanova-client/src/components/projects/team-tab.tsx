@@ -1064,7 +1064,7 @@ export default function TeamTab({
                                     ? "secondary"
                                     : "outline"
                                 }
-                                className="h-4 px-1.5 text-[10px]"
+                                className="min-h-5 px-1.5 text-xs"
                               >
                                 {opp.status === "FILLED" ||
                                 opp.status === "CLOSED"
@@ -1082,7 +1082,7 @@ export default function TeamTab({
                                     });
                                   }}
                                 >
-                                  <SelectTrigger className="ml-auto min-h-11 w-[120px] text-[10px]">
+                                  <SelectTrigger className="ml-auto min-h-11 w-[120px] text-xs">
                                     <SelectValue />
                                   </SelectTrigger>
                                   <SelectContent>

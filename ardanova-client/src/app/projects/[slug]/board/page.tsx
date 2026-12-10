@@ -309,7 +309,7 @@ function TaskCard({
             <span className="text-neon-green font-medium">{equity} units</span>
           )}
           {hours !== null && (
-            <Badge variant="secondary" size="sm" className="px-1 text-[10px]">
+            <Badge variant="secondary" size="sm" className="px-1 text-xs">
               {hours}h
             </Badge>
           )}
@@ -405,7 +405,7 @@ function QuickAddForm({
         className="text-foreground placeholder:text-muted-foreground min-h-11 w-full border-none bg-transparent text-sm focus:outline-none"
       />
       <div className="mt-2 flex items-center justify-between">
-        <span className="text-muted-foreground font-mono text-[10px]">
+        <span className="text-muted-foreground font-mono text-xs">
           ESC to cancel
         </span>
         <Button
@@ -842,7 +842,7 @@ export default function ProjectBoardPage() {
                                   <AvatarImage
                                     src={assignedTo.image ?? undefined}
                                   />
-                                  <AvatarFallback className="text-[10px]">
+                                  <AvatarFallback className="text-xs">
                                     {(assignedTo.name ?? "U").charAt(0)}
                                   </AvatarFallback>
                                 </Avatar>

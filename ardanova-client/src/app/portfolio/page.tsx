@@ -168,7 +168,7 @@ export default function PortfolioPage() {
         >
           <div className="flex items-end justify-between gap-3">
             <div>
-              <p className="text-muted-foreground font-mono text-[10px] tracking-[0.2em] uppercase">
+              <p className="text-muted-foreground font-mono text-xs tracking-[0.2em] uppercase">
                 Platform record
               </p>
               <h2
@@ -281,7 +281,7 @@ export default function PortfolioPage() {
 
         <section aria-labelledby="payout-records-heading" className="space-y-4">
           <div className="border-border border-b pb-3">
-            <p className="text-primary font-mono text-[10px] tracking-[0.2em] uppercase">
+            <p className="text-primary font-mono text-xs tracking-[0.2em] uppercase">
               Started is not the same as finished
             </p>
             <h2
@@ -343,7 +343,7 @@ export default function PortfolioPage() {
                         <th
                           key={column}
                           scope="col"
-                          className="text-muted-foreground px-4 py-3 text-left font-mono text-[10px] font-normal tracking-widest uppercase"
+                          className="text-muted-foreground px-4 py-3 text-left font-mono text-xs font-normal tracking-widest uppercase"
                         >
                           {column}
                         </th>
@@ -405,7 +405,7 @@ function SummaryCard({
   return (
     <Card className="border-border rounded-none border-2" padding="sm">
       <CardContent className="space-y-2 p-0">
-        <p className="text-muted-foreground flex items-center gap-2 font-mono text-[10px] tracking-widest uppercase">
+        <p className="text-muted-foreground flex items-center gap-2 font-mono text-xs tracking-widest uppercase">
           {icon}
           {label}
         </p>

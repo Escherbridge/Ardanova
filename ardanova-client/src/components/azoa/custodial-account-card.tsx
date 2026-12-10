@@ -168,7 +168,7 @@ export function CustodialAccountCard({
             <Badge variant="outline" className="font-mono uppercase">
               Account setup
             </Badge>
-            <span className="text-muted-foreground font-mono text-[0.65rem] tracking-[0.14em] uppercase">
+            <span className="text-muted-foreground font-mono text-xs tracking-[0.14em] uppercase">
               Managed securely
             </span>
           </div>

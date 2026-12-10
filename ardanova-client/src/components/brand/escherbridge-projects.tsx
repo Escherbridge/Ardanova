@@ -42,7 +42,7 @@ export function EscherbridgeProjects({
 }) {
   return (
     <nav aria-label="An Escherbridge project" className={className}>
-      <p className="font-mono text-[10px] font-semibold tracking-[0.14em] uppercase">
+      <p className="font-mono text-xs font-semibold tracking-[0.14em] uppercase">
         An Escherbridge project
       </p>
       <ul className="mt-3 flex flex-col gap-1 text-sm">

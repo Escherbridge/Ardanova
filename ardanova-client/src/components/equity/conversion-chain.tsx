@@ -96,7 +96,7 @@ export function ConversionChain({
             {formatUnits(projectUnits)} {unitName}
           </span>
         </p>
-        <p className="text-muted-foreground mt-1 font-mono text-[10px]">
+        <p className="text-muted-foreground mt-1 font-mono text-xs">
           Settles as {formatPlatformUnits(ardaAmount)} ARDA from your balance.
         </p>
       </div>

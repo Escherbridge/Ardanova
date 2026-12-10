@@ -373,7 +373,7 @@ export default function ProfilePage() {
             <TabsTrigger value="invitations" className="relative">
               Invitations
               {pendingInvitations.length > 0 && (
-                <span className="bg-primary text-primary-foreground ml-1.5 inline-flex items-center justify-center rounded-none px-1.5 py-0.5 text-[10px] font-bold">
+                <span className="bg-primary text-primary-foreground ml-1.5 inline-flex items-center justify-center rounded-none px-1.5 py-0.5 text-xs font-bold">
                   {pendingInvitations.length}
                 </span>
               )}

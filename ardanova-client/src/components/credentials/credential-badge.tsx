@@ -75,7 +75,7 @@ const statusConfig: Record<
 };
 
 const sizeClasses = {
-  sm: "text-[10px]",
+  sm: "text-xs",
   md: "text-xs",
   lg: "text-sm",
 } as const;

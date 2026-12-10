@@ -43,7 +43,7 @@ export function ArdaBalanceCard({
     >
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div className="min-w-0 break-words">
-          <p className="text-muted-foreground font-mono text-[10px] tracking-[0.2em] uppercase">
+          <p className="text-muted-foreground font-mono text-xs tracking-[0.2em] uppercase">
             Your balance
           </p>
           <p className="text-foreground mt-2 font-mono text-2xl font-bold">

@@ -96,7 +96,7 @@ export function SiteFooter({
       <div className="border-brand-paper/25 mx-auto max-w-[1440px] border-t px-4 py-6 md:px-8">
         <EscherbridgeProjects linkClassName="hover:text-brand-cyan" />
       </div>
-      <div className="border-brand-paper/25 text-brand-stone border-t px-4 py-4 text-center font-mono text-[10px] tracking-[0.14em] uppercase">
+      <div className="border-brand-paper/25 text-brand-stone border-t px-4 py-4 text-center font-mono text-xs tracking-[0.14em] uppercase">
         <p>© {new Date().getFullYear()} ArdaNova</p>
         <p className="mt-2 tracking-normal normal-case">
           Operated by Escherbridge, LLC, Boise, Idaho.

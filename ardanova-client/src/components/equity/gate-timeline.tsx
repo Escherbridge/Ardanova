@@ -115,13 +115,13 @@ export default function GateTimeline({ gateStatus }: GateTimelineProps) {
                 <div className="mt-2 max-w-[80px] text-center">
                   <p
                     className={cn(
-                      "font-mono text-[10px] font-bold tracking-wide",
+                      "font-mono text-xs font-bold tracking-wide",
                       styles.text,
                     )}
                   >
                     {step.label}
                   </p>
-                  <p className="text-muted-foreground mt-0.5 text-[9px] leading-tight">
+                  <p className="text-muted-foreground mt-0.5 text-xs leading-tight">
                     {step.description}
                   </p>
                 </div>

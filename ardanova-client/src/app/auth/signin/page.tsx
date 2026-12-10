@@ -91,7 +91,7 @@ export default async function SignInPage({ searchParams }: SignInPageProps) {
           </h1>
         </div>
 
-        <div className="grid grid-cols-4 border border-[#f6f0eb]/35 font-mono text-[10px] font-semibold tracking-[0.12em] uppercase">
+        <div className="grid grid-cols-4 border border-[#f6f0eb]/35 font-mono text-xs font-semibold tracking-[0.12em] uppercase">
           {["Draft", "Review", "Agree", "Record"].map((step, index) => (
             <div
               className="flex min-h-20 flex-col justify-between border-r border-[#f6f0eb]/35 p-3 last:border-r-0"

@@ -387,7 +387,7 @@ function CommentSection({
             >
               <Avatar className="h-6 w-6 shrink-0">
                 {authorImage && <AvatarImage src={authorImage} alt="" />}
-                <AvatarFallback className="text-[10px]">
+                <AvatarFallback className="text-xs">
                   {authorName.charAt(0)}
                 </AvatarFallback>
               </Avatar>
@@ -396,7 +396,7 @@ function CommentSection({
                   <span className="min-w-0 text-xs font-medium [overflow-wrap:anywhere] break-words">
                     {authorName}
                   </span>
-                  <span className="text-muted-foreground text-[10px]">
+                  <span className="text-muted-foreground text-xs">
                     {new Date(comment.createdAt).toLocaleString()}
                   </span>
                 </div>
@@ -505,7 +505,7 @@ function AskForHelp({
   if (!isAskable(task)) return null;
   if (askedBySomeoneElse) {
     return (
-      <p className="text-muted-foreground font-mono text-[11px] font-semibold tracking-[0.08em] uppercase">
+      <p className="text-muted-foreground font-mono text-xs font-semibold tracking-[0.08em] uppercase">
         Asked by {task.helpWanted?.askerName?.trim() || "someone"}
       </p>
     );
@@ -632,7 +632,7 @@ export default function WorkItemDetailModal({
         <div className="border-border grid grid-cols-1 gap-3 border-t py-3 sm:grid-cols-2">
           {priority && (
             <div>
-              <span className="text-muted-foreground text-[10px] tracking-wider uppercase">
+              <span className="text-muted-foreground text-xs tracking-wider uppercase">
                 Priority
               </span>
               <div className="mt-0.5">
@@ -645,12 +645,12 @@ export default function WorkItemDetailModal({
 
           {assigneeId && (
             <div>
-              <span className="text-muted-foreground text-[10px] tracking-wider uppercase">
+              <span className="text-muted-foreground text-xs tracking-wider uppercase">
                 Assignee
               </span>
               <div className="mt-0.5 flex items-center gap-1.5">
                 <Avatar className="h-5 w-5">
-                  <AvatarFallback className="text-[9px]">A</AvatarFallback>
+                  <AvatarFallback className="text-xs">A</AvatarFallback>
                 </Avatar>
                 <span className="text-muted-foreground truncate text-xs">
                   {assigneeId.slice(0, 8)}...
@@ -661,7 +661,7 @@ export default function WorkItemDetailModal({
 
           {guildId && (
             <div>
-              <span className="text-muted-foreground text-[10px] tracking-wider uppercase">
+              <span className="text-muted-foreground text-xs tracking-wider uppercase">
                 Guild
               </span>
               <div className="mt-0.5">
@@ -674,7 +674,7 @@ export default function WorkItemDetailModal({
 
           {equityBudget !== null && equityBudget > 0 && (
             <div>
-              <span className="text-muted-foreground text-[10px] tracking-wider uppercase">
+              <span className="text-muted-foreground text-xs tracking-wider uppercase">
                 Project stake
               </span>
               <div className="mt-0.5 flex items-center gap-1">
@@ -688,7 +688,7 @@ export default function WorkItemDetailModal({
 
           {storyPoints !== null && storyPoints > 0 && (
             <div>
-              <span className="text-muted-foreground text-[10px] tracking-wider uppercase">
+              <span className="text-muted-foreground text-xs tracking-wider uppercase">
                 Story Points
               </span>
               <div className="mt-0.5 text-sm font-medium">{storyPoints} SP</div>
@@ -697,7 +697,7 @@ export default function WorkItemDetailModal({
 
           {(startDate || finalDate) && (
             <div>
-              <span className="text-muted-foreground text-[10px] tracking-wider uppercase">
+              <span className="text-muted-foreground text-xs tracking-wider uppercase">
                 Dates
               </span>
               <div className="text-muted-foreground mt-0.5 flex items-center gap-1 text-xs">
@@ -711,7 +711,7 @@ export default function WorkItemDetailModal({
 
           {type && (
             <div>
-              <span className="text-muted-foreground text-[10px] tracking-wider uppercase">
+              <span className="text-muted-foreground text-xs tracking-wider uppercase">
                 Type
               </span>
               <div className="mt-0.5">
@@ -724,7 +724,7 @@ export default function WorkItemDetailModal({
 
           {taskType && (
             <div>
-              <span className="text-muted-foreground text-[10px] tracking-wider uppercase">
+              <span className="text-muted-foreground text-xs tracking-wider uppercase">
                 Task Type
               </span>
               <div className="mt-0.5">
@@ -739,7 +739,7 @@ export default function WorkItemDetailModal({
         {/* Acceptance Criteria */}
         {acceptanceCriteria && (
           <div className="border-border border-t py-3">
-            <span className="text-muted-foreground text-[10px] tracking-wider uppercase">
+            <span className="text-muted-foreground text-xs tracking-wider uppercase">
               Acceptance Criteria
             </span>
             <p className="text-muted-foreground mt-1 text-xs whitespace-pre-wrap">

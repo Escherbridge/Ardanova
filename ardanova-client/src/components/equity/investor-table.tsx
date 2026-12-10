@@ -136,7 +136,7 @@ export default function InvestorTable({ investments }: InvestorTableProps) {
               {investment.protectionPaidOut ? (
                 <>
                   <Badge variant="outline">Protection paid</Badge>
-                  <p className="text-muted-foreground mt-1 text-[10px]">
+                  <p className="text-muted-foreground mt-1 text-xs">
                     {investment.protectionAmount === null
                       ? "Amount unavailable"
                       : formatUsd(investment.protectionAmount)}

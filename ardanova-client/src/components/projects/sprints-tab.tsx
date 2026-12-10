@@ -231,7 +231,7 @@ function MilestoneAccordion({
               className="border-destructive/40 bg-destructive/5 space-y-2 border p-3"
               role="alert"
             >
-              <p className="text-destructive text-[10px]">
+              <p className="text-destructive text-xs">
                 Epics didn&apos;t load.{" "}
                 {describeQueryError(epicsError).explanation}
               </p>
@@ -246,7 +246,7 @@ function MilestoneAccordion({
               </Button>
             </div>
           ) : epics?.length === 0 ? (
-            <p className="text-muted-foreground p-3 text-center font-mono text-[10px]">
+            <p className="text-muted-foreground p-3 text-center font-mono text-xs">
               NO EPICS
             </p>
           ) : (
@@ -317,7 +317,7 @@ function EpicAccordion({
               className="border-destructive/40 bg-destructive/5 space-y-2 border p-2"
               role="alert"
             >
-              <p className="text-destructive text-[10px]">
+              <p className="text-destructive text-xs">
                 Sprints didn&apos;t load.{" "}
                 {describeQueryError(sprintsError).explanation}
               </p>
@@ -332,7 +332,7 @@ function EpicAccordion({
               </Button>
             </div>
           ) : sprints?.length === 0 ? (
-            <p className="text-muted-foreground px-2 py-2 font-mono text-[10px]">
+            <p className="text-muted-foreground px-2 py-2 font-mono text-xs">
               No sprints
             </p>
           ) : (
@@ -644,7 +644,7 @@ function SprintDetail({
         {/* Progress bar */}
         {itemCount > 0 && (
           <div className="space-y-1">
-            <div className="text-muted-foreground flex justify-between text-[10px]">
+            <div className="text-muted-foreground flex justify-between text-xs">
               <span>Progress</span>
               <span>{progress}%</span>
             </div>
@@ -755,7 +755,7 @@ function SprintDetail({
                 {/* Assignee */}
                 {pbi.assigneeId && (
                   <Avatar className="size-5 shrink-0" title="Assigned">
-                    <AvatarFallback className="text-[8px]">
+                    <AvatarFallback className="text-xs">
                       <User className="size-3" />
                     </AvatarFallback>
                   </Avatar>

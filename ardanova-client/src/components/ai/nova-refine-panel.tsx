@@ -158,9 +158,8 @@ export function NovaRefinePanel({
           className="bg-muted border-l-4 p-3 text-xs leading-relaxed"
           role="status"
         >
-          Nova project refinement is not available on this deployment.
-          Nothing you type here would be sent. The preview tools still work
-          locally.
+          Nova project refinement is not available on this deployment. Nothing
+          you type here would be sent. The preview tools still work locally.
         </p>
       </section>
     );
@@ -238,7 +237,7 @@ export function NovaRefinePanel({
 
       <label
         htmlFor="nova-idea"
-        className="mb-2 block font-mono text-[0.65rem] font-bold tracking-[0.14em] uppercase"
+        className="mb-2 block font-mono text-xs font-bold tracking-[0.14em] uppercase"
       >
         Your project idea
       </label>
@@ -300,7 +299,7 @@ export function NovaRefinePanel({
             htmlFor="nova-answer"
             className="mb-2 block text-sm font-semibold"
           >
-            <span className="text-muted-foreground mr-2 font-mono text-[0.65rem] tracking-[0.14em] uppercase">
+            <span className="text-muted-foreground mr-2 font-mono text-xs tracking-[0.14em] uppercase">
               Question {reply.number} of up to {reply.maxQuestions}
             </span>
             <span className="block">{reply.question}</span>
@@ -398,7 +397,7 @@ export function NovaRefinePanel({
           )}
           {reply.brief && (
             <div className="mt-4 border-t-2 pt-3 text-xs leading-relaxed">
-              <p className="mb-2 font-mono text-[0.65rem] font-bold tracking-[0.14em] uppercase">
+              <p className="mb-2 font-mono text-xs font-bold tracking-[0.14em] uppercase">
                 Refined brief: {reply.brief.workingName}
               </p>
               <p className="mb-2">{reply.brief.oneLiner}</p>
@@ -422,10 +421,9 @@ export function NovaRefinePanel({
                 items={reply.brief.metrics}
               />
               <p className="text-muted-foreground mt-2">
-                This brief is a starting point for you to review. Nova has
-                not created or changed any project; a draft is made only when
-                you choose to create one, and stays private until you publish
-                it.
+                This brief is a starting point for you to review. Nova has not
+                created or changed any project; a draft is made only when you
+                choose to create one, and stays private until you publish it.
               </p>
               <div className="mt-3 flex flex-wrap items-center gap-2">
                 <Button

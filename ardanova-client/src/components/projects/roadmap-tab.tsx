@@ -519,7 +519,7 @@ function EpicCard({ epic }: { epic: Epic }) {
 
         {epic.assigneeId && (
           <Avatar className="size-5 shrink-0" title="Assigned">
-            <AvatarFallback className="text-[8px]">A</AvatarFallback>
+            <AvatarFallback className="text-xs">A</AvatarFallback>
           </Avatar>
         )}
       </button>
@@ -530,13 +530,13 @@ function EpicCard({ epic }: { epic: Epic }) {
           {sprintsLoading ? (
             <div className="flex items-center justify-center gap-2 py-2">
               <Loader2 className="text-muted-foreground size-3 animate-spin" />
-              <span className="text-muted-foreground text-[10px]">
+              <span className="text-muted-foreground text-xs">
                 Loading sprints...
               </span>
             </div>
           ) : sprintsError ? (
             <div className="border-destructive/40 bg-destructive/5 flex flex-col items-start gap-3 border p-3 sm:flex-row sm:items-center sm:justify-between">
-              <p className="text-destructive text-[10px]">
+              <p className="text-destructive text-xs">
                 Sprints didn&apos;t load.{" "}
                 {describeQueryError(sprintsError).explanation}
               </p>
@@ -551,7 +551,7 @@ function EpicCard({ epic }: { epic: Epic }) {
               </Button>
             </div>
           ) : sprints?.length === 0 ? (
-            <p className="text-muted-foreground py-2 text-center font-mono text-[10px]">
+            <p className="text-muted-foreground py-2 text-center font-mono text-xs">
               NO SPRINTS
             </p>
           ) : (

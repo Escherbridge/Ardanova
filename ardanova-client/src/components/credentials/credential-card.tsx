@@ -208,11 +208,9 @@ export function CredentialCard({
         {/* Verification, in one line the member can act on */}
         <div className={cn("flex items-center gap-1", verification.tone)}>
           <VerificationIcon className="size-3" />
-          <span className="text-[10px]">{verification.label}</span>
+          <span className="text-xs">{verification.label}</span>
         </div>
-        <p className="text-muted-foreground text-[10px]">
-          {verification.detail}
-        </p>
+        <p className="text-muted-foreground text-xs">{verification.detail}</p>
       </CardContent>
 
       <CardFooter className="border-border border-t pt-2">

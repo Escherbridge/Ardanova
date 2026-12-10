@@ -105,7 +105,7 @@ export function NotificationBell() {
         {count > 0 ? (
           <span
             aria-hidden
-            className="bg-primary text-primary-foreground border-background motion-safe:animate-in motion-safe:zoom-in-50 absolute -top-2 -right-2 flex h-5 min-w-5 items-center justify-center border-2 px-1 font-mono text-[10px] leading-none font-bold tabular-nums"
+            className="bg-primary text-primary-foreground border-background motion-safe:animate-in motion-safe:zoom-in-50 absolute -top-2 -right-2 flex min-h-5 min-w-5 items-center justify-center border-2 px-1 font-mono text-xs leading-none font-bold tabular-nums"
           >
             {count > BADGE_CAP ? `${BADGE_CAP}+` : count}
           </span>
@@ -122,7 +122,7 @@ export function NotificationBell() {
           <div className="flex min-h-11 items-center justify-between gap-3 border-b-2 px-3">
             <h2
               id={headingId}
-              className="font-mono text-[11px] font-semibold tracking-[0.08em] uppercase"
+              className="font-mono text-xs font-semibold tracking-[0.08em] uppercase"
             >
               Notifications
             </h2>
@@ -217,7 +217,7 @@ function ReturnLoopLink({
           <time
             dateTime={item.createdAt}
             suppressHydrationWarning
-            className="text-muted-foreground shrink-0 font-mono text-[11px]"
+            className="text-muted-foreground shrink-0 font-mono text-xs"
           >
             {formatNoteAge(item.createdAt)}
           </time>

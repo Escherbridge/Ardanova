@@ -175,7 +175,7 @@ export function HashtagTextarea({
               </span>
               <span
                 className={cn(
-                  "truncate text-[11px]",
+                  "truncate text-xs",
                   index === active ? "opacity-80" : "text-muted-foreground",
                 )}
               >
