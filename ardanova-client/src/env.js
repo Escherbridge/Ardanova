@@ -14,6 +14,26 @@ const clientRoot = path.resolve(__dirname, "..");
 loadEnvConfig(repoRoot);
 loadEnvConfig(clientRoot);
 
+function isExactOrigin(entry) {
+  try {
+    const parsed = new URL(entry);
+    return (
+      (parsed.protocol === "http:" || parsed.protocol === "https:") &&
+      entry === parsed.origin
+    );
+  } catch {
+    return false;
+  }
+}
+
+function isExactOriginList(value) {
+  const entries = value
+    .split(",")
+    .map((item) => item.trim())
+    .filter(Boolean);
+  return entries.length > 0 && entries.every(isExactOrigin);
+}
+
 const unsafeSecretMarkers = [
   "replace-with",
   "your-api-key",
@@ -60,6 +80,13 @@ export const env = createEnv({
       process.env.NODE_ENV === "production"
         ? z.string().url()
         : z.string().url().optional(),
+    TRPC_ALLOWED_ORIGINS: z
+      .string()
+      .refine(
+        isExactOriginList,
+        "TRPC_ALLOWED_ORIGINS must be comma-separated exact http(s) origins (no paths, wildcards, or trailing slashes)",
+      )
+      .optional(),
     GOOGLE_CLIENT_ID: z.string(),
     GOOGLE_CLIENT_SECRET: z.string(),
     AUTH_GOOGLE_LEGACY_LINK_USER_IDS: z
@@ -118,6 +145,7 @@ export const env = createEnv({
   runtimeEnv: {
     AUTH_SECRET: process.env.AUTH_SECRET,
     AUTH_URL: process.env.AUTH_URL,
+    TRPC_ALLOWED_ORIGINS: process.env.TRPC_ALLOWED_ORIGINS,
     GOOGLE_CLIENT_ID: process.env.GOOGLE_CLIENT_ID,
     GOOGLE_CLIENT_SECRET: process.env.GOOGLE_CLIENT_SECRET,
     AUTH_GOOGLE_LEGACY_LINK_USER_IDS:

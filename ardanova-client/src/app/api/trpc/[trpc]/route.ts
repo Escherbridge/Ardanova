@@ -88,23 +88,48 @@ const runTrpc = (req: NextRequest, parsedReq: Request) =>
  */
 const handleGet = (req: NextRequest) => runTrpc(req, req);
 
-async function handlePost(req: NextRequest): Promise<Response> {
-  const origin = req.headers.get("origin");
+function resolveAllowedOrigins(requestUrl: URL): Set<string> {
+  const allowed = new Set<string>();
   const configured = env.AUTH_URL ? new URL(env.AUTH_URL).origin : null;
-  const requestUrl = new URL(req.url);
+  if (configured !== null) {
+    allowed.add(configured);
+  }
+  if (env.TRPC_ALLOWED_ORIGINS) {
+    for (const rawEntry of env.TRPC_ALLOWED_ORIGINS.split(",")) {
+      const entry = rawEntry.trim();
+      if (!entry) continue;
+      try {
+        const parsed = new URL(entry);
+        if (
+          (parsed.protocol === "http:" || parsed.protocol === "https:") &&
+          entry === parsed.origin
+        ) {
+          allowed.add(entry);
+        }
+      } catch {
+        // Invalid entries are rejected by env schema; skip defensively.
+      }
+    }
+  }
   const localFallback =
     env.NODE_ENV === "test" ||
     ["localhost", "127.0.0.1", "0.0.0.0", "[::1]"].includes(
       requestUrl.hostname,
     );
-  const expectedOrigin =
-    configured ??
-    (env.NODE_ENV !== "production" && localFallback ? requestUrl.origin : null);
+  if (configured === null && env.NODE_ENV !== "production" && localFallback) {
+    allowed.add(requestUrl.origin);
+  }
+  return allowed;
+}
+
+async function handlePost(req: NextRequest): Promise<Response> {
+  const origin = req.headers.get("origin");
+  const allowedOrigins = resolveAllowedOrigins(new URL(req.url));
   let originAllowed = origin === null;
   if (origin !== null) {
     try {
       originAllowed =
-        origin === new URL(origin).origin && origin === expectedOrigin;
+        origin === new URL(origin).origin && allowedOrigins.has(origin);
     } catch {
       originAllowed = false;
     }
