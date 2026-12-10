@@ -209,9 +209,9 @@ export default function TreasuryDashboard() {
   const typedTransactions = asTransactions(transactions);
 
   return (
-    <div className="container mx-auto max-w-7xl space-y-10 py-8">
+    <div className="container mx-auto max-w-7xl space-y-10 px-4 py-8">
       {/* Header */}
-      <div className="space-y-2 border-b-2 border-white/10 pb-6">
+      <div className="border-border space-y-2 border-b-2 pb-6">
         <h1 className="font-mono text-3xl font-bold tracking-tight uppercase">
           Treasury Dashboard
         </h1>
@@ -253,7 +253,7 @@ export default function TreasuryDashboard() {
                 Apply Index Return
               </Button>
             </DialogTrigger>
-            <DialogContent className="border-2 border-white/20">
+            <DialogContent className="border-border border-2">
               <DialogHeader>
                 <DialogTitle className="font-mono">
                   Apply Index Return
@@ -298,7 +298,7 @@ export default function TreasuryDashboard() {
                 Rebalance
               </Button>
             </DialogTrigger>
-            <DialogContent className="border-2 border-white/20">
+            <DialogContent className="border-border border-2">
               <DialogHeader>
                 <DialogTitle className="font-mono">
                   Rebalance Treasury
@@ -309,15 +309,19 @@ export default function TreasuryDashboard() {
                 </DialogDescription>
               </DialogHeader>
               <div className="space-y-2 py-2">
-                <label className="text-muted-foreground font-mono text-xs tracking-widest uppercase">
+                <label
+                  htmlFor="required-liquid-usd"
+                  className="text-muted-foreground font-mono text-xs tracking-widest uppercase"
+                >
                   Required Liquid (USD)
                 </label>
                 <Input
+                  id="required-liquid-usd"
                   type="number"
                   placeholder="e.g. 25000"
                   value={requiredLiquid}
                   onChange={(e) => setRequiredLiquid(e.target.value)}
-                  className="border-2 border-white/20 font-mono"
+                  className="border-border border-2 font-mono"
                   min="0"
                   step="0.01"
                 />
@@ -360,13 +364,13 @@ export default function TreasuryDashboard() {
             <DialogTrigger asChild>
               <Button
                 variant="outline"
-                className="border-2 border-white/40 font-mono text-white hover:bg-white/10"
+                className="border-border text-foreground hover:bg-muted border-2 font-mono"
               >
                 <RefreshCw className="mr-2 h-4 w-4" />
                 Reconcile
               </Button>
             </DialogTrigger>
-            <DialogContent className="border-2 border-white/20">
+            <DialogContent className="border-border border-2">
               <DialogHeader>
                 <DialogTitle className="font-mono">
                   Reconcile Treasury
@@ -385,7 +389,8 @@ export default function TreasuryDashboard() {
                   Cancel
                 </Button>
                 <Button
-                  className="border-2 border-white/40 bg-transparent font-mono hover:bg-white/10"
+                  variant="outline"
+                  className="border-border text-foreground hover:bg-muted border-2 font-mono"
                   onClick={() => reconcile.mutate()}
                   disabled={reconcile.isPending}
                 >

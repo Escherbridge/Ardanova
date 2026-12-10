@@ -51,7 +51,7 @@ function BucketColumn({
   const barWidth = Math.min(actualPct, 100);
 
   return (
-    <div className="flex flex-1 flex-col gap-4 border-2 border-white/20 p-5">
+    <div className="border-border bg-card flex min-w-0 flex-1 flex-col gap-4 border-2 p-5">
       <div className="space-y-1">
         <p
           className={cn(
@@ -76,7 +76,7 @@ function BucketColumn({
       </div>
 
       {/* Progress bar */}
-      <div className="h-3 w-full border border-white/20 bg-black">
+      <div className="border-border bg-muted h-3 w-full border">
         <div
           className={cn("h-full transition-all duration-500", barColorClass)}
           style={{ width: `${barWidth}%` }}
@@ -86,7 +86,7 @@ function BucketColumn({
       {/* Target marker */}
       <div className="relative h-1">
         <div
-          className="absolute top-0 h-3 w-px -translate-y-1 bg-white/40"
+          className="bg-foreground/60 absolute top-0 h-3 w-px -translate-y-1"
           style={{ left: `${targetPct}%` }}
           title={`Target: ${formatPercent(targetPct)}`}
         />
@@ -106,7 +106,7 @@ export function TreasuryBuckets({
   return (
     <div className="space-y-6">
       {/* Three buckets */}
-      <div className="flex gap-4">
+      <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
         <BucketColumn
           label="Index Fund"
           amountUsd={indexFundUsd}
@@ -134,15 +134,14 @@ export function TreasuryBuckets({
       </div>
 
       {/* Summary row */}
-      <div className="flex gap-4 border-2 border-white/10 bg-white/5 p-4">
-        <div className="flex-1 space-y-1">
+      <div className="divide-border border-border bg-card grid grid-cols-1 divide-y border-2 sm:grid-cols-3 sm:divide-x sm:divide-y-0">
+        <div className="min-w-0 space-y-1 p-4">
           <p className="text-muted-foreground font-mono text-xs tracking-widest uppercase">
             Total Treasury
           </p>
           <p className="font-mono text-xl font-bold">{formatUsd(totalUsd)}</p>
         </div>
-        <div className="w-px bg-white/10" />
-        <div className="flex-1 space-y-1">
+        <div className="min-w-0 space-y-1 p-4">
           <p className="text-muted-foreground font-mono text-xs tracking-widest uppercase">
             ARDA Value
           </p>
@@ -150,8 +149,7 @@ export function TreasuryBuckets({
             {formatUsd(ardaValueUsd)}
           </p>
         </div>
-        <div className="w-px bg-white/10" />
-        <div className="flex-1 space-y-1">
+        <div className="min-w-0 space-y-1 p-4">
           <p className="text-muted-foreground font-mono text-xs tracking-widest uppercase">
             Total Supply
           </p>

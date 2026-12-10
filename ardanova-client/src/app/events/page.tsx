@@ -143,8 +143,8 @@ function getEventTypeColor(type: string): string {
     workshop: "bg-neon-purple/20 text-neon-purple border-neon-purple/30",
     hackathon: "bg-neon-pink/20 text-neon-pink border-neon-pink/30",
     conference: "bg-neon-green/20 text-neon-green border-neon-green/30",
-    webinar: "bg-blue-500/20 text-blue-400 border-blue-500/30",
-    ama: "bg-orange-500/20 text-orange-400 border-orange-500/30",
+    webinar: "bg-system/20 text-system border-system/30",
+    ama: "bg-warning/20 text-warning border-warning/30",
   };
   return colors[type] ?? "bg-muted text-muted-foreground";
 }

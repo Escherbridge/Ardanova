@@ -225,6 +225,35 @@ describe("EventsPage states", () => {
     ).toBe("/events/event-meetup");
     expect(within(card).getByRole("button", { name: "Register" })).toBeTruthy();
   });
+
+  it("uses WCAG AA semantic token badges instead of raw palette colors for webinar and ama events", () => {
+    state.events = loaded([
+      {
+        ...meetupEvent,
+        id: "event-webinar",
+        title: "Live webinar",
+        type: "webinar",
+      },
+      {
+        ...meetupEvent,
+        id: "event-ama",
+        title: "Ask me anything",
+        type: "ama",
+      },
+    ]);
+    render(<EventsPage />);
+    const articles = screen.getAllByRole("article");
+    const webinarBadge = within(articles[0]!).getByText("webinar");
+    const amaBadge = within(articles[1]!).getByText("ama");
+
+    expect(webinarBadge.className).toContain("bg-system/20");
+    expect(webinarBadge.className).toContain("text-system");
+    expect(webinarBadge.className).not.toContain("text-blue-400");
+
+    expect(amaBadge.className).toContain("bg-warning/20");
+    expect(amaBadge.className).toContain("text-warning");
+    expect(amaBadge.className).not.toContain("text-orange-400");
+  });
 });
 
 describe("EventsPage: a row's feed post", () => {
