@@ -36,8 +36,9 @@ public sealed class AzoaAccountLinkService(
         if (user is null)
             return Refuse(ResultType.Unauthorized, AccountLinkCodes.Unauthenticated);
         // The same availability rule as the handoff: a link code held while the path is unavailable ends with a truthful sentence.
-        if (!await HandoffAvailability.AvailableAsync(configuration, custody, user, ct))
-            return Refuse(ResultType.Conflict, AccountLinkCodes.Unavailable);
+        var offer = await HandoffAvailability.OfferAsync(configuration, custody, user, ct);
+        if (offer == HandoffOffer.Unknown) return Refuse(ResultType.Conflict, AccountLinkCodes.Unconfirmed);
+        if (offer == HandoffOffer.Closed) return Refuse(ResultType.Conflict, AccountLinkCodes.Unavailable);
         if (user.emailVerified is null)
             return Refuse(ResultType.Forbidden, AccountLinkCodes.SetupRequired);
         var binding = AzoaCustodialAccountService.BindingFor(configuration["Azoa:TenantId"], user.id);

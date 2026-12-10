@@ -310,3 +310,142 @@ export function projectCard(row: ProjectRow): FeedKitCard {
     detail: { project: { problem: row.problemStatement, stage: row.status } },
   });
 }
+
+export interface TaskRow {
+  id: string;
+  title: string;
+  description?: string | null;
+  /** The API task status (TODO, IN_PROGRESS, REVIEW, COMPLETED, BLOCKED); a backlog item page maps its own codes first. */
+  status: string;
+  priority?: string | null;
+  taskType?: string | null;
+  /** Who holds it; stands in as the card author. Without one the project does. */
+  assignee?: Person | null;
+  project?: { id: string; name: string; slug?: string | null } | null;
+  createdAt?: Date | string | null;
+  dueDate?: Date | string | null;
+  /** A backlog item (PBI) has no task page; its page supplies the action. */
+  kind?: "task" | "pbi";
+}
+
+const TASK_STATE_CODE: Record<string, readonly [string, string]> = {
+  TODO: ["OPEN", "To do"],
+  IN_PROGRESS: ["IN_PROGRESS", "In progress"],
+  REVIEW: ["IN_REVIEW", "In review"],
+  COMPLETED: ["COMPLETED", "Completed"],
+  DONE: ["COMPLETED", "Completed"],
+  BLOCKED: ["BLOCKED", "Blocked"],
+};
+
+/** One task, the same card on `/tasks`, `/dashboard/tasks` and the project Tasks tab. Priority, type and PBI are tag chips. */
+export function taskCard(row: TaskRow): FeedKitCard {
+  const status = row.status.trim().toUpperCase();
+  const [code, label] = TASK_STATE_CODE[status] ?? [status, sentence(status)];
+  const when = row.createdAt ?? row.dueDate ?? new Date();
+  const author: Person =
+    row.assignee ??
+    (row.project
+      ? { id: row.project.id, name: row.project.name }
+      : { id: row.id, name: null });
+  const project = row.project?.slug
+    ? projectLink({ ...row.project, slug: row.project.slug })
+    : null;
+  return baseCard(row.id, author, when, {
+    postType: "TASK_COMPLETED",
+    subject: { kind: "TASK", id: row.id },
+    title: row.title,
+    body: row.description ?? "",
+    bodyIsUserWritten: Boolean(row.description?.trim()),
+    ...tagFieldsOf(
+      [
+        row.kind === "pbi" ? "PBI" : null,
+        row.priority ? sentence(row.priority) : null,
+        row.taskType ? sentence(row.taskType) : null,
+      ].filter((tag): tag is string => tag !== null),
+    ),
+    project,
+    state: stateOf(code, label, when),
+  });
+}
+
+export interface PersonRow {
+  id: string;
+  name: string | null | undefined;
+  image?: string | null;
+  bio?: string | null;
+  location?: string | null;
+  verified: boolean;
+  createdAt: Date | string;
+}
+
+/** A member in the people list: the stream's member card (name, kind, time, headline) with Verified as its one state. */
+export function personCard(row: PersonRow): FeedKitCard {
+  return baseCard(row.id, row, row.createdAt, {
+    postType: "MEMBER_JOINED",
+    subject: { kind: "MEMBER", id: row.id },
+    title: row.name ?? "Anonymous",
+    body: row.bio?.trim() ?? "",
+    bodyIsUserWritten: Boolean(row.bio?.trim()),
+    state: row.verified ? stateOf("VERIFIED", "Verified", row.createdAt) : null,
+    detail: { member: { headline: row.location?.trim() || null } },
+  });
+}
+
+export interface MarketListRow {
+  id: string;
+  name: string;
+  slug: string;
+  /** Stage code, e.g. SEEKING_SUPPORT. */
+  stage: string;
+  /** Display labels of the project categories. */
+  categories: readonly string[];
+  fundingPercent: number | null;
+  /** When the project last did something recorded; null for none (the card then shows no time). */
+  lastActivityAt: Date | string | null;
+}
+
+/** A market row is the project card: stage as state, funding mark, categories as tags. The numbers ride in `extra`. */
+export function marketCard(row: MarketListRow): FeedKitCard {
+  const when = row.lastActivityAt ?? new Date(0);
+  return baseCard(row.id, { id: row.id, name: row.name }, when, {
+    postType: "PROJECT_LAUNCHED",
+    subject: { kind: "PROJECT", id: row.id },
+    title: row.name,
+    ...tagFieldsOf(row.categories),
+    project: {
+      id: row.id,
+      title: row.name,
+      slug: row.slug,
+      summary: null,
+      sectors: [],
+    },
+    funding:
+      row.fundingPercent === null
+        ? null
+        : { percent: Math.round(row.fundingPercent) },
+    state: stateOf(row.stage.toUpperCase(), sentence(row.stage), when),
+  });
+}
+
+export interface NoteRow {
+  slug: string;
+  title: string;
+  description: string;
+  publishedAt: string;
+  author: string;
+}
+
+/** An essay on the Notes page: a NOTE card with the publisher as author; the page supplies Read note. */
+export function noteCard(row: NoteRow): FeedKitCard {
+  return baseCard(
+    row.slug,
+    { id: row.author.toLowerCase(), name: row.author },
+    row.publishedAt,
+    {
+      subject: { kind: "NOTE", id: row.slug },
+      title: row.title,
+      body: row.description,
+      bodyIsUserWritten: true,
+    },
+  );
+}

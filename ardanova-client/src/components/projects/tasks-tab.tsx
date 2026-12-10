@@ -4,31 +4,27 @@ import { describeMutationError } from "~/components/ui/query-error-copy";
 
 import { useState, useMemo } from "react";
 import Link from "next/link";
-import {
-  Plus,
-  Search,
-  Filter,
-  LayoutGrid,
-  List,
-  Clock,
-  User,
-  Coins,
-  Loader2,
-  AlertCircle,
-  ChevronDown,
-  RefreshCw,
-} from "lucide-react";
+import { Plus, Loader2, LayoutGrid, List } from "lucide-react";
 import { Button } from "~/components/ui/button";
 import { Badge } from "~/components/ui/badge";
-import { Avatar, AvatarFallback, AvatarImage } from "~/components/ui/avatar";
-import { cn, formatDateOnly } from "~/lib/utils";
+import { FeedListToolbar } from "~/components/feed/feed-list-toolbar";
+import {
+  FeedListFooter,
+  FeedListRegion,
+  useRevealMore,
+} from "~/components/feed/feed-list-parts";
+import { useUrlFilters } from "~/components/feed/use-url-filters";
+import { TaskListCard } from "~/components/tasks/task-list-card";
+import type { TaskRow as CardTaskRow } from "~/lib/feed/list-cards";
 import { api, type RouterInputs, type RouterOutputs } from "~/trpc/react";
 import { toast } from "sonner";
-import { TaskEconomicState } from "~/components/tasks/task-economic-state";
 
 interface TasksTabProps {
   projectId: string;
   isOwner: boolean;
+  /** Names the project on a card with no assignee. */
+  projectName?: string;
+  projectSlug?: string;
 }
 
 const KANBAN_COLUMNS = [
@@ -78,23 +74,18 @@ const statusVariant: Record<
   BLOCKED: "destructive",
 };
 
-const priorityVariant: Record<
-  TaskPriority,
-  "secondary" | "outline" | "warning" | "destructive"
-> = {
-  LOW: "secondary",
-  MEDIUM: "outline",
-  HIGH: "warning",
-  URGENT: "destructive",
+const statusLabel: Record<TaskStatus, string> = {
+  TODO: "To do",
+  IN_PROGRESS: "In progress",
+  REVIEW: "In review",
+  COMPLETED: "Completed",
+  BLOCKED: "Blocked",
 };
 
-const statusLabel: Record<TaskStatus, string> = {
-  TODO: "TODO",
-  IN_PROGRESS: "IN PROGRESS",
-  REVIEW: "REVIEW",
-  COMPLETED: "COMPLETED",
-  BLOCKED: "BLOCKED",
-};
+const STATUS_MOVE_OPTIONS = KANBAN_COLUMNS.map((id) => ({
+  id,
+  label: statusLabel[id],
+}));
 
 const priorityOptions = [
   "LOW",
@@ -127,22 +118,55 @@ function getTaskStatusLabel(status: string): string {
   return isTaskStatus(status) ? statusLabel[status] : status;
 }
 
-function getTaskStatusVariant(status: string) {
-  return isTaskStatus(status) ? statusVariant[status] : "outline";
-}
+const TASK_FILTER_DEFAULTS = {
+  tq: "",
+  tstatus: "all",
+  tpriority: "all",
+  ttype: "all",
+  tview: "board",
+} as const;
+const FILTER_KEYS = ["tq", "tstatus", "tpriority", "ttype"] as const;
 
-function getTaskPriorityVariant(priority: string) {
-  return isTaskPriority(priority) ? priorityVariant[priority] : "outline";
-}
+const allOr = (
+  all: string,
+  ids: readonly string[],
+  label: (id: string) => string,
+) => [
+  { id: "all", label: all },
+  ...ids.map((id) => ({ id, label: label(id) })),
+];
+const sentence = (code: string) =>
+  code
+    .toLowerCase()
+    .replace(/_/g, " ")
+    .replace(/^./, (c) => c.toUpperCase());
 
-export default function TasksTab({ projectId, isOwner }: TasksTabProps) {
-  const [viewMode, setViewMode] = useState<"board" | "list">("board");
-  const [searchText, setSearchText] = useState("");
-  const [filterStatus, setFilterStatus] = useState<TaskStatus | "">("");
-  const [filterPriority, setFilterPriority] = useState<TaskPriority | "">("");
-  const [filterType, setFilterType] = useState<TaskType | "">("");
-  const [showFilters, setShowFilters] = useState(false);
+const STATUS_FILTER_OPTIONS = allOr(
+  "All statuses",
+  KANBAN_COLUMNS,
+  getTaskStatusLabel,
+);
+const PRIORITY_FILTER_OPTIONS = allOr(
+  "All priorities",
+  priorityOptions,
+  sentence,
+);
+const TYPE_FILTER_OPTIONS = allOr("All types", typeOptions, sentence);
 
+export default function TasksTab({
+  projectId,
+  isOwner,
+  projectName,
+  projectSlug,
+}: TasksTabProps) {
+  const { values, set, reset } = useUrlFilters(TASK_FILTER_DEFAULTS);
+  const viewMode = values.tview === "list" ? "list" : "board";
+  const searchText = values.tq;
+  const filterStatus = values.tstatus;
+  const filterPriority = values.tpriority;
+  const filterType = values.ttype;
+
+  const utils = api.useUtils();
   const {
     data: tasks,
     isLoading,
@@ -150,16 +174,27 @@ export default function TasksTab({ projectId, isOwner }: TasksTabProps) {
     refetch,
   } = api.task.getAll.useQuery({ projectId, limit: 100 });
 
+  const updateStatusMutation = api.task.updateStatus.useMutation({
+    onSuccess: () => {
+      toast.success("Status updated");
+      void utils.task.getAll.invalidate();
+    },
+    onError: (err) => {
+      toast.error(describeMutationError(err, "update the status"));
+    },
+  });
+  const moveTask = (id: string, status: string) => {
+    if (isTaskStatus(status)) updateStatusMutation.mutate({ id, status });
+  };
+
   const filteredTasks = useMemo(() => {
+    const needle = searchText.trim().toLowerCase();
     return (tasks?.items ?? []).filter((task) => {
-      if (
-        searchText &&
-        !task.title?.toLowerCase().includes(searchText.toLowerCase())
-      )
+      if (needle && !task.title?.toLowerCase().includes(needle)) return false;
+      if (filterStatus !== "all" && task.status !== filterStatus) return false;
+      if (filterPriority !== "all" && task.priority !== filterPriority)
         return false;
-      if (filterStatus && task.status !== filterStatus) return false;
-      if (filterPriority && task.priority !== filterPriority) return false;
-      if (filterType && task.taskType !== filterType) return false;
+      if (filterType !== "all" && task.taskType !== filterType) return false;
       return true;
     });
   }, [tasks, searchText, filterStatus, filterPriority, filterType]);
@@ -182,227 +217,177 @@ export default function TasksTab({ projectId, isOwner }: TasksTabProps) {
     return grouped;
   }, [filteredTasks]);
 
-  if (isLoading) {
-    return (
-      <div className="flex items-center justify-center py-20">
-        <Loader2 className="text-primary size-6 animate-spin" />
-      </div>
-    );
-  }
+  const hasFilters =
+    searchText.trim() !== "" ||
+    filterStatus !== "all" ||
+    filterPriority !== "all" ||
+    filterType !== "all";
+  const reveal = useRevealMore(
+    filteredTasks,
+    `${searchText}|${filterStatus}|${filterPriority}|${filterType}`,
+  );
 
-  if (error) {
-    return (
-      <div className="border-destructive/40 bg-destructive/5 flex items-start gap-3 border-2 p-6">
-        <AlertCircle className="text-destructive mt-0.5 size-5 shrink-0" />
-        <div className="flex-1">
-          <p className="text-destructive font-mono text-sm font-bold">
-            Tasks didn&apos;t load.
-          </p>
-          <p className="text-muted-foreground mt-1 text-xs">{error.message}</p>
-        </div>
-        <Button
-          type="button"
-          variant="outline"
-          className="min-h-11 shrink-0"
-          onClick={() => void refetch()}
-        >
-          <RefreshCw className="mr-2 size-4" />
-          Retry
-        </Button>
-      </div>
-    );
-  }
+  const renderCard = (
+    task: ProjectTask,
+    density: "compact" | "comfortable",
+  ) => (
+    <TaskListCard
+      key={task.id}
+      row={cardRowOf(task, projectId, projectName, projectSlug)}
+      density={density}
+      reward={Number(task.equityReward ?? 0)}
+      escrowStatus={task.escrowStatus}
+      estimatedHours={task.estimatedHours}
+      move={{
+        value: isTaskStatus(task.status) ? task.status : "TODO",
+        options: STATUS_MOVE_OPTIONS,
+        onMove: (status) => moveTask(task.id, status),
+      }}
+    />
+  );
 
   return (
     <div className="space-y-4">
-      {/* Toolbar */}
-      <div className="flex flex-wrap items-center gap-3">
-        {/* Search */}
-        <div className="relative min-w-[200px] flex-1">
-          <label htmlFor="project-task-search" className="sr-only">
-            Search project tasks
-          </label>
-          <Search
-            className="text-muted-foreground absolute top-1/2 left-3 size-4 -translate-y-1/2"
-            aria-hidden="true"
-          />
-          <input
-            id="project-task-search"
-            type="text"
-            placeholder="Search tasks..."
-            value={searchText}
-            onChange={(e) => setSearchText(e.target.value)}
-            className="bg-card border-border focus:border-primary min-h-11 w-full border-2 py-2 pr-3 pl-9 text-sm focus:outline-none"
-          />
-        </div>
-
-        {/* Filter toggle */}
-        <Button
-          variant="outline"
-          size="sm"
-          onClick={() => setShowFilters(!showFilters)}
-          className="min-h-11 font-mono text-xs"
-        >
-          <Filter className="mr-1 size-4" aria-hidden="true" />
-          FILTERS
-        </Button>
-
-        {/* View mode toggle */}
-        <div
-          className="border-border flex border-2"
-          role="group"
-          aria-label="Task view"
-        >
-          <button
-            type="button"
-            onClick={() => setViewMode("board")}
-            aria-label="Board view"
-            aria-pressed={viewMode === "board"}
-            className={cn(
-              "min-h-11 min-w-11 px-3 py-2 text-sm",
-              viewMode === "board"
-                ? "bg-primary text-primary-foreground"
-                : "bg-card text-muted-foreground hover:text-foreground",
-            )}
-          >
-            <LayoutGrid className="size-4" aria-hidden="true" />
-          </button>
-          <button
-            type="button"
-            onClick={() => setViewMode("list")}
-            aria-label="List view"
-            aria-pressed={viewMode === "list"}
-            className={cn(
-              "border-border min-h-11 min-w-11 border-l-2 px-3 py-2 text-sm",
-              viewMode === "list"
-                ? "bg-primary text-primary-foreground"
-                : "bg-card text-muted-foreground hover:text-foreground",
-            )}
-          >
-            <List className="size-4" aria-hidden="true" />
-          </button>
-        </div>
-
-        {/* Create task */}
-        {isOwner && (
-          <Button
-            variant="neon"
-            size="sm"
-            asChild
-            className="min-h-11 font-mono text-xs"
-          >
-            <Link href={`/tasks/create?projectId=${projectId}`}>
-              <Plus className="mr-1 size-4" aria-hidden="true" />
-              CREATE TASK
-            </Link>
-          </Button>
-        )}
-      </div>
-
-      {/* Filters row */}
-      {showFilters && (
-        <div className="border-border bg-card flex flex-wrap items-center gap-3 border-2 p-3">
-          <select
-            aria-label="Filter tasks by status"
-            value={filterStatus}
-            onChange={(e) => {
-              const value = e.target.value;
-              if (value === "" || isTaskStatus(value)) setFilterStatus(value);
-            }}
-            className="bg-card border-border focus:border-primary min-h-11 border-2 px-3 py-2 text-sm focus:outline-none"
-          >
-            <option value="">All Statuses</option>
-            {KANBAN_COLUMNS.map((s) => (
-              <option key={s} value={s}>
-                {statusLabel[s]}
-              </option>
-            ))}
-          </select>
-
-          <select
-            aria-label="Filter tasks by priority"
-            value={filterPriority}
-            onChange={(e) => {
-              const value = e.target.value;
-              if (value === "" || isTaskPriority(value))
-                setFilterPriority(value);
-            }}
-            className="bg-card border-border focus:border-primary min-h-11 border-2 px-3 py-2 text-sm focus:outline-none"
-          >
-            <option value="">All Priorities</option>
-            {priorityOptions.map((p) => (
-              <option key={p} value={p}>
-                {p}
-              </option>
-            ))}
-          </select>
-
-          <select
-            aria-label="Filter tasks by type"
-            value={filterType}
-            onChange={(e) => {
-              const value = e.target.value;
-              if (value === "" || isTaskType(value)) setFilterType(value);
-            }}
-            className="bg-card border-border focus:border-primary min-h-11 border-2 px-3 py-2 text-sm focus:outline-none"
-          >
-            <option value="">All Types</option>
-            {typeOptions.map((t) => (
-              <option key={t} value={t}>
-                {t}
-              </option>
-            ))}
-          </select>
-
-          <Button
-            variant="ghost"
-            size="sm"
-            onClick={() => {
-              setFilterStatus("");
-              setFilterPriority("");
-              setFilterType("");
-              setSearchText("");
-            }}
-            className="text-muted-foreground text-xs"
-          >
-            Clear
-          </Button>
-        </div>
-      )}
-
-      {/* Board View */}
-      {viewMode === "board" && (
-        <div className="flex max-w-full gap-4 overflow-x-auto overscroll-x-contain pb-4">
-          {KANBAN_COLUMNS.map((column) => (
-            <KanbanColumn
-              key={column}
-              status={column}
-              tasks={tasksByStatus[column] ?? []}
-              projectId={projectId}
-              isOwner={isOwner}
-            />
-          ))}
-        </div>
-      )}
-
-      {/* List View */}
-      {viewMode === "list" && (
-        <div className="space-y-2">
-          {filteredTasks.length === 0 ? (
-            <div className="border-border bg-card border-2 p-8 text-center">
-              <p className="text-muted-foreground font-mono text-sm">
-                NO TASKS FOUND
-              </p>
+      <FeedListToolbar
+        idPrefix="project-tasks"
+        searchLabel="Search project tasks"
+        query={searchText}
+        onQueryChange={(value) => set({ tq: value }, { replace: true })}
+        fields={[
+          {
+            id: "tstatus",
+            label: "Status",
+            value: filterStatus,
+            defaultValue: TASK_FILTER_DEFAULTS.tstatus,
+            options: STATUS_FILTER_OPTIONS,
+          },
+          {
+            id: "tpriority",
+            label: "Priority",
+            value: filterPriority,
+            defaultValue: TASK_FILTER_DEFAULTS.tpriority,
+            options: PRIORITY_FILTER_OPTIONS,
+          },
+          {
+            id: "ttype",
+            label: "Type",
+            value: filterType,
+            defaultValue: TASK_FILTER_DEFAULTS.ttype,
+            options: TYPE_FILTER_OPTIONS,
+          },
+        ]}
+        onFieldChange={(id, value) => set({ [id]: value })}
+        onClearAll={() => reset(FILTER_KEYS)}
+        actions={
+          <>
+            <div
+              className="border-border flex border-2"
+              role="group"
+              aria-label="Task view"
+            >
+              <Button
+                type="button"
+                variant={viewMode === "board" ? "secondary" : "ghost"}
+                size="icon"
+                className="min-h-11 min-w-11"
+                onClick={() => set({ tview: "board" })}
+                aria-label="Board view"
+                aria-pressed={viewMode === "board"}
+              >
+                <LayoutGrid className="size-4" aria-hidden="true" />
+              </Button>
+              <Button
+                type="button"
+                variant={viewMode === "list" ? "secondary" : "ghost"}
+                size="icon"
+                className="min-h-11 min-w-11"
+                onClick={() => set({ tview: "list" })}
+                aria-label="List view"
+                aria-pressed={viewMode === "list"}
+              >
+                <List className="size-4" aria-hidden="true" />
+              </Button>
             </div>
-          ) : (
-            filteredTasks.map((task) => (
-              <TaskListItem key={task.id} task={task} />
-            ))
-          )}
-        </div>
-      )}
+            {isOwner ? (
+              <Button variant="neon" size="sm" asChild className="min-h-11">
+                <Link href={`/tasks/create?projectId=${projectId}`}>
+                  <Plus className="mr-1 size-4" aria-hidden="true" />
+                  Create task
+                </Link>
+              </Button>
+            ) : null}
+          </>
+        }
+      />
+
+      <FeedListRegion
+        isPending={isLoading}
+        error={error}
+        onRetry={() => void refetch()}
+        errorTitle="Tasks didn't load."
+        count={viewMode === "board" && !hasFilters ? 1 : filteredTasks.length}
+        filtered={hasFilters}
+        empty={{ title: "No tasks yet" }}
+      >
+        {viewMode === "board" ? (
+          <div className="flex max-w-full gap-4 overflow-x-auto overscroll-x-contain pb-4">
+            {KANBAN_COLUMNS.map((column) => (
+              <KanbanColumn
+                key={column}
+                status={column}
+                tasks={tasksByStatus[column] ?? []}
+                projectId={projectId}
+                isOwner={isOwner}
+                renderCard={(task) => renderCard(task, "compact")}
+              />
+            ))}
+          </div>
+        ) : (
+          <>
+            <div className="flex flex-col">
+              {reveal.visible.map((task) => renderCard(task, "comfortable"))}
+            </div>
+            <FeedListFooter
+              hasMore={reveal.hasMore}
+              loadedCount={reveal.loadedCount}
+              onLoadMore={reveal.loadMore}
+            />
+          </>
+        )}
+      </FeedListRegion>
     </div>
   );
+}
+
+/** The API task as the shared task card's row. */
+function cardRowOf(
+  task: ProjectTask,
+  projectId: string,
+  projectName?: string,
+  projectSlug?: string,
+): CardTaskRow {
+  const assignee = getTaskAssignee(task);
+  const assigneeId =
+    isRecord(task.assignedTo) && typeof task.assignedTo.id === "string"
+      ? task.assignedTo.id
+      : (task.assignedToId ?? undefined);
+  return {
+    id: task.id,
+    title: task.title,
+    description: task.description,
+    status: task.status,
+    priority: task.priority,
+    taskType: task.taskType,
+    assignee:
+      assignee && assigneeId
+        ? { id: assigneeId, name: assignee.name, image: assignee.image }
+        : null,
+    project: projectName
+      ? { id: projectId, name: projectName, slug: projectSlug }
+      : null,
+    createdAt: task.createdAt,
+    dueDate: task.dueDate,
+  };
 }
 
 /* ─── Kanban Column ─── */
@@ -411,11 +396,13 @@ function KanbanColumn({
   tasks,
   projectId,
   isOwner,
+  renderCard,
 }: {
   status: TaskStatus;
   tasks: ProjectTask[];
   projectId: string;
   isOwner: boolean;
+  renderCard: (task: ProjectTask) => React.ReactNode;
 }) {
   const [showQuickAdd, setShowQuickAdd] = useState(false);
   const [quickTitle, setQuickTitle] = useState("");
@@ -477,10 +464,8 @@ function KanbanColumn({
       </div>
 
       {/* Cards */}
-      <div className="min-h-[100px] space-y-2">
-        {tasks.map((task) => (
-          <TaskCard key={task.id} task={task} />
-        ))}
+      <div className="flex min-h-[100px] flex-col">
+        {tasks.map((task) => renderCard(task))}
       </div>
 
       {/* Quick-add */}
@@ -554,237 +539,6 @@ function KanbanColumn({
             </button>
           )}
         </div>
-      )}
-    </div>
-  );
-}
-
-/* ─── Task Card (Board) ─── */
-function TaskCard({ task }: { task: ProjectTask }) {
-  const [showStatusMenu, setShowStatusMenu] = useState(false);
-  const utils = api.useUtils();
-  const assignee = getTaskAssignee(task);
-
-  const updateStatusMutation = api.task.updateStatus.useMutation({
-    onSuccess: () => {
-      toast.success("Status updated");
-      void utils.task.getAll.invalidate();
-    },
-    onError: (err) => {
-      toast.error(describeMutationError(err, "update the status"));
-    },
-  });
-
-  return (
-    <div className="bg-card border-border hover:border-primary space-y-2 border-2 p-3 transition-colors">
-      {/* Title */}
-      <p className="text-foreground text-sm leading-tight font-medium">
-        {task.title}
-      </p>
-
-      {/* Badges row */}
-      <div className="flex flex-wrap items-center gap-1.5">
-        {task.priority && (
-          <Badge variant={getTaskPriorityVariant(task.priority)} size="sm">
-            {task.priority}
-          </Badge>
-        )}
-        {task.taskType && (
-          <Badge variant="secondary" size="sm">
-            {task.taskType}
-          </Badge>
-        )}
-      </div>
-
-      {/* Meta row */}
-      <div className="text-muted-foreground flex items-center justify-between text-xs">
-        <div className="flex items-center gap-2">
-          {assignee && (
-            <div className="flex items-center gap-1">
-              <Avatar className="size-4">
-                <AvatarImage src={assignee.image ?? undefined} />
-                <AvatarFallback className="text-[8px]">
-                  {assignee.name?.charAt(0) ?? <User className="size-3" />}
-                </AvatarFallback>
-              </Avatar>
-              <span className="max-w-[60px] truncate">{assignee.name}</span>
-            </div>
-          )}
-          {task.estimatedHours != null && (
-            <span className="flex items-center gap-0.5">
-              <Clock className="size-3" />
-              {task.estimatedHours}h estimate
-            </span>
-          )}
-        </div>
-        <div className="flex items-center gap-2">
-          {task.equityReward != null && Number(task.equityReward) > 0 && (
-            <span className="text-neon-green flex items-center gap-0.5">
-              <Coins className="size-3" />
-              {task.equityReward}
-            </span>
-          )}
-          <TaskEconomicState
-            allocationUnits={Number(task.equityReward ?? 0)}
-            escrowStatus={task.escrowStatus}
-          />
-          {task.dueDate && (
-            <span className="flex items-center gap-0.5">
-              <Clock className="size-3" />
-              {formatDateOnly(
-                task.dueDate,
-                {
-                  month: "short",
-                  day: "numeric",
-                },
-                "en-US",
-              )}
-            </span>
-          )}
-        </div>
-      </div>
-
-      {/* Status dropdown */}
-      <div className="relative">
-        <button
-          onClick={() => setShowStatusMenu(!showStatusMenu)}
-          className="text-muted-foreground hover:text-foreground flex min-h-11 items-center gap-1 font-mono text-[10px]"
-        >
-          <ChevronDown className="size-3" />
-          {getTaskStatusLabel(task.status)}
-        </button>
-        {showStatusMenu && (
-          <div className="bg-card border-border absolute top-full left-0 z-20 mt-1 border-2">
-            {KANBAN_COLUMNS.map((s) => (
-              <button
-                key={s}
-                onClick={() => {
-                  updateStatusMutation.mutate({ id: task.id, status: s });
-                  setShowStatusMenu(false);
-                }}
-                className={cn(
-                  "hover:bg-muted block min-h-11 w-full px-3 py-2 text-left font-mono text-xs",
-                  task.status === s && "text-primary font-bold",
-                )}
-              >
-                {statusLabel[s]}
-              </button>
-            ))}
-          </div>
-        )}
-      </div>
-    </div>
-  );
-}
-
-/* ─── Task List Item ─── */
-function TaskListItem({ task }: { task: ProjectTask }) {
-  const utils = api.useUtils();
-  const [showStatusMenu, setShowStatusMenu] = useState(false);
-  const assignee = getTaskAssignee(task);
-
-  const updateStatusMutation = api.task.updateStatus.useMutation({
-    onSuccess: () => {
-      toast.success("Status updated");
-      void utils.task.getAll.invalidate();
-    },
-    onError: (err) => {
-      toast.error(describeMutationError(err, "update the status"));
-    },
-  });
-
-  return (
-    <div className="bg-card border-border hover:border-primary flex min-w-0 flex-col items-stretch gap-3 border-2 p-3 transition-colors sm:flex-row sm:items-center sm:gap-4">
-      {/* Status badge */}
-      <div className="relative">
-        <button
-          className="flex min-h-11 items-center"
-          onClick={() => setShowStatusMenu(!showStatusMenu)}
-        >
-          <Badge
-            variant={getTaskStatusVariant(task.status)}
-            size="sm"
-            className="cursor-pointer"
-          >
-            {getTaskStatusLabel(task.status)}
-          </Badge>
-        </button>
-        {showStatusMenu && (
-          <div className="bg-card border-border absolute top-full left-0 z-20 mt-1 border-2">
-            {KANBAN_COLUMNS.map((s) => (
-              <button
-                key={s}
-                onClick={() => {
-                  updateStatusMutation.mutate({ id: task.id, status: s });
-                  setShowStatusMenu(false);
-                }}
-                className={cn(
-                  "hover:bg-muted block min-h-11 w-full px-3 py-2 text-left font-mono text-xs whitespace-nowrap",
-                  task.status === s && "text-primary font-bold",
-                )}
-              >
-                {statusLabel[s]}
-              </button>
-            ))}
-          </div>
-        )}
-      </div>
-
-      {/* Title */}
-      <p className="text-foreground min-w-0 flex-1 text-sm font-medium break-words sm:truncate">
-        {task.title}
-      </p>
-
-      {/* Priority */}
-      {task.priority && (
-        <Badge variant={getTaskPriorityVariant(task.priority)} size="sm">
-          {task.priority}
-        </Badge>
-      )}
-
-      {/* Type */}
-      {task.taskType && (
-        <Badge variant="secondary" size="sm">
-          {task.taskType}
-        </Badge>
-      )}
-
-      {/* Assignee */}
-      {assignee && (
-        <div className="flex items-center gap-1">
-          <Avatar className="size-5">
-            <AvatarImage src={assignee.image ?? undefined} />
-            <AvatarFallback className="text-[8px]">
-              {assignee.name?.charAt(0) ?? "?"}
-            </AvatarFallback>
-          </Avatar>
-        </div>
-      )}
-
-      {/* Project-token allocation */}
-      {task.equityReward != null && Number(task.equityReward) > 0 && (
-        <span className="text-neon-green flex items-center gap-0.5 text-xs">
-          <Coins className="size-3" />
-          {task.equityReward}
-        </span>
-      )}
-      <TaskEconomicState
-        allocationUnits={Number(task.equityReward ?? 0)}
-        escrowStatus={task.escrowStatus}
-      />
-
-      {/* Due date */}
-      {task.dueDate && (
-        <span className="text-muted-foreground text-xs whitespace-nowrap">
-          {formatDateOnly(
-            task.dueDate,
-            {
-              month: "short",
-              day: "numeric",
-            },
-            "en-US",
-          )}
-        </span>
       )}
     </div>
   );

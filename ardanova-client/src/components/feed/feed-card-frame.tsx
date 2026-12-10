@@ -5,7 +5,7 @@ import { HashtagList } from "~/components/hashtags";
 import { cn } from "~/lib/utils";
 
 import { feedCardMetaParts, type FeedCardMetaProps } from "./feed-card-meta";
-import { FeedItemCard } from "./feed-item-card";
+import { FeedItemCard, type FeedCardDensity } from "./feed-item-card";
 
 export interface FeedCardFrameProps extends FeedCardMetaProps {
   /** Red left rule: a raised card (state change in the boost window) or a legacy help ask. */
@@ -23,6 +23,7 @@ export interface FeedCardFrameProps extends FeedCardMetaProps {
   reply: ReactNode;
   position?: number;
   setSize?: number;
+  density?: FeedCardDensity;
   style?: CSSProperties;
   className?: string;
 }
@@ -39,6 +40,7 @@ export function FeedCardFrame({
   reply,
   position,
   setSize,
+  density,
   style,
   className,
   ...meta
@@ -67,6 +69,7 @@ export function FeedCardFrame({
       action={actions}
       reply={reply}
       ruled={ruled}
+      density={density}
       style={style}
       className={cn(
         "focus-visible:outline-ring focus-visible:outline-2 focus-visible:-outline-offset-2",
