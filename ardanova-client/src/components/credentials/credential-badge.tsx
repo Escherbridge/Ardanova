@@ -35,32 +35,33 @@ interface CredentialBadgeProps {
 
 const tierConfig: Record<
   CredentialTier,
-  { variant: BadgeVariant; label: string; accent: string }
+  { variant: BadgeVariant; label: string; accent: string; badgeClass?: string }
 > = {
   BRONZE: {
     variant: "outline",
     label: "Bronze",
-    accent: "border-amber-500 text-amber-500",
+    accent: "border-warning text-warning",
+    badgeClass: "border-warning/40 bg-warning/10 text-warning",
   },
   SILVER: {
     variant: "secondary",
     label: "Silver",
-    accent: "border-slate-400 text-slate-400",
+    accent: "border-border text-muted-foreground",
   },
   GOLD: {
     variant: "neon",
     label: "Gold",
-    accent: "border-yellow-400 text-yellow-400",
+    accent: "border-system text-system",
   },
   PLATINUM: {
     variant: "neon-purple",
     label: "Platinum",
-    accent: "border-purple-500 text-purple-500",
+    accent: "border-neon-purple text-neon-purple",
   },
   DIAMOND: {
     variant: "neon-pink",
     label: "Diamond",
-    accent: "border-pink-500 text-pink-500",
+    accent: "border-primary text-primary",
   },
 };
 
@@ -138,7 +139,7 @@ export function CredentialBadge({
       <Badge
         variant={config?.variant ?? "outline"}
         size={size === "lg" ? "lg" : size === "sm" ? "sm" : "default"}
-        className={cn(config?.accent, sizeClasses[size])}
+        className={cn(config?.badgeClass, sizeClasses[size])}
       >
         <CredentialTierIcon tier={normalizedTier} className={iconSizes[size]} />
         {config?.label ?? "No Tier"}

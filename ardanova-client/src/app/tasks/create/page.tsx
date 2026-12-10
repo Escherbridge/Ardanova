@@ -44,10 +44,10 @@ import { dateOnlyToInstant } from "~/lib/utils";
 
 // Priority color indicators (matches DBML TaskPriority enum)
 const priorityColors: Record<string, string> = {
-  LOW: "bg-blue-500",
-  MEDIUM: "bg-yellow-500",
-  HIGH: "bg-orange-500",
-  URGENT: "bg-red-500",
+  LOW: "bg-system",
+  MEDIUM: "bg-warning",
+  HIGH: "bg-primary",
+  URGENT: "bg-destructive",
 };
 
 // Label overrides
@@ -572,7 +572,7 @@ export default function CreateTaskPage() {
                       }`}
                     >
                       <div
-                        className={`h-2 w-2 rounded-none ${priorityColors[level.id] ?? "bg-gray-500"} mr-2 inline-block`}
+                        className={`h-2 w-2 rounded-none ${priorityColors[level.id] ?? "bg-muted-foreground"} mr-2 inline-block`}
                       />
                       {level.label}
                     </button>

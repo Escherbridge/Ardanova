@@ -16,6 +16,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "~/components/ui/card";
 import { Badge } from "~/components/ui/badge";
 import { Button } from "~/components/ui/button";
 import { Avatar, AvatarFallback, AvatarImage } from "~/components/ui/avatar";
+import { describeMutationError } from "~/components/ui/query-error-copy";
 import { api } from "~/trpc/react";
 
 interface ApplicationsTabProps {
@@ -24,10 +25,10 @@ interface ApplicationsTabProps {
 }
 
 const statusColors: Record<string, string> = {
-  pending: "bg-yellow-500/20 text-yellow-500 border-yellow-500/30",
+  pending: "bg-warning/20 text-warning border-warning/30",
   withdrawn: "bg-muted text-muted-foreground border-border",
-  accepted: "bg-green-500/20 text-green-500 border-green-500/30",
-  rejected: "bg-red-500/20 text-red-500 border-red-500/30",
+  accepted: "bg-success/20 text-success border-success/30",
+  rejected: "bg-destructive/20 text-destructive border-destructive/30",
 };
 
 const statusLabels: Record<string, string> = {
@@ -96,7 +97,7 @@ export default function ApplicationsTab({
       }
       setFeedback({
         type: "error",
-        message: err.message || "Failed to update status",
+        message: describeMutationError(err, "update the application status"),
       });
       setTimeout(() => setFeedback(null), 3000);
     },
@@ -157,10 +158,11 @@ export default function ApplicationsTab({
       {/* Feedback notification */}
       {feedback && (
         <div
+          role={feedback.type === "error" ? "alert" : "status"}
           className={`flex items-center gap-2 rounded-none p-3 text-sm ${
             feedback.type === "success"
-              ? "border border-green-500/30 bg-green-500/10 text-green-500"
-              : "border border-red-500/30 bg-red-500/10 text-red-500"
+              ? "border-success/30 bg-success/10 text-success border"
+              : "border-destructive/30 bg-destructive/10 text-destructive border"
           }`}
         >
           {feedback.type === "success" ? (
