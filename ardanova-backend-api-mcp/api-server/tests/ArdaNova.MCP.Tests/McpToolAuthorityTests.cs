@@ -7,7 +7,6 @@ using ArdaNova.Application.Services.Interfaces;
 using ArdaNova.MCP.Tools;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
-using ArdaNova.MCP.Tools;
 using ModelContextProtocol.Client;
 using ModelContextProtocol.Protocol;
 using Moq;

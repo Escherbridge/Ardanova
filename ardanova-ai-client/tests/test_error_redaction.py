@@ -357,3 +357,68 @@ def test_mcp_tool_redacts_invalid_json_and_runtime_errors(request, monkeypatch, 
     assert "SECRET_MCP_ERR_321" not in err_out
     assert "RuntimeError" in caplog.text
     assert "SECRET_MCP_ERR_321" not in caplog.text
+
+
+@pytest.mark.asyncio
+async def test_ai_security_headers_middleware_http_https_and_custom_preservation():
+    from fastapi import FastAPI, Response
+    from fastapi.middleware.cors import CORSMiddleware
+    from src.api.security_headers import add_security_headers
+
+    main_source = (AI_ROOT / "src" / "api" / "main.py").read_text(encoding="utf-8")
+    cors_idx = main_source.index("add_middleware(\n    CORSMiddleware")
+    sec_idx = main_source.index('middleware("http")(add_security_headers)')
+    assert sec_idx > cors_idx, "add_security_headers must be registered after CORSMiddleware (Starlette LIFO)"
+
+    test_app = FastAPI()
+    test_app.add_middleware(
+        CORSMiddleware,
+        allow_origins=["http://localhost:3000"],
+        allow_credentials=True,
+        allow_methods=["*"],
+        allow_headers=["*"],
+    )
+    test_app.middleware("http")(add_security_headers)
+
+    @test_app.get("/health")
+    async def health():
+        return {"ok": True}
+
+    @test_app.get("/custom")
+    async def custom():
+        return Response(content="ok", headers={"Content-Security-Policy": "default-src 'none'"})
+
+    transport = httpx.ASGITransport(app=test_app)
+    async with httpx.AsyncClient(transport=transport, base_url="http://ai.test") as client:
+        http_resp = await client.get("/health")
+        assert http_resp.status_code == 200
+        assert http_resp.headers["x-content-type-options"] == "nosniff"
+        assert http_resp.headers["x-frame-options"] == "DENY"
+        assert http_resp.headers["content-security-policy"] == "frame-ancestors 'none'"
+        assert http_resp.headers["referrer-policy"] == "no-referrer"
+        assert "strict-transport-security" not in http_resp.headers
+
+        https_resp = await client.get("/health", headers={"x-forwarded-proto": "https, http"})
+        assert https_resp.status_code == 200
+        assert https_resp.headers["strict-transport-security"] == "max-age=31536000; includeSubDomains"
+
+        preflight_resp = await client.options(
+            "/health",
+            headers={
+                "origin": "http://localhost:3000",
+                "access-control-request-method": "GET",
+                "x-forwarded-proto": "https",
+            },
+        )
+        assert preflight_resp.status_code == 200
+        assert preflight_resp.headers["x-content-type-options"] == "nosniff"
+        assert preflight_resp.headers["x-frame-options"] == "DENY"
+        assert preflight_resp.headers["content-security-policy"] == "frame-ancestors 'none'"
+        assert preflight_resp.headers["referrer-policy"] == "no-referrer"
+        assert preflight_resp.headers["strict-transport-security"] == "max-age=31536000; includeSubDomains"
+
+        custom_resp = await client.get("/custom", headers={"x-forwarded-proto": "https"})
+        assert custom_resp.status_code == 200
+        assert custom_resp.headers["content-security-policy"] == "default-src 'none'"
+        assert custom_resp.headers["x-frame-options"] == "DENY"
+        assert custom_resp.headers["strict-transport-security"] == "max-age=31536000; includeSubDomains"

@@ -4,7 +4,7 @@ Application Settings
 Configuration for the AI orchestrator service.
 """
 
-from pydantic_settings import BaseSettings
+from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
 class Settings(BaseSettings):
@@ -39,9 +39,10 @@ class Settings(BaseSettings):
     gamma_api_key: str = ""
     gamma_base_url: str = "https://public-api.gamma.app/v1.0"
 
-    class Config:
-        env_file = ".env"
-        env_file_encoding = "utf-8"
+    model_config = SettingsConfigDict(
+        env_file=".env",
+        env_file_encoding="utf-8",
+    )
 
 
 settings = Settings()
