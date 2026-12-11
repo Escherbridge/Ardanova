@@ -174,7 +174,13 @@ def _install_stub_module(monkeypatch, name: str, attrs: dict[str, object]) -> Mo
 
 def _import_with_teardown(request: pytest.FixtureRequest, mod_name: str):
     before = set(sys.modules.keys())
-    request.addfinalizer(lambda: [sys.modules.pop(k, None) for k in set(sys.modules.keys()) - before])
+
+    def _cleanup() -> None:
+        for k in set(sys.modules.keys()) - before:
+            if k == "src" or k.startswith("src."):
+                sys.modules.pop(k, None)
+
+    request.addfinalizer(_cleanup)
     return importlib.import_module(mod_name)
 
 
