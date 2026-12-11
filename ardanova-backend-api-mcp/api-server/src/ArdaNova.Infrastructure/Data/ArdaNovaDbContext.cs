@@ -187,6 +187,8 @@ public class ArdaNovaDbContext : DbContext
     public DbSet<NotificationPreference> NotificationPreferences => Set<NotificationPreference>();
     public DbSet<WebhookSubscription> WebhookSubscriptions => Set<WebhookSubscription>();
     public DbSet<WebhookDelivery> WebhookDeliveries => Set<WebhookDelivery>();
+    public DbSet<AgentToken> AgentTokens => Set<AgentToken>();
+
 
 
 
@@ -272,7 +274,7 @@ public class ArdaNovaDbContext : DbContext
         foreach (var entityType in new[] { typeof(CashOutIntent), typeof(DisclosureVersion), typeof(DisclosureAcknowledgement), typeof(HoldOpenIntent),
                      typeof(ReleaseMandateAttempt), typeof(AccountHandoffAttempt), typeof(ReleaseMandateAcknowledgement),
                      typeof(ReleaseMandateRearmEvent), typeof(ReleaseTermsAcknowledgement),
-                     typeof(PushSubscription), typeof(NotificationPreference), typeof(WebhookSubscription), typeof(WebhookDelivery) })
+                     typeof(PushSubscription), typeof(NotificationPreference), typeof(WebhookSubscription), typeof(WebhookDelivery), typeof(AgentToken) })
         {
             foreach (var property in modelBuilder.Entity(entityType).Metadata.GetProperties()
                          .Where(property => property.ClrType == typeof(DateTime) || property.ClrType == typeof(DateTime?)))
