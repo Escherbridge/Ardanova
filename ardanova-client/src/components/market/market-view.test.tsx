@@ -12,7 +12,6 @@ import {
   IN_PROCESS_SERVER_ENV,
   fakeDotNetApi,
   renderOverRouter,
-  type DotNetCall,
   type DotNetRoutes,
 } from "~/components/notifications/dotnet-test-edge";
 

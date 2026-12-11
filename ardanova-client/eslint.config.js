@@ -26,7 +26,7 @@ export default tseslint.config(
       ],
       "@typescript-eslint/no-unused-vars": [
         "warn",
-        { argsIgnorePattern: "^_" },
+        { argsIgnorePattern: "^_", ignoreRestSiblings: true },
       ],
       "@typescript-eslint/require-await": "off",
       // Requires `strictNullChecks`; project uses `strict: false` in tsconfig.
