@@ -132,6 +132,7 @@ export const env = createEnv({
     WEB_PUSH_VAPID_PUBLIC_KEY: z.string().min(1).optional(),
     WEB_PUSH_VAPID_PRIVATE_KEY: z.string().min(1).optional(),
     WEB_PUSH_VAPID_SUBJECT: z.string().min(1).optional(),
+    WEBHOOK_SECRET_KEY: runtimeSecretSchema("WEBHOOK_SECRET_KEY").optional(),
   },
 
   /**
@@ -168,6 +169,7 @@ export const env = createEnv({
     WEB_PUSH_VAPID_PUBLIC_KEY: process.env.WEB_PUSH_VAPID_PUBLIC_KEY,
     WEB_PUSH_VAPID_PRIVATE_KEY: process.env.WEB_PUSH_VAPID_PRIVATE_KEY,
     WEB_PUSH_VAPID_SUBJECT: process.env.WEB_PUSH_VAPID_SUBJECT,
+    WEBHOOK_SECRET_KEY: process.env.WEBHOOK_SECRET_KEY,
   },
   /**
    * Run `build` or `dev` with `SKIP_ENV_VALIDATION` to skip env validation. This is especially

@@ -86,8 +86,16 @@ export function getNotificationChannelStatus(
   ) {
     try {
       decodePushKey(publicKey);
-      pushConfigured = true;
-      validatedPublicKey = publicKey;
+      const trimmedPriv = privateKey.trim();
+      if (/^[A-Za-z0-9_-]+={0,2}$/.test(trimmedPriv)) {
+        const normalizedPriv =
+          trimmedPriv.replace(/-/g, "+").replace(/_/g, "/") +
+          "=".repeat((4 - (trimmedPriv.length % 4)) % 4);
+        if (Buffer.from(normalizedPriv, "base64").length === 32) {
+          pushConfigured = true;
+          validatedPublicKey = publicKey;
+        }
+      }
     } catch {
       pushConfigured = false;
     }

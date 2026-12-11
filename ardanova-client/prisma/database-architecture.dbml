@@ -3554,3 +3554,78 @@ Table Place {
     (latitude, longitude) [note: 'bounding-box prefilter for near-place queries']
   }
 }
+
+// ============================================================================
+// 22. NOTIFICATION CHANNELS, WEB PUSH & OUTBOUND WEBHOOKS (20261211000000)
+// ============================================================================
+
+Table PushSubscription {
+  id varchar [not null, pk, default: `cuid()`]
+  userId varchar [not null]
+  endpoint text [not null]
+  p256dh text [not null]
+  auth text [not null]
+  userAgent text
+  createdAt datetime [not null, default: `now()`]
+  lastSeenAt datetime [not null, default: `now()`]
+  lastFailedAt datetime
+  revokedAt datetime
+
+  indexes {
+    (userId, endpoint) [unique]
+    (userId, revokedAt)
+  }
+}
+Ref: PushSubscription.userId > User.id [delete: cascade]
+
+Table NotificationPreference {
+  userId varchar [not null, pk]
+  emailEnabled boolean [not null, default: true]
+  pushEnabled boolean [not null, default: true]
+  quietStart varchar(5)
+  quietEnd varchar(5)
+  timezone varchar(64) [not null, default: 'UTC']
+  updatedAt datetime [not null, note: 'Updated at']
+}
+Ref: NotificationPreference.userId > User.id [delete: cascade]
+
+Table WebhookSubscription {
+  id varchar [not null, pk, default: `cuid()`]
+  ownerUserId varchar [not null]
+  scopeType varchar(16) [not null, default: 'USER']
+  scopeId varchar [not null]
+  targetUrl text [not null]
+  signingSecretEnc text [not null]
+  secretPrefix varchar(16) [not null]
+  eventTypes "text[]" [not null, default: '{}']
+  active boolean [not null, default: true]
+  createdAt datetime [not null, default: `now()`]
+  updatedAt datetime [not null, note: 'Updated at']
+
+  indexes {
+    (ownerUserId, active)
+    (scopeType, scopeId, active)
+  }
+}
+Ref: WebhookSubscription.ownerUserId > User.id [delete: cascade]
+
+Table WebhookDelivery {
+  id varchar [not null, pk, default: `cuid()`]
+  subscriptionId varchar [not null]
+  eventId varchar [not null]
+  eventType varchar(64) [not null]
+  payloadJson text [not null]
+  attemptCount int [not null, default: 0]
+  status varchar(24) [not null, default: 'PENDING']
+  lastHttpStatus int
+  lastError text
+  nextAttemptAt datetime
+  createdAt datetime [not null, default: `now()`]
+  deliveredAt datetime
+
+  indexes {
+    (subscriptionId, createdAt)
+    (status, nextAttemptAt)
+  }
+}
+Ref: WebhookDelivery.subscriptionId > WebhookSubscription.id [delete: cascade]

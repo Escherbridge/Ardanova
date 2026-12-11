@@ -115,71 +115,80 @@ export function NotificationBell() {
       {open ? (
         <div
           id={panelId}
-          role="region"
-          aria-labelledby={headingId}
           className="bg-popover text-popover-foreground motion-safe:animate-in motion-safe:fade-in-0 motion-safe:slide-in-from-top-1 absolute top-[calc(100%+0.5rem)] right-0 z-50 w-[min(22rem,calc(100vw-1.5rem))] border-2 shadow-[6px_6px_0_0_var(--foreground)]"
         >
-          <div className="flex min-h-11 items-center justify-between gap-3 border-b-2 px-3">
-            <h2
-              id={headingId}
-              className="font-mono text-xs font-semibold tracking-[0.08em] uppercase"
-            >
-              Notifications
-            </h2>
-            {count > 0 ? (
-              <button
-                type="button"
-                disabled={markShownAsRead.isPending}
-                onClick={() =>
-                  markShownAsRead.mutate({
-                    // The procedure's bound; a longer list clears in the next press.
-                    ids: items.slice(0, 100).map((item) => item.id),
-                  })
-                }
-                className="hover:text-foreground text-muted-foreground min-h-8 px-1 text-xs font-semibold underline-offset-4 hover:underline disabled:opacity-60"
+          <div role="region" aria-labelledby={headingId}>
+            <div className="flex min-h-11 items-center justify-between gap-3 border-b-2 px-3">
+              <h2
+                id={headingId}
+                className="font-mono text-xs font-semibold tracking-[0.08em] uppercase"
               >
-                Mark all read
-              </button>
-            ) : null}
-          </div>
-
-          {unread.isError && !unread.data ? (
-            <div className="flex items-center justify-between gap-3 px-3 py-4 text-sm">
-              <p role="alert">Notifications didn&apos;t load.</p>
-              <button
-                type="button"
-                onClick={() => void unread.refetch()}
-                className="min-h-8 px-1 text-xs font-semibold underline underline-offset-4"
-              >
-                Try again
-              </button>
+                Notifications
+              </h2>
+              {count > 0 ? (
+                <button
+                  type="button"
+                  disabled={markShownAsRead.isPending}
+                  onClick={() =>
+                    markShownAsRead.mutate({
+                      // The procedure's bound; a longer list clears in the next press.
+                      ids: items.slice(0, 100).map((item) => item.id),
+                    })
+                  }
+                  className="hover:text-foreground text-muted-foreground min-h-8 px-1 text-xs font-semibold underline-offset-4 hover:underline disabled:opacity-60"
+                >
+                  Mark all read
+                </button>
+              ) : null}
             </div>
-          ) : unread.isPending ? (
-            <p
-              role="status"
-              className="text-muted-foreground px-3 py-4 text-sm"
+
+            {unread.isError && !unread.data ? (
+              <div className="flex items-center justify-between gap-3 px-3 py-4 text-sm">
+                <p role="alert">Notifications didn&apos;t load.</p>
+                <button
+                  type="button"
+                  onClick={() => void unread.refetch()}
+                  className="min-h-8 px-1 text-xs font-semibold underline underline-offset-4"
+                >
+                  Try again
+                </button>
+              </div>
+            ) : unread.isPending ? (
+              <p
+                role="status"
+                className="text-muted-foreground px-3 py-4 text-sm"
+              >
+                Loading
+              </p>
+            ) : count === 0 ? (
+              <p className="text-muted-foreground px-3 py-4 text-sm">
+                Nothing new.
+              </p>
+            ) : (
+              <ul className="max-h-[min(26rem,70vh)] divide-y overflow-y-auto">
+                {items.map((item) => (
+                  <li key={item.id}>
+                    <ReturnLoopLink
+                      item={item}
+                      onOpen={() => {
+                        setOpen(false);
+                        markAsRead.mutate({ id: item.id });
+                      }}
+                    />
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+          <div className="border-border flex items-center justify-end border-t-2 px-3 py-2">
+            <Link
+              href="/settings/notifications"
+              onClick={() => setOpen(false)}
+              className="text-muted-foreground hover:text-foreground inline-flex min-h-8 items-center text-xs font-semibold underline-offset-4 hover:underline"
             >
-              Loading
-            </p>
-          ) : count === 0 ? (
-            <p className="text-muted-foreground px-3 py-4 text-sm">
-              Nothing new.
-            </p>
-          ) : (
-            <ul className="max-h-[min(26rem,70vh)] divide-y overflow-y-auto">
-              {items.map((item) => (
-                <li key={item.id}>
-                  <ReturnLoopLink
-                    item={item}
-                    onOpen={() => {
-                      setOpen(false);
-                      markAsRead.mutate({ id: item.id });
-                    }}
-                  />
-                </li>
-              ))}
-            </ul>
-          )}
+              Settings
+            </Link>
+          </div>
         </div>
       ) : null}
     </div>

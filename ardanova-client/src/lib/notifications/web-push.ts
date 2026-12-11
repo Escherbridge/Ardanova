@@ -158,12 +158,16 @@ export async function registerPushServiceWorker(): Promise<ServiceWorkerRegistra
   return registration;
 }
 
+export async function getDevicePushSubscription(): Promise<PushSubscription | null> {
+  const registration = await existingPushRegistration();
+  return (await registration?.pushManager.getSubscription()) ?? null;
+}
+
 export async function getCurrentPushSubscription(
   userId: string,
 ): Promise<PushSubscription | null> {
   if (readOwner() !== userId) return null;
-  const registration = await existingPushRegistration();
-  return (await registration?.pushManager.getSubscription()) ?? null;
+  return getDevicePushSubscription();
 }
 
 export async function clearBrowserPush(): Promise<void> {
@@ -218,4 +222,28 @@ export async function enrollBrowserPush(
   }
   writeOwner(userId);
   return subscription;
+}
+
+export interface SerializedPushSubscription {
+  endpoint: string;
+  p256dh: string;
+  auth: string;
+}
+
+/**
+ * Extracts validated endpoint + base64url ECDH keys from a browser PushSubscription.
+ */
+export function serializePushSubscription(
+  subscription: PushSubscription,
+): SerializedPushSubscription {
+  const json =
+    typeof subscription.toJSON === "function" ? subscription.toJSON() : null;
+  const endpoint = json?.endpoint ?? subscription.endpoint;
+  const p256dh = json?.keys?.p256dh ?? "";
+  const auth = json?.keys?.auth ?? "";
+
+  if (!isAllowedPushEndpoint(endpoint) || !p256dh || !auth) {
+    throw new Error("The browser push subscription payload is incomplete.");
+  }
+  return { endpoint, p256dh, auth };
 }
