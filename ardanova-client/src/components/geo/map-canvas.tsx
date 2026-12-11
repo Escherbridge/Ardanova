@@ -2,7 +2,12 @@
 
 import "maplibre-gl/dist/maplibre-gl.css";
 import { useEffect, useRef } from "react";
-import maplibregl from "maplibre-gl";
+import {
+  Map as MapLibreMap,
+  NavigationControl,
+  Popup,
+  type GeoJSONSource,
+} from "maplibre-gl";
 
 import {
   DEFAULT_MAP_STYLE_URL,
@@ -27,13 +32,13 @@ export function MapCanvas({
   className,
 }: MapCanvasProps) {
   const container = useRef<HTMLDivElement>(null);
-  const mapRef = useRef<maplibregl.Map | null>(null);
+  const mapRef = useRef<MapLibreMap | null>(null);
   const pinsRef = useRef(pins);
   pinsRef.current = pins;
 
   useEffect(() => {
     if (!container.current) return;
-    const map = new maplibregl.Map({
+    const map = new MapLibreMap({
       container: container.current,
       style: process.env.NEXT_PUBLIC_MAP_STYLE_URL ?? DEFAULT_MAP_STYLE_URL,
       center: [0, 20],
@@ -45,7 +50,7 @@ export function MapCanvas({
     });
     mapRef.current = map;
     if (interactive)
-      map.addControl(new maplibregl.NavigationControl({ showCompass: false }));
+      map.addControl(new NavigationControl({ showCompass: false }));
 
     map.on("load", () => {
       map.addSource(SOURCE, {
@@ -95,15 +100,16 @@ export function MapCanvas({
 
       map.on("click", "clusters", (event) => {
         const feature = event.features?.[0];
-        const clusterId = feature?.properties?.cluster_id as number | undefined;
-        const source = map.getSource<maplibregl.GeoJSONSource>(SOURCE);
+        const props: Record<string, unknown> | undefined = feature?.properties;
+        const clusterId =
+          typeof props?.cluster_id === "number" ? props.cluster_id : undefined;
+        const source = map.getSource<GeoJSONSource>(SOURCE);
         if (!source) return;
         if (clusterId === undefined || feature?.geometry.type !== "Point")
           return;
-        const [longitude, latitude] = feature.geometry.coordinates as [
-          number,
-          number,
-        ];
+        const [longitude, latitude] = feature.geometry.coordinates;
+        if (typeof longitude !== "number" || typeof latitude !== "number")
+          return;
         void source.getClusterExpansionZoom(clusterId).then((zoom) => {
           map.easeTo({ center: [longitude, latitude], zoom });
         });
@@ -111,14 +117,14 @@ export function MapCanvas({
       map.on("click", "pin", (event) => {
         const feature = event.features?.[0];
         if (feature?.geometry.type !== "Point") return;
-        const [longitude, latitude] = feature.geometry.coordinates as [
-          number,
-          number,
-        ];
+        const [longitude, latitude] = feature.geometry.coordinates;
+        if (typeof longitude !== "number" || typeof latitude !== "number")
+          return;
         // Built from text nodes: a title is user content and never becomes markup.
+        const props: Record<string, unknown> | undefined = feature.properties;
         const body = document.createElement("div");
-        const title = (feature.properties?.title as string | undefined) ?? "";
-        const href = (feature.properties?.href as string | undefined) ?? "";
+        const title = typeof props?.title === "string" ? props.title : "";
+        const href = typeof props?.href === "string" ? props.href : "";
         if (href.startsWith("/")) {
           const link = document.createElement("a");
           link.href = href;
@@ -128,7 +134,7 @@ export function MapCanvas({
         } else {
           body.textContent = title;
         }
-        new maplibregl.Popup({ closeButton: true })
+        new Popup({ closeButton: true })
           .setLngLat([longitude, latitude])
           .setDOMContent(body)
           .addTo(map);
@@ -151,7 +157,7 @@ export function MapCanvas({
 
   useEffect(() => {
     const map = mapRef.current;
-    const source = map?.getSource<maplibregl.GeoJSONSource>(SOURCE);
+    const source = map?.getSource<GeoJSONSource>(SOURCE);
     if (!map || !source) return;
     source.setData(toFeatureCollection(pins));
     fit(map, pins, interactive);
@@ -167,7 +173,7 @@ export function MapCanvas({
   );
 }
 
-function fit(map: maplibregl.Map, pins: MapPin[], interactive: boolean) {
+function fit(map: MapLibreMap, pins: MapPin[], interactive: boolean) {
   const bounds = boundsOf(pins);
   if (!bounds) return;
   const [west, south, east, north] = bounds;
