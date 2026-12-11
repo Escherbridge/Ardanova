@@ -206,7 +206,7 @@ public static class NotificationSsrfGuard
         }
         catch (Exception ex)
         {
-            throw new InvalidOperationException($"Destination host DNS lookup failed: {ex.Message}", ex);
+            throw new InvalidOperationException("Destination host DNS lookup failed.", ex);
         }
 
         if (resolved.Length == 0)

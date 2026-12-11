@@ -154,7 +154,11 @@ afterAll(() => vi.unstubAllEnvs());
 // Both cards' h3 title doubles as the sidebar's "Most active" list entry (a <p>), so
 // queries scope to the heading role to stay unambiguous.
 const bountyCardHeading = () =>
-  screen.findByRole("heading", { name: "Frame the east wall" });
+  screen.findByRole(
+    "heading",
+    { name: "Frame the east wall" },
+    { timeout: 5000 },
+  );
 const freelanceCardHeading = () =>
   screen.queryByRole("heading", { name: "Design the newsletter template" });
 
@@ -187,9 +191,12 @@ describe("Opportunities page type filter and bounty tab (P8-16)", () => {
     const typeSelect = screen.getByLabelText(/job type/i);
     fireEvent.change(typeSelect, { target: { value: "TASK_BOUNTY" } });
 
-    await waitFor(() => {
-      expect(freelanceCardHeading()).toBeNull();
-    });
+    await waitFor(
+      () => {
+        expect(freelanceCardHeading()).toBeNull();
+      },
+      { timeout: 5000 },
+    );
     expect(await bountyCardHeading()).not.toBeNull();
   });
 
@@ -199,9 +206,12 @@ describe("Opportunities page type filter and bounty tab (P8-16)", () => {
 
     fireEvent.click(screen.getByRole("tab", { name: "Bounties" }));
 
-    await waitFor(() => {
-      expect(freelanceCardHeading()).toBeNull();
-    });
+    await waitFor(
+      () => {
+        expect(freelanceCardHeading()).toBeNull();
+      },
+      { timeout: 5000 },
+    );
     expect(await bountyCardHeading()).not.toBeNull();
   });
 

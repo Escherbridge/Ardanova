@@ -200,7 +200,10 @@ public sealed class WebPushDeliveryService
         catch (Exception ex) when (ex is FormatException or InvalidOperationException or CryptographicException)
         {
             var corruptedSubscriptionKeys = ex is FormatException or CryptographicException;
-            return new WebPushSendResult(false, null, Expired: corruptedSubscriptionKeys, ex.Message);
+            var errorMessage = corruptedSubscriptionKeys
+                ? "Subscription push encryption keys are invalid."
+                : "Web Push request preparation failed.";
+            return new WebPushSendResult(false, null, Expired: corruptedSubscriptionKeys, errorMessage);
         }
 
         using var request = new HttpRequestMessage(HttpMethod.Post, destination);

@@ -250,6 +250,63 @@ public sealed class NotificationExternalDeliveryTests
     }
 
     [Fact]
+    public async Task SsrfGuard_AndWebPush_RedactRawDnsAndCryptoExceptionMessages()
+    {
+        var rawDnsException = new InvalidOperationException("internal-resolver.corp:53 SERVFAIL secret-host");
+        Task<IPAddress[]> ThrowingDns(string _, CancellationToken __)
+            => Task.FromException<IPAddress[]>(rawDnsException);
+
+        var thrown = await Assert.ThrowsAsync<InvalidOperationException>(() =>
+            NotificationSsrfGuard.ValidateDestinationAsync(
+                "https://hooks.example.com/ingest",
+                enforcePushAllowlist: false,
+                ThrowingDns));
+
+        thrown.Message.Should().Be("Destination host DNS lookup failed.");
+        thrown.Message.Should().NotContain("internal-resolver.corp");
+        thrown.Message.Should().NotContain("SERVFAIL");
+        thrown.InnerException.Should().BeSameAs(rawDnsException);
+
+        using var vapidEc = ECDsa.Create(ECCurve.NamedCurves.nistP256);
+        var vapidParams = vapidEc.ExportParameters(true);
+        var config = new ConfigurationBuilder()
+            .AddInMemoryCollection(new Dictionary<string, string?>
+            {
+                ["WEB_PUSH_VAPID_PUBLIC_KEY"] = ToBase64Url(BuildUncompressedPoint(vapidParams.Q)),
+                ["WEB_PUSH_VAPID_PRIVATE_KEY"] = ToBase64Url(vapidParams.D!),
+                ["WEB_PUSH_VAPID_SUBJECT"] = "mailto:support@ardanova.com",
+            })
+            .Build();
+
+        using var uaEcdh = ECDiffieHellman.Create(ECCurve.NamedCurves.nistP256);
+        var uaPubB64 = ToBase64Url(BuildUncompressedPoint(uaEcdh.ExportParameters(false).Q));
+        var authB64 = ToBase64Url(RandomNumberGenerator.GetBytes(16));
+
+        var handler = new StubHttpMessageHandler(_ => new HttpResponseMessage(HttpStatusCode.Created));
+        var service = new WebPushDeliveryService(new HttpClient(handler), config, TimeProvider.System);
+
+        var dnsResult = await service.SendAsync(
+            "https://fcm.googleapis.com/fcm/send/device-token",
+            uaPubB64,
+            authB64,
+            new WebPushPayload("DNS", "Body"),
+            ThrowingDns);
+        dnsResult.Succeeded.Should().BeFalse();
+        dnsResult.Expired.Should().BeFalse();
+        dnsResult.Error.Should().Be("Destination host DNS lookup failed.");
+
+        var corruptedResult = await service.SendAsync(
+            "https://fcm.googleapis.com/fcm/send/device-token",
+            "not_valid_key",
+            authB64,
+            new WebPushPayload("Corrupt", "Body"),
+            (_, _) => Task.FromResult(new[] { IPAddress.Parse("142.250.190.78") }));
+        corruptedResult.Succeeded.Should().BeFalse();
+        corruptedResult.Expired.Should().BeTrue();
+        corruptedResult.Error.Should().Be("Subscription push encryption keys are invalid.");
+    }
+
+    [Fact]
     public async Task ResendNotificationEmailService_UnconfiguredNoOpsAndConfiguredPostsExpectedPayload()
     {
         var unconfiguredHandler = new StubHttpMessageHandler(_ => new HttpResponseMessage(HttpStatusCode.OK));
