@@ -3629,3 +3629,22 @@ Table WebhookDelivery {
   }
 }
 Ref: WebhookDelivery.subscriptionId > WebhookSubscription.id [delete: cascade]
+
+Table AgentToken {
+  id varchar [not null, pk, default: `cuid()`]
+  userId varchar [not null]
+  label varchar(120) [not null]
+  tokenHash varchar(64) [not null, unique]
+  tokenPrefix varchar(16) [not null]
+  scopes "text[]" [not null, default: '{}']
+  expiresAt datetime [not null]
+  lastUsedAt datetime
+  revokedAt datetime
+  createdAt datetime [not null, default: `now()`]
+
+  indexes {
+    (userId, revokedAt)
+    (expiresAt)
+  }
+}
+Ref: AgentToken.userId > User.id [delete: cascade]

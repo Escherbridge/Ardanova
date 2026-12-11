@@ -7,6 +7,7 @@ import { OrganizationJsonLd } from "~/components/brand/organization-json-ld";
 import { fontVariables } from "~/styles/fonts";
 import { TRPCReactProvider } from "~/trpc/react";
 import { AuthSessionProvider } from "~/providers/session-provider";
+import { ArdaNovaWebMcpBridge } from "~/components/webmcp-bridge";
 import { isDevelopmentAuthPreviewEnabled } from "~/server/auth";
 import { HOME_DESCRIPTION, HOME_TITLE } from "~/lib/public-copy";
 import { shareImage, SITE_ORIGIN } from "~/lib/site";
@@ -82,7 +83,10 @@ export default function RootLayout({
         <AuthSessionProvider
           refetchOnWindowFocus={!isDevelopmentAuthPreviewEnabled}
         >
-          <TRPCReactProvider>{children}</TRPCReactProvider>
+          <TRPCReactProvider>
+            <ArdaNovaWebMcpBridge />
+            {children}
+          </TRPCReactProvider>
           <Toaster
             closeButton
             containerAriaLabel="Notifications"

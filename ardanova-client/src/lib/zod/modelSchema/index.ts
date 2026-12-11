@@ -129,3 +129,4 @@ export * from './PushSubscriptionSchema';
 export * from './NotificationPreferenceSchema';
 export * from './WebhookSubscriptionSchema';
 export * from './WebhookDeliverySchema';
+export * from './AgentTokenSchema';
