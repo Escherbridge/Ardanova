@@ -89,6 +89,12 @@ public static class GeneratedModelConfigurations
         modelBuilder.Entity<Tag>().HasIndex(e => new { e.kind, e.sortOrder });
         modelBuilder.Entity<ProjectTag>().HasIndex(e => new { e.projectId, e.tagId }).IsUnique();
         modelBuilder.Entity<Place>().HasIndex(e => new { e.latitude, e.longitude });
+        modelBuilder.Entity<PushSubscription>().HasIndex(e => new { e.userId, e.endpoint }).IsUnique();
+        modelBuilder.Entity<PushSubscription>().HasIndex(e => new { e.userId, e.revokedAt });
+        modelBuilder.Entity<WebhookSubscription>().HasIndex(e => new { e.ownerUserId, e.active });
+        modelBuilder.Entity<WebhookSubscription>().HasIndex(e => new { e.scopeType, e.scopeId, e.active });
+        modelBuilder.Entity<WebhookDelivery>().HasIndex(e => new { e.subscriptionId, e.createdAt });
+        modelBuilder.Entity<WebhookDelivery>().HasIndex(e => new { e.status, e.nextAttemptAt });
 
         // Bidirectional FK disambiguation
         // ProjectTask.opportunityId -> Opportunity

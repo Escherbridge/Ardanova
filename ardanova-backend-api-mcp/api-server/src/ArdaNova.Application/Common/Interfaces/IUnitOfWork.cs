@@ -14,4 +14,10 @@ public interface IUnitOfWork : IDisposable
     /// Any OTHER pending change on the row stays pending. Throws on an empty list or a name the row does not have.
     /// </summary>
     void MarkPersisted(object entity, params string[] writtenProperties);
+
+    /// <summary>
+    /// Registers a best-effort callback to invoke only after the active transaction (or direct save)
+    /// commits successfully. Dropped on rollback or tracked-change clear.
+    /// </summary>
+    void RunAfterCommit(Action callback) { }
 }

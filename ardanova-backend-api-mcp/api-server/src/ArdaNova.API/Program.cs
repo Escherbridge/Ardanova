@@ -47,6 +47,7 @@ if (string.Equals(kycProvider, "veriff", StringComparison.OrdinalIgnoreCase))
 // Add services to the container
 builder.Services.AddApplication();
 builder.Services.AddInfrastructure(builder.Configuration, builder.Environment.EnvironmentName);
+builder.Services.AddNotificationDeliveryWorkers();
 
 // Add Storage services (S3, Local, etc.)
 builder.Services.AddStorageServices(builder.Configuration);

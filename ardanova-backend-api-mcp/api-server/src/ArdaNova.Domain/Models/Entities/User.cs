@@ -237,6 +237,12 @@ public partial class User
 
     public virtual ICollection<AccountHandoffAttempt> AccountHandoffAttempts { get; set; } = new List<AccountHandoffAttempt>();
 
+    public virtual ICollection<PushSubscription> PushSubscriptions { get; set; } = new List<PushSubscription>();
+
+    public virtual ICollection<NotificationPreference> NotificationPreferences { get; set; } = new List<NotificationPreference>();
+
+    public virtual ICollection<WebhookSubscription> WebhookSubscriptions { get; set; } = new List<WebhookSubscription>();
+
     public virtual ICollection<Referral> ReferralsAsReferrer { get; set; } = new List<Referral>();
 
     public virtual ICollection<Referral> ReferralsAsReferred { get; set; } = new List<Referral>();
