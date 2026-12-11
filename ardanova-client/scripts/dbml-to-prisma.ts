@@ -1,7 +1,6 @@
 import fs from "fs";
 import path from "path";
 import pluralize from "pluralize";
-// @ts-ignore - @dbml/core lacks types
 import { Parser } from "@dbml/core";
 
 const DBML_PATH = path.join(process.cwd(), "prisma/database-architecture.dbml");
@@ -94,7 +93,8 @@ const mapType = (dbmlType: string): string => {
 
 /** DBML only knows btree/hash index types, so a GIN index is declared with an index note starting "gin". */
 const isGinIndex = (idx: Index): boolean =>
-  typeof idx.note === "string" && idx.note.trim().toLowerCase().startsWith("gin");
+  typeof idx.note === "string" &&
+  idx.note.trim().toLowerCase().startsWith("gin");
 
 // Default precision for decimal fields when not specified in DBML
 const DEFAULT_DECIMAL_PRECISION: [number, number] = [18, 8];
@@ -170,7 +170,7 @@ datasource db {
 `;
 
   // Track generated relation names per model to avoid duplicates
-  const relationNamesPerModel: Map<string, Set<string>> = new Map();
+  const relationNamesPerModel = new Map<string, Set<string>>();
 
   // 1. Generate Enums
   console.log("Generating Enums...");
@@ -240,7 +240,8 @@ datasource db {
         const defType = field.dbdefault.type;
 
         // Check if field type is an enum (not in TYPE_MAP means it's likely an enum or model)
-        const isEnumType = !TYPE_MAP[field.type.type_name.toLowerCase().split("(")[0]];
+        const isEnumType =
+          !TYPE_MAP[field.type.type_name.toLowerCase().split("(")[0]];
 
         if (defType === "expression") {
           // Handle expressions like now(), cuid(), uuid()
@@ -302,9 +303,13 @@ datasource db {
 
       // Create a unique relation name for Prisma disambiguation
       // Use format: ModelName_FieldName to ensure uniqueness
-      const localFieldDef = table.fields.find((field) => field.name === fkField);
+      const localFieldDef = table.fields.find(
+        (field) => field.name === fkField,
+      );
       const relationDbName =
-        localEp.relation === "1" && remoteEp.relation === "1" && localFieldDef?.pk
+        localEp.relation === "1" &&
+        remoteEp.relation === "1" &&
+        localFieldDef?.pk
           ? `${remoteModel}_${remoteEp.fieldNames[0]}`
           : `${table.name}_${fkField}`;
 

@@ -243,8 +243,8 @@ describe("EventsPage states", () => {
     ]);
     render(<EventsPage />);
     const articles = screen.getAllByRole("article");
-    const webinarBadge = within(articles[0]!).getByText("webinar");
-    const amaBadge = within(articles[1]!).getByText("ama");
+    const webinarBadge = within(articles[0]).getByText("webinar");
+    const amaBadge = within(articles[1]).getByText("ama");
 
     expect(webinarBadge.className).toContain("bg-system/20");
     expect(webinarBadge.className).toContain("text-system");

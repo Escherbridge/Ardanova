@@ -687,7 +687,7 @@ function parseSkillEntry(entry: string): {
 } {
   const [label, ...aliases] = entry.split("|").map((part) => part.trim());
   const lowered = aliases.filter(Boolean).map((alias) => alias.toLowerCase());
-  return { label: label!, aliases: lowered.length ? lowered.join(",") : null };
+  return { label, aliases: lowered.length ? lowered.join(",") : null };
 }
 
 /** Every seeded node, parents before children; deterministic so the SQL block is stable. */
