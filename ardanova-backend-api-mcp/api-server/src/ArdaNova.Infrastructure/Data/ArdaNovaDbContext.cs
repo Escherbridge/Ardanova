@@ -183,6 +183,11 @@ public class ArdaNovaDbContext : DbContext
     public DbSet<SkillNode> SkillNodes => Set<SkillNode>();
     public DbSet<OpportunitySkill> OpportunitySkills => Set<OpportunitySkill>();
     public DbSet<Place> Places => Set<Place>();
+    public DbSet<PushSubscription> PushSubscriptions => Set<PushSubscription>();
+    public DbSet<NotificationPreference> NotificationPreferences => Set<NotificationPreference>();
+    public DbSet<WebhookSubscription> WebhookSubscriptions => Set<WebhookSubscription>();
+    public DbSet<WebhookDelivery> WebhookDeliveries => Set<WebhookDelivery>();
+
 
 
 
@@ -264,11 +269,12 @@ public class ArdaNovaDbContext : DbContext
         modelBuilder.Entity<OpportunitySkill>().Property(l => l.createdAt).HasColumnType("timestamp(3)").HasConversion(utcTimestamp);
 
         // Money records (Domain/Models/Entities/AGENTS.md, "Money records"): every timestamp is UTC in timestamp(3).
-        foreach (var moneyRecord in new[] { typeof(CashOutIntent), typeof(DisclosureVersion), typeof(DisclosureAcknowledgement), typeof(HoldOpenIntent),
+        foreach (var entityType in new[] { typeof(CashOutIntent), typeof(DisclosureVersion), typeof(DisclosureAcknowledgement), typeof(HoldOpenIntent),
                      typeof(ReleaseMandateAttempt), typeof(AccountHandoffAttempt), typeof(ReleaseMandateAcknowledgement),
-                     typeof(ReleaseMandateRearmEvent), typeof(ReleaseTermsAcknowledgement) })
+                     typeof(ReleaseMandateRearmEvent), typeof(ReleaseTermsAcknowledgement),
+                     typeof(PushSubscription), typeof(NotificationPreference), typeof(WebhookSubscription), typeof(WebhookDelivery) })
         {
-            foreach (var property in modelBuilder.Entity(moneyRecord).Metadata.GetProperties()
+            foreach (var property in modelBuilder.Entity(entityType).Metadata.GetProperties()
                          .Where(property => property.ClrType == typeof(DateTime) || property.ClrType == typeof(DateTime?)))
             {
                 property.SetValueConverter(utcTimestamp);

@@ -8,6 +8,7 @@ using Microsoft.EntityFrameworkCore.Storage;
 public class UnitOfWork : IUnitOfWork
 {
     private readonly ArdaNovaDbContext _context;
+    private readonly List<Action> _afterCommitCallbacks = [];
     private IDbContextTransaction? _transaction;
 
     public UnitOfWork(ArdaNovaDbContext context)
@@ -15,9 +16,27 @@ public class UnitOfWork : IUnitOfWork
         _context = context;
     }
 
+    public void RunAfterCommit(Action callback)
+    {
+        ArgumentNullException.ThrowIfNull(callback);
+        _afterCommitCallbacks.Add(callback);
+    }
+
     public async Task<int> SaveChangesAsync(CancellationToken cancellationToken = default)
     {
-        return await _context.SaveChangesAsync(cancellationToken);
+        try
+        {
+            var written = await _context.SaveChangesAsync(cancellationToken);
+            if (_transaction is null)
+                FlushAfterCommitCallbacks();
+            return written;
+        }
+        catch
+        {
+            if (_transaction is null)
+                _afterCommitCallbacks.Clear();
+            throw;
+        }
     }
 
     public async Task BeginTransactionAsync(CancellationToken cancellationToken = default)
@@ -27,16 +46,26 @@ public class UnitOfWork : IUnitOfWork
 
     public async Task CommitTransactionAsync(CancellationToken cancellationToken = default)
     {
-        if (_transaction is not null)
+        try
         {
-            await _transaction.CommitAsync(cancellationToken);
-            await _transaction.DisposeAsync();
-            _transaction = null;
+            if (_transaction is not null)
+            {
+                await _transaction.CommitAsync(cancellationToken);
+                await _transaction.DisposeAsync();
+                _transaction = null;
+            }
+            FlushAfterCommitCallbacks();
+        }
+        catch
+        {
+            _afterCommitCallbacks.Clear();
+            throw;
         }
     }
 
     public async Task RollbackTransactionAsync(CancellationToken cancellationToken = default)
     {
+        _afterCommitCallbacks.Clear();
         if (_transaction is not null)
         {
             await _transaction.RollbackAsync(cancellationToken);
@@ -47,7 +76,28 @@ public class UnitOfWork : IUnitOfWork
 
     public void ClearTrackedChanges()
     {
+        _afterCommitCallbacks.Clear();
         _context.ChangeTracker.Clear();
+    }
+
+    private void FlushAfterCommitCallbacks()
+    {
+        if (_afterCommitCallbacks.Count == 0)
+            return;
+
+        var pending = _afterCommitCallbacks.ToArray();
+        _afterCommitCallbacks.Clear();
+        foreach (var callback in pending)
+        {
+            try
+            {
+                callback();
+            }
+            catch
+            {
+                // Post-commit best-effort hooks must never fail already committed writes.
+            }
+        }
     }
 
     public void MarkPersisted(object entity, params string[] writtenProperties)

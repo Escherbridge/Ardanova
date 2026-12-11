@@ -24,6 +24,7 @@ using Microsoft.Extensions.Configuration;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.DependencyInjection.Extensions;
 using ArdaNova.Infrastructure.Geo;
+using ArdaNova.Infrastructure.Notifications;
 using Npgsql;
 using Npgsql.NameTranslation;
 
@@ -83,6 +84,28 @@ public static class DependencyInjection
         services.AddScoped<ActorAssertionReplayCleanupCycle>();
         services.TryAddSingleton(TimeProvider.System);
         services.AddHostedService<ActorAssertionReplayCleanupService>();
+        services.AddSingleton<NotificationDispatchQueue>();
+        services.AddSingleton<WebhookSecretProtector>();
+        services.AddHttpClient<ResendNotificationEmailService>(client =>
+        {
+            client.Timeout = TimeSpan.FromSeconds(10);
+        }).ConfigurePrimaryHttpMessageHandler(() => new HttpClientHandler
+        {
+            AllowAutoRedirect = false,
+            UseProxy = false,
+            UseCookies = false,
+        });
+        services.AddHttpClient<WebPushDeliveryService>(client =>
+        {
+            client.Timeout = TimeSpan.FromSeconds(8);
+        }).ConfigurePrimaryHttpMessageHandler(() => NotificationSsrfGuard.CreateHardenedHandler(enforcePushAllowlist: true));
+        services.AddHttpClient(WebhookDeliveryCycle.WebhookHttpClientName, client =>
+        {
+            client.Timeout = TimeSpan.FromSeconds(10);
+        }).ConfigurePrimaryHttpMessageHandler(() => NotificationSsrfGuard.CreateHardenedHandler(enforcePushAllowlist: false));
+        services.AddSingleton<INotificationExternalDispatcher, NotificationExternalDispatcher>();
+        services.AddScoped<NotificationDispatchCycle>();
+        services.AddScoped<WebhookDeliveryCycle>();
         services.AddScoped<IWalletVerificationChallengeStore, WalletVerificationChallengeStore>();
         services.AddScoped<IWalletProofVerifier, AlgorandWalletProofVerifier>();
         services.AddScoped<IEconomicOutboxLeaseStore, EconomicOutboxLeaseStore>();
@@ -281,6 +304,17 @@ public static class DependencyInjection
             services.AddSingleton<IAlgorandService, SimulatedAlgorandService>();
         }
 
+        return services;
+    }
+
+    /// <summary>
+    /// Registers asynchronous Email/Web Push and Webhook outbox background workers.
+    /// Registered exclusively by the API host so stdio tools like <c>ArdaNova.MCP</c> do not poll Postgres or log onto stdout.
+    /// </summary>
+    public static IServiceCollection AddNotificationDeliveryWorkers(this IServiceCollection services)
+    {
+        services.AddHostedService<NotificationDispatchBackgroundService>();
+        services.AddHostedService<WebhookDeliveryBackgroundService>();
         return services;
     }
 

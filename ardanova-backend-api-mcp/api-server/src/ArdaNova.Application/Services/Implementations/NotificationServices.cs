@@ -32,6 +32,7 @@ public class NotificationService : INotificationService
     private readonly IRepository<ProjectTask> _tasks;
     private readonly IRepository<User> _users;
     private readonly IRepository<Project> _projects;
+    private readonly INotificationExternalDispatcher? _externalDispatcher;
 
     public NotificationService(
         IRepository<Notification> repository,
@@ -40,7 +41,8 @@ public class NotificationService : INotificationService
         IRepository<Post> posts,
         IRepository<ProjectTask> tasks,
         IRepository<User> users,
-        IRepository<Project> projects)
+        IRepository<Project> projects,
+        INotificationExternalDispatcher? externalDispatcher = null)
     {
         _repository = repository;
         _unitOfWork = unitOfWork;
@@ -49,6 +51,7 @@ public class NotificationService : INotificationService
         _tasks = tasks;
         _users = users;
         _projects = projects;
+        _externalDispatcher = externalDispatcher;
     }
 
     public async Task<Result<NotificationDto>> GetByIdAsync(string id, CancellationToken ct = default)
@@ -106,6 +109,8 @@ public class NotificationService : INotificationService
         };
 
         await _repository.AddAsync(notification, ct);
+        var domainEvent = DomainEventTypeFor(notification.type);
+        _unitOfWork.RunAfterCommit(() => EnqueueExternalSafely(notification.id, projectId: null, domainEvent));
         await _unitOfWork.SaveChangesAsync(ct);
         return Result<NotificationDto>.Success(_mapper.Map<NotificationDto>(notification));
     }
@@ -171,7 +176,7 @@ public class NotificationService : INotificationService
             return;
 
         var claimer = await _users.GetByIdAsync(claimerId, ct);
-        await _repository.AddAsync(new Notification
+        var notification = new Notification
         {
             id = Guid.NewGuid().ToString(),
             userId = ask.authorId,
@@ -183,7 +188,9 @@ public class NotificationService : INotificationService
             postId = ask.id,
             isRead = false,
             createdAt = DateTime.UtcNow
-        }, ct);
+        };
+        await _repository.AddAsync(notification, ct);
+        _unitOfWork.RunAfterCommit(() => EnqueueExternalSafely(notification.id, ask.projectId, "task.claimed"));
     }
 
     /// <inheritdoc/>
@@ -212,9 +219,12 @@ public class NotificationService : INotificationService
             .FirstOrDefaultAsync(ct);
 
         if (unread is not null && await FoldIntoAsync(unread.id, unread.data, postId, replierId, message, now, ct))
+        {
+            _unitOfWork.RunAfterCommit(() => EnqueueExternalSafely(unread.id, post.projectId, domainEventType: null));
             return;
+        }
 
-        await _repository.AddAsync(new Notification
+        var notification = new Notification
         {
             id = Guid.NewGuid().ToString(),
             userId = post.authorId,
@@ -226,7 +236,9 @@ public class NotificationService : INotificationService
             postId = postId,
             isRead = false,
             createdAt = now
-        }, ct);
+        };
+        await _repository.AddAsync(notification, ct);
+        _unitOfWork.RunAfterCommit(() => EnqueueExternalSafely(notification.id, post.projectId, domainEventType: null));
     }
 
     /// <summary>Compare-and-set of the collapse fields only; false when a mark-read or another reply's fold got there first.</summary>
@@ -320,4 +332,30 @@ public class NotificationService : INotificationService
         var project = await _projects.GetByIdAsync(projectId, ct);
         return project is null ? null : $"/projects/{project.slug}";
     }
+
+    private void EnqueueExternalSafely(string notificationId, string? projectId, string? domainEventType)
+    {
+        if (_externalDispatcher is null)
+            return;
+        try
+        {
+            _externalDispatcher.EnqueueCommitted(new NotificationDispatchWorkItem(
+                notificationId,
+                projectId,
+                domainEventType,
+                IncludeWebhooks: true));
+        }
+        catch
+        {
+            // External dispatch queue enqueue must not abort request transactions.
+        }
+    }
+
+    private static string? DomainEventTypeFor(NotificationType type) => type switch
+    {
+        NotificationType.TASK_ASSIGNED => "task.claimed",
+        NotificationType.PROPOSAL_CREATED => "proposal.created",
+        NotificationType.PROJECT_FUNDED => "project.funded",
+        _ => null,
+    };
 }
