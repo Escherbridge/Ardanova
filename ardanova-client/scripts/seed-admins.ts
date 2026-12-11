@@ -13,7 +13,7 @@ async function seedAdmins() {
         await prisma.user.create({
           data: {
             email,
-            name: email.split("@")[0]!,
+            name: email.split("@")[0],
             role: "ADMIN",
             userType: "VOLUNTEER",
             isVerified: false,

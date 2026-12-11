@@ -1,7 +1,6 @@
 import fs from "fs";
 import path from "path";
 import pluralize from "pluralize";
-// @ts-ignore - @dbml/core lacks types
 import { Parser } from "@dbml/core";
 
 const DBML_PATH = path.join(process.cwd(), "prisma/database-architecture.dbml");
@@ -196,15 +195,14 @@ const getFullyQualifiedType = (typeName: string): string => {
 
 // Helper to derive navigation property name from FK field
 const getNavPropertyName = (fkField: string, remoteModel: string): string => {
-  let name = fkField.endsWith("Id") ? fkField.slice(0, -2) : remoteModel;
+  const name = fkField.endsWith("Id") ? fkField.slice(0, -2) : remoteModel;
   return name.charAt(0).toUpperCase() + name.slice(1);
 };
 
 // Build map of multi-FK relationships for [InverseProperty] generation
 const buildMultiFKMap = (schema: Schema): Map<string, MultiFKRelation[]> => {
   // First pass: collect all many-to-one refs grouped by (sourceTable, targetTable)
-  const refsByPair: Map<string, { fkField: string; navName: string }[]> =
-    new Map();
+  const refsByPair = new Map<string, { fkField: string; navName: string }[]>();
 
   schema.refs.forEach((ref) => {
     const [ep1, ep2] = ref.endpoints;
@@ -232,7 +230,7 @@ const buildMultiFKMap = (schema: Schema): Map<string, MultiFKRelation[]> => {
   });
 
   // Second pass: identify pairs with multiple FKs (multi-FK scenarios)
-  const multiFKMap: Map<string, MultiFKRelation[]> = new Map();
+  const multiFKMap = new Map<string, MultiFKRelation[]>();
 
   refsByPair.forEach((relations, pairKey) => {
     if (relations.length > 1) {
@@ -360,7 +358,7 @@ const generateCSharp = async () => {
   }
 
   const generatedModels: string[] = [];
-  const relationNamesPerModel: Map<string, Set<string>> = new Map();
+  const relationNamesPerModel = new Map<string, Set<string>>();
 
   // Helper to get unique relation name
   const getUniqueRelationName = (
@@ -773,8 +771,7 @@ public static class GeneratedModelConfigurations
     // Find all existing DbSet declarations
     const existingDbSetRegex = /public\s+DbSet<(\w+)>\s+\w+/g;
     const existingModels: string[] = [];
-    let match;
-    while ((match = existingDbSetRegex.exec(dbContext)) !== null) {
+    for (const match of dbContext.matchAll(existingDbSetRegex)) {
       existingModels.push(match[1]);
     }
 
@@ -812,7 +809,7 @@ public static class GeneratedModelConfigurations
 
       if (matches.length > 0) {
         const lastMatch = matches[matches.length - 1];
-        const insertionIndex = lastMatch.index! + lastMatch[0].length;
+        const insertionIndex = lastMatch.index + lastMatch[0].length;
 
         let newSets = "\n";
         modelsToAdd.forEach((m) => {
