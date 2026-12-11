@@ -23,6 +23,7 @@ import { usePathname } from "next/navigation";
 
 import { Avatar, AvatarFallback, AvatarImage } from "~/components/ui/avatar";
 import { clearResolvedRequestsForSubject } from "~/lib/commerce/persisted-request-key";
+import { clearBrowserPush } from "~/lib/notifications/web-push";
 import { ArdaNovaWordmark } from "~/components/brand/wordmark";
 import { cn } from "~/lib/utils";
 
@@ -269,6 +270,7 @@ export function WorkspaceNavigation({
                 // payment in flight (M-6). Only resolved, unreadable leftovers are dropped.
                 if (user.id)
                   clearResolvedRequestsForSubject(window.localStorage, user.id);
+                void clearBrowserPush().catch(() => undefined);
                 void signOut({ callbackUrl: "/" });
               }}
               className="hover:bg-sidebar-accent inline-flex size-11 items-center justify-center border-2 border-transparent transition-colors"

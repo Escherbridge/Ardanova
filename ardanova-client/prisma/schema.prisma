@@ -1026,6 +1026,9 @@ model User {
   releaseMandateRearmEvents      ReleaseMandateRearmEvent[]      @relation("ReleaseMandateRearmEvent_actorUserId")
   releaseTermsAcknowledgements   ReleaseTermsAcknowledgement[]   @relation("ReleaseTermsAcknowledgement_userId")
   accountHandoffAttempts         AccountHandoffAttempt[]         @relation("AccountHandoffAttempt_userId")
+  pushSubscriptions              PushSubscription[]              @relation("PushSubscription_userId")
+  notificationPreferences        NotificationPreference[]        @relation("NotificationPreference_userId")
+  webhookSubscriptions           WebhookSubscription[]           @relation("WebhookSubscription_ownerUserId")
 
   @@index([homePlaceId])
 }
@@ -3516,4 +3519,70 @@ model Place {
   createdAt       DateTime @default(now())
 
   @@index([latitude, longitude])
+}
+
+model PushSubscription {
+  id           String    @id @default(cuid())
+  userId       String
+  endpoint     String    @db.Text
+  p256dh       String    @db.Text
+  auth         String    @db.Text
+  userAgent    String?   @db.Text
+  createdAt    DateTime  @default(now())
+  lastSeenAt   DateTime  @default(now())
+  lastFailedAt DateTime?
+  revokedAt    DateTime?
+  user         User      @relation("PushSubscription_userId", fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, endpoint])
+  @@index([userId, revokedAt])
+}
+
+model NotificationPreference {
+  userId       String   @id
+  emailEnabled Boolean  @default(true)
+  pushEnabled  Boolean  @default(true)
+  quietStart   String?  @db.VarChar(5)
+  quietEnd     String?  @db.VarChar(5)
+  timezone     String   @default("UTC") @db.VarChar(64)
+  updatedAt    DateTime @updatedAt
+  user         User     @relation("NotificationPreference_userId", fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model WebhookSubscription {
+  id                String            @id @default(cuid())
+  ownerUserId       String
+  scopeType         String            @default("USER") @db.VarChar(16)
+  scopeId           String
+  targetUrl         String            @db.Text
+  signingSecretEnc  String            @db.Text
+  secretPrefix      String            @db.VarChar(16)
+  eventTypes        String[]          @default([])
+  active            Boolean           @default(true)
+  createdAt         DateTime          @default(now())
+  updatedAt         DateTime          @updatedAt
+  ownerUser         User              @relation("WebhookSubscription_ownerUserId", fields: [ownerUserId], references: [id], onDelete: Cascade)
+  webhookDeliveries WebhookDelivery[] @relation("WebhookDelivery_subscriptionId")
+
+  @@index([ownerUserId, active])
+  @@index([scopeType, scopeId, active])
+}
+
+model WebhookDelivery {
+  id             String              @id @default(cuid())
+  subscriptionId String
+  eventId        String
+  eventType      String              @db.VarChar(64)
+  payloadJson    String              @db.Text
+  attemptCount   Int                 @default(0)
+  status         String              @default("PENDING") @db.VarChar(24)
+  lastHttpStatus Int?
+  lastError      String?             @db.Text
+  nextAttemptAt  DateTime?
+  createdAt      DateTime            @default(now())
+  deliveredAt    DateTime?
+  subscription   WebhookSubscription @relation("WebhookDelivery_subscriptionId", fields: [subscriptionId], references: [id], onDelete: Cascade)
+
+  @@index([subscriptionId, createdAt])
+  @@index([status, nextAttemptAt])
 }

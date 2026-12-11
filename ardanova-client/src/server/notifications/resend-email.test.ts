@@ -14,6 +14,10 @@ function validPublicKey(): string {
     .replace(/=+$/, "");
 }
 
+function validPrivateKey(): string {
+  return Buffer.alloc(32, 7).toString("base64url");
+}
+
 describe("getNotificationChannelStatus", () => {
   it("reports unconfigured when secrets are missing and never exposes private keys", () => {
     const status = getNotificationChannelStatus({});
@@ -24,13 +28,14 @@ describe("getNotificationChannelStatus", () => {
     });
   });
 
-  it("requires valid 65-byte VAPID public key, private key, and subject", () => {
+  it("requires valid 65-byte VAPID public key, 32-byte private key, and subject", () => {
     const pub = validPublicKey();
+    const priv = validPrivateKey();
     const configured = getNotificationChannelStatus({
       RESEND_API_KEY: "re_test_dummy",
       RESEND_FROM: "ArdaNova <no-reply@example.com>",
       WEB_PUSH_VAPID_PUBLIC_KEY: pub,
-      WEB_PUSH_VAPID_PRIVATE_KEY: "priv_dummy",
+      WEB_PUSH_VAPID_PRIVATE_KEY: priv,
       WEB_PUSH_VAPID_SUBJECT: "mailto:support@example.com",
     });
 
@@ -40,11 +45,19 @@ describe("getNotificationChannelStatus", () => {
       pushPublicKey: pub,
     });
     expect(JSON.stringify(configured)).not.toContain("re_test_dummy");
-    expect(JSON.stringify(configured)).not.toContain("priv_dummy");
+    expect(JSON.stringify(configured)).not.toContain(priv);
+
+    const badPriv = getNotificationChannelStatus({
+      WEB_PUSH_VAPID_PUBLIC_KEY: pub,
+      WEB_PUSH_VAPID_PRIVATE_KEY: "priv_dummy",
+      WEB_PUSH_VAPID_SUBJECT: "mailto:support@example.com",
+    });
+    expect(badPriv.pushConfigured).toBe(false);
+    expect(badPriv.pushPublicKey).toBeNull();
 
     const badPub = getNotificationChannelStatus({
       WEB_PUSH_VAPID_PUBLIC_KEY: "invalid-key",
-      WEB_PUSH_VAPID_PRIVATE_KEY: "priv_dummy",
+      WEB_PUSH_VAPID_PRIVATE_KEY: priv,
       WEB_PUSH_VAPID_SUBJECT: "mailto:support@example.com",
     });
     expect(badPub.pushConfigured).toBe(false);
