@@ -26,6 +26,9 @@ describe("settings tab strip", () => {
     expect(
       screen.getByRole("link", { name: "Notifications" }).getAttribute("href"),
     ).toBe("/settings/notifications");
+    expect(
+      screen.getByRole("link", { name: "Agent Access" }).getAttribute("href"),
+    ).toBe("/settings/agent-access");
     const strip = nav.querySelector("ul");
     expect(strip?.className).toContain("border-border");
     expect(strip?.className).not.toContain("white/10");

@@ -130,6 +130,7 @@ export { PushSubscriptionScalarFieldEnumSchema } from './PushSubscriptionScalarF
 export { NotificationPreferenceScalarFieldEnumSchema } from './NotificationPreferenceScalarFieldEnumSchema';
 export { WebhookSubscriptionScalarFieldEnumSchema } from './WebhookSubscriptionScalarFieldEnumSchema';
 export { WebhookDeliveryScalarFieldEnumSchema } from './WebhookDeliveryScalarFieldEnumSchema';
+export { AgentTokenScalarFieldEnumSchema } from './AgentTokenScalarFieldEnumSchema';
 export { SortOrderSchema } from './SortOrderSchema';
 export { NullableJsonNullValueInputSchema } from './NullableJsonNullValueInputSchema';
 export { JsonNullValueInputSchema } from './JsonNullValueInputSchema';

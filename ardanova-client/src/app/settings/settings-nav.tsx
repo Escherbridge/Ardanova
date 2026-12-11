@@ -10,6 +10,7 @@ const sections = [
   { href: "/settings/verification", label: "Verification" },
   { href: "/settings/payouts", label: "Payouts" },
   { href: "/settings/notifications", label: "Notifications" },
+  { href: "/settings/agent-access", label: "Agent Access" },
 ] as const;
 
 /** Tabs across the settings sections. */

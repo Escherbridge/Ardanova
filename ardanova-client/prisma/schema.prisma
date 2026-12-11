@@ -1029,6 +1029,7 @@ model User {
   pushSubscriptions              PushSubscription[]              @relation("PushSubscription_userId")
   notificationPreferences        NotificationPreference[]        @relation("NotificationPreference_userId")
   webhookSubscriptions           WebhookSubscription[]           @relation("WebhookSubscription_ownerUserId")
+  agentTokens                    AgentToken[]                    @relation("AgentToken_userId")
 
   @@index([homePlaceId])
 }
@@ -3585,4 +3586,21 @@ model WebhookDelivery {
 
   @@index([subscriptionId, createdAt])
   @@index([status, nextAttemptAt])
+}
+
+model AgentToken {
+  id          String    @id @default(cuid())
+  userId      String
+  label       String    @db.VarChar(120)
+  tokenHash   String    @unique @db.VarChar(64)
+  tokenPrefix String    @db.VarChar(16)
+  scopes      String[]  @default([])
+  expiresAt   DateTime
+  lastUsedAt  DateTime?
+  revokedAt   DateTime?
+  createdAt   DateTime  @default(now())
+  user        User      @relation("AgentToken_userId", fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, revokedAt])
+  @@index([expiresAt])
 }
