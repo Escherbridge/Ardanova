@@ -243,6 +243,8 @@ public partial class User
 
     public virtual ICollection<WebhookSubscription> WebhookSubscriptions { get; set; } = new List<WebhookSubscription>();
 
+    public virtual ICollection<AgentToken> AgentTokens { get; set; } = new List<AgentToken>();
+
     public virtual ICollection<Referral> ReferralsAsReferrer { get; set; } = new List<Referral>();
 
     public virtual ICollection<Referral> ReferralsAsReferred { get; set; } = new List<Referral>();

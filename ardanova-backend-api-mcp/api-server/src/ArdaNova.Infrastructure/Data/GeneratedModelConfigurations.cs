@@ -95,6 +95,7 @@ public static class GeneratedModelConfigurations
         modelBuilder.Entity<WebhookSubscription>().HasIndex(e => new { e.scopeType, e.scopeId, e.active });
         modelBuilder.Entity<WebhookDelivery>().HasIndex(e => new { e.subscriptionId, e.createdAt });
         modelBuilder.Entity<WebhookDelivery>().HasIndex(e => new { e.status, e.nextAttemptAt });
+        modelBuilder.Entity<AgentToken>().HasIndex(e => new { e.userId, e.revokedAt });
 
         // Bidirectional FK disambiguation
         // ProjectTask.opportunityId -> Opportunity
