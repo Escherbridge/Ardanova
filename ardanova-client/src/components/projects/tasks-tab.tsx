@@ -110,10 +110,6 @@ function isTaskPriority(value: string): value is TaskPriority {
   return priorityOptions.some((priority) => priority === value);
 }
 
-function isTaskType(value: string): value is TaskType {
-  return typeOptions.some((type) => type === value);
-}
-
 function getTaskStatusLabel(status: string): string {
   return isTaskStatus(status) ? statusLabel[status] : status;
 }

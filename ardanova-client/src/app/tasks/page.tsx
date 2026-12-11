@@ -77,20 +77,7 @@ const taskStatuses: {
   },
 ];
 
-const priorityConfig = {
-  urgent: {
-    label: "Urgent",
-    color: "text-destructive",
-    badge: "destructive" as const,
-  },
-  high: { label: "High", color: "text-neon-pink", badge: "neon-pink" as const },
-  medium: { label: "Medium", color: "text-warning", badge: "warning" as const },
-  low: {
-    label: "Low",
-    color: "text-muted-foreground",
-    badge: "secondary" as const,
-  },
-};
+type TaskPriority = "urgent" | "high" | "medium" | "low";
 
 function apiStatusToColumn(status: string): TaskColumnId {
   const u = status.toUpperCase();
@@ -120,9 +107,7 @@ function columnToApiStatus(
   }
 }
 
-function mapPriority(
-  p: string | null | undefined,
-): keyof typeof priorityConfig {
+function mapPriority(p: string | null | undefined): TaskPriority {
   const u = (p ?? "MEDIUM").toUpperCase();
   if (u === "URGENT" || u === "CRITICAL") return "urgent";
   if (u === "HIGH") return "high";
@@ -138,7 +123,7 @@ type TaskRow = {
   title: string;
   description: string;
   column: TaskColumnId;
-  priority: keyof typeof priorityConfig;
+  priority: TaskPriority;
   project: { id: string; name: string; color: string };
   assignee: { id: string; name: string; avatar?: string } | null;
   dueDate: Date | null;

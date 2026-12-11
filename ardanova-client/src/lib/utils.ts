@@ -5,9 +5,6 @@ export function cn(...inputs: ClassValue[]) {
   return twMerge(clsx(inputs));
 }
 
-// eslint-disable-next-line no-control-regex
-const CONTROL_OR_EDGE_SPACE = /[\u0000-\u0020\u007f-\u009f]/;
-
 /**
  * The normalised href for a member-supplied link, or null. Only absolute http(s) URLs without
  * credentials pass; every other scheme, relative or scheme-relative value, and any value with

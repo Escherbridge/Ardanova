@@ -7,7 +7,6 @@ import type {
   FailProjectDto,
   GateTransitionResultDto,
   ProjectGateStatusDto,
-  ProjectInvestmentDto,
   ProjectInvestorsResponseDto,
   ProjectTokenMetadataBatchDto,
   ProjectTokenConfigDto,
