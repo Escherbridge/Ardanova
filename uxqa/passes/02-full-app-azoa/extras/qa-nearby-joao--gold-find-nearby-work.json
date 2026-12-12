@@ -1,0 +1,133 @@
+{
+ "handle": "qa-nearby-joao",
+ "task": "gold-find-nearby-work",
+ "audits": [
+  {
+   "path": "/opportunities",
+   "title": "Solutionary action and shared ownership — ArdaNova",
+   "h1": 1,
+   "hscroll": null,
+   "smallTargets": 73,
+   "smallTargetSamples": [
+    {
+     "l": "ArdaNova home",
+     "tag": "a",
+     "w": 40,
+     "h": 44
+    },
+    {
+     "l": "Notifications",
+     "tag": "button",
+     "w": 40,
+     "h": 40
+    },
+    {
+     "l": "View Lena Ostrowski's profile",
+     "tag": "a",
+     "w": 40,
+     "h": 40
+    },
+    {
+     "l": "Lena Ostrowski",
+     "tag": "a",
+     "w": 118,
+     "h": 24
+    },
+    {
+     "l": "View Pavel Kovalenko's profile",
+     "tag": "a",
+     "w": 40,
+     "h": 40
+    },
+    {
+     "l": "Pavel Kovalenko",
+     "tag": "a",
+     "w": 125,
+     "h": 24
+    },
+    {
+     "l": "View Yasmin Farouk's profile",
+     "tag": "a",
+     "w": 40,
+     "h": 40
+    },
+    {
+     "l": "Yasmin Farouk",
+     "tag": "a",
+     "w": 112,
+     "h": 24
+    }
+   ],
+   "controls": 234,
+   "imgsNoAlt": 0,
+   "imgsBroken": 0,
+   "imgs": 1,
+   "unnamedControls": [],
+   "spinners": 0,
+   "lang": "en",
+   "landmarks": [
+    1,
+    5,
+    2
+   ],
+   "name": "opportunities@375"
+  },
+  {
+   "path": "/opportunities/uxqa-p2-hall-volunteers-b997320a",
+   "title": "Solutionary action and shared ownership — ArdaNova",
+   "h1": 1,
+   "hscroll": null,
+   "smallTargets": 2,
+   "smallTargetSamples": [
+    {
+     "l": "ArdaNova home",
+     "tag": "a",
+     "w": 40,
+     "h": 44
+    },
+    {
+     "l": "Notifications",
+     "tag": "button",
+     "w": 40,
+     "h": 40
+    }
+   ],
+   "controls": 37,
+   "imgsNoAlt": 0,
+   "imgsBroken": 0,
+   "imgs": 1,
+   "unnamedControls": [],
+   "spinners": 0,
+   "lang": "en",
+   "landmarks": [
+    1,
+    5,
+    1
+   ],
+   "name": "opp-detail@375"
+  }
+ ],
+ "notes": [
+  "first card text visible after 4290ms on slow network",
+  "[opps] html lang=en; navigator.language=pt-BR; text: Skip to workspace Nova Opportunities Post opportunity Search opportunities Filters All Bounties Task Bounties Freelance Roles L Lena Ostrowski · Today PROJECT ROLE uxqa-p2 Hall volunteers Two helpers to build shelves for the tool library at the hall on Saturday morning. Bring gloves. CARPENTRY SHELVING CARPENTRY Negotiable Hall Road, Brightwater Open 0 applicants View opportunity P Pavel Kovalenko · 5d ago FREELANCE Machine learning engineer, defect marking Improve the defect marker and the way it is evaluated. A wrong flag costs a reviewer a minute; a missed defect costs a street. PYTORCH EVALUATION Negotiable Remote 7 weeks left 0 applicants View opportunity Y Yasmin Farouk · 6d ago FREELANCE Plain-language reviewer, Arabic and English Read every label and error message and tell us where a resident would stumble. TRANSLATION PLAIN LANGUAGE Negotiable Remote 3 weeks left 0 applicants View opportunity D Desmond Oyelaran · 6d ago MENTORSHIP Insurance and handling advisor Help the members write loan rules an insurer would recognise. We do not need legal advice, only experience with len",
+  "[opps] controls: [\"Notifications\",\"Nova\",\"Search opportunities...\",\"Filters\",\"All\",\"Bounties\",\"Task Bounties\",\"Freelance\",\"Roles\",\"Menu\"]",
+  "near-me/distance/location controls found: 1 (FEATURE_ABSENT if 0); card shows work mode text: true",
+  "[after search Hall] Skip to workspace Nova Opportunities Post opportunity Search opportunities Filters SEARCH: HALL Clear all All Bounties Task Bounties Freelance Roles L Lena Ostrowski · Today PROJECT ROLE uxqa-p2 Hall volunteers Two helpers to build shelves for the tool library at the hall on Saturday morning. Bring gloves. CARPENTRY SHELVING CARPENTRY Negotiable Hall Road, Brightwater Open 0 applicants View opport",
+  "browse without search: 45 cards after 6 scrolls; fixture visible in list: true; search 'Hall' no-match: false",
+  "[filters panel]  opportunities Filters Job Type All Types Task Bounty Freelance Guild Position Project Role Mentorship Collaboration Required Skill All Skills React TypeScript Node.js Python UI/UX Solidity Web3 Marketing Origin All Sources Task Bounties Team Positions Budget Range Any Budget Under $1,000 $1,000 - $5,000 $5,000 - $10,000 Over $10,000 Location All Locations Remote United States Europe Asia All Bounties Task Bounties Freelance Roles L Lena Ostrowski · Today PROJECT ROLE uxqa-p2 Hall volunteers Two helpers to build shelves for the tool library at the hall on Saturday morning. Bring gloves. CARPENTRY SHELVING CARPENTRY Negotiable Hall Road, Brightwater Open 0 applicants View opportunity P Pavel Kovalenko · 5d ago FREELANCE Machine learning engineer, defect marking Improve the defect marker and the way it is evaluated. A wrong flag c",
+  "[detail] /opportunities/uxqa-p2-hall-volunteers-b997320a: Skip to workspace Nova Back to opportunities OPEN uxqa-p2 Hall volunteers Posted by Lena Ostrowski Project Role Entry Hall Road, Brightwater Contributor Description Two helpers to build shelves for the tool library at the hall on Saturday morning. Bring gloves. Required Skills CARPENTRY SHELVING CARPENTRY Compensation Model Fixed Shares Details Applications 0 Posted 02/12/2026 Apply for this role Why you Portfolio link Send application Propose paid terms Proposal Proposed award Estimated hours Timeline Deliverables The opportunity owner reviews proposals and accepts one to start paid work; submitting here does not move funds. Submit proposal Terms of use Privacy notice AN ESCHERBRIDGE PROJECT PrimusNeo, the technology innovation lab NEOS, a workspace for agreements and decisions AZOA, an engine for structured workflows Aevani, a marketplace for growing tools PlantGeo, a 3D map for planning a site OverseasGenAI, a venture shipyard Glitxz, an artist-led market for work in progress Home Tasks Post Chats Menu",
+  "predicate on detail page (before apply): {\"ok\":false,\"parts\":{\"url\":true,\"text\":true,\"role\":false}}"
+ ],
+ "goldPredicates": {
+  "ok": false,
+  "parts": {
+   "url": true,
+   "text": true,
+   "role": false
+  },
+  "verifyUi": [
+   "near-me/distance ordering used: false (FEATURE_ABSENT, plain search used)",
+   "post-apply confirmation text: see notes [after submit]"
+  ]
+ }
+}

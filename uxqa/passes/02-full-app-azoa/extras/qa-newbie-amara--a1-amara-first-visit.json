@@ -1,0 +1,419 @@
+{
+ "handle": "qa-newbie-amara",
+ "task": "a1-amara-first-visit",
+ "audits": [
+  {
+   "path": "/",
+   "title": "Solutionary action and shared ownership — ArdaNova",
+   "h1": 1,
+   "hscroll": null,
+   "smallTargets": 5,
+   "smallTargetSamples": [
+    {
+     "l": "ArdaNova home",
+     "tag": "a",
+     "w": 40,
+     "h": 44
+    },
+    {
+     "l": "Stewardship & governance patterns",
+     "tag": "a",
+     "w": 236,
+     "h": 23
+    },
+    {
+     "l": "Part of the PrimusNeo stack",
+     "tag": "a",
+     "w": 186,
+     "h": 23
+    },
+    {
+     "l": "Pattern: A record is not a right",
+     "tag": "a",
+     "w": 198,
+     "h": 23
+    },
+    {
+     "l": "Inspect workflow execution on AZOA",
+     "tag": "a",
+     "w": 244,
+     "h": 23
+    }
+   ],
+   "controls": 41,
+   "imgsNoAlt": 0,
+   "imgsBroken": 0,
+   "imgs": 2,
+   "unnamedControls": [],
+   "spinners": 0,
+   "lang": "en",
+   "landmarks": [
+    1,
+    4,
+    1
+   ],
+   "name": "home@375"
+  },
+  {
+   "path": "/projects",
+   "title": "Projects — ArdaNova",
+   "h1": 1,
+   "hscroll": null,
+   "smallTargets": 2,
+   "smallTargetSamples": [
+    {
+     "l": "ArdaNova home",
+     "tag": "a",
+     "w": 40,
+     "h": 44
+    },
+    {
+     "l": "Notifications",
+     "tag": "button",
+     "w": 40,
+     "h": 40
+    }
+   ],
+   "controls": 104,
+   "imgsNoAlt": 0,
+   "imgsBroken": 0,
+   "imgs": 1,
+   "unnamedControls": [],
+   "spinners": 18,
+   "lang": "en",
+   "landmarks": [
+    1,
+    5,
+    2
+   ],
+   "name": "projects@375"
+  },
+  {
+   "path": "/projects/neighborhood-budget-ledger",
+   "title": "Projects — ArdaNova",
+   "h1": 1,
+   "hscroll": null,
+   "smallTargets": 73,
+   "smallTargetSamples": [
+    {
+     "l": "ArdaNova home",
+     "tag": "a",
+     "w": 40,
+     "h": 44
+    },
+    {
+     "l": "Notifications",
+     "tag": "button",
+     "w": 40,
+     "h": 40
+    },
+    {
+     "l": "#civic",
+     "tag": "a",
+     "w": 61,
+     "h": 32
+    },
+    {
+     "l": "#finance",
+     "tag": "a",
+     "w": 76,
+     "h": 32
+    },
+    {
+     "l": "#social_impact",
+     "tag": "a",
+     "w": 119,
+     "h": 32
+    },
+    {
+     "l": "#community",
+     "tag": "a",
+     "w": 90,
+     "h": 32
+    },
+    {
+     "l": "#public-sector",
+     "tag": "a",
+     "w": 119,
+     "h": 32
+    },
+    {
+     "l": "#participatory-budgeting",
+     "tag": "a",
+     "w": 191,
+     "h": 32
+    }
+   ],
+   "controls": 133,
+   "imgsNoAlt": 0,
+   "imgsBroken": 0,
+   "imgs": 1,
+   "unnamedControls": [],
+   "spinners": 1,
+   "lang": "en",
+   "landmarks": [
+    1,
+    5,
+    17
+   ],
+   "name": "project-detail@375"
+  },
+  {
+   "path": "/opportunities",
+   "title": "Solutionary action and shared ownership — ArdaNova",
+   "h1": 1,
+   "hscroll": null,
+   "smallTargets": 71,
+   "smallTargetSamples": [
+    {
+     "l": "ArdaNova home",
+     "tag": "a",
+     "w": 40,
+     "h": 44
+    },
+    {
+     "l": "Notifications",
+     "tag": "button",
+     "w": 40,
+     "h": 40
+    },
+    {
+     "l": "View Pavel Kovalenko's profile",
+     "tag": "a",
+     "w": 40,
+     "h": 40
+    },
+    {
+     "l": "Pavel Kovalenko",
+     "tag": "a",
+     "w": 125,
+     "h": 24
+    },
+    {
+     "l": "View Yasmin Farouk's profile",
+     "tag": "a",
+     "w": 40,
+     "h": 40
+    },
+    {
+     "l": "Yasmin Farouk",
+     "tag": "a",
+     "w": 112,
+     "h": 24
+    },
+    {
+     "l": "View Desmond Oyelaran's profile",
+     "tag": "a",
+     "w": 40,
+     "h": 40
+    },
+    {
+     "l": "View Callum Fraser's profile",
+     "tag": "a",
+     "w": 40,
+     "h": 40
+    }
+   ],
+   "controls": 230,
+   "imgsNoAlt": 0,
+   "imgsBroken": 0,
+   "imgs": 1,
+   "unnamedControls": [],
+   "spinners": 0,
+   "lang": "en",
+   "landmarks": [
+    1,
+    5,
+    2
+   ],
+   "name": "/opportunities@375"
+  },
+  {
+   "path": "/settings",
+   "title": "Solutionary action and shared ownership — ArdaNova",
+   "h1": 0,
+   "hscroll": null,
+   "smallTargets": 2,
+   "smallTargetSamples": [
+    {
+     "l": "ArdaNova home",
+     "tag": "a",
+     "w": 40,
+     "h": 44
+    },
+    {
+     "l": "Notifications",
+     "tag": "button",
+     "w": 40,
+     "h": 40
+    }
+   ],
+   "controls": 37,
+   "imgsNoAlt": 0,
+   "imgsBroken": 0,
+   "imgs": 1,
+   "unnamedControls": [],
+   "spinners": 0,
+   "lang": "en",
+   "landmarks": [
+    1,
+    6,
+    1
+   ],
+   "name": "/settings@375"
+  },
+  {
+   "path": "/settings/verification",
+   "title": "Verification — ArdaNova",
+   "h1": 1,
+   "hscroll": null,
+   "smallTargets": 2,
+   "smallTargetSamples": [
+    {
+     "l": "ArdaNova home",
+     "tag": "a",
+     "w": 40,
+     "h": 44
+    },
+    {
+     "l": "Notifications",
+     "tag": "button",
+     "w": 40,
+     "h": 40
+    }
+   ],
+   "controls": 41,
+   "imgsNoAlt": 0,
+   "imgsBroken": 0,
+   "imgs": 1,
+   "unnamedControls": [],
+   "spinners": 0,
+   "lang": "en",
+   "landmarks": [
+    1,
+    6,
+    1
+   ],
+   "name": "/settings/verification@375"
+  },
+  {
+   "path": "/portfolio",
+   "title": "Portfolio — ArdaNova",
+   "h1": 1,
+   "hscroll": "393/375",
+   "smallTargets": 2,
+   "smallTargetSamples": [
+    {
+     "l": "ArdaNova home",
+     "tag": "a",
+     "w": 40,
+     "h": 44
+    },
+    {
+     "l": "Notifications",
+     "tag": "button",
+     "w": 40,
+     "h": 40
+    }
+   ],
+   "controls": 42,
+   "imgsNoAlt": 0,
+   "imgsBroken": 0,
+   "imgs": 1,
+   "unnamedControls": [],
+   "spinners": 0,
+   "lang": "en",
+   "landmarks": [
+    1,
+    5,
+    2
+   ],
+   "name": "/portfolio@375"
+  },
+  {
+   "path": "/portfolio/add-funds",
+   "title": "Add funds",
+   "h1": 1,
+   "hscroll": null,
+   "smallTargets": 2,
+   "smallTargetSamples": [
+    {
+     "l": "ArdaNova home",
+     "tag": "a",
+     "w": 40,
+     "h": 44
+    },
+    {
+     "l": "Notifications",
+     "tag": "button",
+     "w": 40,
+     "h": 40
+    }
+   ],
+   "controls": 36,
+   "imgsNoAlt": 0,
+   "imgsBroken": 0,
+   "imgs": 1,
+   "unnamedControls": [],
+   "spinners": 0,
+   "lang": "en",
+   "landmarks": [
+    1,
+    5,
+    1
+   ],
+   "name": "/portfolio/add-funds@375"
+  },
+  {
+   "path": "/portfolio/withdraw",
+   "title": "Withdraw money",
+   "h1": 1,
+   "hscroll": null,
+   "smallTargets": 2,
+   "smallTargetSamples": [
+    {
+     "l": "ArdaNova home",
+     "tag": "a",
+     "w": 40,
+     "h": 44
+    },
+    {
+     "l": "Notifications",
+     "tag": "button",
+     "w": 40,
+     "h": 40
+    }
+   ],
+   "controls": 37,
+   "imgsNoAlt": 0,
+   "imgsBroken": 0,
+   "imgs": 1,
+   "unnamedControls": [],
+   "spinners": 0,
+   "lang": "en",
+   "landmarks": [
+    1,
+    5,
+    1
+   ],
+   "name": "/portfolio/withdraw@375"
+  }
+ ],
+ "notes": [
+  "[home] / lang=en text: Skip to main content Menu Open workspace TURN ATTENTION. INTO ACTION. SOLUTIONARY ACTION · SHARED OWNERSHIP · SOCIAL ECOLOGY Not an endless scroll of outrage. ArdaNova is where people who care about a real-world problem bring together collaborators, guilds, and community sponsors to plan it, build it, govern it together, and agree terms for what is shared. The economy on the deployed service is simulated. A record is not a promise of payment. Read essays on ownership, solutionary thinking & social ecology · Stewardship & governance patterns · Part of the PrimusNeo stack Continue the work Disco",
+  "[projects] /projects lang=en text: Skip to workspace Nova Projects Define a project Search all projects Category All Agriculture Arts and culture Business Civic life Construction Education Energy Environment Finance Food and drink Healthcare Housing Manufacturing Other Research Retail Robotics Social impact Technology Transport and logistics Water and sanitation Type All Temporary Long term Foundation Business Product Open source Community Service Physical build Venue Program Research Cooperative Status All Draft Published Seeking Support Funded In Progress Completed Cancelled All Recent activity Newest Funded I Ivo Marchetti Today PUBLISHED TEMPORARY uxqa-p2 Hall project PROBLEM Our club has no shared place to decide things together. SOLUTION Run the hall club decisions here. Supporters 0 Votes 0 Open project B Ben Okafor Today CANCELLED TEMPORARY QA Battery Project 99546 PROBLEM QA test problem statement, safe to ignore. SOLUTION QA test solution, safe to ignore. Supporters 0 Votes 0 Open project D Dmitri Volkov 06/11/2026 SEEKING SUPPORT COMMUNITY FEATURED Community Outage Record PROBLEM Utilities publish outage statistics averaged over a whole service area, which hides the streets that lose power more often. A neighborhood association that wants a feeder upgraded or a battery installed has only anecdotes. Dmitri's analysis of one utility's public data found that the ten worst feeders saw four times the outage minutes of the average, a pattern invisible in the headline figure. SOLUTION Residents report an o",
+  "[projects] controls: [\"Notifications\",\"Nova\",\"Search problems, solutions, or\",\"Category\",\"Type\",\"Status\",\"All\",\"Recent activity\",\"Newest\",\"Funded\",\"Prev\",\"Next\",\"Menu\"]",
+  "[projects] after search \"Tool\" cards: 28 aft Published Seeking Support Funded In Progress Completed Cancelled SEARCH: TOOL Clear all Filters search every project, not just this page. All Recent activity Newest Funded S Samuel Adeyemi 02/11/2026 SEEKING SUPPORT COMMUNITY FEATURED Savings Circle Ledger PROBLEM Rotating savings groups, where members each pay a fixed amount and take turns receiving the pot, work well and hold huge sums across communities. Their",
+  "[project-detail] /projects/neighborhood-budget-ledger lang=en text: Skip to workspace Nova Back to projects IN PROGRESS 6-12 MONTHS Neighborhood Budget Ledger A public record of how a neighborhood's participatory budget was proposed, voted on and spent, from the first idea to the receipt. #civic #finance #social_impact #community #public-sector #participatory-budgeting #public-trust #open-records #local-economy #pilot-demo FOLLOW Y Yasmin Farouk Supporters 0 Votes 0 Views 344 Funding $11,440 Credentials 0 Funding goal $11,440 of $26,000 Feed Overview Team Funding Your stake Proposals Work Tasks Roadmap Sprints Comments GP Gareth Pryce TASK 02/10/2026 Updated Neighborhood Budget Ledger FOLLOW CLAIMED Moved to Claimed · yesterday Ledger design Assigned to Gareth Pryce Gareth Pryce picked this up · yesterday LIKE Open task YF Yasmin Farouk PROJECT 02/10/2026 Updated FOLLOW MEMBER JOINED Moved to Member joined · 6d Neighborhood Budget Ledger In participatory budgeting, residents vote on how to spend a small share of the city budget, then lose sight of what happened to their winning proposal. Projects stall without explanation, costs chan… In progress Sakura Ishikawa joined · 6d Greta Solheim completed a milestone · 21d Gareth Pryce joined · 22d LIKE Open project YF Yasmin Farouk OPPORTUNITY 6 d ago Updated Neighborhood Budget Ledger FOLLOW OPEN Moved to Open · 6d Plain-language reviewer, Arabic and English Needs - Native Arabic reader Yasmin Farouk opened this · 6d LIKE Apply RC Rahul Chaudhary TASK 02/10/2026 Updated Neighborhood Budget Ledger FOLLOW CLAIMED Moved to Claimed · 6d Staff posting screen Assigned to Rahul Chaudhary Rahul Chaudhary picked this up · 6d LIKE Open task YF Yasmin Farouk NOTE 8 d ago Neighborhood Budget Ledger FOLLOW Why the ledger says 'reported by the city' We label every amount as reported by the city, with the document it came from. We do not hold or move any money, and the page says so at the top. If a number is wrong, a resident can say so beside it. LIKE Reply GP Gareth Pryce TASK 02/10/2026 Neighborhood Budget Ledger FOLLOW IN REVIEW Question and answer thread with a clock Assigned to Gareth Pryce Gareth Pryce moved this to review · 9d LIKE Open task YF Yasmin Farouk OPPORTUNITY 15 d ago Neighborhood Budget Ledger FOLLOW OPEN City liaison, delivery team Needs - Works for the city on delivery of budget projects Yasmin Farouk opened this · 15d LIKE Apply RC Rahul Chaudhary TASK 02/10/2026 Neighborhood Budget Ledger FOLLOW COMPLETED Proposal page states Rahul Chaudhary completed this · 24d LIKE Open task YF Yasmin Farouk NOTE 25 d ago Neighborhood Budget Ledger FOLLOW A project page you can follow Each proposal page now moves through four states with dated notes. A project cannot say it is delivered without a photo and an invoice reference. The first resident to test it asked where the sidewalk repair went, and found out in 20 seconds. LIKE Reply YF Yasmin Farouk NOTE 01/11/2026 Neighborhood Budget Ledger FOLLOW Four of eleven winning projects could be traced to an outcome from public re",
+  "[project-detail] jargon hits: [\" the receipt. #civic #finance #social_impact #community #public-sector #participatory-budgeting #public-\",\"budgeting, residents vote on how to spend a small share of the city budget, then lose sight of what happe\",\"ed · 22d LIKE Open project YF Yasmin Farouk OPPORTUNITY 6 d ago Updated Neighborhood Budget Ledger FOLLO\",\"review · 9d LIKE Open task YF Yasmin Farouk OPPORTUNITY 15 d ago Neighborhood Budget Ledger FOLLOW OPEN \"]",
+  "[/opportunities] /opportunities lang=en text: Skip to workspace Nova Opportunities Post opportunity Search opportunities Filters All Bounties Task Bounties Freelance Roles P Pavel Kovalenko · 5d ago FREELANCE Machine learning engineer, defect marking Improve the defect marker and the way it is evaluated. A wrong flag costs a reviewer a minute; a missed defect costs a street. PYTORCH EVALUATION Negotiable Remote 7 weeks left 0 applicants View opportunity Y Yasmin Farouk · 6d ago FREELANCE Plain-language reviewer, Arabic and English Read every label and error message and tell us where a resident would stumble. TRANSLATION PLAIN LANGUAGE Negotiable Remote 3 weeks left 0 applicants View opportunity D Desmond Oyelaran · 6d ago MENTORSHIP Insurance and handling advisor Help the members write loan rules an insurer would recognise. We do not need legal advice, only experience with lending equipment. RISK CONTRACTS Negotiable Remote 7 weeks left 0 applicants View opportunity C Callum Fraser · 25/11/2026 COLLABORATION Pilot foreman, residential remodels Use the diary on a live job for eight weeks and give us a weekly 15-minute review of what slowed you down. SITE MANAGEMENT Negotiable Glasgow and surrounding area 5 weeks left 0 applicants View opportunity W Wren Castellanos · 25/11/2026 PROJECT ROLE Documentation editor Edit the getting-started guide until a new developer can complete it without asking us a question. TECHNICAL WRITING Negotiable Remote 4 weeks left 0 applicants View opportunity S Santiago Bermudez · 24/11/2026 COL",
+  "[/settings] /settings/profile lang=en text: Skip to workspace Nova PROFILE VERIFICATION PAYOUTS PROFILE How other members see you. Identity verification is a separate step under Verification. Loading your profile… Your data Download your profile, skills and experience, including the private fields only you can see, as a JSON file. Download my profile data Closing an account is not available yet. Projects, guilds and stakes you hold have to be handed over or settled first, and that closure process is still being built. Terms of use Privacy notice AN ESCHERBRIDGE PROJECT PrimusNeo, the technology innovation lab NEOS, a workspace for agreements and decisions AZOA, an engine for structured workflows Aevani, a marketplace for growing tools PlantGeo, a 3D map for planning a site OverseasGenAI, a venture shipyard Glitxz, an artist-led market for work in progress Home Tasks Post Chats Menu",
+  "[settings] related links: [\"/settings/profile|PROFILE\",\"/settings/verification|VERIFICATION\",\"/settings/payouts|PAYOUTS\"]",
+  "[/settings/verification] /settings/verification lang=en text: Skip to workspace Nova PROFILE VERIFICATION PAYOUTS PRACTICE MODE: NOTHING HERE HAS REAL VALUE. Portfolio Account setup Identity verification Couldn't confirm right now Identity verification isn't available yet. Check back later. Refresh Payment permission is inactive. New payment instructions are paused. Earlier requests may still complete. Check permission Return to your work Terms of use Privacy notice AN ESCHERBRIDGE PROJECT PrimusNeo, the technology innovation lab NEOS, a workspace for agreements and decisions AZOA, an engine for structured workflows Aevani, a marketplace for growing tools PlantGeo, a 3D map for planning a site OverseasGenAI, a venture shipyard Glitxz, an artist-led market for work in progress Home Tasks Post Chats Menu",
+  "[/portfolio] /portfolio lang=en text: Skip to workspace Nova PRACTICE MODE: NOTHING HERE HAS REAL VALUE. RECORDED POSITIONS PORTFOLIO Your money and units on ArdaNova, in one place. Units are what a project gives you for working on it or backing it; you can sell them for money in your balance. Holding units is not a share, ownership, or a vote in the project. Add funds Sell units Withdraw money PLATFORM RECORD PORTFOLIO SUMMARY BALANCE RECORDS 0 Project and platform balance records held for you. RECORDED TOTAL USD $0.00 The platform's total figure; not a sum of the cards below. RECORDED LIQUID USD $0.00 Value currently marked as available to use. RECORDED LOCKED USD $0.00 Value currently marked as locked. YOUR BALANCE Not available ARDA is the unit ArdaNova keeps your balance in: $1 adds 100 ARDA. Nothing to show yet. Add funds to start backing projects. Add funds YOUR BALANCES 0 RECORDS No balance records were returned. STARTED IS NOT THE SAME AS FINISHED SALES OF YOUR UNITS STILL GOING THROUGH (USD) $0.00 0 sales have not finished yet. Don't count this money as yours until it has. MARKED FINISHED (USD) $0.00 Our record says these sales finished. We don't yet double-check each one against the money that arrived, so treat this as our record, not a bank statement. You have not sold any units yet. Invoices & statements Account Documents & Reports BankingRail (live-bank-payout · LIVE_BANK_PAYOUT_CREDENTIALS_PENDING): Live bank payout vendor credentials or Live economy mode are not configured; cash-out bank settlement remains in quote/deferred state. [deferred] Identomat (kyc-verification · IDENTOMAT_VENDOR_CREDENTIALS_PENDING): Identomat KYC vendor credentials are pending; KYC sessions record structured deferral status and signed sandbox preview links. [deferred] Document type Monthly Statement Payout Ledger Report Ownership Certificate KYC & Consent Attestation Tax Activity Summary Title (optional) Generate Document No account documents generated yet. Invoices & Payment Requests New InvoiceNew Payment Req",
+  "[portfolio] related links: [\"/portfolio/add-funds|Add funds\",\"/portfolio/withdraw|Withdraw money\",\"/portfolio/add-funds|Add funds\"]",
+  "[/portfolio/add-funds] /portfolio/add-funds lang=en text: Skip to workspace Nova PRACTICE MODE: NOTHING HERE HAS REAL VALUE. Portfolio Add funds Finish setting up your account to continue. Account setup Terms of use Privacy notice AN ESCHERBRIDGE PROJECT PrimusNeo, the technology innovation lab NEOS, a workspace for agreements and decisions AZOA, an engine for structured workflows Aevani, a marketplace for growing tools PlantGeo, a 3D map for planning a site OverseasGenAI, a venture shipyard Glitxz, an artist-led market for work in progress Home Tasks Post Chats Menu",
+  "[/portfolio/withdraw] /portfolio/withdraw lang=en text: Skip to workspace Nova PRACTICE MODE: NOTHING HERE HAS REAL VALUE. Portfolio Cash out Secure account access Set up account access and your payout destination on the secure account page, or mint a scoped ride-along link directly from here. Verify your email address first, then continue here. Mint signed access link Finish setting up your account to continue. Account setup Terms of use Privacy notice AN ESCHERBRIDGE PROJECT PrimusNeo, the technology innovation lab NEOS, a workspace for agreements and decisions AZOA, an engine for structured workflows Aevani, a marketplace for growing tools PlantGeo, a 3D map for planning a site OverseasGenAI, a venture shipyard Glitxz, an artist-led market for work in progress Home Tasks Post Chats Menu"
+ ],
+ "goldPredicates": null
+}

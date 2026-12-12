@@ -1,0 +1,217 @@
+{
+ "handle": "qa-guild-ivo",
+ "task": "gold-create-event-correct-time",
+ "audits": [
+  {
+   "path": "/events/create",
+   "title": "Events — ArdaNova",
+   "h1": 1,
+   "hscroll": null,
+   "smallTargets": 4,
+   "smallTargetSamples": [
+    {
+     "l": "ArdaNova home",
+     "tag": "a",
+     "w": 40,
+     "h": 44
+    },
+    {
+     "l": "Notifications",
+     "tag": "button",
+     "w": 40,
+     "h": 40
+    },
+    {
+     "l": "Meeting Workshop Webinar Town Hall Criti",
+     "tag": "select",
+     "w": 1,
+     "h": 44
+    },
+    {
+     "l": "UTC America/Los Angeles America/Denver A",
+     "tag": "select",
+     "w": 1,
+     "h": 44
+    }
+   ],
+   "controls": 44,
+   "imgsNoAlt": 0,
+   "imgsBroken": 0,
+   "imgs": 1,
+   "unnamedControls": [
+    "input"
+   ],
+   "spinners": 0,
+   "lang": "en",
+   "landmarks": [
+    1,
+    5,
+    1
+   ],
+   "name": "/events/create"
+  },
+  {
+   "path": "/events/create",
+   "title": "Events — ArdaNova",
+   "h1": 1,
+   "hscroll": null,
+   "smallTargets": 4,
+   "smallTargetSamples": [
+    {
+     "l": "ArdaNova home",
+     "tag": "a",
+     "w": 40,
+     "h": 44
+    },
+    {
+     "l": "Notifications",
+     "tag": "button",
+     "w": 40,
+     "h": 40
+    },
+    {
+     "l": "Meeting Workshop Webinar Town Hall Criti",
+     "tag": "select",
+     "w": 1,
+     "h": 44
+    },
+    {
+     "l": "UTC America/Los Angeles America/Denver A",
+     "tag": "select",
+     "w": 1,
+     "h": 44
+    }
+   ],
+   "controls": 44,
+   "imgsNoAlt": 0,
+   "imgsBroken": 0,
+   "imgs": 1,
+   "unnamedControls": [
+    "input"
+   ],
+   "spinners": 0,
+   "lang": "en",
+   "landmarks": [
+    1,
+    5,
+    1
+   ],
+   "name": "/events/create"
+  },
+  {
+   "path": "/events/5b15d926-705e-45a5-84a7-b23dc8484949",
+   "title": "Events — ArdaNova",
+   "h1": 1,
+   "hscroll": null,
+   "smallTargets": 4,
+   "smallTargetSamples": [
+    {
+     "l": "ArdaNova home",
+     "tag": "a",
+     "w": 40,
+     "h": 44
+    },
+    {
+     "l": "Notifications",
+     "tag": "button",
+     "w": 40,
+     "h": 40
+    },
+    {
+     "l": "Events",
+     "tag": "a",
+     "w": 64,
+     "h": 20
+    },
+    {
+     "l": "Ivo Marchetti",
+     "tag": "a",
+     "w": 86,
+     "h": 17
+    }
+   ],
+   "controls": 38,
+   "imgsNoAlt": 0,
+   "imgsBroken": 0,
+   "imgs": 1,
+   "unnamedControls": [],
+   "spinners": 0,
+   "lang": "en",
+   "landmarks": [
+    1,
+    5,
+    2
+   ],
+   "name": "event detail /events/5b15d926-705e-45a5-84a7-b23dc8484949"
+  }
+ ],
+ "notes": [
+  {
+   "route": "/events/create",
+   "note": "browser zone America/Denver; form Timezone control defaults to America/Denver (text \"Timezone\" control + list of 14 zones)"
+  },
+  {
+   "route": "/events/create",
+   "note": "empty submit -> {\"focus\":\"event-title\",\"alerts\":[\"\"],\"invalid\":0,\"path\":\"/events/create\",\"errs\":[]}"
+  },
+  {
+   "route": "flow",
+   "note": "error TimeoutError: locator.click: Timeout 30000ms exceeded.\nCall log:\n\u001b[2m  - waiting for getByRole('button', { name: /Event Type/ })\u001b[22m\n"
+  },
+  {
+   "route": "/events/create",
+   "note": "browser zone America/Denver; form Timezone control defaults to America/Denver (text \"Timezone\" control + list of 14 zones)"
+  },
+  {
+   "route": "/events/create",
+   "note": "empty submit -> {\"focus\":\"event-title\",\"alerts\":[\"\"],\"invalid\":0,\"path\":\"/events/create\",\"errs\":[]}"
+  },
+  {
+   "route": "/events/create",
+   "note": "end 6:00 PM before start 7:00 PM -> {\"focus\":\"BODY\",\"alerts\":[\"One or more validation errors occurred.\",\"\"],\"invalid\":0,\"path\":\"/events/create\",\"errs\":[\"One or more validation errors occurred.\"]}"
+  },
+  {
+   "route": "/events/create",
+   "note": "past date 2026-11-20 -> {\"focus\":\"BODY\",\"alerts\":[\"\"],\"invalid\":0,\"path\":\"/events/213428aa-0e79-405b-9c31-7098cfb47ae3\",\"errs\":[\"uxqa-p2 edge past-date\"]}"
+  },
+  {
+   "route": "/events/213428aa-0e79-405b-9c31-7098cfb47ae3",
+   "note": "FRICTION: event in the PAST was accepted and created (title uxqa-p2 edge past-date)"
+  },
+  {
+   "route": "/events/5b15d926-705e-45a5-84a7-b23dc8484949",
+   "note": "detail time lines: [\"Saturday, December 12, 2026, 7:00 PM - 8:30 PM MST\"]"
+  },
+  {
+   "route": "/events",
+   "note": "rows titled uxqa-p2 Hall meetup after double-click submit: 1"
+  },
+  {
+   "route": "/events/create",
+   "note": "CORRECTION: end 6:00 PM before start 7:00 PM was REJECTED (not created) but only with a generic toast/alert \"One or more validation errors occurred.\" - names no field, focus left on BODY, no inline error"
+  },
+  {
+   "route": "/events/create",
+   "note": "Empty submit: focus moves to Event Title (good) but only the browser-native required bubble; no in-page error text (zoom 200: native bubble not captured)"
+  },
+  {
+   "route": "/events/create",
+   "note": "Past date 2026-11-20 accepted silently and event created (uxqa-p2 edge past-date, /events/213428aa-0e79-405b-9c31-7098cfb47ae3)"
+  },
+  {
+   "route": "/events/5b15d926-705e-45a5-84a7-b23dc8484949",
+   "note": "Fixture: uxqa-p2 Hall meetup shows \"Saturday, December 12, 2026, 7:00 PM - 8:30 PM MST\"; browser zone America/Denver (system zone, no custom tz); event tz control default America/Denver; double-click on Create event produced exactly 1 row; focus after create lands on #workspace-content"
+  }
+ ],
+ "goldPredicates": {
+  "ok": true,
+  "parts": {
+   "url": true,
+   "text": true,
+   "role": true
+  },
+  "verifyUi": [
+   "detail shows Saturday, December 12, 2026, 7:00 PM - 8:30 PM MST: correct weekday, time, zone abbreviation shown"
+  ]
+ }
+}

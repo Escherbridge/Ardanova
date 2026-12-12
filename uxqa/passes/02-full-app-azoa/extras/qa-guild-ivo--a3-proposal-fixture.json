@@ -1,0 +1,219 @@
+{
+ "handle": "qa-guild-ivo",
+ "task": "a3-proposal-fixture",
+ "audits": [
+  {
+   "path": "/governance",
+   "title": "Solutionary action and shared ownership — ArdaNova",
+   "h1": 1,
+   "hscroll": null,
+   "smallTargets": 26,
+   "smallTargetSamples": [
+    {
+     "l": "ArdaNova home",
+     "tag": "a",
+     "w": 40,
+     "h": 44
+    },
+    {
+     "l": "Notifications",
+     "tag": "button",
+     "w": 40,
+     "h": 40
+    },
+    {
+     "l": "View Leilani Kahale's profile",
+     "tag": "a",
+     "w": 40,
+     "h": 40
+    },
+    {
+     "l": "Leilani Kahale",
+     "tag": "a",
+     "w": 106,
+     "h": 24
+    },
+    {
+     "l": "Block Battery Commons",
+     "tag": "a",
+     "w": 159,
+     "h": 20
+    },
+    {
+     "l": "View Adaeze Okonkwo's profile",
+     "tag": "a",
+     "w": 40,
+     "h": 40
+    },
+    {
+     "l": "Adaeze Okonkwo",
+     "tag": "a",
+     "w": 133,
+     "h": 24
+    },
+    {
+     "l": "Aevani Grower Marketplace",
+     "tag": "a",
+     "w": 183,
+     "h": 20
+    }
+   ],
+   "controls": 87,
+   "imgsNoAlt": 0,
+   "imgsBroken": 0,
+   "imgs": 1,
+   "unnamedControls": [],
+   "spinners": 22,
+   "lang": "en",
+   "landmarks": [
+    1,
+    5,
+    2
+   ],
+   "name": "/governance"
+  },
+  {
+   "path": "/governance",
+   "title": "Solutionary action and shared ownership — ArdaNova",
+   "h1": 1,
+   "hscroll": null,
+   "smallTargets": 26,
+   "smallTargetSamples": [
+    {
+     "l": "ArdaNova home",
+     "tag": "a",
+     "w": 40,
+     "h": 44
+    },
+    {
+     "l": "Notifications",
+     "tag": "button",
+     "w": 40,
+     "h": 40
+    },
+    {
+     "l": "View Leilani Kahale's profile",
+     "tag": "a",
+     "w": 40,
+     "h": 40
+    },
+    {
+     "l": "Leilani Kahale",
+     "tag": "a",
+     "w": 106,
+     "h": 24
+    },
+    {
+     "l": "Block Battery Commons",
+     "tag": "a",
+     "w": 159,
+     "h": 20
+    },
+    {
+     "l": "View Adaeze Okonkwo's profile",
+     "tag": "a",
+     "w": 40,
+     "h": 40
+    },
+    {
+     "l": "Adaeze Okonkwo",
+     "tag": "a",
+     "w": 133,
+     "h": 24
+    },
+    {
+     "l": "Aevani Grower Marketplace",
+     "tag": "a",
+     "w": 183,
+     "h": 20
+    }
+   ],
+   "controls": 87,
+   "imgsNoAlt": 0,
+   "imgsBroken": 0,
+   "imgs": 1,
+   "unnamedControls": [],
+   "spinners": 22,
+   "lang": "en",
+   "landmarks": [
+    1,
+    5,
+    2
+   ],
+   "name": "/governance/create (project picker)"
+  },
+  {
+   "path": "/projects/uxqa-p2-hall-project-0888f72b",
+   "title": "Projects — ArdaNova",
+   "h1": 1,
+   "hscroll": null,
+   "smallTargets": 4,
+   "smallTargetSamples": [
+    {
+     "l": "ArdaNova home",
+     "tag": "a",
+     "w": 40,
+     "h": 44
+    },
+    {
+     "l": "Notifications",
+     "tag": "button",
+     "w": 40,
+     "h": 40
+    },
+    {
+     "l": "#temporary",
+     "tag": "a",
+     "w": 90,
+     "h": 32
+    },
+    {
+     "l": "Close proposal creation form",
+     "tag": "button",
+     "w": 42,
+     "h": 44
+    }
+   ],
+   "controls": 56,
+   "imgsNoAlt": 0,
+   "imgsBroken": 0,
+   "imgs": 1,
+   "unnamedControls": [],
+   "spinners": 0,
+   "lang": "en",
+   "landmarks": [
+    1,
+    5,
+    2
+   ],
+   "name": "project proposals form"
+  }
+ ],
+ "notes": [
+  {
+   "route": "/governance/create",
+   "note": "Choosing the project navigates to /projects/<slug>?tab=proposals (not a form); form is behind a second button \"Open proposal creation form\". Draft project: proposal list tab shows \"No proposals yet.\" only after a few seconds."
+  },
+  {
+   "route": "proposal form",
+   "note": "Empty submit: focus ends on INPUT|INPUT; alert region text=[\"Projects — ArdaNova\"]; error-like lines=[\"At least 2 options required\",\"Members who must vote (%)\",\"Share of confirmed members who must take part\",\"Share of the votes cast that one option must win\"]"
+  },
+  {
+   "route": "/governance/create",
+   "note": "Fixture needed a project: Ivo had none (\"You are not in a project yet\"), so he created and published \"uxqa-p2 Hall project\" (/projects/uxqa-p2-hall-project-0888f72b). Project step 5 Funding checkbox \"Let people sponsor this project...\" is CHECKED by default while its own copy says \"Leave this off to publish without funding\"; leaving it on blocks Next with alert \"Write 20 to 2000 characters on what a stake means...\". Project create ends with \"Created. It could not be posted to the feed.\" + Try again / Continue, and status \"This browser blocked draft storage\" on review."
+  },
+  {
+   "route": "project proposals tab",
+   "note": "New proposal is created as DRAFT (Edit / Publish / Withdraw); must click Publish to become ACTIVE (\"6D 23H REMAINING\"). While the project was DRAFT, qa-reader-miriam could not see the proposal on /governance; it appeared after Ivo published the project. Empty submit: focus stays on first field, error is only native/inline \"At least 2 options required\" helper, alert region holds route title \"Projects — ArdaNova\"."
+  }
+ ],
+ "goldPredicates": {
+  "ok": true,
+  "parts": {
+   "fixture": true
+  },
+  "verifyUi": [
+   "proposal /governance/2b5179df-c4e1-4b24-946e-2fd4816eeb8c ACTIVE and listed to Miriam"
+  ]
+ }
+}

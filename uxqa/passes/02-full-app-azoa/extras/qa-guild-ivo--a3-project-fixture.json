@@ -1,0 +1,24 @@
+{
+ "handle": "qa-guild-ivo",
+ "task": "a3-project-fixture",
+ "audits": [],
+ "notes": [
+  {
+   "route": "/governance/create",
+   "note": "Ivo not in a project: page says \"You are not in a project yet / A proposal belongs to a project you are part of.\" with link Browse projects (no create-project shortcut)"
+  },
+  {
+   "route": "/governance/create",
+   "note": "Ivo not in a project: page says \"You are not in a project yet / A proposal belongs to a project you are part of.\" with link Browse projects (no create-project shortcut)"
+  },
+  {
+   "route": "/governance/create",
+   "note": "Ivo not in a project: page says \"You are not in a project yet / A proposal belongs to a project you are part of.\" with link Browse projects (no create-project shortcut)"
+  },
+  {
+   "route": "/governance/create",
+   "note": "Ivo not in a project: page says \"You are not in a project yet / A proposal belongs to a project you are part of.\" with link Browse projects (no create-project shortcut)"
+  }
+ ],
+ "goldPredicates": null
+}

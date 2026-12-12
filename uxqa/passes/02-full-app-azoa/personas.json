@@ -34,7 +34,7 @@
    "failureModes": "none for patience; reports ambiguity instead of guessing",
    "knowledgeBoundary": "full domain knowledge; judges copy for people who lack it",
    "patience": 5, "constraints": { "width": 1280 }, "modelTier": "opus",
-   "seed": { "userType": "SUPPORTER", "isVerified": true, "verificationLevel": "VERIFIED", "azoa": { "register": true, "attest": true, "link": true } }
+   "seed": { "userType": "SUPPORTER", "isVerified": true, "verificationLevel": "VERIFIED", "emailVerified": true, "azoa": { "register": true, "attest": true, "link": true } }
   },
   {
    "handle": "qa-worker-chidi", "name": "Chidi Eze", "ageRange": "25-34",
@@ -51,7 +51,7 @@
    "failureModes": "abandons when focus is lost or trapped; cannot recover from an off-screen submit",
    "knowledgeBoundary": "knows escrow; not AZOA internals",
    "patience": 3, "constraints": { "keyboardOnly": true, "width": 375 }, "modelTier": "sonnet",
-   "seed": { "userType": "FREELANCER", "isVerified": true, "verificationLevel": "VERIFIED", "azoa": { "register": true, "attest": true, "link": true } }
+   "seed": { "userType": "FREELANCER", "isVerified": true, "verificationLevel": "VERIFIED", "emailVerified": true, "azoa": { "register": true, "attest": true, "link": true } }
   },
   {
    "handle": "qa-organizer-lena", "name": "Lena Ostrowski", "ageRange": "35-44",
@@ -68,7 +68,7 @@
    "failureModes": "loses the draft on app switch; re-uploads photos; types a street address instead of picking one",
    "knowledgeBoundary": "does not know what a project token is",
    "patience": 4, "constraints": { "width": 390, "slow": true }, "modelTier": "sonnet",
-   "seed": { "userType": "INNOVATOR", "isVerified": true, "verificationLevel": "VERIFIED", "azoa": { "register": true, "attest": true, "link": true } }
+   "seed": { "userType": "INNOVATOR", "isVerified": true, "verificationLevel": "VERIFIED", "emailVerified": true, "azoa": { "register": true, "attest": true, "link": true } }
   },
   {
    "handle": "qa-nearby-joao", "name": "Joao Mendes", "ageRange": "18-24",
@@ -102,7 +102,7 @@
    "failureModes": "stuck on unnamed controls; misses silent success",
    "knowledgeBoundary": "only what the tree announces",
    "patience": 4, "constraints": { "a11yTreeOnly": true, "width": 1280 }, "modelTier": "sonnet",
-   "seed": { "userType": "SUPPORTER", "isVerified": true, "verificationLevel": "VERIFIED", "azoa": { "register": true, "attest": true, "link": true } }
+   "seed": { "userType": "SUPPORTER", "isVerified": true, "verificationLevel": "VERIFIED", "emailVerified": true, "azoa": { "register": true, "attest": true, "link": true } }
   },
   {
    "handle": "qa-guild-ivo", "name": "Ivo Marchetti", "ageRange": "55-64",
@@ -136,7 +136,7 @@
    "failureModes": "gives up after two dead ends; re-submits; abandons on unexplained verification",
    "knowledgeBoundary": "marketplace basics",
    "patience": 2, "constraints": { "width": 1280 }, "modelTier": "sonnet",
-   "seed": { "userType": "SUPPORTER", "isVerified": true, "verificationLevel": "VERIFIED", "azoa": { "register": true, "attest": true, "link": true } }
+   "seed": { "userType": "SUPPORTER", "isVerified": true, "verificationLevel": "VERIFIED", "emailVerified": true, "azoa": { "register": true, "attest": true, "link": true } }
   },
   {
    "handle": "qa-operator-sven", "name": "Sven Aaltonen", "ageRange": "35-44",
@@ -153,7 +153,7 @@
    "failureModes": "none; reports missing audit trails",
    "knowledgeBoundary": "full",
    "patience": 5, "constraints": { "width": 1440 }, "modelTier": "opus",
-   "seed": { "role": "ADMIN", "userType": "SUPPORTER", "isVerified": true, "verificationLevel": "VERIFIED", "azoa": { "register": true, "attest": true, "link": true } }
+   "seed": { "role": "ADMIN", "userType": "SUPPORTER", "isVerified": true, "verificationLevel": "VERIFIED", "emailVerified": true, "azoa": { "register": true, "attest": true, "link": true } }
   },
   {
    "handle": "qa-probe-reader", "name": "Probe Reader", "ageRange": "n/a",

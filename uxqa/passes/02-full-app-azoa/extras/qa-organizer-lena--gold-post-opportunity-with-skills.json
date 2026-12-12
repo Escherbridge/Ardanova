@@ -1,0 +1,248 @@
+{
+ "handle": "qa-organizer-lena",
+ "task": "gold-post-opportunity-with-skills",
+ "audits": [
+  {
+   "path": "/opportunities/create",
+   "title": "Solutionary action and shared ownership — ArdaNova",
+   "h1": 1,
+   "hscroll": null,
+   "smallTargets": 2,
+   "smallTargetSamples": [
+    {
+     "l": "ArdaNova home",
+     "tag": "a",
+     "w": 40,
+     "h": 44
+    },
+    {
+     "l": "Notifications",
+     "tag": "button",
+     "w": 40,
+     "h": 40
+    }
+   ],
+   "controls": 35,
+   "imgsNoAlt": 0,
+   "imgsBroken": 0,
+   "imgs": 1,
+   "unnamedControls": [],
+   "spinners": 0,
+   "lang": "en",
+   "landmarks": [
+    1,
+    5,
+    1
+   ],
+   "name": "opp create: choose poster"
+  },
+  {
+   "path": "/opportunities/create",
+   "title": "Solutionary action and shared ownership — ArdaNova",
+   "h1": 1,
+   "hscroll": null,
+   "smallTargets": 6,
+   "smallTargetSamples": [
+    {
+     "l": "ArdaNova home",
+     "tag": "a",
+     "w": 40,
+     "h": 44
+    },
+    {
+     "l": "Notifications",
+     "tag": "button",
+     "w": 40,
+     "h": 40
+    },
+    {
+     "l": "Guild Position Project Role Task Bounty ",
+     "tag": "select",
+     "w": 1,
+     "h": 44
+    },
+    {
+     "l": "Entry Level Junior Mid Senior Lead Exper",
+     "tag": "select",
+     "w": 1,
+     "h": 44
+    },
+    {
+     "l": "Founder Leader Core Contributor Contribu",
+     "tag": "select",
+     "w": 1,
+     "h": 44
+    },
+    {
+     "l": "Fixed Shares Project stake percentage Hy",
+     "tag": "select",
+     "w": 1,
+     "h": 44
+    }
+   ],
+   "controls": 43,
+   "imgsNoAlt": 0,
+   "imgsBroken": 0,
+   "imgs": 1,
+   "unnamedControls": [
+    "input"
+   ],
+   "spinners": 0,
+   "lang": "en",
+   "landmarks": [
+    1,
+    5,
+    1
+   ],
+   "name": "opp create form"
+  },
+  {
+   "path": "/opportunities/create",
+   "title": "Solutionary action and shared ownership — ArdaNova",
+   "h1": 1,
+   "hscroll": null,
+   "smallTargets": 6,
+   "smallTargetSamples": [
+    {
+     "l": "ArdaNova home",
+     "tag": "a",
+     "w": 40,
+     "h": 44
+    },
+    {
+     "l": "Notifications",
+     "tag": "button",
+     "w": 40,
+     "h": 40
+    },
+    {
+     "l": "Guild Position Project Role Task Bounty ",
+     "tag": "select",
+     "w": 1,
+     "h": 44
+    },
+    {
+     "l": "Entry Level Junior Mid Senior Lead Exper",
+     "tag": "select",
+     "w": 1,
+     "h": 44
+    },
+    {
+     "l": "Founder Leader Core Contributor Contribu",
+     "tag": "select",
+     "w": 1,
+     "h": 44
+    },
+    {
+     "l": "Fixed Shares Project stake percentage Hy",
+     "tag": "select",
+     "w": 1,
+     "h": 44
+    }
+   ],
+   "controls": 46,
+   "imgsNoAlt": 0,
+   "imgsBroken": 0,
+   "imgs": 1,
+   "unnamedControls": [
+    "input"
+   ],
+   "spinners": 0,
+   "lang": "en",
+   "landmarks": [
+    1,
+    5,
+    1
+   ],
+   "name": "opp create form filled"
+  },
+  {
+   "path": "/projects/uxqa-p2-tool-hall-a24bd3c5",
+   "title": "Projects — ArdaNova",
+   "h1": 1,
+   "hscroll": null,
+   "smallTargets": 6,
+   "smallTargetSamples": [
+    {
+     "l": "ArdaNova home",
+     "tag": "a",
+     "w": 40,
+     "h": 44
+    },
+    {
+     "l": "Notifications",
+     "tag": "button",
+     "w": 40,
+     "h": 40
+    },
+    {
+     "l": "#construction",
+     "tag": "a",
+     "w": 112,
+     "h": 32
+    },
+    {
+     "l": "#temporary",
+     "tag": "a",
+     "w": 90,
+     "h": 32
+    },
+    {
+     "l": "Lena Ostrowski",
+     "tag": "a",
+     "w": 104,
+     "h": 20
+    },
+    {
+     "l": "uxqa-p2 Tool Hall",
+     "tag": "a",
+     "w": 117,
+     "h": 32
+    }
+   ],
+   "controls": 57,
+   "imgsNoAlt": 0,
+   "imgsBroken": 0,
+   "imgs": 1,
+   "unnamedControls": [],
+   "spinners": 0,
+   "lang": "en",
+   "landmarks": [
+    1,
+    5,
+    3
+   ],
+   "name": "opp detail"
+  }
+ ],
+ "notes": [
+  "form header: For uxqa-p2-tool-hall-a24bd3c5",
+  "controls probe: {\"workMode\":true,\"skillsPickerTaxonomy\":false,\"location\":true}",
+  "empty submit: {\"alerts\":[],\"focus\":\"opportunity-title\",\"invalid\":3}",
+  "/Job Type/ options: [\"Guild Position\",\"Project Role\",\"Task Bounty\",\"Freelance\",\"Mentorship\",\"Collaboration\"]",
+  "/Experience Level/ options: [\"Entry Level\",\"Junior\",\"Mid\",\"Senior\",\"Lead\",\"Expert\"]",
+  "skills typing suggestions visible: 0 listbox, 0 options",
+  "after duplicate add: skill chips/text: []",
+  "/Compensation Model/ options: [\"Fixed Shares\",\"Project stake percentage\",\"Hybrid\",\"Bounty\",\"Milestone\"]",
+  "post took s=48 final /projects/uxqa-p2-tool-hall-a24bd3c5",
+  "alerts: [\"Projects — ArdaNova\"]",
+  "detail text: Skip to workspace Nova Back to projects DRAFT uxqa-p2 Tool Hall A community tool library run from the hall #construction #temporary Publish Share to feed Edit Add shop item L Lena Ostrowski Supporters 0 Votes 0 Views 0 Funding $0 Credentials 0 Feed Overview Team Funding Your stake Proposals Work Tasks Roadmap Sprints Comments LO Post an update LO Lena Ostrowski OPPORTUNITY just now uxqa-p2 Tool Hall OPEN uxqa-p2 Hall volunteers CONTRIBUTOR Needs Two helpers to build shelves for the tool library at the hall on Saturday morning. Bring gloves. Apply Terms of use Privacy notice AN ESCHERBRIDGE PROJECT PrimusNeo, the technology innovation lab NEOS, a workspace for agreements and decisions AZOA, an engine for structured workflows Aevani, a marketplace for growing tools PlantGeo, a 3D map for planning a site OverseasGenAI, a venture shipyard Glitxz, an artist-led market for work in progress Home Tasks Post Chats Menu",
+  "FEATURE_ABSENT: work mode (On-site/Hybrid/Remote) control, 3-level skills taxonomy picker with search, custom-skill pending state, address picker/Use my location, avatar upload. Looked for: work-mode select, tree/listbox skills, Use my location button, input[type=file] on /settings/profile. Skills = free text chips; Location = free text.",
+  "Strict predicate failed on url: after Post opportunity the app redirected to /projects/uxqa-p2-tool-hall-a24bd3c5 (project page, opportunity listed in project feed) not /opportunities/<slug>; opportunity itself created: /opportunities/uxqa-p2-hall-volunteers-b997320a (reached by tapping card in /opportunities, see a2-tour-after-create). Duplicate skill \"carpentry\" accepted: chip CARPENTRY shown twice (case-insensitive dup, components/opportunity-form.tsx:215 uses case-sensitive includes).",
+  "cleanup: project uxqa-p2 Tool Hall; opportunity uxqa-p2 Hall volunteers (Lena guild fallback NOT needed)"
+ ],
+ "goldPredicates": {
+  "ok": false,
+  "parts": {
+   "url": false,
+   "text": true,
+   "role": true
+  },
+  "verifyUi": [
+   "skill Carpentry shown on detail: false",
+   "work mode On-site/Hybrid shown: false (control absent: FEATURE_ABSENT)",
+   "location text Hall Road shown: false",
+   "path /projects/uxqa-p2-tool-hall-a24bd3c5"
+  ]
+ }
+}
