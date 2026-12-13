@@ -2,7 +2,7 @@ import Link from "next/link";
 
 import { JsonLd } from "~/components/brand/json-ld";
 import { NotesShell } from "~/components/brand/notes-shell";
-import { SimulationNotice } from "~/components/brand/simulation-notice";
+import { LegalNotice } from "~/components/brand/legal-notice";
 import { WorkspaceFunnelGate } from "~/components/brand/WorkspaceFunnelGate";
 import { breadcrumbList, itemList } from "~/lib/schema";
 import { publicPageMetadata } from "~/lib/page-metadata";
@@ -111,7 +111,7 @@ export default function PatternsPage() {
 
         <WorkspaceFunnelGate surface="patterns-index" />
 
-        <SimulationNotice includeAzoa includeLegalAdvice />
+        <LegalNotice includeAzoa includeLegalAdvice />
 
         <p className="text-muted-foreground text-sm">
           Author: Escherbridge · Last reviewed: {patternsReviewedAt} ·{" "}

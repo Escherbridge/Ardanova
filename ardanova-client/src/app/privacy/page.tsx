@@ -80,12 +80,12 @@ export default function PrivacyPage() {
           </p>
         </LegalSection>
 
-        <LegalSection heading="Simulated activity records">
+        <LegalSection heading="Funding and unit records">
           <p>
-            The deployed service reports a simulated economy. If you use the
-            funding or unit-record flows, the application stores the related
-            rows: who acted, which project, the amounts, the disclosure version,
-            a snapshot of the terms shown at the time, unit balances, and sale
+            Payments are processed by Stripe. If you use the funding or
+            unit-record flows, the application stores the related rows: who
+            acted, which project, the amounts, the disclosure version, a
+            snapshot of the terms shown at the time, unit balances, and sale
             requests. Platform records do not automatically create legal
             ownership, equity, or payment rights.
           </p>

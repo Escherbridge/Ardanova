@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 
-import { EconomyStatusBar } from "~/components/brand/economy-status-bar";
+import { PaymentsNoticeBar } from "~/components/brand/payments-notice";
 
 export const metadata: Metadata = { title: "Verification" };
 
@@ -11,7 +11,7 @@ export default function VerificationSettingsLayout({
 }) {
   return (
     <>
-      <EconomyStatusBar />
+      <PaymentsNoticeBar />
       {children}
     </>
   );

@@ -5,7 +5,7 @@ import { notFound } from "next/navigation";
 import { JsonLd } from "~/components/brand/json-ld";
 import { NotesShell } from "~/components/brand/notes-shell";
 import { RelatedLinks } from "~/components/brand/related-links";
-import { SimulationNotice } from "~/components/brand/simulation-notice";
+import { LegalNotice } from "~/components/brand/legal-notice";
 import { WorkspaceFunnelGate } from "~/components/brand/WorkspaceFunnelGate";
 import { publicPageMetadata } from "~/lib/page-metadata";
 import { articleSchema, breadcrumbList } from "~/lib/schema";
@@ -81,7 +81,7 @@ export default async function NotePage({
         <NoteBody slug={note.slug} />
         <RelatedLinks heading="Also worth reading" items={note.related} />
         <WorkspaceFunnelGate surface="note-detail" />
-        <SimulationNotice includeAzoa includeLegalAdvice />
+        <LegalNotice includeAzoa includeLegalAdvice />
       </NotesShell>
     </>
   );

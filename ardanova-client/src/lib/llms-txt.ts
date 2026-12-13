@@ -21,7 +21,7 @@ export function buildLlmsTxt(): string {
   const lines = [
     "# ArdaNova",
     "",
-    `> ${HOME_DESCRIPTION} Operated by Escherbridge, LLC, Boise, Idaho. The economy on the deployed service is simulated. A record is not a promise of payment. Author: Escherbridge.`,
+    `> ${HOME_DESCRIPTION} Operated by Escherbridge, LLC, Boise, Idaho. A record is not a promise of payment. Author: Escherbridge.`,
     "",
     "## Contact",
     link("Contact", publicCanonical("/contact"), CONTACT_DESCRIPTION),

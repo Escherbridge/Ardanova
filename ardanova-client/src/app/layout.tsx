@@ -109,7 +109,7 @@ export default function RootLayout({
                 cancelButton:
                   "!min-h-11 !rounded-none !border !border-current !bg-transparent !px-3 !text-current",
                 closeButton:
-                  "!size-11 !rounded-none !border !border-border !bg-card !text-card-foreground !shadow-none",
+                  "!size-11 !rounded-none !border !border-border !bg-card !text-card-foreground !shadow-none [&>svg]:!size-4",
               },
             }}
           />

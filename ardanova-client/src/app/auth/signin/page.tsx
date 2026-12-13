@@ -38,8 +38,7 @@ export async function generateMetadata({
 
   return {
     title: "Create an account",
-    description:
-      "Create an ArdaNova account with Google. The economy on the deployed service is simulated.",
+    description: "Create an ArdaNova account with Google.",
   };
 }
 

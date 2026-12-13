@@ -80,7 +80,7 @@ const seeds = marketRowFixture({
 
 function market(
   answer: DotNetRoutes[string],
-  economy: unknown = "simulated",
+  economy: unknown = "live",
 ): DotNetRoutes {
   return {
     "GET /api/market/projects": answer,
@@ -109,7 +109,7 @@ describe("Market view", () => {
     render(market(() => ({ body: marketPageFixture([barn, seeds]) })));
 
     await screen.findByRole("link", { name: "Barn raising" });
-    await screen.findByText("Practice economy");
+    await screen.findByText("Live economy");
 
     const [barnRow, seedsRow] = bodyRows() as [HTMLElement, HTMLElement];
     const funded = within(barnRow);
@@ -142,11 +142,15 @@ describe("Market view", () => {
     ).toBeTruthy();
   });
 
-  it("names the test network when the platform reports one", async () => {
+  it("says payments are unavailable, with no test or practice wording, when the economy is not live", async () => {
     render(market(() => ({ body: marketPageFixture([barn]) }), "testnet"));
 
-    expect(await screen.findByText("Test network")).toBeTruthy();
-    expect(screen.queryByText("Practice economy")).toBeNull();
+    expect(
+      await screen.findByText("Payments are temporarily unavailable."),
+    ).toBeTruthy();
+    expect(
+      screen.queryByText(/Test network|Practice economy|Live economy/),
+    ).toBeNull();
   });
 
   it("sorts from the toolbar, keeps the choice in the URL, and pages with the cursor the API issued", async () => {

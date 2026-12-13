@@ -2,7 +2,7 @@ import type { ReactNode } from "react";
 import Link from "next/link";
 
 import { RelatedLinks } from "~/components/brand/related-links";
-import { SimulationNotice } from "~/components/brand/simulation-notice";
+import { LegalNotice } from "~/components/brand/legal-notice";
 import { WorkspaceFunnelGate } from "~/components/brand/WorkspaceFunnelGate";
 import {
   patternBySlug,
@@ -171,9 +171,8 @@ const bodies: Record<PatternSlug, () => ReactNode> = {
             title.
           </li>
           <li>
-            Label sandbox and simulated bookkeeping plainly beside unit totals
-            so no contributor or local sponsor confuses an exercise with live
-            legal title.
+            Label bookkeeping plainly beside unit totals so no contributor or
+            local sponsor confuses a record with legal title.
           </li>
         </ul>
       </section>
@@ -426,10 +425,10 @@ const bodies: Record<PatternSlug, () => ReactNode> = {
             <strong>Long-horizon memory (Companies Act contrast):</strong>{" "}
             Statutory company rules under sections 248 and 355 expect formal
             board minutes and member resolutions to be kept for at least ten
-            years—a sharp reminder that disappearing chat apps cannot
-            substitute for collective memory. (National Archives FOIA section 46
-            Code guidance from 15 July 2021 reinforces keeping shared memory
-            intact under clear stewardship.)
+            years—a sharp reminder that disappearing chat apps cannot substitute
+            for collective memory. (National Archives FOIA section 46 Code
+            guidance from 15 July 2021 reinforces keeping shared memory intact
+            under clear stewardship.)
           </li>
         </ul>
       </section>
@@ -758,7 +757,7 @@ const bodies: Record<PatternSlug, () => ReactNode> = {
           Light structure that protects volunteer time
         </h2>
         <p>
-          Whether a workspace runs simulated exercises or live neighborhood
+          Whether a workspace is a small exercise or live neighborhood
           stewardship, taking two minutes for date, participants, and explicit
           commitments prevents weeks of friction later. Pair this directly with{" "}
           <TextLink href="/patterns/informal-channels">
@@ -1249,9 +1248,9 @@ const bodies: Record<PatternSlug, () => ReactNode> = {
             <em>
               &quot;Every company must keep a register of its members.&quot;
             </em>{" "}
-            Under the current in-force text,
-            subsection (2) captures names, addresses, entry dates, and cessation
-            dates (and subsection (3) covers holding particulars when relevant).
+            Under the current in-force text, subsection (2) captures names,
+            addresses, entry dates, and cessation dates (and subsection (3)
+            covers holding particulars when relevant).
           </li>
           <li>
             <strong>Honest versioning on pending legal rules:</strong> A later
@@ -1424,7 +1423,7 @@ export function PatternBody({ slug }: { slug: PatternSlug }) {
       <Body />
       <RelatedLinks heading="Also in this section" items={pattern.related} />
       <WorkspaceFunnelGate surface="pattern-detail" />
-      <SimulationNotice includeAzoa includeLegalAdvice />
+      <LegalNotice includeAzoa includeLegalAdvice />
       <ReviewedLine />
     </>
   );

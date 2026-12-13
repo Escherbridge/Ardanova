@@ -67,6 +67,12 @@ const config = {
   },
   async redirects() {
     return [
+      // Checkout return URLs and bookmarks say /wallet; the wallet lives under /portfolio. Query (e.g. ?intent=) is kept.
+      {
+        source: "/wallet/:path*",
+        destination: "/portfolio/:path*",
+        permanent: false,
+      },
       {
         source: "/signin",
         destination: "/auth/signin",

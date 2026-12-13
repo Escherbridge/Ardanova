@@ -14,7 +14,6 @@ import { HOME_DESCRIPTION, HOME_TITLE } from "~/lib/public-copy";
 import { itemList } from "~/lib/schema";
 import { publicCanonical, shareImage } from "~/lib/site";
 import { authForPage } from "~/server/auth";
-import { readEconomyMode } from "~/lib/health/economy-mode";
 import { HydrateClient } from "~/trpc/server";
 
 const homeCanonical = "https://ardanova.com/";
@@ -96,10 +95,7 @@ const trustCues = [
 ];
 
 export default async function Home() {
-  const [session, economyMode] = await Promise.all([
-    authForPage(),
-    readEconomyMode(process.env.API_URL),
-  ]);
+  const session = await authForPage();
   const workspaceHref = session ? "/dashboard" : "/auth/signin";
   const signupHref = session
     ? "/dashboard"
@@ -212,8 +208,7 @@ export default async function Home() {
                       shared.
                     </p>
                     <p className="text-muted-foreground mt-4 text-base leading-relaxed">
-                      The economy on the deployed service is simulated. A record
-                      is not a promise of payment.
+                      A record is not a promise of payment.
                     </p>
                     <p className="mt-4 flex flex-wrap gap-x-4 gap-y-1 text-sm leading-relaxed">
                       <Link
@@ -373,7 +368,7 @@ export default async function Home() {
                 </article>
               </div>
 
-              <EconomyBanner mode={economyMode} />
+              <EconomyBanner />
             </div>
           </section>
 

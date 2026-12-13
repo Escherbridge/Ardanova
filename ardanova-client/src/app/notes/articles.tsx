@@ -1,7 +1,6 @@
 import type { ReactNode } from "react";
 import Link from "next/link";
 
-import { TERMS_SIMULATION_SENTENCE } from "~/lib/public-copy";
 import { type NoteSlug } from "~/lib/writing";
 
 import { quorumFloorRows } from "./quorum-table";
@@ -335,10 +334,8 @@ const bodies: Record<NoteSlug, () => ReactNode> = {
         meeting is a comparison, not a claim that the two are the same thing.
       </p>
       <p>
-        First, the Terms of use say it in one line: &quot;
-        {TERMS_SIMULATION_SENTENCE}&quot; Nothing here depends on money. It is
-        about votes. The rest of the Terms are at{" "}
-        <FollowLink href="/terms">/terms</FollowLink>.
+        First, a note on scope: this comparison is about votes only. The Terms
+        of use are at <FollowLink href="/terms">/terms</FollowLink>.
       </p>
       <h2 className="pt-2 text-xl font-bold tracking-[-0.015em]">
         Two ledgers, kept apart
@@ -604,10 +601,10 @@ const bodies: Record<NoteSlug, () => ReactNode> = {
         That is why ArdaNova organizes work around shared problems, skilled
         guilds, and transparent covenants rather than top-down feeds. Local
         sponsors can back a specific watershed remediation, tool library, or
-        neighborhood micro-grid under clear terms. In ArdaNova&apos;s simulated
-        economy, any shares are bookkeeping, not legal ownership. Craftsfolk and
-        researchers can contribute effort without surrendering autonomy to an
-        opaque intermediary.
+        neighborhood micro-grid under clear terms. In ArdaNova, any shares are
+        bookkeeping, not legal ownership. Craftsfolk and researchers can
+        contribute effort without surrendering autonomy to an opaque
+        intermediary.
       </p>
       <h2 className="pt-2 text-xl font-bold tracking-[-0.015em]">
         Protecting democracy from capital capture inside the commons
@@ -623,12 +620,12 @@ const bodies: Record<NoteSlug, () => ReactNode> = {
         <FollowLink href="/notes/separating-contribution-ledgers-from-governance-votes">
           shared economic value separate from democratic voice
         </FollowLink>{" "}
-        gives social ecology an institutional spine. In the simulated economy,
-        contributors and community sponsors record agreed economic outcomes
-        (Record A) as bookkeeping, not legal ownership, while collective
-        decisions honor <em>one member, one voice</em> (Record B)—making sure
-        the people living with the consequences stay at the steering wheel.
-        Explore how federated groups reconcile shared commitments in{" "}
+        gives social ecology an institutional spine. In ArdaNova, contributors
+        and community sponsors record agreed economic outcomes (Record A) as
+        bookkeeping, not legal ownership, while collective decisions honor{" "}
+        <em>one member, one voice</em> (Record B)—making sure the people living
+        with the consequences stay at the steering wheel. Explore how federated
+        groups reconcile shared commitments in{" "}
         <FollowLink href="/patterns/reconciling-two-ledgers-without-a-central-custodian">
           keeping partner commons aligned without a gatekeeper
         </FollowLink>

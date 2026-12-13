@@ -2,7 +2,7 @@ import Link from "next/link";
 
 import { JsonLd } from "~/components/brand/json-ld";
 import { NotesShell } from "~/components/brand/notes-shell";
-import { SimulationNotice } from "~/components/brand/simulation-notice";
+import { LegalNotice } from "~/components/brand/legal-notice";
 import { NEWS_DESCRIPTION } from "~/lib/public-copy";
 import { publicPageMetadata } from "~/lib/page-metadata";
 import { breadcrumbList } from "~/lib/schema";
@@ -59,7 +59,7 @@ export default function NewsPage() {
             — Subscribe directly for new essays and pattern updates.
           </li>
         </ul>
-        <SimulationNotice includeAzoa includeLegalAdvice />
+        <LegalNotice includeAzoa includeLegalAdvice />
       </NotesShell>
     </>
   );

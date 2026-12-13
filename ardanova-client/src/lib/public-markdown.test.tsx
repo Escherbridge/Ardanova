@@ -2,19 +2,8 @@
 import { render, type RenderResult } from "@testing-library/react";
 import type { ReactNode } from "react";
 import { describe, expect, it, vi } from "vitest";
-import type * as SimulationNoticeModule from "~/components/brand/simulation-notice";
 
 vi.mock("server-only", () => ({}));
-// jsdom cannot await the server-only /health read; render the practice-mode notice (the honest default) instead.
-vi.mock("~/components/brand/simulation-notice", async (importOriginal) => {
-  const original = await importOriginal<typeof SimulationNoticeModule>();
-  return {
-    ...original,
-    SimulationNotice: (
-      props: Parameters<typeof original.SimulationNotice>[0],
-    ) => original.SimulationNoticeView({ mode: "simulated", ...props }),
-  };
-});
 vi.mock("~/server/auth", () => ({
   authForPage: async () => null,
 }));
