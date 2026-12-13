@@ -6,7 +6,7 @@ type NoticeOptions = {
 };
 
 /** Quiet footer legal notice. */
-export function SimulationNotice({
+export function LegalNotice({
   includeAzoa = false,
   includeLegalAdvice = false,
 }: NoticeOptions) {

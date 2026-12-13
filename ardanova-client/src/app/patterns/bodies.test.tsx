@@ -33,7 +33,7 @@ const withAzoa = new Set([
 ]);
 
 describe("pattern pages", () => {
-  it("keeps the simulation visible and avoids investment language", () => {
+  it("keeps the legal notice and avoids investment language", () => {
     for (const pattern of patterns) {
       const { container, unmount } = render(
         <PatternBody slug={pattern.slug} />,
@@ -41,6 +41,8 @@ describe("pattern pages", () => {
       const text = container.textContent ?? "";
       expect(text).not.toContain("Practice mode");
       expect(text).toMatch(/do not automatically create legal ownership/i);
+      expect(text).toContain("Terms of use");
+      expect(text).toContain("governing Idaho terms");
       expect(text).toContain("Sources");
       expect(text).not.toMatch(/\b(investment|token|tokens|returns?)\b/i);
       expect(text).not.toContain("The bill for a split system");
@@ -246,6 +248,7 @@ describe("patterns index", () => {
     expect(text).toContain("Community Memory & Minutes");
     expect(text).toContain("Voice & Membership");
     expect(text).not.toContain("Practice mode");
+    expect(text).toContain("Terms of use");
     expect(text).toMatch(/do not automatically create legal ownership/i);
     expect(text).toContain("not legal advice");
     expect(text).not.toMatch(/\b(investment|token|tokens|returns?)\b/i);

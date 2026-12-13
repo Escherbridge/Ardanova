@@ -6,7 +6,7 @@ import { Badge } from "~/components/ui/badge";
 export function EconomyBanner() {
   return (
     <div className="grid gap-5 border-x border-b border-black/70 p-6 md:grid-cols-[auto_1fr] md:items-center md:p-8">
-      <Badge variant="warning">Legal boundary</Badge>
+      <Badge variant="outline">Legal boundary</Badge>
       <div className="text-muted-foreground max-w-4xl space-y-3 text-sm leading-relaxed">
         <p>
           Platform records do not automatically create legal ownership, equity,

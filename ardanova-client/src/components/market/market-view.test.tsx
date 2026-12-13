@@ -142,10 +142,12 @@ describe("Market view", () => {
     ).toBeTruthy();
   });
 
-  it("shows no economy label when the platform reports a non-live economy", async () => {
+  it("says payments are unavailable, with no test or practice wording, when the economy is not live", async () => {
     render(market(() => ({ body: marketPageFixture([barn]) }), "testnet"));
 
-    await screen.findByRole("link", { name: "Barn raising" });
+    expect(
+      await screen.findByText("Payments are temporarily unavailable."),
+    ).toBeTruthy();
     expect(
       screen.queryByText(/Test network|Practice economy|Live economy/),
     ).toBeNull();

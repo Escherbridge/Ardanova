@@ -2,7 +2,6 @@
 import { render } from "@testing-library/react";
 import { describe, expect, it } from "vitest";
 
-import { TERMS_SIMULATION_SENTENCE } from "~/lib/public-copy";
 import { isPatternSlug, noteBySlug, notes } from "~/lib/writing";
 
 import { NoteBody } from "./articles";
@@ -53,17 +52,21 @@ describe("note pages", () => {
       expect(text, slug).not.toMatch(moneyTerms);
       expect(text, slug).not.toMatch(sharesNearMoney);
       // The only "share" allowed is a share of ballots cast.
-      const withoutBallotShares = text.replace(/\bshare of (the )?ballots/gi, "");
+      const withoutBallotShares = text.replace(
+        /\bshare of (the )?ballots/gi,
+        "",
+      );
       expect(withoutBallotShares, slug).not.toMatch(/\bshares?\b/i);
       unmount();
     }
   });
 
-  it("quotes the Terms' simulation sentence exactly on the note that discusses money and voice", () => {
+  it("points the voting note at the Terms and states no payment terms itself", () => {
     const { container } = render(
       <NoteBody slug="one-member-one-vote-in-how-ardanova-counts" />,
     );
-    expect(container.textContent).toContain(`"${TERMS_SIMULATION_SENTENCE}"`);
+    expect(container.querySelector('a[href="/terms"]')).not.toBeNull();
+    expect(container.textContent).not.toMatch(/Stripe|Algorand/);
   });
 
   it("publishes a small-group table that matches the quorum rule", () => {

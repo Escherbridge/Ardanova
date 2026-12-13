@@ -5,7 +5,7 @@ import { Button } from "~/components/ui/button";
 import { noteCard } from "~/lib/feed/list-cards";
 import { JsonLd } from "~/components/brand/json-ld";
 import { NotesShell } from "~/components/brand/notes-shell";
-import { SimulationNotice } from "~/components/brand/simulation-notice";
+import { LegalNotice } from "~/components/brand/legal-notice";
 import { WorkspaceFunnelGate } from "~/components/brand/WorkspaceFunnelGate";
 import { publicPageMetadata } from "~/lib/page-metadata";
 import { NOTES_DESCRIPTION } from "~/lib/public-copy";
@@ -78,7 +78,7 @@ export default function NotesIndexPage() {
 
         <WorkspaceFunnelGate surface="notes-index" />
 
-        <SimulationNotice includeAzoa includeLegalAdvice />
+        <LegalNotice includeAzoa includeLegalAdvice />
 
         <p className="text-muted-foreground text-sm">
           <Link className="underline underline-offset-4" href="/patterns">

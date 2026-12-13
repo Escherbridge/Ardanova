@@ -1,5 +1,7 @@
 import type { Metadata } from "next";
 
+import { PaymentsNoticeBar } from "~/components/brand/payments-notice";
+
 export const metadata: Metadata = { title: "Verification" };
 
 export default function VerificationSettingsLayout({
@@ -7,5 +9,10 @@ export default function VerificationSettingsLayout({
 }: {
   children: React.ReactNode;
 }) {
-  return <>{children}</>;
+  return (
+    <>
+      <PaymentsNoticeBar />
+      {children}
+    </>
+  );
 }

@@ -11,8 +11,7 @@ const PROJECTS_DESCRIPTION =
 const PROJECTS_RECORD =
   "Each project starts with a problem, then a proposed solution others can test, then iterations in public. The work, and who did it, goes in one record, and the community's say goes in another.";
 
-const RECORD_NOT_PAYMENT =
-  "A record is not a promise of payment.";
+const RECORD_NOT_PAYMENT = "A record is not a promise of payment.";
 
 export { PROJECTS_DESCRIPTION, PROJECTS_RECORD, RECORD_NOT_PAYMENT };
 
@@ -42,7 +41,9 @@ export function ProjectsExplainer() {
         <div className="max-w-2xl space-y-4 text-lg leading-relaxed">
           <p>{PROJECTS_DESCRIPTION}</p>
           <p>{PROJECTS_RECORD}</p>
-          <p className="text-muted-foreground text-base">{RECORD_NOT_PAYMENT}</p>
+          <p className="text-muted-foreground text-base">
+            {RECORD_NOT_PAYMENT}
+          </p>
         </div>
         <div className="mt-8 flex flex-wrap gap-3">
           <Button asChild>

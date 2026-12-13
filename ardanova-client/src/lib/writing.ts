@@ -515,7 +515,7 @@ export const patterns = [
       "Federated projects shouldn't force every workshop or watershed group onto one single landlord server. Pair shared agreement anchors with periodic checkpoints so nobody edits history behind closed doors.",
     publishedAt: "2026-11-14",
     description:
-      "How guilds and coalitions keep independent stewardship accounts aligned without handing the record to one central gatekeeper. The economy is simulated.",
+      "How guilds and coalitions keep independent stewardship accounts aligned without handing the record to one central gatekeeper. A practice for any group.",
     related: [
       {
         href: "/patterns/two-records-one-agreement",
@@ -690,7 +690,7 @@ export const patterns = [
     eyebrow: "Solutionary Loop Pattern",
     publishedAt: "2026-11-10",
     description:
-      "Begin with lived reality and the community living with the problem before proposing remedies, roles, or a funding structure. The deployed economy is simulated.",
+      "Begin with lived reality and the community living with the problem before proposing remedies, roles, or a funding structure. Written for any community.",
     related: [
       {
         href: "/patterns/decision-logs",
@@ -755,7 +755,7 @@ export const patterns = [
       "Not everyone can make Tuesday's town hall. Keeping async written resolutions beside live assembly votes ensures working members aren't erased when memory gets checked next year.",
     publishedAt: "2026-11-10",
     description:
-      "Keeping async written consent, assembly votes, and single-steward calls clear so participation stays fair across schedules. The economy stays simulated.",
+      "Keeping async written consent, assembly votes, and single-steward calls clear so participation stays fair across schedules. A habit for any group, big or small.",
     related: [
       {
         href: "/patterns/directors-minutes",

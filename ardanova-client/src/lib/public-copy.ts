@@ -15,14 +15,14 @@ export const NEWS_DESCRIPTION =
   "No announcements yet. ArdaNova essays on shared ownership and its 15 stewardship patterns are listed on their own pages, with an RSS feed for new essays.";
 
 /** The Terms' own sentence; the Terms page and the notes quote this one string. */
-export const TERMS_SIMULATION_SENTENCE =
-  "The economy on the deployed service is simulated.";
+export const TERMS_PAYMENTS_SENTENCE =
+  "Payments are real: Stripe processes them in USD, and you receive ARDA, a token on Algorand mainnet (asset 3811477642).";
 
 export const TERMS_DESCRIPTION =
-  "Terms for the ArdaNova workspace, operated by Escherbridge, LLC. The economy on the deployed service is simulated. A record is not a promise of payment.";
+  "Terms for the ArdaNova workspace, operated by Escherbridge, LLC. Payments are real and processed by Stripe in USD. A record is not a promise of payment.";
 
 export const PRIVACY_DESCRIPTION =
-  "What ArdaNova stores when you sign in with Google, save a profile, or submit a workspace record. Operated by Escherbridge, LLC. The economy is simulated.";
+  "What ArdaNova stores when you sign in with Google, save a profile, or submit a workspace record. Operated by Escherbridge, LLC. Payments are processed by Stripe.";
 
 export const CONTACT_DESCRIPTION =
   "Escherbridge, LLC, Boise, Idaho, operates ArdaNova. Write to contact@escherbridge.com with a question. This page has no form and lists no street address.";
