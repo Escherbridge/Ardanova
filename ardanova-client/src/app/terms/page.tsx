@@ -44,15 +44,19 @@ export default function TermsPage() {
 
         <LegalSection heading="Payments and records">
           <p>
-            {TERMS_PAYMENTS_SENTENCE} A buyer pays $1 to $2,000 per payment and
-            receives ARDA at the published rate ($1 = 100 ARDA at launch), less
-            the fee shown at checkout. ARDA is held in a custodial account the
-            platform operates for you.
+            {TERMS_PAYMENTS_SENTENCE} The minimum and maximum for each payment
+            are shown at checkout. You receive ARDA at the published rate ($1 =
+            100 ARDA at launch); any fee is shown at checkout before you pay.
+            ARDA is held in a custodial account the platform operates for you.
           </p>
           <p>
-            Refunds go through support for payments not yet credited. ARDA
-            already credited to your account cannot be recalled. ArdaNova is
-            operated by Escherbridge, LLC, in Idaho.
+            ARDA is a platform credit; ArdaNova makes no promise about its value
+            or any return.
+          </p>
+          <p>
+            Contact support about a payment that has not been credited; ARDA
+            already credited cannot be recalled. ArdaNova is operated by
+            Escherbridge, LLC, in Idaho.
           </p>
           <p>
             Balances, unit counts, and funding records are bookkeeping inside
