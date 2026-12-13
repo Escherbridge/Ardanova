@@ -47,7 +47,7 @@ export function SiteFooter({
             className="hover:text-brand-cyan inline-flex min-h-11 items-center"
             href="/#method"
           >
-            Method
+            How it works
           </Link>
           <Link
             className="hover:text-brand-cyan inline-flex min-h-11 items-center"

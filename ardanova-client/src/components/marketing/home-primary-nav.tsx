@@ -7,7 +7,7 @@ import { useEffect, useId, useRef, useState } from "react";
 /** The home page's primary destinations; mirrors the md+ nav in src/app/page.tsx. */
 function homePrimaryLinks(projectsHref: string) {
   return [
-    { label: "Method", href: "#method" },
+    { label: "How it works", href: "#method" },
     { label: "Rights", href: "#rights" },
     { label: "Projects", href: projectsHref },
     { label: "Notes", href: "/notes" },

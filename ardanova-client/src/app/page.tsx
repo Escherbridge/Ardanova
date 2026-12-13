@@ -55,43 +55,31 @@ export const metadata: Metadata = {
 const operatingSteps = [
   {
     number: "01",
-    title: "Discover a problem",
+    title: "Notice it.",
     description:
-      "Begin in lived social and ecological context—observing what breaks for the people affected instead of chasing outrage headlines.",
+      "Name a problem where it actually happens: your campus, your block, your town.",
     icon: <FileText aria-hidden="true" className="size-8" strokeWidth={1.5} />,
   },
   {
     number: "02",
-    title: "Define a solution",
+    title: "Shape it.",
     description:
-      "Shape a root-cause proposal others can test openly: who participates, what downstream harm gets avoided, and on what shared terms.",
+      "Dig past the symptom to the cause, and sketch a fix other people can test.",
     icon: <Scale aria-hidden="true" className="size-8" strokeWidth={1.5} />,
   },
   {
     number: "03",
-    title: "Iterate",
+    title: "Build in the open.",
     description:
-      "Build, compare results in public with the community, and adjust or stop honestly when evidence calls for it.",
+      "Try it, share what you learn, and change course when the evidence says so. Stopping counts too.",
     icon: <Handshake aria-hidden="true" className="size-8" strokeWidth={1.5} />,
   },
 ];
 
 const trustCues = [
-  {
-    title: "Ownership without surveillance",
-    description:
-      "Only collect and share the project context participants explicitly agree to—never profiling attention or turning contributors into data.",
-  },
-  {
-    title: "Explicit, documented rights",
-    description:
-      "Shared ownership rests on clear, readable terms: what work or funds contributed, what rights attach, and where those terms live.",
-  },
-  {
-    title: "Accountable community memory",
-    description:
-      "Proposals, dissenting questions, amendments, and outcomes remain legible so stewards joining next year inherit clarity, not guesswork.",
-  },
+  "We collect only the project context you agree to share.",
+  "Your rights are written in plain, readable terms.",
+  "Proposals, dissent, changes and outcomes stay visible, so nobody rewrites history.",
 ];
 
 export default async function Home() {
@@ -138,7 +126,7 @@ export default async function Home() {
                 className="hover:text-primary inline-flex min-h-11 min-w-11 items-center justify-center"
                 href="#method"
               >
-                Method
+                How it works
               </Link>
               <Link
                 className="hover:text-primary inline-flex min-h-11 min-w-11 items-center justify-center"
@@ -189,9 +177,10 @@ export default async function Home() {
               <div className="flex flex-col justify-between gap-14 px-4 py-16 md:px-8 md:py-24 lg:min-h-[calc(100svh-4rem)] lg:gap-4 lg:border-r lg:border-black/70 lg:py-8">
                 <div className="min-w-0">
                   <h1 className="display-type max-w-5xl uppercase">
-                    Turn attention.{" "}
-                    <span className="text-brand-signal-hot block">Into </span>
-                    action.
+                    No openings?{" "}
+                    <span className="text-brand-signal-hot block">
+                      Make one.
+                    </span>
                   </h1>
                 </div>
 
@@ -201,11 +190,11 @@ export default async function Home() {
                       Solutionary Action · Shared Ownership · Social Ecology
                     </p>
                     <p className="mt-4 text-lg leading-relaxed md:text-xl">
-                      Not an endless scroll of outrage. ArdaNova is where people
-                      who care about a real-world problem bring together
-                      collaborators, guilds, and community sponsors to plan it,
-                      build it, govern it together, and agree terms for what is
-                      shared.
+                      ArdaNova is where people with more ideas than income team
+                      up on problems worth solving. Bring the one you can&apos;t
+                      stop thinking about, find the people who care about it
+                      too, and build it together. Your work goes on the record,
+                      and your vote counts as much as anyone&apos;s.
                     </p>
                     <p className="text-muted-foreground mt-4 text-base leading-relaxed">
                       A record is not a promise of payment.
@@ -237,12 +226,12 @@ export default async function Home() {
                   <div className="mt-8 flex flex-wrap gap-3">
                     <Button asChild size="lg">
                       <Link href={session ? workspaceHref : signupHref}>
-                        {session ? "Continue the work" : "Describe a problem"}
+                        {session ? "Continue the work" : "Bring a problem"}
                         <ArrowRight aria-hidden="true" />
                       </Link>
                     </Button>
                     <Button asChild size="lg" variant="outline">
-                      <Link href={projectsHref}>Discover projects</Link>
+                      <Link href={projectsHref}>Find a project to join</Link>
                     </Button>
                   </div>
                 </div>
@@ -254,12 +243,29 @@ export default async function Home() {
             </div>
           </section>
 
+          <section className="bg-brand-paper-bright border-b border-black/70">
+            <div className="mx-auto max-w-[1440px] px-4 py-20 md:px-8 md:py-28">
+              <p className="text-brand-signal-deep mb-4 font-mono text-xs font-semibold tracking-[0.16em] uppercase">
+                01 / Why this exists
+              </p>
+              <h2 className="max-w-5xl text-4xl leading-[0.92] font-black tracking-[-0.055em] break-words uppercase sm:text-5xl md:text-7xl">
+                The first rung got automated. Your ambition didn&apos;t.
+              </h2>
+              <p className="mt-8 max-w-2xl text-lg leading-relaxed md:text-xl">
+                Entry-level work is getting harder to find, and that says
+                nothing about what you&apos;re capable of. ArdaNova isn&apos;t a
+                job board. It&apos;s a workbench: pick up a real problem, gather
+                a crew, and build something you have a real say in.
+              </p>
+            </div>
+          </section>
+
           <section className="bg-brand-ink text-brand-paper border-b border-black/70">
             <div className="divide-brand-paper/35 border-brand-paper/35 mx-auto grid max-w-[1440px] divide-y border-x-0 md:grid-cols-4 md:divide-x md:divide-y-0 lg:border-x">
               <div className="p-5 font-mono text-xs tracking-[0.16em] uppercase">
-                The solutionary loop
+                How it works
               </div>
-              {["Discover", "Define", "Iterate"].map((label, index) => (
+              {["Notice", "Shape", "Build"].map((label, index) => (
                 <div
                   className="flex items-center justify-between p-5 text-sm font-bold uppercase"
                   key={label}
@@ -278,10 +284,10 @@ export default async function Home() {
               <div className="mb-14">
                 <div>
                   <p className="text-brand-signal-deep mb-4 font-mono text-xs font-semibold tracking-[0.16em] uppercase">
-                    01 / Method
+                    02 / How it works
                   </p>
                   <h2 className="max-w-3xl text-4xl leading-[0.92] font-black tracking-[-0.055em] break-words uppercase sm:text-5xl md:text-7xl">
-                    Start where the problem is.
+                    Start with what bugs you.
                   </h2>
                 </div>
               </div>
@@ -324,10 +330,10 @@ export default async function Home() {
             <div className="mx-auto max-w-[1440px] px-4 py-20 md:px-8 md:py-28">
               <div className="mb-14 max-w-4xl">
                 <p className="text-brand-signal-deep mb-4 font-mono text-xs font-semibold tracking-[0.16em] uppercase">
-                  02 / Shared Ownership &amp; Voice
+                  03 / Ownership &amp; voice
                 </p>
                 <h2 className="text-4xl leading-[0.92] font-black tracking-[-0.055em] break-words uppercase sm:text-5xl md:text-7xl">
-                  Two records. One agreement.
+                  Sweat counts. Money can&apos;t buy votes.
                 </h2>
               </div>
 
@@ -335,17 +341,15 @@ export default async function Home() {
                 <article className="bg-brand-signal text-brand-ink flex min-h-[360px] flex-col justify-between p-7 md:p-10 lg:border-r lg:border-black/70">
                   <div className="flex items-center justify-between border-b border-black/70 pb-4 font-mono text-xs font-semibold tracking-[0.16em] uppercase">
                     <span>Record A</span>
-                    <span>Stewardship + shared value</span>
+                    <span>Work + agreed share</span>
                   </div>
                   <div>
                     <h3 className="mb-5 max-w-lg text-4xl leading-none font-black tracking-[-0.05em] uppercase md:text-5xl">
-                      Stewardship, Work &amp; Shared Value
+                      Your work record
                     </h3>
                     <p className="max-w-xl text-lg leading-relaxed">
-                      Track time contributed, material support, and agreed value
-                      shares cleanly so builders and community sponsors can
-                      share honestly in outcomes under explicit, documented
-                      terms.
+                      What you did and the share you agreed to, written in terms
+                      you can read before you start.
                     </p>
                   </div>
                 </article>
@@ -353,16 +357,15 @@ export default async function Home() {
                 <article className="bg-brand-ink text-brand-paper flex min-h-[360px] flex-col justify-between p-7 md:p-10">
                   <div className="border-brand-paper/50 flex items-center justify-between border-b pb-4 font-mono text-xs font-semibold tracking-[0.16em] uppercase">
                     <span>Record B</span>
-                    <span className="text-brand-cyan">1 member = 1 voice</span>
+                    <span className="text-brand-cyan">1 member = 1 vote</span>
                   </div>
                   <div>
                     <h3 className="mb-5 max-w-lg text-4xl leading-none font-black tracking-[-0.05em] uppercase md:text-5xl">
-                      Community Voice &amp; Governance
+                      Your voice
                     </h3>
                     <p className="text-brand-stone-light max-w-xl text-lg leading-relaxed">
-                      Keep proposals, delegated stewardship, and democratic
-                      votes independent of money contributed—so deep pockets
-                      never quietly purchase control over a commons.
+                      One member, one vote, whatever anyone puts in. Funding can
+                      help a project grow. It can&apos;t buy control of it.
                     </p>
                   </div>
                 </article>
@@ -373,14 +376,39 @@ export default async function Home() {
           </section>
 
           <section className="border-b border-black/70">
+            <div className="mx-auto max-w-[1440px] px-4 py-12 md:px-8 md:py-16">
+              <article className="max-w-xl border border-black/70 p-6 md:p-8">
+                <p className="text-brand-signal-deep mb-3 font-mono text-xs font-semibold tracking-[0.16em] uppercase">
+                  Nova
+                </p>
+                <h2 className="mb-3 text-2xl font-black tracking-[-0.035em] uppercase">
+                  A sparring partner, not a ghostwriter.
+                </h2>
+                <p className="text-muted-foreground leading-relaxed">
+                  Before you spend a semester on an idea, Nova asks the hard
+                  questions and tells you how feasible it looks. It doesn&apos;t
+                  write your project or make your calls. That part is yours, and
+                  so is the credit.
+                </p>
+                <Button asChild className="mt-6" size="sm" variant="outline">
+                  <Link href={session ? workspaceHref : signupHref}>
+                    Pressure-test my idea
+                    <ArrowRight aria-hidden="true" />
+                  </Link>
+                </Button>
+              </article>
+            </div>
+          </section>
+
+          <section className="border-b border-black/70">
             <div className="mx-auto max-w-[1440px] px-4 py-20 md:px-8 md:py-28">
               <div className="mb-12">
                 <div>
                   <p className="text-brand-signal-deep mb-4 font-mono text-xs font-semibold tracking-[0.16em] uppercase">
-                    03 / Trust
+                    04 / Trust
                   </p>
                   <h2 className="text-4xl leading-[0.92] font-black tracking-[-0.055em] break-words uppercase sm:text-5xl md:text-7xl">
-                    Make power legible.
+                    Plain terms, open books.
                   </h2>
                 </div>
               </div>
@@ -388,8 +416,8 @@ export default async function Home() {
               <div className="grid border-t border-l border-black/70 md:grid-cols-3">
                 {trustCues.map((cue, index) => (
                   <article
-                    className="min-h-[250px] border-r border-b border-black/70 p-6 md:p-8"
-                    key={cue.title}
+                    className="min-h-[220px] border-r border-b border-black/70 p-6 md:p-8"
+                    key={cue}
                   >
                     <div className="mb-12 flex items-center justify-between">
                       <Check
@@ -398,11 +426,8 @@ export default async function Home() {
                       />
                       <span className="font-mono text-xs">0{index + 1}</span>
                     </div>
-                    <h3 className="mb-3 text-2xl font-black tracking-[-0.035em] uppercase">
-                      {cue.title}
-                    </h3>
-                    <p className="text-muted-foreground leading-relaxed">
-                      {cue.description}
+                    <p className="text-xl leading-snug font-bold tracking-[-0.02em]">
+                      {cue}
                     </p>
                   </article>
                 ))}
@@ -412,8 +437,9 @@ export default async function Home() {
 
           <section className="bg-brand-signal text-brand-ink">
             <div className="mx-auto grid max-w-[1440px] gap-10 px-4 py-20 md:px-8 md:py-24 lg:grid-cols-[1fr_auto] lg:items-end">
-              <h2 className="max-w-5xl text-4xl leading-[0.88] font-black tracking-[-0.06em] break-words uppercase sm:text-5xl md:text-8xl">
-                Problems are not in short supply.
+              <h2 className="max-w-5xl text-4xl leading-[0.88] font-black tracking-[-0.06em] break-words uppercase sm:text-5xl md:text-7xl">
+                Problems aren&apos;t in short supply. Neither are people who
+                want to fix them.
               </h2>
               <div className="flex flex-wrap gap-3">
                 <Button
@@ -422,7 +448,7 @@ export default async function Home() {
                   size="xl"
                 >
                   <Link href={session ? workspaceHref : signupHref}>
-                    {session ? "Continue the work" : "Start with a problem"}
+                    {session ? "Continue the work" : "Bring a problem"}
                     <ArrowRight aria-hidden="true" />
                   </Link>
                 </Button>
