@@ -156,7 +156,7 @@ describe("public entry points", () => {
     const html = renderToStaticMarkup(await Home());
 
     expect(html).toContain('href="/projects"');
-    expect(html).toContain("Discover projects");
+    expect(html).toContain("Find a project to join");
     expect(html).not.toContain("callbackUrl=%2Fprojects");
     expect(html).not.toContain('href="/opportunities"');
     expect(html).not.toContain('href="/governance"');

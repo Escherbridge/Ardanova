@@ -18,6 +18,9 @@ describe("home legal boundary", () => {
   it("keeps the legal boundary and carries no test, sandbox or practice label", async () => {
     const html = renderToStaticMarkup(await Home());
     expect(html).toContain("Legal boundary");
+    expect(html).toContain("No openings?");
+    expect(html).toContain("A sparring partner, not a ghostwriter.");
+    expect(html).toContain("A record is not a promise of payment.");
     expect(html).toContain("do not automatically create legal ownership");
     expect(html).not.toMatch(
       /Practice mode|Test network|Sandbox|is simulated|not a payment and not a transfer/,

@@ -1,0 +1,55 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 800" width="640" height="800" role="img" aria-labelledby="an-signal-title an-signal-desc">
+<title id="an-signal-title">An abstract map of a project moving from a noticed problem to a recorded agreement</title>
+<desc id="an-signal-desc">The ArdaNova mark above four columns that rise in steps, labelled notice, shape, agree and record. A cyan line climbs from one column to the next.</desc>
+<rect width="640" height="800" fill="#131313"/>
+<g stroke="#f2e8e4" stroke-opacity="0.14" stroke-width="1">
+<path d="M32 0V713"/>
+<path d="M176 0V713"/>
+<path d="M320 0V713"/>
+<path d="M464 0V713"/>
+<path d="M608 0V713"/>
+<path d="M0 48H640"/>
+<path d="M0 304H640"/>
+</g>
+<g transform="translate(-39.68 -80) scale(0.5)">
+<path fill="#f2e8e4" fill-rule="evenodd" d="M225.28 256H512V768H143.36ZM303.87 348.16H419.84V501.76H279.29Z"/>
+<path fill="#f2e8e4" d="M419.84 256H512L747.52 768H655.36Z"/>
+<rect x="655.36" y="256" width="92.16" height="512" fill="#f2e8e4"/>
+<rect x="788.48" y="675.84" width="92.16" height="92.16" fill="#ef4638"/>
+</g>
+<g stroke="#f2e8e4" stroke-width="2">
+<path d="M464 96H608"/>
+<path d="M464 128H608"/>
+<path d="M464 160H560"/>
+<path d="M464 192H608"/>
+<path d="M464 224H608"/>
+<path d="M464 256H560"/>
+<path d="M464 288H608"/>
+</g>
+<rect x="464" y="48" width="144" height="24" fill="#70d7e2"/>
+<path d="M0 320H640" stroke="#f2e8e4" stroke-width="2"/>
+<rect x="37.5" y="593.5" width="133" height="85" fill="none" stroke="#f2e8e4" stroke-width="3" stroke-dasharray="9 7"/>
+<rect x="181.5" y="521.5" width="133" height="157" fill="none" stroke="#f2e8e4" stroke-width="3"/>
+<path d="M181.5 537.5L197.5 521.5M181.5 553.5L213.5 521.5M181.5 569.5L229.5 521.5M181.5 585.5L245.5 521.5M181.5 601.5L261.5 521.5M181.5 617.5L277.5 521.5M181.5 633.5L293.5 521.5M181.5 649.5L309.5 521.5M181.5 665.5L314.5 532.5M184.5 678.5L314.5 548.5M200.5 678.5L314.5 564.5M216.5 678.5L314.5 580.5M232.5 678.5L314.5 596.5M248.5 678.5L314.5 612.5M264.5 678.5L314.5 628.5M280.5 678.5L314.5 644.5M296.5 678.5L314.5 660.5M312.5 678.5L314.5 676.5" stroke="#f2e8e4" stroke-opacity="0.5" stroke-width="2"/>
+<rect x="324" y="448" width="136" height="232" fill="#70d7e2"/>
+<rect x="468" y="376" width="136" height="304" fill="#ef4638"/>
+<path d="M104 564V492H248V420H392V348H536" fill="none" stroke="#70d7e2" stroke-width="5" stroke-linejoin="miter"/>
+<g fill="#131313" stroke="#70d7e2" stroke-width="5">
+<circle cx="104" cy="564" r="11"/>
+<circle cx="248" cy="492" r="11"/>
+<circle cx="392" cy="420" r="11"/>
+<circle cx="536" cy="348" r="11"/>
+</g>
+<g font-family="'JetBrains Mono', ui-monospace, Menlo, monospace" font-size="14" letter-spacing="1.5" font-weight="600">
+<text x="36" y="702" fill="#70d7e2">01</text>
+<text x="64" y="702" fill="#f2e8e4">NOTICE</text>
+<text x="180" y="702" fill="#70d7e2">02</text>
+<text x="208" y="702" fill="#f2e8e4">SHAPE</text>
+<text x="324" y="702" fill="#70d7e2">03</text>
+<text x="352" y="702" fill="#f2e8e4">AGREE</text>
+<text x="468" y="702" fill="#70d7e2">04</text>
+<text x="496" y="702" fill="#f2e8e4">RECORD</text>
+</g>
+<rect y="713" width="640" height="87" fill="#131313"/>
+<path d="M0 713H640" stroke="#f2e8e4" stroke-width="2"/>
+</svg>
