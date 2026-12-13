@@ -12,8 +12,11 @@ import {
   useCustodialAccount,
   useMoneyContext,
 } from "azoa-sdk/react";
-import { describeIdentityVerificationProblem } from "~/components/azoa/account-setup-copy";
-import { safeExternalUrl } from "~/lib/utils";
+import {
+  IDENTITY_VERIFICATION_FINISH_SETUP,
+  IDENTITY_VERIFICATION_TEST_MODE,
+  describeIdentityVerificationProblem,
+} from "~/components/azoa/account-setup-copy";
 import { api } from "~/trpc/react";
 import { normalizeInternalReturnTo } from "~/lib/auth-navigation";
 import { ArdaMoneyProvider } from "./provider";
@@ -28,6 +31,7 @@ import { ardaMoneySlots } from "./slots";
 import {
   describeMemberVerification,
   resolveMemberVerificationInput,
+  safeKycRedirectUrl,
 } from "./verification-status";
 import { readCashOutState } from "~/components/ui/query-error-copy";
 import type { MoneyHolding } from "./contracts";
@@ -226,13 +230,16 @@ function VerificationSteps({ onHandoffSaved }: { onHandoffSaved: () => void }) {
   // AZOA-owned KYC: the browser goes only to the address the node returned (fail closed).
   const beginKyc = api.money.beginKyc.useMutation({
     onSuccess: (kyc) => {
-      const nodeUrl = safeExternalUrl(kyc.verificationUrl);
+      const nodeUrl = safeKycRedirectUrl(kyc.verificationUrl);
       if (nodeUrl) {
         window.location.assign(nodeUrl);
         return;
       }
+      // Development simulation has no hosted page by design; retrying cannot produce one.
       setKycNotice(
-        "Identity verification didn't return a link. Try again in a moment.",
+        kyc.developmentSimulation
+          ? IDENTITY_VERIFICATION_TEST_MODE
+          : "Identity verification didn't return a link. Try again in a moment.",
       );
     },
   });
@@ -291,13 +298,26 @@ function VerificationSteps({ onHandoffSaved }: { onHandoffSaved: () => void }) {
       )}
       {expectedSubject ? (
         <div className="space-y-2">
-          {beginKyc.error ? (
-            <ardaMoneySlots.Alert tone="error">
-              {describeIdentityVerificationProblem({
-                beginKycError: beginKyc.error,
-              })}
-            </ardaMoneySlots.Alert>
-          ) : null}
+          {beginKyc.error
+            ? (() => {
+                const problem = describeIdentityVerificationProblem({
+                  beginKycError: beginKyc.error,
+                });
+                return (
+                  <ardaMoneySlots.Alert tone="error">
+                    {problem}
+                    {problem === IDENTITY_VERIFICATION_FINISH_SETUP ? (
+                      <>
+                        {" "}
+                        <Link href="/dashboard/profile" className="underline">
+                          Account setup
+                        </Link>
+                      </>
+                    ) : null}
+                  </ardaMoneySlots.Alert>
+                );
+              })()
+            : null}
           {kycNotice ? (
             <ardaMoneySlots.Alert tone="error">{kycNotice}</ardaMoneySlots.Alert>
           ) : null}

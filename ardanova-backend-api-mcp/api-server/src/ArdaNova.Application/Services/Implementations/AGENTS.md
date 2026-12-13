@@ -1161,3 +1161,8 @@ skills would drown those.
   `OpportunitySkills.Any(...)` (`?skillSlug=`), beside the old substring filter on `skills`.
 - **Search is in memory after a SQL filter.** `SearchAsync` fetches every match and ranks (exact, prefix, word prefix,
   alias) in C#; fine at about a thousand nodes. Move the ranking into SQL if the tree passes roughly ten thousand.
+
+## KYC attempt key (`AzoaCustodialAccountService.BeginKycAsync`)
+
+`BeginKycAsync` first calls the idempotent `EnsureAsync` gateway path (the node resolves the person's account before it starts a session, so a member who skipped Account setup would get a bare 404), then posts with `KycAttemptKey`: the stable binding key plus a 10-minute bucket. AZOA's documented semantics (`TENANT-CUSTODIAL-ONBOARDING.md` "KYC lifecycle", `TenantCustodialAccountManager.BeginKycAsync`) are that a key means "ensure an active attempt" and `IKycManager` rolls over rejected/expired attempts itself; a Completed claim is not replayed. The one real trap is a *Failed* claim, which the node answers with "original request failed" forever for that key. The bucket lets a retry after a failure (or an expired/rejected session) get a fresh claim, while double-clicks inside the window share the key and dedupe. A boundary double-click can post two keys; the node still reuses one durable attempt. Key length stays within the node's 16-200 range.
+

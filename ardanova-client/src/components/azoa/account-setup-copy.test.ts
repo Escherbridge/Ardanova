@@ -5,6 +5,7 @@ import {
   ACCOUNT_SETUP_START_FAILED,
   ACCOUNT_SETUP_START_NOT_OPEN,
   ACCOUNT_STATUS_UNREADABLE,
+  IDENTITY_VERIFICATION_FINISH_SETUP,
   IDENTITY_VERIFICATION_NOT_OPEN,
   describeAccountSetupNotice,
   describeIdentityVerificationProblem,
@@ -92,6 +93,16 @@ describe("identity verification problem copy", () => {
     );
     expect(copy).not.toContain("boom");
   });
+
+  it.each([["NOT_FOUND"], ["CONFLICT"], ["FORBIDDEN"]])(
+    "a refused start (%s) points to account setup and never repeats the server's text",
+    (code) => {
+      const copy = describeIdentityVerificationProblem({
+        beginKycError: { message: "Ledger row 7 is stale.", data: { code } },
+      });
+      expect(copy).toBe(IDENTITY_VERIFICATION_FINISH_SETUP);
+    },
+  );
 
   it("reports nothing when verification is open and nothing failed", () => {
     expect(describeIdentityVerificationProblem({ kycReady: true })).toBeNull();

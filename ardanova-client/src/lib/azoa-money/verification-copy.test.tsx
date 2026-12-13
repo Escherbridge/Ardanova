@@ -15,8 +15,11 @@ import { VerificationScreen, WithdrawScreen } from "./screens";
 const edge = vi.hoisted(() => ({
   kycStatus: "Unknown",
   beginKyc: vi.fn(),
-  kycResult: null as null | { verificationUrl?: string | null },
-  kycError: null as null | { data: { code: string } },
+  kycResult: null as null | {
+    verificationUrl?: string | null;
+    developmentSimulation?: boolean;
+  },
+  kycError: null as null | { message?: string; data: { code: string } },
   eligible: true,
   provenance: {} as Record<string, unknown>,
   beginHandoff: vi.fn(),
@@ -177,7 +180,7 @@ describe("identity verification on /settings/verification", () => {
     },
   );
 
-  it("shows Test verification for an Approved test account ", async () => {
+  it("shows Test verification for an Approved test account", async () => {
     edge.kycStatus = "Approved";
     edge.provenance = {
       isTestVerification: true,
@@ -361,11 +364,56 @@ describe("Verify your identity starts the AZOA-owned KYC session", () => {
     expect(assign).toHaveBeenCalledWith("https://verify.node.example/s/1");
   });
 
-  it("never navigates to an address the node did not return or that is not http(s)", async () => {
-    edge.kycResult = { verificationUrl: "javascript:alert(1)" };
+  it.each([["javascript:alert(1)"], ["http://verify.node.example/s/1"]])(
+    "never navigates to an address that is not https: %s",
+    async (url) => {
+      edge.kycResult = { verificationUrl: url };
+      await start();
+      await screen.findByText(/didn't return a link/u);
+      expect(assign).not.toHaveBeenCalled();
+    },
+  );
+
+  it("development simulation says there is no link instead of inviting a retry", async () => {
+    edge.kycResult = { verificationUrl: null, developmentSimulation: true };
     await start();
-    await screen.findByText(/didn't return a link/u);
+    await screen.findByText(/test mode here, so there is no link/u);
+    expect(document.body.textContent).not.toMatch(/Try again in a moment/u);
     expect(assign).not.toHaveBeenCalled();
+  });
+
+  // A member with no account (the service ensures it, but the node can still answer 404/409) and a
+  // session that expired or was rejected (the retry is a second click that gets a fresh session).
+  it.each([["NOT_FOUND"], ["CONFLICT"], ["FORBIDDEN"]])(
+    "a %s refusal says to finish account setup, links there, and never prints the server's words",
+    async (code) => {
+      edge.kycError = {
+        message: "Session ledger mismatch for row 7.",
+        data: { code },
+      } as never;
+      await start();
+      const alert = (await screen.findByText(/Finish account setup first/u)).closest(
+        '[role="alert"]',
+      )!;
+      expect(
+        within(alert as HTMLElement)
+          .getByRole("link", { name: "Account setup" })
+          .getAttribute("href"),
+      ).toBe("/dashboard/profile");
+      expect(document.body.textContent).not.toMatch(/ledger|row 7/iu);
+      expect(assign).not.toHaveBeenCalled();
+    },
+  );
+
+  it("an expired or rejected session is retried with a second click that redirects to the fresh address", async () => {
+    edge.kycStatus = "Rejected";
+    edge.kycResult = { verificationUrl: "https://verify.node.example/s/2" };
+    render(<VerificationScreen />);
+    const card = await verificationCard();
+    fireEvent.click(
+      within(card).getByRole("button", { name: "Verify your identity" }),
+    );
+    expect(assign).toHaveBeenCalledWith("https://verify.node.example/s/2");
   });
 
   it("a refusal shows one actionable sentence and goes nowhere", async () => {

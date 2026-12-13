@@ -1,3 +1,4 @@
+import { safeExternalUrl } from "~/lib/utils";
 import type { LinkRefusal } from "./contracts";
 /** Identity-verification statuses the node can report (TenantKycStatus / Identomat session). */
 export type VerificationAction = "start" | "resume" | "none";
@@ -144,19 +145,16 @@ export interface VerificationSources {
     verificationSource?: string | null;
     unavailableReason?: string | null;
   } | null;
-  /** Unused by the card now (the stub session is gone); kept for callers/tests. */
-  sessionStatus?: string | null;
   /** The SDK account's kycStatus. */
   accountKycStatus?: string | null;
 }
 
 /**
  * Folds the three reads into one card input. The account read is authoritative whenever it names a
- * status; the vendor session never overrides it, and a wallet-not-ready reason is not a failed read.
+ * status; and a wallet-not-ready reason is not a failed read.
  */
 export function resolveMemberVerificationInput({
   read,
-  sessionStatus,
   accountKycStatus,
 }: VerificationSources): {
   input: MemberVerificationInput;
@@ -178,7 +176,6 @@ export function resolveMemberVerificationInput({
     };
   const providerNotConnected =
     accountKycStatus === "PendingVendorCredentials" ||
-    sessionStatus === "PendingVendorCredentials" ||
     readStatus === "PendingVendorCredentials";
   return {
     providerNotConnected,
@@ -187,10 +184,7 @@ export function resolveMemberVerificationInput({
       // An unavailable vendor leaves the member "not started": the link path still works.
       kycStatus: providerNotConnected
         ? "Unknown"
-        : // The session alone never claims Verified; only the read confirms it.
-          sessionStatus === "Approved"
-          ? "Pending"
-          : (sessionStatus ?? readStatus),
+        : readStatus,
       // Only a failed read is unconfirmed; a node reason on an account with no status means not started.
       unconfirmed: !providerNotConnected && !read,
     },
@@ -342,3 +336,16 @@ export const LINK_REFUSAL_COPY: Record<
     recovery: "start_again",
   },
 };
+
+/** The KYC redirect target: https only (http only for loopback outside production), and only what the node returned. */
+export function safeKycRedirectUrl(
+  value: unknown,
+  { allowLoopbackHttp = process.env.NODE_ENV !== "production" } = {},
+): string | null {
+  const href = safeExternalUrl(value);
+  if (!href) return null;
+  const url = new URL(href);
+  if (url.protocol === "https:") return href;
+  const loopback = ["localhost", "127.0.0.1", "[::1]"].includes(url.hostname);
+  return allowLoopbackHttp && loopback ? href : null;
+}
