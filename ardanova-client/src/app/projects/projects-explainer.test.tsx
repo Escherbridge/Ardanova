@@ -40,7 +40,7 @@ const { default: OpportunitiesLayout } = await import(
 const { default: GovernanceLayout } = await import("../governance/layout");
 const { default: SignInPage } = await import("../auth/signin/page");
 const { default: Home } = await import("../page");
-const { PROJECTS_DESCRIPTION, PROJECTS_RECORD, SIMULATED_ECONOMY } =
+const { PROJECTS_DESCRIPTION, PROJECTS_RECORD, RECORD_NOT_PAYMENT } =
   await import("./projects-explainer");
 
 async function renderServerComponents(node: unknown): Promise<unknown> {
@@ -75,7 +75,7 @@ describe("signed-out /projects explainer", () => {
     expect(html).toContain(">Projects</h1>");
     expect(html).toContain(PROJECTS_DESCRIPTION);
     expect(html).toContain(PROJECTS_RECORD.replaceAll("'", "&#x27;"));
-    expect(html).toContain(SIMULATED_ECONOMY);
+    expect(html).toContain(RECORD_NOT_PAYMENT);
     expect(html).toContain(
       'href="/auth/signin?mode=signup&amp;callbackUrl=%2Fprojects"',
     );

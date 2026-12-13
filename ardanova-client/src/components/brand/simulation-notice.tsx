@@ -1,28 +1,20 @@
 import Link from "next/link";
-import { Suspense } from "react";
-
-import { EconomyStatus } from "~/components/brand/economy-status";
-import { readEconomyMode, type EconomyMode } from "~/lib/health/economy-mode";
 
 type NoticeOptions = {
   includeAzoa?: boolean;
   includeLegalAdvice?: boolean;
 };
 
-/** Quiet footer notice; the one-line economy status shows unless the backend reports "live". */
-export function SimulationNoticeView({
-  mode,
+/** Quiet footer legal notice. */
+export function SimulationNotice({
   includeAzoa = false,
   includeLegalAdvice = false,
-}: NoticeOptions & { mode: EconomyMode }) {
-  const simulated = mode === "simulated";
-
+}: NoticeOptions) {
   return (
     <aside
-      aria-label={mode === "live" ? "Legal notice" : "Sandbox and legal notice"}
+      aria-label="Legal notice"
       className="text-muted-foreground space-y-2 border-t border-black/30 pt-5 text-sm leading-relaxed"
     >
-      <EconomyStatus mode={mode} />
       <p>
         Platform records inside the hosted ArdaNova workspace do not
         automatically create legal ownership, equity, or payment rights.
@@ -44,27 +36,10 @@ export function SimulationNoticeView({
             >
               AZOA
             </a>
-            {simulated
-              ? " likewise demonstrates simulated workflow payloads in its hosted demo."
-              : "."}
+            .
           </>
         ) : null}
       </p>
     </aside>
-  );
-}
-
-/** Server component: reads the backend economy mode like the home banner. */
-export async function ResolvedSimulationNotice(props: NoticeOptions) {
-  const mode = await readEconomyMode(process.env.API_URL);
-  return <SimulationNoticeView mode={mode} {...props} />;
-}
-
-/** The practice-mode notice streams first; it only drops once /health says "live". */
-export function SimulationNotice(props: NoticeOptions) {
-  return (
-    <Suspense fallback={<SimulationNoticeView mode="simulated" {...props} />}>
-      <ResolvedSimulationNotice {...props} />
-    </Suspense>
   );
 }

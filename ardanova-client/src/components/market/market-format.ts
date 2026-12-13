@@ -1,5 +1,5 @@
 import { formatNoteAge } from "~/components/feed/field-note-audience";
-import type { MarketEconomy, MarketRow } from "~/lib/contracts/market-contract";
+import type { MarketRow } from "~/lib/contracts/market-contract";
 import { humanizeCode } from "~/lib/taxonomy/labels";
 
 /** Shown wherever a figure does not exist yet; never a zero, never a placeholder dash. */
@@ -76,26 +76,11 @@ export function describeOffer(offerPerUnit: number): string {
   return `Offer ${dollarFormat.format(offerPerUnit)} per unit`;
 }
 
-export const ECONOMY_NOTES: Readonly<
-  Record<MarketEconomy, { label: string; note: string }>
-> = {
-  simulated: {
-    label: "Practice economy",
-    note: "Units and amounts here are practice records, not money.",
-  },
-  testnet: {
-    label: "Test network",
-    note: "Units here live on a test network and carry no real value.",
-  },
-  live: {
-    label: "Live economy",
-    note: "An offer is a project's declared price, not a price anyone traded at.",
-  },
-  unknown: {
-    label: "Economy status unavailable",
-    note: "Treat every figure here as a record, not as money.",
-  },
-};
+/** Only the live economy gets a note; every other mode shows nothing. */
+export const LIVE_ECONOMY_NOTE = {
+  label: "Live economy",
+  note: "An offer is a project's declared price, not a price anyone traded at.",
+} as const;
 
 /** Movers: tokens that gained funding marks in the last 7 days, biggest first. */
 export function fundingMovers(rows: readonly MarketRow[], limit: number) {
