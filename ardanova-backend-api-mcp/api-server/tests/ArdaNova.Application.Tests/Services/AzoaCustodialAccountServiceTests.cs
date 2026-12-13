@@ -218,6 +218,75 @@ public class AzoaCustodialAccountServiceTests
         unitOfWork.Verify(work => work.SaveChangesAsync(It.IsAny<CancellationToken>()), Times.Once);
     }
 
+    /// <summary>The node answers ensure with an account that exists but has no verdict yet.</summary>
+    private static void AccountExists(Mock<IAzoaCustodialAccountGateway> gateway)
+        => gateway.Setup(node => node.EnsureAsync(It.IsAny<AzoaCustodialAccountBinding>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync((AzoaCustodialAccountBinding binding, CancellationToken _) =>
+                Result<AzoaCustodialAccountStatus>.Success(new AzoaCustodialAccountStatus(
+                    binding.TenantId, binding.ArdaNovaUserId, "avatar-1", null, null,
+                    AzoaKycStatus.Unknown, IdentityReady: true, KycReady: true, WalletReady: false, Ready: false)));
+
+    private static AzoaKycSession HostedSession()
+        => new("HostedProvider", HostedVerification: true, AcceptsDocumentReferences: false,
+            VerificationUrl: "https://verify.example/session", ExpiresAt: DateTime.UtcNow.AddMinutes(30), Instructions: null);
+
+    [Fact]
+    public async Task BeginKycAsync_EnsuresTheAccountFirstSoAMemberWithoutOneStillStarts()
+    {
+        var users = new Mock<IRepository<User>>();
+        var gateway = new Mock<IAzoaCustodialAccountGateway>();
+        var user = new User { id = "user-1" };
+        users.Setup(repository => repository.GetByIdAsync(user.id, It.IsAny<CancellationToken>())).ReturnsAsync(user);
+        var order = new List<string>();
+        gateway.Setup(node => node.EnsureAsync(It.IsAny<AzoaCustodialAccountBinding>(), It.IsAny<CancellationToken>()))
+            .Callback(() => order.Add("ensure"))
+            .ReturnsAsync((AzoaCustodialAccountBinding binding, CancellationToken _) =>
+                Result<AzoaCustodialAccountStatus>.Success(new AzoaCustodialAccountStatus(
+                    binding.TenantId, binding.ArdaNovaUserId, "avatar-1", null, null,
+                    AzoaKycStatus.Unknown, true, true, false, false)));
+        gateway.Setup(node => node.BeginKycAsync(It.IsAny<AzoaCustodialAccountBinding>(), It.IsAny<CancellationToken>()))
+            .Callback(() => order.Add("kyc"))
+            .ReturnsAsync(Result<AzoaKycSession>.Success(HostedSession()));
+        var service = CreateService(users, new Mock<IUnitOfWork>(), gateway, TenantId);
+
+        var result = await service.BeginKycAsync(user.id);
+
+        result.IsSuccess.Should().BeTrue();
+        order.Should().Equal("ensure", "kyc");
+    }
+
+    [Fact]
+    public async Task BeginKycAsync_WhenTheAccountCannotBeEnsured_RefusesWithoutStartingASession()
+    {
+        var users = new Mock<IRepository<User>>();
+        var gateway = new Mock<IAzoaCustodialAccountGateway>();
+        var user = new User { id = "user-1" };
+        users.Setup(repository => repository.GetByIdAsync(user.id, It.IsAny<CancellationToken>())).ReturnsAsync(user);
+        gateway.Setup(node => node.EnsureAsync(It.IsAny<AzoaCustodialAccountBinding>(), It.IsAny<CancellationToken>()))
+            .ReturnsAsync(Result<AzoaCustodialAccountStatus>.Conflict("No consent."));
+        var service = CreateService(users, new Mock<IUnitOfWork>(), gateway, TenantId);
+
+        var result = await service.BeginKycAsync(user.id);
+
+        result.Type.Should().Be(ResultType.Conflict);
+        gateway.Verify(node => node.BeginKycAsync(It.IsAny<AzoaCustodialAccountBinding>(), It.IsAny<CancellationToken>()), Times.Never);
+    }
+
+    [Fact]
+    public async Task BeginKycAsync_RetryAfterTheWindowGetsAFreshKeyWhileDoubleClicksShareOne()
+    {
+        var binding = AzoaCustodialAccountService.BindingFor(TenantId, "user-1")!;
+        var start = new DateTime(2026, 12, 1, 10, 0, 0, DateTimeKind.Utc);
+
+        var first = AzoaCustodialAccountService.KycAttemptKey(binding, start);
+        var doubleClick = AzoaCustodialAccountService.KycAttemptKey(binding, start.AddSeconds(2));
+        var retryAfterExpiry = AzoaCustodialAccountService.KycAttemptKey(binding, start.AddMinutes(11));
+
+        doubleClick.Should().Be(first);
+        retryAfterExpiry.Should().NotBe(first);
+        retryAfterExpiry.Length.Should().BeInRange(16, 200);
+    }
+
     [Fact]
     public async Task BeginKycAsync_RejectsExpiredHostedSession()
     {
@@ -225,6 +294,7 @@ public class AzoaCustodialAccountServiceTests
         var unitOfWork = new Mock<IUnitOfWork>();
         var gateway = new Mock<IAzoaCustodialAccountGateway>();
         var user = new User { id = "user-1" };
+        AccountExists(gateway);
         users.Setup(repository => repository.GetByIdAsync(user.id, It.IsAny<CancellationToken>()))
             .ReturnsAsync(user);
         gateway.Setup(node => node.BeginKycAsync(It.IsAny<AzoaCustodialAccountBinding>(), It.IsAny<CancellationToken>()))
@@ -250,6 +320,7 @@ public class AzoaCustodialAccountServiceTests
         var unitOfWork = new Mock<IUnitOfWork>();
         var gateway = new Mock<IAzoaCustodialAccountGateway>();
         var user = new User { id = "user-1" };
+        AccountExists(gateway);
         users.Setup(repository => repository.GetByIdAsync(user.id, It.IsAny<CancellationToken>()))
             .ReturnsAsync(user);
         gateway.Setup(node => node.BeginKycAsync(It.IsAny<AzoaCustodialAccountBinding>(), It.IsAny<CancellationToken>()))
@@ -277,6 +348,7 @@ public class AzoaCustodialAccountServiceTests
         var unitOfWork = new Mock<IUnitOfWork>();
         var gateway = new Mock<IAzoaCustodialAccountGateway>();
         var user = new User { id = "user-1" };
+        AccountExists(gateway);
         users.Setup(repository => repository.GetByIdAsync(user.id, It.IsAny<CancellationToken>()))
             .ReturnsAsync(user);
         gateway.Setup(node => node.BeginKycAsync(It.IsAny<AzoaCustodialAccountBinding>(), It.IsAny<CancellationToken>()))

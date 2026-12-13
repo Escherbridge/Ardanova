@@ -289,47 +289,6 @@ export const moneyRouter = createTRPCRouter({
       z.array(contract.providerDeferralEntrySchema),
     ),
   ),
-  identomatSession: subjectProcedure
-    .input(
-      z
-        .object({
-          returnUrl: z.string().max(512).optional(),
-          locale: z.string().max(32).optional(),
-          ...subjectSchema.shape,
-        })
-        .strict(),
-    )
-    .query(({ input }) => {
-      const qs = new URLSearchParams();
-      if (input.returnUrl) qs.set("returnUrl", input.returnUrl);
-      if (input.locale) qs.set("locale", input.locale);
-      const suffix = qs.toString();
-      return read(
-        apiClient.get(
-          `/api/commercial-documents/identomat/session${suffix ? `?${suffix}` : ""}`,
-        ),
-        contract.identomatSessionStatusSchema,
-      );
-    }),
-  startIdentomatSession: subjectProcedure
-    .input(
-      z
-        .object({
-          returnUrl: z.string().max(512).optional(),
-          locale: z.string().max(32).optional(),
-          ...subjectSchema.shape,
-        })
-        .strict(),
-    )
-    .mutation(({ input }) =>
-      read(
-        apiClient.post("/api/commercial-documents/identomat/session", {
-          returnUrl: input.returnUrl,
-          locale: input.locale,
-        }),
-        contract.identomatSessionStatusSchema,
-      ),
-    ),
   invoices: subjectProcedure
     .input(
       z

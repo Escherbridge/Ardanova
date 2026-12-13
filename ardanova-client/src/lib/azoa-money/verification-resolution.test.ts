@@ -54,7 +54,6 @@ describe("verification card state from the account read", () => {
   ])("%s", (_name, read, sessionStatus, state) => {
     const { input } = resolveMemberVerificationInput({
       read,
-      sessionStatus,
       accountKycStatus: sessionStatus,
     });
     expect(describeMemberVerification(input).state).toBe(state);
@@ -63,7 +62,7 @@ describe("verification card state from the account read", () => {
   it("flags the vendor unavailable without turning the card into a failure", () => {
     const resolved = resolveMemberVerificationInput({
       read: { kycStatus: "Unknown" },
-      sessionStatus: vendorPending,
+      accountKycStatus: vendorPending,
     });
     expect(resolved.providerNotConnected).toBe(true);
     expect(describeMemberVerification(resolved.input).action).toBe("start");
@@ -73,7 +72,6 @@ describe("verification card state from the account read", () => {
     expect(
       resolveMemberVerificationInput({
         read: { kycStatus: "Approved", isTestVerification: true },
-        sessionStatus: vendorPending,
         accountKycStatus: vendorPending,
       }).providerNotConnected,
     ).toBe(false);

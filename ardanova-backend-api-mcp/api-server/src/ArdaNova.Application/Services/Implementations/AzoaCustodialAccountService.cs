@@ -163,7 +163,18 @@ public sealed partial class AzoaCustodialAccountService : IAzoaCustodialAccountS
         if (userResult.IsFailure)
             return MapFailure<UserBinding, AzoaKycSessionDto>(userResult);
 
-        var result = await _gateway.BeginKycAsync(userResult.Value!.Binding, ct);
+        // The node resolves the person's account before it starts a session; ensure is idempotent, so a member
+        // who never ran Account setup gets the account here instead of a bare 404.
+        var context = userResult.Value!;
+        var ensured = await _gateway.EnsureAsync(context.Binding, ct);
+        if (ensured.IsFailure)
+            return MapFailure<AzoaCustodialAccountStatus, AzoaKycSessionDto>(ensured);
+
+        var attemptBinding = context.Binding with
+        {
+            KycSessionIdempotencyKey = KycAttemptKey(context.Binding, DateTime.UtcNow),
+        };
+        var result = await _gateway.BeginKycAsync(attemptBinding, ct);
         if (result.IsFailure)
             return MapFailure<AzoaKycSession, AzoaKycSessionDto>(result);
 
@@ -224,7 +235,7 @@ public sealed partial class AzoaCustodialAccountService : IAzoaCustodialAccountS
     }
 
     /// <summary>The tenant-scoped binding for one member (the same keys every caller of the node must use); null when the tenant id is not configured.</summary>
-    internal static AzoaCustodialAccountBinding? BindingFor(string? tenantConfiguration, string userId)
+    public static AzoaCustodialAccountBinding? BindingFor(string? tenantConfiguration, string userId)
         => Guid.TryParse(tenantConfiguration, out var tenantId)
             ? new AzoaCustodialAccountBinding(
                 tenantId.ToString("D"),
@@ -340,6 +351,13 @@ public sealed partial class AzoaCustodialAccountService : IAzoaCustodialAccountS
             ConsentScopes = status.ConsentScopes ?? [], ConsentExpiresAt = status.ConsentExpiresAt,
         });
     }
+
+    /// <summary>How long one start-verification key dedupes double-clicks (see AGENTS.md "KYC attempt key").</summary>
+    public static readonly TimeSpan KycAttemptWindow = TimeSpan.FromMinutes(10);
+
+    /// <summary>The binding's key plus a time bucket: a click in the same window replays, the next window gets a fresh claim.</summary>
+    public static string KycAttemptKey(AzoaCustodialAccountBinding binding, DateTime nowUtc)
+        => $"{binding.KycSessionIdempotencyKey}:{nowUtc.Ticks / KycAttemptWindow.Ticks}";
 
     private static string StableIdempotencyKey(string operation, string tenantId, string userId)
     {

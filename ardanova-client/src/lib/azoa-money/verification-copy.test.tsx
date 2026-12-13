@@ -6,6 +6,7 @@ import {
   render,
   screen,
   waitFor,
+  within,
 } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createKeyStore } from "azoa-sdk/money";
@@ -13,7 +14,12 @@ import { VerificationScreen, WithdrawScreen } from "./screens";
 
 const edge = vi.hoisted(() => ({
   kycStatus: "Unknown",
-  session: null as null | Record<string, unknown>,
+  beginKyc: vi.fn(),
+  kycResult: null as null | {
+    verificationUrl?: string | null;
+    developmentSimulation?: boolean;
+  },
+  kycError: null as null | { message?: string; data: { code: string } },
   eligible: true,
   provenance: {} as Record<string, unknown>,
   beginHandoff: vi.fn(),
@@ -33,7 +39,7 @@ vi.mock("next-auth/react", () => ({
 vi.mock("next/navigation", () => ({
   useSearchParams: () => new URLSearchParams(),
 }));
-// Network edge: tRPC. The node's account read and Identomat session are the only varying answers.
+// Network edge: tRPC. The node's account read and KYC start are the only varying answers.
 vi.mock("~/trpc/react", () => {
   const read = (data: unknown) => () => ({
     data,
@@ -78,9 +84,7 @@ vi.mock("~/trpc/react", () => {
         {
           get: (_target, name) => ({
             useQuery:
-              name === "identomatSession"
-                ? () => read(edge.session)()
-                : name === "verificationRead"
+              name === "verificationRead"
                   ? () =>
                       read({
                         kycStatus: edge.kycStatus,
@@ -104,7 +108,17 @@ vi.mock("~/trpc/react", () => {
                             })()
                     : read(undefined),
             useMutation:
-              name === "createHandoff"
+              name === "beginKyc"
+                ? (options: { onSuccess?: (data: unknown) => void }) => ({
+                    ...mutation(),
+                    // Real tRPC runs onSuccess with the node's answer.
+                    mutate: (input: unknown) => {
+                      edge.beginKyc(input);
+                      if (edge.kycResult) options.onSuccess?.(edge.kycResult);
+                    },
+                    error: edge.kycError,
+                  })
+                : name === "createHandoff"
                 ? () => ({
                     ...mutation(),
                     mutate: edge.beginHandoff,
@@ -121,7 +135,9 @@ vi.mock("~/trpc/react", () => {
 beforeEach(() => {
   localStorage.clear();
   edge.kycStatus = "Unknown";
-  edge.session = null;
+  edge.beginKyc.mockReset();
+  edge.kycResult = null;
+  edge.kycError = null;
   edge.eligible = true;
   edge.provenance = {};
   edge.beginHandoff.mockClear();
@@ -138,19 +154,10 @@ const MACHINE_TEXT =
   /PendingVendorCredentials|IDENTOMAT|Identomat|vendor|credentials queued|UnderReview|_/iu;
 
 describe("identity verification on /settings/verification", () => {
-  it.each([
-    ["the account and session both report it", "PendingVendorCredentials"],
-    ["only the session reports it", "Unknown"],
-  ])(
-    "an unlinked member is Not started with the link path open when the vendor is unavailable: %s",
-    async (_name, accountStatus) => {
-      edge.kycStatus = accountStatus;
-      edge.session = {
-        provider: "Identomat",
-        status: "PendingVendorCredentials",
-        deferralLogged: true,
-        deferredReason: "IDENTOMAT_VENDOR_CREDENTIALS_PENDING",
-      };
+  it(
+    "an unlinked member is Not started with the link path open when the node itself reports the vendor unavailable",
+    async () => {
+      edge.kycStatus = "PendingVendorCredentials";
       render(<VerificationScreen />);
 
       await screen.findByText("Not started");
@@ -173,16 +180,11 @@ describe("identity verification on /settings/verification", () => {
     },
   );
 
-  it("shows Test verification for an Approved test account even when the vendor session is unavailable", async () => {
+  it("shows Test verification for an Approved test account", async () => {
     edge.kycStatus = "Approved";
     edge.provenance = {
       isTestVerification: true,
       unavailableReason: "WALLET_NOT_READY",
-    };
-    edge.session = {
-      provider: "Identomat",
-      status: "PendingVendorCredentials",
-      deferralLogged: true,
     };
     render(<VerificationScreen />);
 
@@ -195,7 +197,7 @@ describe("identity verification on /settings/verification", () => {
 
   it.each([
     ["Unknown", /Verify your identity to add funds/, "Verify your identity"],
-    ["Pending", /Your verification is in progress\. Refresh/, null],
+    ["Pending", /Continue where you left off/, "Continue verification"],
     ["Rejected", /wasn't approved\. You can try again/, "Verify your identity"],
     ["UnderReview", /final review is open and nothing more is needed/, null],
     ["Approved", /Your identity is verified/, null],
@@ -207,10 +209,8 @@ describe("identity verification on /settings/verification", () => {
         edge.kycStatus = "Approved";
         edge.provenance = { verificationSource: "vendor" };
       }
-      edge.session =
-        status === "Unknown"
-          ? null
-          : { provider: "Identomat", status, deferralLogged: false };
+      if (status !== "Unknown" && status !== "Approved")
+        edge.kycStatus = status;
       render(<VerificationScreen />);
 
       const heading = await screen.findByRole("heading", {
@@ -223,7 +223,10 @@ describe("identity verification on /settings/verification", () => {
         (button) => button.textContent,
       );
       if (action) expect(buttons).toContain(action);
-      else expect(buttons).not.toContain("Verify your identity");
+      else
+        expect(buttons).not.toEqual(
+          expect.arrayContaining(["Verify your identity"]),
+        );
     },
   );
 });
@@ -278,20 +281,6 @@ describe("the verification card's provenance and freshness", () => {
       expect(card.textContent).not.toContain("Verified");
     },
   );
-
-  it("does not claim Verified from the identity session alone", async () => {
-    edge.kycStatus = "Unknown";
-    edge.session = {
-      provider: "x",
-      status: "Approved",
-      deferralLogged: false,
-    };
-    edge.provenance = { verificationSource: "vendor" };
-    render(<VerificationScreen />);
-    const card = await verificationCard();
-    expect(card.textContent).toContain("In progress");
-    expect(card.textContent).not.toContain("Verified");
-  });
 
   it("shows the as-of time and marks it out of date after ten minutes, with a refresh to recover", async () => {
     vi.useFakeTimers({ toFake: ["Date", "setInterval", "clearInterval"] });
@@ -352,46 +341,89 @@ describe("a blocked member on /portfolio/withdraw", () => {
   });
 });
 
-describe("Open verification uses only the vendor's own address", () => {
-  const session = (extra: Record<string, unknown>) => ({
-    provider: "Identomat",
-    status: "Pending",
-    deferralLogged: false,
-    ...extra,
+describe("Verify your identity starts the AZOA-owned KYC session", () => {
+  const start = async () => {
+    render(<VerificationScreen />);
+    // The SDK's own KycStep can render an identically named button; the card's is the one under test.
+    const card = await verificationCard();
+    fireEvent.click(
+      within(card).getByRole("button", { name: "Verify your identity" }),
+    );
+  };
+  const assign = vi.fn();
+  beforeEach(() => {
+    assign.mockReset();
+    vi.stubGlobal("location", { ...window.location, assign });
+  });
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("sends the browser to the address the node returned", async () => {
+    edge.kycResult = { verificationUrl: "https://verify.node.example/s/1" };
+    await start();
+    expect(edge.beginKyc).toHaveBeenCalledWith({ expectedSubject: "ada" });
+    expect(assign).toHaveBeenCalledWith("https://verify.node.example/s/1");
   });
 
-  it("never falls back to ArdaNova's signed access link, and says what to do without one", async () => {
-    edge.kycStatus = "Pending";
-    edge.session = session({
-      signedAccessUrl: "https://app.ardanova.test/access/kyc?sig=abc",
-    });
+  it.each([["javascript:alert(1)"], ["http://verify.node.example/s/1"]])(
+    "never navigates to an address that is not https: %s",
+    async (url) => {
+      edge.kycResult = { verificationUrl: url };
+      await start();
+      await screen.findByText(/didn't return a link/u);
+      expect(assign).not.toHaveBeenCalled();
+    },
+  );
+
+  it("development simulation says there is no link instead of inviting a retry", async () => {
+    edge.kycResult = { verificationUrl: null, developmentSimulation: true };
+    await start();
+    await screen.findByText(/test mode here, so there is no link/u);
+    expect(document.body.textContent).not.toMatch(/Try again in a moment/u);
+    expect(assign).not.toHaveBeenCalled();
+  });
+
+  // A member with no account (the service ensures it, but the node can still answer 404/409) and a
+  // session that expired or was rejected (the retry is a second click that gets a fresh session).
+  it.each([["NOT_FOUND"], ["CONFLICT"], ["FORBIDDEN"]])(
+    "a %s refusal says to finish account setup, links there, and never prints the server's words",
+    async (code) => {
+      edge.kycError = {
+        message: "Session ledger mismatch for row 7.",
+        data: { code },
+      } as never;
+      await start();
+      const alert = (await screen.findByText(/Finish account setup first/u)).closest(
+        '[role="alert"]',
+      )!;
+      expect(
+        within(alert as HTMLElement)
+          .getByRole("link", { name: "Account setup" })
+          .getAttribute("href"),
+      ).toBe("/dashboard/profile");
+      expect(document.body.textContent).not.toMatch(/ledger|row 7/iu);
+      expect(assign).not.toHaveBeenCalled();
+    },
+  );
+
+  it("an expired or rejected session is retried with a second click that redirects to the fresh address", async () => {
+    edge.kycStatus = "Rejected";
+    edge.kycResult = { verificationUrl: "https://verify.node.example/s/2" };
     render(<VerificationScreen />);
     const card = await verificationCard();
-    expect(card.textContent).toContain(
-      "Your verification is in progress. Refresh to see the latest status.",
+    fireEvent.click(
+      within(card).getByRole("button", { name: "Verify your identity" }),
     );
-    expect(
-      screen.queryByRole("link", { name: "Open verification" }),
-    ).toBeNull();
-    expect(
-      screen.queryByRole("button", { name: "Verify your identity" }),
-    ).toBeNull();
+    expect(assign).toHaveBeenCalledWith("https://verify.node.example/s/2");
   });
 
-  it("offers the vendor address when the session has one", async () => {
-    edge.kycStatus = "Pending";
-    edge.session = session({
-      verificationUrl: "https://verify.vendor.example/session/1",
-      signedAccessUrl: "https://app.ardanova.test/access/kyc?sig=abc",
-    });
-    render(<VerificationScreen />);
-    const link = await screen.findByRole("link", { name: "Open verification" });
-    expect(link.getAttribute("href")).toBe(
-      "https://verify.vendor.example/session/1",
-    );
-    expect((await verificationCard()).textContent).toContain(
-      "Continue where you left off.",
-    );
+  it("a refusal shows one actionable sentence and goes nowhere", async () => {
+    edge.kycError = { data: { code: "PRECONDITION_FAILED" } };
+    await start();
+    expect(
+      await screen.findAllByText(/Identity verification isn't open yet/u),
+    ).not.toHaveLength(0);
+    expect(assign).not.toHaveBeenCalled();
+    expect(document.body.textContent).not.toMatch(MACHINE_TEXT);
   });
 });
 
@@ -553,11 +585,7 @@ describe("the secure account access step follows account state and the server's 
   });
 
   it("an unverified member whose vendor is not open sees one sentence, not a promise of a few minutes", async () => {
-    edge.session = {
-      provider: "Identomat",
-      status: "PendingVendorCredentials",
-      deferralLogged: true,
-    };
+    edge.kycStatus = "PendingVendorCredentials";
     render(<VerificationScreen />);
     const card = await verificationCard();
     expect(card.textContent).toContain("Identity verification isn't open yet.");

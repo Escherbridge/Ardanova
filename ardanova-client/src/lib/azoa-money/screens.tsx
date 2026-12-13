@@ -12,7 +12,11 @@ import {
   useCustodialAccount,
   useMoneyContext,
 } from "azoa-sdk/react";
-import { MutationErrorNotice } from "~/components/ui/query-error-state";
+import {
+  IDENTITY_VERIFICATION_FINISH_SETUP,
+  IDENTITY_VERIFICATION_TEST_MODE,
+  describeIdentityVerificationProblem,
+} from "~/components/azoa/account-setup-copy";
 import { api } from "~/trpc/react";
 import { normalizeInternalReturnTo } from "~/lib/auth-navigation";
 import { ArdaMoneyProvider } from "./provider";
@@ -27,6 +31,7 @@ import { ardaMoneySlots } from "./slots";
 import {
   describeMemberVerification,
   resolveMemberVerificationInput,
+  safeKycRedirectUrl,
 } from "./verification-status";
 import { readCashOutState } from "~/components/ui/query-error-copy";
 import type { MoneyHolding } from "./contracts";
@@ -217,17 +222,25 @@ function VerificationSteps({ onHandoffSaved }: { onHandoffSaved: () => void }) {
     { expectedSubject },
     { enabled: Boolean(expectedSubject), retry: false },
   );
-  const identomat = api.money.identomatSession.useQuery(
-    { expectedSubject },
-    { enabled: Boolean(expectedSubject), retry: false },
-  );
   const eligibility = api.money.handoffEligibility.useQuery(
     { expectedSubject },
     { enabled: Boolean(expectedSubject), retry: false },
   );
-  const startIdentomat = api.money.startIdentomatSession.useMutation({
-    onSuccess: () => {
-      void identomat.refetch();
+  const [kycNotice, setKycNotice] = useState<string | null>(null);
+  // AZOA-owned KYC: the browser goes only to the address the node returned (fail closed).
+  const beginKyc = api.money.beginKyc.useMutation({
+    onSuccess: (kyc) => {
+      const nodeUrl = safeKycRedirectUrl(kyc.verificationUrl);
+      if (nodeUrl) {
+        window.location.assign(nodeUrl);
+        return;
+      }
+      // Development simulation has no hosted page by design; retrying cannot produce one.
+      setKycNotice(
+        kyc.developmentSimulation
+          ? IDENTITY_VERIFICATION_TEST_MODE
+          : "Identity verification didn't return a link. Try again in a moment.",
+      );
     },
   });
   // The node link for an account the member already has; the page it opens offers the sign-in.
@@ -255,7 +268,6 @@ function VerificationSteps({ onHandoffSaved }: { onHandoffSaved: () => void }) {
   const read = verificationRead.data;
   const { input, providerNotConnected } = resolveMemberVerificationInput({
     read,
-    sessionStatus: identomat.data?.status,
     accountKycStatus: account.account?.kycStatus,
   });
   const verification = describeMemberVerification(input);
@@ -286,10 +298,29 @@ function VerificationSteps({ onHandoffSaved }: { onHandoffSaved: () => void }) {
       )}
       {expectedSubject ? (
         <div className="space-y-2">
-          <MutationErrorNotice
-            error={startIdentomat.error}
-            action="start verification"
-          />
+          {beginKyc.error
+            ? (() => {
+                const problem = describeIdentityVerificationProblem({
+                  beginKycError: beginKyc.error,
+                });
+                return (
+                  <ardaMoneySlots.Alert tone="error">
+                    {problem}
+                    {problem === IDENTITY_VERIFICATION_FINISH_SETUP ? (
+                      <>
+                        {" "}
+                        <Link href="/dashboard/profile" className="underline">
+                          Account setup
+                        </Link>
+                      </>
+                    ) : null}
+                  </ardaMoneySlots.Alert>
+                );
+              })()
+            : null}
+          {kycNotice ? (
+            <ardaMoneySlots.Alert tone="error">{kycNotice}</ardaMoneySlots.Alert>
+          ) : null}
           {beginHandoff.error ? (
             <ardaMoneySlots.Alert tone="error">
               {describeStepError(beginHandoff.error, "begin", false).message}
@@ -306,24 +337,19 @@ function VerificationSteps({ onHandoffSaved }: { onHandoffSaved: () => void }) {
             <IdentityVerification
               verification={verification}
               checkedAt={read?.checkedAt}
-              session={identomat.data ?? null}
               vendorUnavailable={providerNotConnected}
               existingAccountAvailable={eligibility.data?.available === true}
               busy={
-                identomat.isFetching ||
                 verificationRead.isFetching ||
-                startIdentomat.isPending ||
+                beginKyc.isPending ||
                 beginHandoff.isPending
               }
               onStart={() => {
-                startIdentomat
-                  .mutateAsync({ expectedSubject })
-                  // Exposed through startIdentomat.error
-                  .catch(() => undefined);
+                setKycNotice(null);
+                beginKyc.mutate({ expectedSubject });
               }}
               onRefresh={() => {
                 void verificationRead.refetch();
-                void identomat.refetch();
               }}
               onExistingAccount={() => {
                 setHandoffNotice(null);

@@ -98,9 +98,10 @@ describe("a failed verification start", () => {
       { data: { code: "INTERNAL_SERVER_ERROR" } },
     );
     render(<VerificationScreen />);
-    const alert = await screen.findByText(/We couldn't start verification/);
-    expect(alert.getAttribute("role")).toBe("alert");
-    expect(alert.className).toContain("border-destructive");
+    const alert = await screen.findByText(
+      /We couldn't start identity verification/,
+    );
+    expect(alert.closest('[role="alert"]')).not.toBeNull();
     expect(document.body.textContent).not.toMatch(/Identomat 500|\/api\//);
   });
 });
