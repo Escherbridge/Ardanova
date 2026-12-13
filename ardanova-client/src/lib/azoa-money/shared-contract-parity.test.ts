@@ -305,32 +305,6 @@ afterAll(() => {
 });
 
 describe("moneyRouter commercial document procedures", () => {
-  it("queries and starts Identomat sessions with PendingVendorCredentials support", async () => {
-    const requests = fakeDotNetApi(() =>
-      dotNetAnswer(200, sampleIdentomatSession),
-    );
-    const queried = await browser.money.identomatSession.query({
-      expectedSubject: "member-ada",
-      locale: "en-US",
-    });
-    expect(queried.status).toBe("PendingVendorCredentials");
-    expect(requests[0]?.method).toBe("GET");
-    expect(requests[0]?.url).toMatch(
-      /\/api\/commercial-documents\/identomat\/session\?locale=en-US$/u,
-    );
-
-    const started = await browser.money.startIdentomatSession.mutate({
-      expectedSubject: "member-ada",
-      returnUrl: "https://ardanova.local/settings/verification",
-    });
-    expect(started.deferralLogged).toBe(true);
-    expect(requests[1]).toMatchObject({
-      method: "POST",
-      signedActor: "member-ada",
-      body: { returnUrl: "https://ardanova.local/settings/verification" },
-    });
-  });
-
   it("forwards invoices, payment requests, receipts, documents, and deferrals", async () => {
     const requests = fakeDotNetApi((req) => {
       if (req.url.endsWith("/invoices") && req.method === "POST") {

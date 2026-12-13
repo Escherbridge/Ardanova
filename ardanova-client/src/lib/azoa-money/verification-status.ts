@@ -144,7 +144,7 @@ export interface VerificationSources {
     verificationSource?: string | null;
     unavailableReason?: string | null;
   } | null;
-  /** The Identomat session's status; it only decides the start button. */
+  /** Unused by the card now (the stub session is gone); kept for callers/tests. */
   sessionStatus?: string | null;
   /** The SDK account's kycStatus. */
   accountKycStatus?: string | null;

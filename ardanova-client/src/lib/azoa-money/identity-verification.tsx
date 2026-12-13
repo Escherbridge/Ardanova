@@ -1,12 +1,10 @@
 "use client";
 import { useEffect, useState } from "react";
-import { safeExternalUrl } from "~/lib/utils";
 import { ardaMoneySlots } from "./slots";
 import {
   isVerificationStale,
   type MemberVerification,
 } from "./verification-status";
-import type { IdentomatSessionStatus } from "./contracts";
 
 const { Button, Card } = ardaMoneySlots;
 
@@ -32,7 +30,6 @@ function asOfText(checkedAt: string | null | undefined): string | null {
 export function IdentityVerification({
   verification,
   checkedAt,
-  session,
   busy,
   vendorUnavailable = false,
   existingAccountAvailable = false,
@@ -43,7 +40,6 @@ export function IdentityVerification({
   verification: MemberVerification;
   /** When the node last answered; shown as "as of" and marked out of date after ten minutes. */
   checkedAt?: string | null;
-  session: IdentomatSessionStatus | null;
   busy: boolean;
   /** The identity vendor is not connected: the start button is replaced by one sentence; linking an existing account still works. */
   vendorUnavailable?: boolean;
@@ -54,17 +50,12 @@ export function IdentityVerification({
   onExistingAccount: () => void;
 }) {
   const now = useNow();
-  // Only the vendor's own session address; ArdaNova's signed access links lead to no page.
-  const launchUrl = safeExternalUrl(session?.verificationUrl);
-  const expiresAt = session?.expiresAt ? new Date(session.expiresAt) : null;
   const asOf = asOfText(checkedAt);
   const stale = isVerificationStale(checkedAt, now);
   const canStart = verification.action !== "none";
-  // An in-progress verification with no vendor address cannot be resumed from here; starting again would open a second session.
-  const resumeWithoutLink = verification.action === "resume" && !launchUrl;
-  const sentence = resumeWithoutLink
-    ? "Your verification is in progress. Refresh to see the latest status."
-    : canStart && vendorUnavailable
+  // Start and resume are the same node call; it returns the session's own address (see AGENTS.md).
+  const sentence =
+    canStart && vendorUnavailable
       ? "Identity verification isn't open yet."
       : verification.sentence;
   return (
@@ -77,15 +68,12 @@ export function IdentityVerification({
           {stale ? <span className="text-warning"> (out of date)</span> : null}
         </p>
       ) : null}
-      {expiresAt && !Number.isNaN(expiresAt.getTime()) && canStart ? (
-        <p className="text-muted-foreground text-sm">
-          This session expires {expiresAt.toLocaleString()}.
-        </p>
-      ) : null}
       <div className="flex flex-wrap gap-2">
-        {canStart && !vendorUnavailable && !resumeWithoutLink ? (
+        {canStart && !vendorUnavailable ? (
           <Button onClick={onStart} disabled={busy}>
-            Verify your identity
+            {verification.action === "resume"
+              ? "Continue verification"
+              : "Verify your identity"}
           </Button>
         ) : null}
         {canStart && existingAccountAvailable ? (
@@ -100,16 +88,6 @@ export function IdentityVerification({
         <Button variant="secondary" onClick={onRefresh} disabled={busy}>
           Refresh
         </Button>
-        {launchUrl && canStart ? (
-          <a
-            href={launchUrl}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="inline-flex min-h-11 items-center underline"
-          >
-            Open verification
-          </a>
-        ) : null}
       </div>
     </Card>
   );
