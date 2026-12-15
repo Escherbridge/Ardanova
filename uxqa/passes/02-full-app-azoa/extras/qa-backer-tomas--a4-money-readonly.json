@@ -1,0 +1,1019 @@
+{
+ "handle": "qa-backer-tomas",
+ "task": "a4-money-readonly",
+ "audits": [
+  {
+   "path": "/portfolio",
+   "title": "Portfolio — ArdaNova",
+   "h1": 1,
+   "hscroll": null,
+   "smallTargets": 2,
+   "smallTargetSamples": [
+    {
+     "l": "ArdaNova home",
+     "tag": "a",
+     "w": 40,
+     "h": 44
+    },
+    {
+     "l": "Notifications",
+     "tag": "button",
+     "w": 40,
+     "h": 40
+    }
+   ],
+   "controls": 42,
+   "imgsNoAlt": 0,
+   "imgsBroken": 0,
+   "imgs": 1,
+   "unnamedControls": [],
+   "spinners": 0,
+   "lang": "en",
+   "landmarks": [
+    1,
+    5,
+    2
+   ],
+   "name": "/portfolio@1280"
+  },
+  {
+   "path": "/portfolio/add-funds",
+   "title": "Add funds",
+   "h1": 1,
+   "hscroll": null,
+   "smallTargets": 2,
+   "smallTargetSamples": [
+    {
+     "l": "ArdaNova home",
+     "tag": "a",
+     "w": 40,
+     "h": 44
+    },
+    {
+     "l": "Notifications",
+     "tag": "button",
+     "w": 40,
+     "h": 40
+    }
+   ],
+   "controls": 36,
+   "imgsNoAlt": 0,
+   "imgsBroken": 0,
+   "imgs": 1,
+   "unnamedControls": [],
+   "spinners": 0,
+   "lang": "en",
+   "landmarks": [
+    1,
+    5,
+    1
+   ],
+   "name": "/portfolio/add-funds@1280"
+  },
+  {
+   "path": "/portfolio/withdraw",
+   "title": "Withdraw money",
+   "h1": 1,
+   "hscroll": null,
+   "smallTargets": 2,
+   "smallTargetSamples": [
+    {
+     "l": "ArdaNova home",
+     "tag": "a",
+     "w": 40,
+     "h": 44
+    },
+    {
+     "l": "Notifications",
+     "tag": "button",
+     "w": 40,
+     "h": 40
+    }
+   ],
+   "controls": 37,
+   "imgsNoAlt": 0,
+   "imgsBroken": 0,
+   "imgs": 1,
+   "unnamedControls": [],
+   "spinners": 0,
+   "lang": "en",
+   "landmarks": [
+    1,
+    5,
+    1
+   ],
+   "name": "/portfolio/withdraw@1280"
+  },
+  {
+   "path": "/swap",
+   "title": "Sell your units — ArdaNova",
+   "h1": 1,
+   "hscroll": null,
+   "smallTargets": 2,
+   "smallTargetSamples": [
+    {
+     "l": "ArdaNova home",
+     "tag": "a",
+     "w": 40,
+     "h": 44
+    },
+    {
+     "l": "Notifications",
+     "tag": "button",
+     "w": 40,
+     "h": 40
+    }
+   ],
+   "controls": 36,
+   "imgsNoAlt": 0,
+   "imgsBroken": 0,
+   "imgs": 1,
+   "unnamedControls": [],
+   "spinners": 0,
+   "lang": "en",
+   "landmarks": [
+    1,
+    5,
+    1
+   ],
+   "name": "/swap@1280"
+  },
+  {
+   "path": "/settings/payouts",
+   "title": "Payouts — ArdaNova",
+   "h1": 1,
+   "hscroll": null,
+   "smallTargets": 2,
+   "smallTargetSamples": [
+    {
+     "l": "ArdaNova home",
+     "tag": "a",
+     "w": 40,
+     "h": 44
+    },
+    {
+     "l": "Notifications",
+     "tag": "button",
+     "w": 40,
+     "h": 40
+    }
+   ],
+   "controls": 39,
+   "imgsNoAlt": 0,
+   "imgsBroken": 0,
+   "imgs": 1,
+   "unnamedControls": [],
+   "spinners": 0,
+   "lang": "en",
+   "landmarks": [
+    1,
+    6,
+    1
+   ],
+   "name": "/settings/payouts@1280"
+  },
+  {
+   "path": "/settings/verification",
+   "title": "Verification — ArdaNova",
+   "h1": 1,
+   "hscroll": null,
+   "smallTargets": 2,
+   "smallTargetSamples": [
+    {
+     "l": "ArdaNova home",
+     "tag": "a",
+     "w": 40,
+     "h": 44
+    },
+    {
+     "l": "Notifications",
+     "tag": "button",
+     "w": 40,
+     "h": 40
+    }
+   ],
+   "controls": 41,
+   "imgsNoAlt": 0,
+   "imgsBroken": 0,
+   "imgs": 1,
+   "unnamedControls": [],
+   "spinners": 0,
+   "lang": "en",
+   "landmarks": [
+    1,
+    6,
+    1
+   ],
+   "name": "/settings/verification@1280"
+  },
+  {
+   "path": "/market",
+   "title": "Market — ArdaNova",
+   "h1": 1,
+   "hscroll": null,
+   "smallTargets": 27,
+   "smallTargetSamples": [
+    {
+     "l": "ArdaNova home",
+     "tag": "a",
+     "w": 40,
+     "h": 44
+    },
+    {
+     "l": "Notifications",
+     "tag": "button",
+     "w": 40,
+     "h": 40
+    },
+    {
+     "l": "Community Outage Record",
+     "tag": "a",
+     "w": 183,
+     "h": 17
+    },
+    {
+     "l": "Decision Log Kit",
+     "tag": "a",
+     "w": 110,
+     "h": 17
+    },
+    {
+     "l": "Savings Circle Ledger",
+     "tag": "a",
+     "w": 148,
+     "h": 17
+    },
+    {
+     "l": "Pallet Pool Locator",
+     "tag": "a",
+     "w": 126,
+     "h": 17
+    },
+    {
+     "l": "Aevani Plant Dispatch",
+     "tag": "a",
+     "w": 148,
+     "h": 17
+    },
+    {
+     "l": "Cooperative Member Register",
+     "tag": "a",
+     "w": 202,
+     "h": 17
+    }
+   ],
+   "controls": 63,
+   "imgsNoAlt": 0,
+   "imgsBroken": 0,
+   "imgs": 1,
+   "unnamedControls": [],
+   "spinners": 0,
+   "lang": "en",
+   "landmarks": [
+    1,
+    5,
+    2
+   ],
+   "name": "/market@1280"
+  },
+  {
+   "path": "/projects",
+   "title": "Projects — ArdaNova",
+   "h1": 1,
+   "hscroll": null,
+   "smallTargets": 2,
+   "smallTargetSamples": [
+    {
+     "l": "ArdaNova home",
+     "tag": "a",
+     "w": 40,
+     "h": 44
+    },
+    {
+     "l": "Notifications",
+     "tag": "button",
+     "w": 40,
+     "h": 40
+    }
+   ],
+   "controls": 104,
+   "imgsNoAlt": 0,
+   "imgsBroken": 0,
+   "imgs": 1,
+   "unnamedControls": [],
+   "spinners": 18,
+   "lang": "en",
+   "landmarks": [
+    1,
+    5,
+    2
+   ],
+   "name": "/projects@1280"
+  },
+  {
+   "path": "/projects/create",
+   "title": "Projects — ArdaNova",
+   "h1": 1,
+   "hscroll": null,
+   "smallTargets": 3,
+   "smallTargetSamples": [
+    {
+     "l": "ArdaNova home",
+     "tag": "a",
+     "w": 40,
+     "h": 44
+    },
+    {
+     "l": "Notifications",
+     "tag": "button",
+     "w": 40,
+     "h": 40
+    },
+    {
+     "l": "INPUT",
+     "tag": "input",
+     "w": 1,
+     "h": 44
+    }
+   ],
+   "controls": 46,
+   "imgsNoAlt": 0,
+   "imgsBroken": 0,
+   "imgs": 1,
+   "unnamedControls": [
+    "input.sr-only"
+   ],
+   "spinners": 0,
+   "lang": "en",
+   "landmarks": [
+    1,
+    6,
+    1
+   ],
+   "name": "/projects/create@1280"
+  },
+  {
+   "path": "/portfolio",
+   "title": "Portfolio — ArdaNova",
+   "h1": 1,
+   "hscroll": "393/375",
+   "smallTargets": 2,
+   "smallTargetSamples": [
+    {
+     "l": "ArdaNova home",
+     "tag": "a",
+     "w": 40,
+     "h": 44
+    },
+    {
+     "l": "Notifications",
+     "tag": "button",
+     "w": 40,
+     "h": 40
+    }
+   ],
+   "controls": 42,
+   "imgsNoAlt": 0,
+   "imgsBroken": 0,
+   "imgs": 1,
+   "unnamedControls": [],
+   "spinners": 0,
+   "lang": "en",
+   "landmarks": [
+    1,
+    5,
+    2
+   ],
+   "name": "/portfolio@375"
+  },
+  {
+   "path": "/portfolio",
+   "title": "Portfolio — ArdaNova",
+   "h1": 1,
+   "hscroll": null,
+   "smallTargets": 2,
+   "smallTargetSamples": [
+    {
+     "l": "ArdaNova home",
+     "tag": "a",
+     "w": 40,
+     "h": 44
+    },
+    {
+     "l": "Notifications",
+     "tag": "button",
+     "w": 40,
+     "h": 40
+    }
+   ],
+   "controls": 42,
+   "imgsNoAlt": 0,
+   "imgsBroken": 0,
+   "imgs": 1,
+   "unnamedControls": [],
+   "spinners": 0,
+   "lang": "en",
+   "landmarks": [
+    1,
+    5,
+    2
+   ],
+   "name": "/portfolio@1280"
+  },
+  {
+   "path": "/portfolio/add-funds",
+   "title": "Add funds",
+   "h1": 1,
+   "hscroll": null,
+   "smallTargets": 2,
+   "smallTargetSamples": [
+    {
+     "l": "ArdaNova home",
+     "tag": "a",
+     "w": 40,
+     "h": 44
+    },
+    {
+     "l": "Notifications",
+     "tag": "button",
+     "w": 40,
+     "h": 40
+    }
+   ],
+   "controls": 36,
+   "imgsNoAlt": 0,
+   "imgsBroken": 0,
+   "imgs": 1,
+   "unnamedControls": [],
+   "spinners": 0,
+   "lang": "en",
+   "landmarks": [
+    1,
+    5,
+    1
+   ],
+   "name": "/portfolio/add-funds@1280"
+  },
+  {
+   "path": "/portfolio/withdraw",
+   "title": "Withdraw money",
+   "h1": 1,
+   "hscroll": null,
+   "smallTargets": 2,
+   "smallTargetSamples": [
+    {
+     "l": "ArdaNova home",
+     "tag": "a",
+     "w": 40,
+     "h": 44
+    },
+    {
+     "l": "Notifications",
+     "tag": "button",
+     "w": 40,
+     "h": 40
+    }
+   ],
+   "controls": 37,
+   "imgsNoAlt": 0,
+   "imgsBroken": 0,
+   "imgs": 1,
+   "unnamedControls": [],
+   "spinners": 0,
+   "lang": "en",
+   "landmarks": [
+    1,
+    5,
+    1
+   ],
+   "name": "/portfolio/withdraw@1280"
+  },
+  {
+   "path": "/swap",
+   "title": "Sell your units — ArdaNova",
+   "h1": 1,
+   "hscroll": null,
+   "smallTargets": 2,
+   "smallTargetSamples": [
+    {
+     "l": "ArdaNova home",
+     "tag": "a",
+     "w": 40,
+     "h": 44
+    },
+    {
+     "l": "Notifications",
+     "tag": "button",
+     "w": 40,
+     "h": 40
+    }
+   ],
+   "controls": 36,
+   "imgsNoAlt": 0,
+   "imgsBroken": 0,
+   "imgs": 1,
+   "unnamedControls": [],
+   "spinners": 0,
+   "lang": "en",
+   "landmarks": [
+    1,
+    5,
+    1
+   ],
+   "name": "/swap@1280"
+  },
+  {
+   "path": "/settings/payouts",
+   "title": "Payouts — ArdaNova",
+   "h1": 1,
+   "hscroll": null,
+   "smallTargets": 2,
+   "smallTargetSamples": [
+    {
+     "l": "ArdaNova home",
+     "tag": "a",
+     "w": 40,
+     "h": 44
+    },
+    {
+     "l": "Notifications",
+     "tag": "button",
+     "w": 40,
+     "h": 40
+    }
+   ],
+   "controls": 39,
+   "imgsNoAlt": 0,
+   "imgsBroken": 0,
+   "imgs": 1,
+   "unnamedControls": [],
+   "spinners": 0,
+   "lang": "en",
+   "landmarks": [
+    1,
+    6,
+    1
+   ],
+   "name": "/settings/payouts@1280"
+  },
+  {
+   "path": "/settings/verification",
+   "title": "Verification — ArdaNova",
+   "h1": 1,
+   "hscroll": null,
+   "smallTargets": 2,
+   "smallTargetSamples": [
+    {
+     "l": "ArdaNova home",
+     "tag": "a",
+     "w": 40,
+     "h": 44
+    },
+    {
+     "l": "Notifications",
+     "tag": "button",
+     "w": 40,
+     "h": 40
+    }
+   ],
+   "controls": 41,
+   "imgsNoAlt": 0,
+   "imgsBroken": 0,
+   "imgs": 1,
+   "unnamedControls": [],
+   "spinners": 0,
+   "lang": "en",
+   "landmarks": [
+    1,
+    6,
+    1
+   ],
+   "name": "/settings/verification@1280"
+  },
+  {
+   "path": "/market",
+   "title": "Market — ArdaNova",
+   "h1": 1,
+   "hscroll": null,
+   "smallTargets": 27,
+   "smallTargetSamples": [
+    {
+     "l": "ArdaNova home",
+     "tag": "a",
+     "w": 40,
+     "h": 44
+    },
+    {
+     "l": "Notifications",
+     "tag": "button",
+     "w": 40,
+     "h": 40
+    },
+    {
+     "l": "Community Outage Record",
+     "tag": "a",
+     "w": 183,
+     "h": 17
+    },
+    {
+     "l": "Decision Log Kit",
+     "tag": "a",
+     "w": 110,
+     "h": 17
+    },
+    {
+     "l": "Savings Circle Ledger",
+     "tag": "a",
+     "w": 148,
+     "h": 17
+    },
+    {
+     "l": "Pallet Pool Locator",
+     "tag": "a",
+     "w": 126,
+     "h": 17
+    },
+    {
+     "l": "Aevani Plant Dispatch",
+     "tag": "a",
+     "w": 148,
+     "h": 17
+    },
+    {
+     "l": "Cooperative Member Register",
+     "tag": "a",
+     "w": 202,
+     "h": 17
+    }
+   ],
+   "controls": 63,
+   "imgsNoAlt": 0,
+   "imgsBroken": 0,
+   "imgs": 1,
+   "unnamedControls": [],
+   "spinners": 0,
+   "lang": "en",
+   "landmarks": [
+    1,
+    5,
+    2
+   ],
+   "name": "/market@1280"
+  },
+  {
+   "path": "/projects",
+   "title": "Projects — ArdaNova",
+   "h1": 1,
+   "hscroll": null,
+   "smallTargets": 2,
+   "smallTargetSamples": [
+    {
+     "l": "ArdaNova home",
+     "tag": "a",
+     "w": 40,
+     "h": 44
+    },
+    {
+     "l": "Notifications",
+     "tag": "button",
+     "w": 40,
+     "h": 40
+    }
+   ],
+   "controls": 104,
+   "imgsNoAlt": 0,
+   "imgsBroken": 0,
+   "imgs": 1,
+   "unnamedControls": [],
+   "spinners": 18,
+   "lang": "en",
+   "landmarks": [
+    1,
+    5,
+    2
+   ],
+   "name": "/projects@1280"
+  },
+  {
+   "path": "/projects/referral-loop-tracker",
+   "title": "Projects — ArdaNova",
+   "h1": 1,
+   "hscroll": null,
+   "smallTargets": 67,
+   "smallTargetSamples": [
+    {
+     "l": "ArdaNova home",
+     "tag": "a",
+     "w": 40,
+     "h": 44
+    },
+    {
+     "l": "Notifications",
+     "tag": "button",
+     "w": 40,
+     "h": 40
+    },
+    {
+     "l": "#healthcare",
+     "tag": "a",
+     "w": 97,
+     "h": 32
+    },
+    {
+     "l": "#social_impact",
+     "tag": "a",
+     "w": 119,
+     "h": 32
+    },
+    {
+     "l": "#service",
+     "tag": "a",
+     "w": 76,
+     "h": 32
+    },
+    {
+     "l": "#health-life-sciences",
+     "tag": "a",
+     "w": 169,
+     "h": 32
+    },
+    {
+     "l": "#care-coordination",
+     "tag": "a",
+     "w": 148,
+     "h": 32
+    },
+    {
+     "l": "#health-access",
+     "tag": "a",
+     "w": 119,
+     "h": 32
+    }
+   ],
+   "controls": 127,
+   "imgsNoAlt": 0,
+   "imgsBroken": 0,
+   "imgs": 1,
+   "unnamedControls": [],
+   "spinners": 1,
+   "lang": "en",
+   "landmarks": [
+    1,
+    5,
+    16
+   ],
+   "name": "/projects/referral-loop-tracker@1280"
+  },
+  {
+   "path": "/portfolio",
+   "title": "Portfolio — ArdaNova",
+   "h1": 1,
+   "hscroll": "393/375",
+   "smallTargets": 2,
+   "smallTargetSamples": [
+    {
+     "l": "ArdaNova home",
+     "tag": "a",
+     "w": 40,
+     "h": 44
+    },
+    {
+     "l": "Notifications",
+     "tag": "button",
+     "w": 40,
+     "h": 40
+    }
+   ],
+   "controls": 42,
+   "imgsNoAlt": 0,
+   "imgsBroken": 0,
+   "imgs": 1,
+   "unnamedControls": [],
+   "spinners": 0,
+   "lang": "en",
+   "landmarks": [
+    1,
+    5,
+    2
+   ],
+   "name": "/portfolio@375"
+  }
+ ],
+ "notes": [
+  "375 layout shift: [[300,{\"amountY\":null,\"h1Y\":170,\"docH\":3361,\"scrollW\":375}],[700,{\"amountY\":null,\"h1Y\":170,\"docH\":3361,\"scrollW\":375}],[1200,{\"amountY\":785,\"h1Y\":170,\"docH\":4037,\"scrollW\":393}],[2000,{\"amountY\":785,\"h1Y\":170,\"docH\":4037,\"scrollW\":393}],[4000,{\"amountY\":785,\"h1Y\":170,\"docH\":4037,\"scrollW\":393}]]",
+  "375 overflow: {\"scrollW\":393,\"W\":375,\"count\":0,\"leaves\":[],\"first\":[]}",
+  "375 layout shift: [[300,{\"amountY\":null,\"h1Y\":170,\"docH\":3361,\"scrollW\":375}],[700,{\"amountY\":785,\"h1Y\":170,\"docH\":4037,\"scrollW\":393}],[1200,{\"amountY\":785,\"h1Y\":170,\"docH\":4037,\"scrollW\":393}],[2000,{\"amountY\":785,\"h1Y\":170,\"docH\":4037,\"scrollW\":393}],[4000,{\"amountY\":785,\"h1Y\":170,\"docH\":4037,\"scrollW\":393}]]",
+  "375 overflow: {\"scrollW\":393,\"W\":375,\"count\":0,\"culprits\":[],\"leaves\":[],\"first\":[]}"
+ ],
+ "goldPredicates": null,
+ "pagesText": {
+  "/portfolio": {
+   "final": "/portfolio",
+   "text": "PRACTICE MODE: NOTHING HERE HAS REAL VALUE. / RECORDED POSITIONS / PORTFOLIO / Your money and units on ArdaNova, in one place. Units are what a project gives you for working on it or backing it; you can sell them for money in your balance. Holding units is not a share, ownership, or a vote in the project. / Add funds / Sell units / Withdraw money / PLATFORM RECORD / PORTFOLIO SUMMARY / BALANCE RECORDS / 0 / Project and platform balance records held for you. / RECORDED TOTAL USD / $0.00 / The platform's total figure; not a sum of the cards below. / RECORDED LIQUID USD / $0.00 / Value currently marked as available to use. / RECORDED LOCKED USD / $0.00 / Value currently marked as locked. / YOUR BALANCE / Not available / ARDA is the unit ArdaNova keeps your balance in: $1 adds 100 ARDA. / Nothing to show yet. Add funds to start backing projects. / Add funds / YOUR BALANCES / 0 RECORDS / No balance records were returned. / STARTED IS NOT THE SAME AS FINISHED / SALES OF YOUR UNITS / STILL GOING THROUGH (USD) / $0.00 / 0 sales have not finished yet. Don't count this money as yours until it has. / MARKED FINISHED (USD) / $0.00 / Our record says these sales finished. We don't yet double-check each one against the money that arrived, so treat this as our record, not a bank statement. / You have not sold any units yet. / Invoices & statements / Account Documents & Reports / BankingRail (live-bank-payout · LIVE_BANK_PAYOUT_CREDENTIALS_PENDING): Live bank payout vendor credentials or Live economy mode are not configured; cash-out bank settlement remains in quote/deferred state. [deferred] / Identomat (kyc-verification · IDENTOMAT_VENDOR_CREDENTIALS_PENDING): Identomat KYC vendor credentials are pending; KYC sessions record structured deferral status and signed sandbox preview links.",
+   "jargon": [
+    "bankingrail",
+    "_pending",
+    "vendor",
+    "deferr",
+    "identomat",
+    "sandbox",
+    "ledger",
+    "attest"
+   ],
+   "controls": [
+    "a:Add funds",
+    "a:Sell units",
+    "a:Withdraw money",
+    "a:Add funds",
+    "select:Monthly Statement Payout Ledger Report O",
+    "input[text]:Monthly Statement",
+    "button:Generate Document",
+    "button:New Invoice",
+    "button:New Payment Request",
+    "button:Issue Ownership Receipt"
+   ]
+  },
+  "/portfolio/add-funds": {
+   "final": "/portfolio/add-funds",
+   "text": "PRACTICE MODE: NOTHING HERE HAS REAL VALUE. / Portfolio / Add funds / Finish setting up your account to continue. / Account setup",
+   "jargon": [],
+   "controls": [
+    "a:Portfolio",
+    "a:Account setup"
+   ]
+  },
+  "/portfolio/withdraw": {
+   "final": "/portfolio/withdraw",
+   "text": "PRACTICE MODE: NOTHING HERE HAS REAL VALUE. / Portfolio / Cash out / Secure account access / Set up account access and your payout destination on the secure account page, or mint a scoped ride-along link directly from here. / Verify your email address first, then continue here. / Mint signed access link / Finish setting up your account to continue. / Account setup",
+   "jargon": [
+    "ride-along",
+    "mint signed"
+   ],
+   "controls": [
+    "a:Portfolio",
+    "button:Mint signed access link",
+    "a:Account setup"
+   ]
+  },
+  "/swap": {
+   "final": "/swap",
+   "text": "Portfolio / Sell units / Finish setting up your account to continue. / Account setup",
+   "jargon": [],
+   "controls": [
+    "a:Portfolio",
+    "a:Account setup"
+   ]
+  },
+  "/settings/payouts": {
+   "final": "/settings/payouts",
+   "text": "PROFILE / VERIFICATION / PAYOUTS / PRACTICE MODE: NOTHING HERE HAS REAL VALUE. / Payouts & links / You set up where payouts go yourself, signed in to your own AZOA account. Coming back to this site does not complete a payout. / Continue to cash out / Access links & statements",
+   "jargon": [
+    "azoa"
+   ],
+   "controls": [
+    "a:PROFILE",
+    "a:VERIFICATION",
+    "a:PAYOUTS",
+    "a:Continue to cash out",
+    "a:Access links & statements"
+   ]
+  },
+  "/settings/verification": {
+   "final": "/settings/verification",
+   "text": "PROFILE / VERIFICATION / PAYOUTS / PRACTICE MODE: NOTHING HERE HAS REAL VALUE. / Portfolio / Account setup / Identity verification / Couldn't confirm right now / Identity verification isn't available yet. Check back later. / Refresh / Payment permission is inactive. New payment instructions are paused. Earlier requests may still complete. / Check permission / Return to your work",
+   "jargon": [],
+   "controls": [
+    "a:PROFILE",
+    "a:VERIFICATION",
+    "a:PAYOUTS",
+    "a:Portfolio",
+    "button:Refresh",
+    "button:Check permission",
+    "a:Return to your work"
+   ]
+  },
+  "/market": {
+   "final": "/market",
+   "text": "Market / Project units / PRACTICE ECONOMY / Units and amounts here are practice records, not money. / Search projects or symbols / All categories / Agriculture / Arts and culture / Business / Care services / Civic life / Construction / Education / Energy / Environment / Finance / Food and drink / Healthcare / Hospitality / Housing / Legal services / Manufacturing / Media / Research / Retail / Robotics / Social impact / Sports and recreation / Technology / Tourism / Transport and logistics / Water and sanitation / Other / All stages / Draft / Published / Seeking support / Funded / In progress / Completed / Cancelled / Recent activity / Funding progress / Holders / Newest / No trades yet, so price, volume and change are unavailable. / Project units / PROJECT FUNDING /  HOLDERS /  LATEST / ↓ /  PRICE / Community Outage Record / COUU / SEEKING SUPPORT / 1,000,000 units in all /  Fewer than 3 holders /  0 Update, 6 d ago / 0 in 24 h, 1 in 7 d /  Unavailable / Decision Log Kit / DLKU / IN PROGRESS / 1,000,000 units in all /  Fewer than 3 holders /  0 Update, 6 d ago / 0 in 24 h, 1 in 7 d /  Unavailable / Savings Circle Ledger / SCLU / SEEKING SUPPORT / 1,000,000 units in all /  Fewer than 3 holders /  0 Update, 7 d ago / 0 in 24 h, 1 in 7 d /  Unavailable / Pallet Pool Locator / PPLU / SEEKING SUPPORT / 1,000,000 units in all /  Fewer than 3 holders /  0 Update, 7 d ago / 0 in 24 h, 1 in 7 d /  Unavailable / Aevani Plant Dispatch / APDU / IN PROGRESS / 1,000,000 units in all /  Fewer than 3 holders /  0 Update, 7 d ago / 0 in 24 h, 0 in 7 d /  Unavailable / Cooperative Member Register / CMRU / IN PROGRESS / 1,000,000 units in all /  Fewer than 3 holders /  0 Update, 7 d ago / 0 in 24 h, 0 in 7 d /  Unavailable / Lateral Inspection Crawler / LICU / IN PROGRESS / 1,000,000 unit",
+   "jargon": [
+    "ledger",
+    "vendor"
+   ],
+   "controls": [
+    "input[search]:Search projects or symbols",
+    "select:Category",
+    "select:Stage",
+    "select:Sort by",
+    "button:FUNDING",
+    "button:HOLDERS",
+    "button:LATEST ↓",
+    "a:Community Outage Record",
+    "a:Decision Log Kit",
+    "a:Savings Circle Ledger",
+    "a:Pallet Pool Locator",
+    "a:Aevani Plant Dispatch",
+    "a:Cooperative Member Register",
+    "a:Lateral Inspection Crawler",
+    "a:Referral Loop Tracker",
+    "a:Fleet Right-of-Way Protocol",
+    "a:Neighborhood Budget Ledger",
+    "a:Greenhouse Tray Handler",
+    "a:Contribution Credit Graph",
+    "a:Permit Packet Assistant",
+    "a:Receipt-to-Books for Market Vendors",
+    "a:Aevani Grower Marketplace",
+    "a:Site Diary for Small Crews",
+    "a:Machine Health Kit",
+    "a:PlantGeo Restoration Planner",
+    "a:Sample Label and Custody Tracker",
+    "a:Harvest Loss Ledger",
+    "a:Reclaimed Lumber Exchange",
+    "a:Pain Crisis Diary, Co-designed",
+    "a:Open Tooling Library",
+    "a:Block Battery Commons",
+    "a:PlantGeo Regional Plant Atlas",
+    "button:Show more"
+   ]
+  },
+  "projects-list": {
+   "final": "/projects",
+   "text": "Projects / Define a project / Search all projects / Category / All / Agriculture / Arts and culture / Business / Civic life / Construction / Education / Energy / Environment / Finance / Food and drink / Healthcare / Housing / Manufacturing / Other / Research / Retail / Robotics / Social impact / Technology / Transport and logistics / Water and sanitation / Type / All / Temporary / Long term / Foundation / Business / Product / Open source / Community / Service / Physical build / Venue / Program / Research / Cooperative / Status / All / Draft / Published / Seeking Support / Funded / In Progress / Completed / Cancelled / All / Recent activity / Newest / Funded / I / Ivo Marchetti / Today / PUBLISHED / TEMPORARY / uxqa-p2 Hall project / PROBLEM / Our club has no shared place to decide things together. / SOLUTION / Run the hall club decisions here. / Supporters / 0 / Votes / 0 / Open project / B / Ben Okafor / Today / CANCELLED / TEMPORARY / QA Battery Project 99546 / PROBLEM / QA test problem statement, safe to ignore. / SOLUTION / QA test solution, safe to ignore. / Supporters / 0 / Votes / 0 / Open project / D / Dmitri Volkov / 11/6/2026 / SEEKING SUPPORT / COMMUNITY / FEATURED / Community Outage Record / PROBLEM / Utilities publish outage statistics averaged over a whole service area, which hides the streets that lose power more often. A neighborhood association that wants a feeder upgraded or a battery installed has only anecdotes. Dmitri's analysis of one utility's public data found that the ten worst feeders saw four times the outage minutes of the average, a pattern invisible in the headline figure. / SOLUTION / Residents report an outage in two taps from a phone, or a small plug-in device logs it automatically. Reports with times, locations rounded to a street segme",
+   "jargon": [
+    "ledger",
+    "vendor",
+    "simulat"
+   ],
+   "controls": [
+    "a:Define a project",
+    "input[search]:Search problems, solutions, or tags",
+    "select:Category",
+    "select:Type",
+    "select:Status",
+    "button:All",
+    "button:Recent activity",
+    "button:Newest",
+    "button:Funded",
+    "a:I Ivo Marchetti Today",
+    "a:uxqa-p2 Hall project",
+    "a:Open project",
+    "a:B Ben Okafor Today",
+    "a:QA Battery Project 99546",
+    "a:Open project",
+    "a:D Dmitri Volkov 11/6/2026",
+    "a:Community Outage Record",
+    "a:Open project",
+    "a:S Samuel Adeyemi 11/2/2026",
+    "a:Savings Circle Ledger",
+    "a:Open project",
+    "a:N Noor Haddad 10/30/2026",
+    "a:Permit Packet Assistant",
+    "a:Open project",
+    "a:H Henrik Solberg 10/28/2026",
+    "a:Pallet Pool Locator",
+    "a:Open project",
+    "a:L Lucien Moreau 10/25/2026",
+    "a:Fleet Right-of-Way Protocol",
+    "a:Open project",
+    "a:S Santiago Bermudez 10/2/2026",
+    "a:Aevani Plant Dispatch",
+    "a:Open project",
+    "a:T Thandiwe Moyo 10/1/2026",
+    "a:Decision Log Kit",
+    "a:Open project",
+    "a:Y Yasmin Farouk 9/30/2026",
+    "a:Neighborhood Budget Ledger",
+    "a:Open project",
+    "a:N Noelle Ferreira 9/29/2026"
+   ]
+  },
+  "project-funding": {
+   "final": "/projects/referral-loop-tracker",
+   "text": "Back to projects / IN PROGRESS / 6-12 MONTHS / Referral Loop Tracker / A tracker that tells a free clinic whether a patient's referral was received, scheduled and attended, and prompts a person when it has gone quiet. / #healthcare / #social_impact / #service / #health-life-sciences / #care-coordination / #health-access / #public-trust / #pilot-demo / FOLLOW / N / Noelle Ferreira / Supporters / 0 / Votes / 0 / Views / 715 / Funding / $9,720 / Credentials / 0 / Funding goal / $9,720 of $27,000 / Feed / Overview / Team / Funding / Your stake / Proposals / Work / Tasks / Roadmap / Sprints / Comments / THIS PROJECT IS NOT TAKING FUNDS YET / The project's stake is still being created.",
+   "jargon": [],
+   "controls": [
+    "a:Back to projects",
+    "a:#healthcare",
+    "a:#social_impact",
+    "a:#service",
+    "a:#health-life-sciences",
+    "a:#care-coordination",
+    "a:#health-access",
+    "a:#public-trust",
+    "a:#pilot-demo",
+    "button:FOLLOW",
+    "a:Created by Noelle Ferreira",
+    "button:Feed",
+    "button:Overview",
+    "button:Team",
+    "button:Funding",
+    "button:Your stake",
+    "button:Proposals",
+    "button:Work",
+    "button:Tasks",
+    "button:Roadmap",
+    "button:Sprints",
+    "button:Comments"
+   ]
+  }
+ }
+}

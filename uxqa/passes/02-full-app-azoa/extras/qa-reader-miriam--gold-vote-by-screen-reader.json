@@ -1,0 +1,291 @@
+{
+ "handle": "qa-reader-miriam",
+ "task": "gold-vote-by-screen-reader",
+ "audits": [
+  {
+   "path": "/governance",
+   "title": "Solutionary action and shared ownership — ArdaNova",
+   "h1": 1,
+   "hscroll": null,
+   "smallTargets": 29,
+   "smallTargetSamples": [
+    {
+     "l": "ArdaNova home",
+     "tag": "a",
+     "w": 40,
+     "h": 44
+    },
+    {
+     "l": "Notifications",
+     "tag": "button",
+     "w": 40,
+     "h": 40
+    },
+    {
+     "l": "View Ivo Marchetti's profile",
+     "tag": "a",
+     "w": 40,
+     "h": 40
+    },
+    {
+     "l": "Ivo Marchetti",
+     "tag": "a",
+     "w": 100,
+     "h": 24
+    },
+    {
+     "l": "uxqa-p2 Hall project",
+     "tag": "a",
+     "w": 135,
+     "h": 20
+    },
+    {
+     "l": "View Leilani Kahale's profile",
+     "tag": "a",
+     "w": 40,
+     "h": 40
+    },
+    {
+     "l": "Leilani Kahale",
+     "tag": "a",
+     "w": 106,
+     "h": 24
+    },
+    {
+     "l": "Block Battery Commons",
+     "tag": "a",
+     "w": 159,
+     "h": 20
+    }
+   ],
+   "controls": 92,
+   "imgsNoAlt": 0,
+   "imgsBroken": 0,
+   "imgs": 1,
+   "unnamedControls": [],
+   "spinners": 24,
+   "lang": "en",
+   "landmarks": [
+    1,
+    5,
+    2
+   ],
+   "name": "/governance"
+  },
+  {
+   "path": "/projects/uxqa-p2-hall-project-0888f72b",
+   "title": "Projects — ArdaNova",
+   "h1": 1,
+   "hscroll": null,
+   "smallTargets": 4,
+   "smallTargetSamples": [
+    {
+     "l": "ArdaNova home",
+     "tag": "a",
+     "w": 40,
+     "h": 44
+    },
+    {
+     "l": "Notifications",
+     "tag": "button",
+     "w": 40,
+     "h": 40
+    },
+    {
+     "l": "#temporary",
+     "tag": "a",
+     "w": 90,
+     "h": 32
+    },
+    {
+     "l": "Collapse proposal uxqa-p2 Open Proposal",
+     "tag": "button",
+     "w": 42,
+     "h": 44
+    }
+   ],
+   "controls": 52,
+   "imgsNoAlt": 0,
+   "imgsBroken": 0,
+   "imgs": 1,
+   "unnamedControls": [],
+   "spinners": 1,
+   "lang": "en",
+   "landmarks": [
+    1,
+    5,
+    2
+   ],
+   "name": "proposal in project page"
+  },
+  {
+   "path": "/governance",
+   "title": "Solutionary action and shared ownership — ArdaNova",
+   "h1": 1,
+   "hscroll": null,
+   "smallTargets": 29,
+   "smallTargetSamples": [
+    {
+     "l": "ArdaNova home",
+     "tag": "a",
+     "w": 40,
+     "h": 44
+    },
+    {
+     "l": "Notifications",
+     "tag": "button",
+     "w": 40,
+     "h": 40
+    },
+    {
+     "l": "View Ivo Marchetti's profile",
+     "tag": "a",
+     "w": 40,
+     "h": 40
+    },
+    {
+     "l": "Ivo Marchetti",
+     "tag": "a",
+     "w": 100,
+     "h": 24
+    },
+    {
+     "l": "uxqa-p2 Hall project",
+     "tag": "a",
+     "w": 135,
+     "h": 20
+    },
+    {
+     "l": "View Leilani Kahale's profile",
+     "tag": "a",
+     "w": 40,
+     "h": 40
+    },
+    {
+     "l": "Leilani Kahale",
+     "tag": "a",
+     "w": 106,
+     "h": 24
+    },
+    {
+     "l": "Block Battery Commons",
+     "tag": "a",
+     "w": 159,
+     "h": 20
+    }
+   ],
+   "controls": 92,
+   "imgsNoAlt": 0,
+   "imgsBroken": 0,
+   "imgs": 1,
+   "unnamedControls": [],
+   "spinners": 24,
+   "lang": "en",
+   "landmarks": [
+    1,
+    5,
+    2
+   ],
+   "name": "/governance"
+  },
+  {
+   "path": "/projects/uxqa-p2-hall-project-0888f72b",
+   "title": "Projects — ArdaNova",
+   "h1": 1,
+   "hscroll": null,
+   "smallTargets": 4,
+   "smallTargetSamples": [
+    {
+     "l": "ArdaNova home",
+     "tag": "a",
+     "w": 40,
+     "h": 44
+    },
+    {
+     "l": "Notifications",
+     "tag": "button",
+     "w": 40,
+     "h": 40
+    },
+    {
+     "l": "#temporary",
+     "tag": "a",
+     "w": 90,
+     "h": 32
+    },
+    {
+     "l": "Collapse proposal uxqa-p2 Open Proposal",
+     "tag": "button",
+     "w": 42,
+     "h": 44
+    }
+   ],
+   "controls": 51,
+   "imgsNoAlt": 0,
+   "imgsBroken": 0,
+   "imgs": 1,
+   "unnamedControls": [],
+   "spinners": 1,
+   "lang": "en",
+   "landmarks": [
+    1,
+    5,
+    2
+   ],
+   "name": "proposal in project page"
+  }
+ ],
+ "notes": [
+  {
+   "route": "/governance/<id>",
+   "note": "Open proposal lands on /projects/uxqa-p2-hall-project-0888f72b?tab=proposals&proposalId=2b5179df-c4e1-4b24-946e-2 (redirect to project page, not /governance/<id>)"
+  },
+  {
+   "route": "proposal",
+   "note": "controls named vote/yes/no: []; radios: 0"
+  },
+  {
+   "route": "proposal",
+   "note": "No way to vote exposed in the tree for a non-member: options listed as plain text \"Yes 0 votes / No 0 votes\", turnout \"0 of 0 members voted - 1 needed\"; no message explaining why voting is unavailable or how to become eligible"
+  },
+  {
+   "route": "/projects/<slug> team",
+   "note": "Apply to join form: is a dialog? 0; focus after open BUTTON:Apply to Join"
+  },
+  {
+   "route": "team apply",
+   "note": "after Submit Application live regions {\"status\":[],\"alert\":[\"Projects — ArdaNova\"]} focus BODY:Skip to workspace\nHome\nTasks\nChats\nProje"
+  },
+  {
+   "route": "/governance/<id>",
+   "note": "Open proposal lands on /projects/uxqa-p2-hall-project-0888f72b?tab=proposals&proposalId=2b5179df-c4e1-4b24-946e-2 (redirect to project page, not /governance/<id>)"
+  },
+  {
+   "route": "proposal",
+   "note": "controls named vote/yes/no: []; radios: 0"
+  },
+  {
+   "route": "/projects/<slug> proposals",
+   "note": "BLOCKED: for a non-member the proposal shows NO Cast-your-vote section at all (not even disabled); for the owner it shows heading \"Cast your vote\" + \"You can vote here once a project organiser confirms your membership.\" with Yes/No disabled. Miriam applied via Team > Apply to Join (form is not a dialog role, focus stays on trigger, after Submit Application no status/alert, focus drops to BODY). Owner Accept sent project.reviewApplication status ACCEPTED but application stays \"Pending\" and Miriam stays non-member (Apply to Join still offered) - 2 tries."
+  },
+  {
+   "route": "/governance",
+   "note": "Open proposal card link lands on /projects/<slug>?tab=proposals&proposalId=<id>; /governance/<id> redirects there, so the gold urlMatches ^/governance/<id>$ cannot hold by design. List card says \"0 members can vote  Quorum: no confirmed members yet\" for a verified supporter."
+  },
+  {
+   "route": "vote twice",
+   "note": "unreachable: no vote could be cast"
+  }
+ ],
+ "goldPredicates": {
+  "ok": false,
+  "parts": {
+   "url": false,
+   "text": false,
+   "role": false
+  },
+  "verifyUi": [
+   "no vote control reachable; no role=status/Your vote text"
+  ]
+ }
+}

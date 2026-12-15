@@ -1,0 +1,133 @@
+{
+ "handle": "qa-reader-miriam",
+ "task": "a3-announcement-visible",
+ "audits": [
+  {
+   "path": "/guilds",
+   "title": "Solutionary action and shared ownership — ArdaNova",
+   "h1": 1,
+   "hscroll": null,
+   "smallTargets": 19,
+   "smallTargetSamples": [
+    {
+     "l": "ArdaNova home",
+     "tag": "a",
+     "w": 40,
+     "h": 44
+    },
+    {
+     "l": "Notifications",
+     "tag": "button",
+     "w": 40,
+     "h": 40
+    },
+    {
+     "l": "DodoKay",
+     "tag": "a",
+     "w": 70,
+     "h": 24
+    },
+    {
+     "l": "test",
+     "tag": "a",
+     "w": 29,
+     "h": 24
+    },
+    {
+     "l": "Native Plant Stewards",
+     "tag": "a",
+     "w": 167,
+     "h": 24
+    },
+    {
+     "l": "Open Tools Guild",
+     "tag": "a",
+     "w": 130,
+     "h": 24
+    },
+    {
+     "l": "Small Crew Builders",
+     "tag": "a",
+     "w": 153,
+     "h": 24
+    },
+    {
+     "l": "Civic Records Guild",
+     "tag": "a",
+     "w": 149,
+     "h": 24
+    }
+   ],
+   "controls": 107,
+   "imgsNoAlt": 0,
+   "imgsBroken": 0,
+   "imgs": 1,
+   "unnamedControls": [],
+   "spinners": 0,
+   "lang": "en",
+   "landmarks": [
+    1,
+    5,
+    2
+   ],
+   "name": "/guilds"
+  },
+  {
+   "path": "/guilds/uxqa-p2-llllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllllll-aa895b8e",
+   "title": "Solutionary action and shared ownership — ArdaNova",
+   "h1": 1,
+   "hscroll": null,
+   "smallTargets": 2,
+   "smallTargetSamples": [
+    {
+     "l": "ArdaNova home",
+     "tag": "a",
+     "w": 40,
+     "h": 44
+    },
+    {
+     "l": "Notifications",
+     "tag": "button",
+     "w": 40,
+     "h": 40
+    }
+   ],
+   "controls": 44,
+   "imgsNoAlt": 0,
+   "imgsBroken": 0,
+   "imgs": 1,
+   "unnamedControls": [],
+   "spinners": 0,
+   "lang": "en",
+   "landmarks": [
+    1,
+    5,
+    1
+   ],
+   "name": "/guilds/<slug>"
+  }
+ ],
+ "notes": [
+  {
+   "route": "/guilds",
+   "note": "tree: {\"landmarks\":{\"main\":true,\"banner\":true,\"nav\":4,\"contentinfo\":true,\"complementary\":true},\"h1\":1,\"headingCount\":1,\"headingJumps\":[],\"unnamed\":0,\"live\":[\"- alert\"],\"dialogs\":0,\"lines\":284}; focus after navigation=BODY:; title=Solutionary action and shared ownership — ArdaNova"
+  },
+  {
+   "route": "/guilds/<slug>",
+   "note": "tree: {\"landmarks\":{\"main\":true,\"banner\":true,\"nav\":4,\"contentinfo\":true,\"complementary\":true},\"h1\":1,\"headingCount\":2,\"headingJumps\":[\"Work with this guild\"],\"unnamed\":0,\"live\":[\"- alert\"],\"dialogs\":0,\"lines\":108}; focus after navigation=BODY:; title=Solutionary action and shared ownership — ArdaNova"
+  },
+  {
+   "route": "/guilds/<slug>",
+   "note": "Miriam sees Ivo announcement in the tree on first view (no reload needed): true"
+  },
+  {
+   "route": "/guilds/<slug>",
+   "note": "Updates tab tree:   - heading \"uxqa-p2 Hall guild\" [level=1] |     - tab \"Updates\" [selected] |   - tabpanel \"Updates\": |     - heading \"Updates\" [level=2] |     - heading \"uxqa-p2 Meetup on Saturday 12 December\" [level=3] |     - text: Guild update • 6m ago |     - paragraph: Hall meetup this Saturday at 7:00 PM. Everyone is welcome."
+  },
+  {
+   "route": "/guilds/<slug>",
+   "note": "after one reload: true"
+  }
+ ],
+ "goldPredicates": null
+}

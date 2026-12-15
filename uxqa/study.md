@@ -50,7 +50,11 @@ balances, add-funds, invest and settlement surfaces, hunting edge cases.
 - Routes dir: `ardanova-client/src/app` (next-app)
 - API style: tRPC at `/api/trpc`; REST under `/api/`
 
-## Gold tasks (success texts to re-verify at smoke against the deployed build)
+## Gold tasks (pass 02 Phase A set, frozen at smoke 2026-12-02; pass-01 set retired: see passes/01 for its predicates)
+
+Strings frozen from the deployed build: apply control is "Send application" (inline form, not an "Apply" button); detail-page URL predicates exclude `/create`; vote gate copy "You can vote here once a project organiser confirms your membership."; FEATURE_ABSENT tasks (near-me, place) are excluded from the rate by the report, not by the harness. Phase B tasks stay in `passes/02-full-app-azoa/gold-tasks.json`.
+
+(retired pass-01 table below, kept for history)
 
 | id | persona | goal (user words) | success |
 |---|---|---|---|
@@ -108,10 +112,15 @@ it wins when they disagree.
  "attemptBudget": 3,
  "lenses": [],
  "goldTasks": [
-  { "id": "gold-see-balance", "persona": "qa-gold-sponsor", "start": "/portfolio", "goal": "Find how much money you have available", "success": { "textVisible": ".00" }, "maxSeconds": 240 },
-  { "id": "gold-add-funds", "persona": "qa-gold-sponsor", "start": "/portfolio/add-funds", "goal": "Add $5 to your balance with your card", "success": { "urlMatches": "checkout\\.stripe\\.com" }, "maxSeconds": 300 },
-  { "id": "gold-withdraw", "persona": "qa-gold-sponsor", "start": "/portfolio/withdraw", "goal": "Send $1 from your balance to your own bank", "success": { "textVisible": "On its way" }, "maxSeconds": 300 },
-  { "id": "gold-sell-units", "persona": "qa-gold-worker", "start": "/swap", "goal": "Sell some of your project units", "success": { "textVisible": "going through" }, "maxSeconds": 300 }
+  {"id":"gold-create-project-photo-place","persona":"qa-organizer-lena","start":"/projects/create","goal":"Put my tool library online with a photo of the hall and its address.","success":{"urlMatches":"^/projects/(?!create$)[a-z0-9-]+$","textVisible":"uxqa-p2 Tool Hall","roleVisible":{"role":"heading","name":"uxqa-p2 Tool Hall"}},"maxSeconds":600},
+  {"id":"gold-post-opportunity-with-skills","persona":"qa-organizer-lena","start":"/opportunities/create","goal":"Ask for two volunteers who can build shelves.","success":{"urlMatches":"^/opportunities/(?!create$)[a-z0-9-]+$","textVisible":"uxqa-p2 Hall volunteers","roleVisible":{"role":"heading","name":"uxqa-p2 Hall volunteers"}},"maxSeconds":480},
+  {"id":"gold-find-nearby-work","persona":"qa-nearby-joao","start":"/opportunities","goal":"Find a job close to where I am and say I want it.","success":{"urlMatches":"^/opportunities/(?!create$)[a-z0-9-]+$","textVisible":"uxqa-p2 Hall volunteers","roleVisible":{"role":"button","name":"Send application"}},"maxSeconds":420},
+  {"id":"gold-denied-location-recovery","persona":"qa-nearby-joao","start":"/opportunities","goal":"Look for work near me even though my phone would not share my place.","success":{"urlMatches":"^/opportunities","textVisible":"uxqa-p2 Hall volunteers","roleVisible":{"role":"button","name":"Send application"}},"maxSeconds":420},
+  {"id":"gold-create-event-correct-time","persona":"qa-guild-ivo","start":"/events/create","goal":"Schedule our meetup for next Saturday at 7 in the evening.","success":{"urlMatches":"^/events/[a-z0-9-]+$","textVisible":"uxqa-p2 Hall meetup","roleVisible":{"role":"heading","name":"uxqa-p2 Hall meetup"}},"maxSeconds":420},
+  {"id":"gold-create-guild-and-announce","persona":"qa-guild-ivo","start":"/guilds/create","goal":"Start a club for our members and tell them about the meetup.","success":{"urlMatches":"^/guilds/[a-z0-9-]+$","textVisible":"uxqa-p2 Hall guild","roleVisible":{"role":"heading","name":"uxqa-p2 Hall guild"}},"maxSeconds":480},
+  {"id":"gold-vote-by-screen-reader","persona":"qa-reader-miriam","start":"/governance","goal":"Cast my vote on the open proposal.","success":{"urlMatches":"^/governance/[a-z0-9-]+$","textVisible":"Your vote","roleVisible":{"role":"status"}},"maxSeconds":420},
+  {"id":"gold-keyboard-reach-portfolio","persona":"qa-worker-chidi","start":"/dashboard","goal":"Get to the page that shows my money using only the keyboard.","success":{"urlMatches":"^/portfolio$","textVisible":"Portfolio","roleVisible":{"role":"heading","name":"Portfolio"}},"maxSeconds":240},
+  {"id":"gold-see-balance-honest","persona":"qa-backer-tomas","start":"/portfolio","goal":"Find how much money I have available.","success":{"urlMatches":"^/portfolio$","textVisible":"$0.00","roleVisible":{"role":"heading","name":"Portfolio"}},"maxSeconds":180}
  ],
  "targets": { "goldSuccess": 0.8, "newHigh": 0, "frictionTolerance": 0.1, "routeCoverage": null },
  "fixRepo": null,

@@ -1,0 +1,608 @@
+{
+ "handle": "anonymous",
+ "task": "a1-signed-out",
+ "audits": [
+  {
+   "path": "/",
+   "title": "Solutionary action and shared ownership — ArdaNova",
+   "h1": 1,
+   "hscroll": null,
+   "smallTargets": 5,
+   "smallTargetSamples": [
+    {
+     "l": "ArdaNova home",
+     "tag": "a",
+     "w": 40,
+     "h": 44
+    },
+    {
+     "l": "Stewardship & governance patterns",
+     "tag": "a",
+     "w": 236,
+     "h": 23
+    },
+    {
+     "l": "Part of the PrimusNeo stack",
+     "tag": "a",
+     "w": 186,
+     "h": 23
+    },
+    {
+     "l": "Pattern: A record is not a right",
+     "tag": "a",
+     "w": 198,
+     "h": 23
+    },
+    {
+     "l": "Inspect workflow execution on AZOA",
+     "tag": "a",
+     "w": 244,
+     "h": 23
+    }
+   ],
+   "controls": 42,
+   "imgsNoAlt": 0,
+   "imgsBroken": 0,
+   "imgs": 2,
+   "unnamedControls": [],
+   "spinners": 0,
+   "lang": "en",
+   "landmarks": [
+    1,
+    4,
+    1
+   ],
+   "name": "/@375"
+  },
+  {
+   "path": "/projects",
+   "title": "Projects — ArdaNova",
+   "h1": 1,
+   "hscroll": null,
+   "smallTargets": 2,
+   "smallTargetSamples": [
+    {
+     "l": "ArdaNova home",
+     "tag": "a",
+     "w": 40,
+     "h": 44
+    },
+    {
+     "l": "Read the patterns first",
+     "tag": "a",
+     "w": 168,
+     "h": 20
+    }
+   ],
+   "controls": 23,
+   "imgsNoAlt": 0,
+   "imgsBroken": 0,
+   "imgs": 2,
+   "unnamedControls": [],
+   "spinners": 0,
+   "lang": "en",
+   "landmarks": [
+    1,
+    2,
+    1
+   ],
+   "name": "/projects@375"
+  },
+  {
+   "path": "/terms",
+   "title": "Terms of use — ArdaNova",
+   "h1": 1,
+   "hscroll": null,
+   "smallTargets": 3,
+   "smallTargetSamples": [
+    {
+     "l": "ArdaNova home",
+     "tag": "a",
+     "w": 40,
+     "h": 44
+    },
+    {
+     "l": "contact@escherbridge.com",
+     "tag": "a",
+     "w": 210,
+     "h": 20
+    },
+    {
+     "l": "(509) 578-4603",
+     "tag": "a",
+     "w": 122,
+     "h": 20
+    }
+   ],
+   "controls": 21,
+   "imgsNoAlt": 0,
+   "imgsBroken": 0,
+   "imgs": 2,
+   "unnamedControls": [],
+   "spinners": 0,
+   "lang": "en",
+   "landmarks": [
+    1,
+    2,
+    1
+   ],
+   "name": "/terms@375"
+  },
+  {
+   "path": "/privacy",
+   "title": "Privacy notice — ArdaNova",
+   "h1": 1,
+   "hscroll": null,
+   "smallTargets": 3,
+   "smallTargetSamples": [
+    {
+     "l": "ArdaNova home",
+     "tag": "a",
+     "w": 40,
+     "h": 44
+    },
+    {
+     "l": "contact@escherbridge.com",
+     "tag": "a",
+     "w": 210,
+     "h": 20
+    },
+    {
+     "l": "(509) 578-4603",
+     "tag": "a",
+     "w": 122,
+     "h": 20
+    }
+   ],
+   "controls": 21,
+   "imgsNoAlt": 0,
+   "imgsBroken": 0,
+   "imgs": 2,
+   "unnamedControls": [],
+   "spinners": 0,
+   "lang": "en",
+   "landmarks": [
+    1,
+    2,
+    1
+   ],
+   "name": "/privacy@375"
+  },
+  {
+   "path": "/contact",
+   "title": "Contact — ArdaNova",
+   "h1": 1,
+   "hscroll": null,
+   "smallTargets": 8,
+   "smallTargetSamples": [
+    {
+     "l": "ArdaNova home",
+     "tag": "a",
+     "w": 40,
+     "h": 44
+    },
+    {
+     "l": "Notes",
+     "tag": "a",
+     "w": 40,
+     "h": 44
+    },
+    {
+     "l": "News",
+     "tag": "a",
+     "w": 38,
+     "h": 44
+    },
+    {
+     "l": "Home",
+     "tag": "a",
+     "w": 29,
+     "h": 16
+    },
+    {
+     "l": "Contact",
+     "tag": "a",
+     "w": 50,
+     "h": 16
+    },
+    {
+     "l": "contact@escherbridge.com",
+     "tag": "a",
+     "w": 210,
+     "h": 20
+    },
+    {
+     "l": "Terms of use",
+     "tag": "a",
+     "w": 99,
+     "h": 20
+    },
+    {
+     "l": "privacy notice",
+     "tag": "a",
+     "w": 107,
+     "h": 20
+    }
+   ],
+   "controls": 27,
+   "imgsNoAlt": 0,
+   "imgsBroken": 0,
+   "imgs": 2,
+   "unnamedControls": [],
+   "spinners": 0,
+   "lang": "en",
+   "landmarks": [
+    1,
+    4,
+    1
+   ],
+   "name": "/contact@375"
+  },
+  {
+   "path": "/news",
+   "title": "News — ArdaNova",
+   "h1": 1,
+   "hscroll": null,
+   "smallTargets": 9,
+   "smallTargetSamples": [
+    {
+     "l": "ArdaNova home",
+     "tag": "a",
+     "w": 40,
+     "h": 44
+    },
+    {
+     "l": "Notes",
+     "tag": "a",
+     "w": 40,
+     "h": 44
+    },
+    {
+     "l": "News",
+     "tag": "a",
+     "w": 38,
+     "h": 44
+    },
+    {
+     "l": "Home",
+     "tag": "a",
+     "w": 29,
+     "h": 16
+    },
+    {
+     "l": "News",
+     "tag": "a",
+     "w": 29,
+     "h": 16
+    },
+    {
+     "l": "Essays & field notes",
+     "tag": "a",
+     "w": 151,
+     "h": 20
+    },
+    {
+     "l": "RSS feed",
+     "tag": "a",
+     "w": 69,
+     "h": 20
+    },
+    {
+     "l": "Terms of use",
+     "tag": "a",
+     "w": 87,
+     "h": 17
+    }
+   ],
+   "controls": 29,
+   "imgsNoAlt": 0,
+   "imgsBroken": 0,
+   "imgs": 2,
+   "unnamedControls": [],
+   "spinners": 0,
+   "lang": "en",
+   "landmarks": [
+    1,
+    4,
+    1
+   ],
+   "name": "/news@375"
+  },
+  {
+   "path": "/notes",
+   "title": "Notes — ArdaNova",
+   "h1": 1,
+   "hscroll": null,
+   "smallTargets": 11,
+   "smallTargetSamples": [
+    {
+     "l": "ArdaNova home",
+     "tag": "a",
+     "w": 40,
+     "h": 44
+    },
+    {
+     "l": "Notes",
+     "tag": "a",
+     "w": 40,
+     "h": 44
+    },
+    {
+     "l": "News",
+     "tag": "a",
+     "w": 38,
+     "h": 44
+    },
+    {
+     "l": "Home",
+     "tag": "a",
+     "w": 29,
+     "h": 16
+    },
+    {
+     "l": "Notes",
+     "tag": "a",
+     "w": 36,
+     "h": 16
+    },
+    {
+     "l": "A record is not a right",
+     "tag": "a",
+     "w": 240,
+     "h": 29
+    },
+    {
+     "l": "Terms of use",
+     "tag": "a",
+     "w": 87,
+     "h": 17
+    },
+    {
+     "l": "AZOA",
+     "tag": "a",
+     "w": 38,
+     "h": 17
+    }
+   ],
+   "controls": 50,
+   "imgsNoAlt": 0,
+   "imgsBroken": 0,
+   "imgs": 2,
+   "unnamedControls": [],
+   "spinners": 0,
+   "lang": "en",
+   "landmarks": [
+    1,
+    4,
+    1
+   ],
+   "name": "/notes@375"
+  },
+  {
+   "path": "/patterns",
+   "title": "Patterns — ArdaNova",
+   "h1": 1,
+   "hscroll": null,
+   "smallTargets": 12,
+   "smallTargetSamples": [
+    {
+     "l": "ArdaNova home",
+     "tag": "a",
+     "w": 40,
+     "h": 44
+    },
+    {
+     "l": "Notes",
+     "tag": "a",
+     "w": 40,
+     "h": 44
+    },
+    {
+     "l": "News",
+     "tag": "a",
+     "w": 38,
+     "h": 44
+    },
+    {
+     "l": "Home",
+     "tag": "a",
+     "w": 29,
+     "h": 16
+    },
+    {
+     "l": "Patterns",
+     "tag": "a",
+     "w": 58,
+     "h": 16
+    },
+    {
+     "l": "A record is not a right",
+     "tag": "a",
+     "w": 240,
+     "h": 29
+    },
+    {
+     "l": "Decision logs",
+     "tag": "a",
+     "w": 151,
+     "h": 29
+    },
+    {
+     "l": "Terms of use",
+     "tag": "a",
+     "w": 87,
+     "h": 17
+    }
+   ],
+   "controls": 62,
+   "imgsNoAlt": 0,
+   "imgsBroken": 0,
+   "imgs": 2,
+   "unnamedControls": [],
+   "spinners": 0,
+   "lang": "en",
+   "landmarks": [
+    1,
+    4,
+    1
+   ],
+   "name": "/patterns@375"
+  },
+  {
+   "path": "/auth/signin",
+   "title": "Sign in — ArdaNova",
+   "h1": 1,
+   "hscroll": null,
+   "smallTargets": 4,
+   "smallTargetSamples": [
+    {
+     "l": "ArdaNova home",
+     "tag": "a",
+     "w": 40,
+     "h": 44
+    },
+    {
+     "l": "contact@escherbridge.com",
+     "tag": "a",
+     "w": 184,
+     "h": 17
+    },
+    {
+     "l": "Terms of use",
+     "tag": "a",
+     "w": 74,
+     "h": 15
+    },
+    {
+     "l": "Privacy notice",
+     "tag": "a",
+     "w": 321,
+     "h": 35
+    }
+   ],
+   "controls": 10,
+   "imgsNoAlt": 0,
+   "imgsBroken": 0,
+   "imgs": 1,
+   "unnamedControls": [],
+   "spinners": 0,
+   "lang": "en",
+   "landmarks": [
+    1,
+    1,
+    0
+   ],
+   "name": "/auth/signin@375"
+  },
+  {
+   "path": "/auth/signin",
+   "title": "Create an account — ArdaNova",
+   "h1": 1,
+   "hscroll": null,
+   "smallTargets": 4,
+   "smallTargetSamples": [
+    {
+     "l": "ArdaNova home",
+     "tag": "a",
+     "w": 40,
+     "h": 44
+    },
+    {
+     "l": "contact@escherbridge.com",
+     "tag": "a",
+     "w": 184,
+     "h": 17
+    },
+    {
+     "l": "Terms of use",
+     "tag": "a",
+     "w": 74,
+     "h": 15
+    },
+    {
+     "l": "Privacy notice",
+     "tag": "a",
+     "w": 80,
+     "h": 15
+    }
+   ],
+   "controls": 10,
+   "imgsNoAlt": 0,
+   "imgsBroken": 0,
+   "imgs": 1,
+   "unnamedControls": [],
+   "spinners": 0,
+   "lang": "en",
+   "landmarks": [
+    1,
+    1,
+    0
+   ],
+   "name": "/auth/signup@375"
+  },
+  {
+   "path": "/auth/signin",
+   "title": "Sign in — ArdaNova",
+   "h1": 1,
+   "hscroll": null,
+   "smallTargets": 4,
+   "smallTargetSamples": [
+    {
+     "l": "ArdaNova home",
+     "tag": "a",
+     "w": 40,
+     "h": 44
+    },
+    {
+     "l": "contact@escherbridge.com",
+     "tag": "a",
+     "w": 184,
+     "h": 17
+    },
+    {
+     "l": "Terms of use",
+     "tag": "a",
+     "w": 74,
+     "h": 15
+    },
+    {
+     "l": "Privacy notice",
+     "tag": "a",
+     "w": 321,
+     "h": 35
+    }
+   ],
+   "controls": 10,
+   "imgsNoAlt": 0,
+   "imgsBroken": 0,
+   "imgs": 1,
+   "unnamedControls": [],
+   "spinners": 0,
+   "lang": "en",
+   "landmarks": [
+    1,
+    1,
+    0
+   ],
+   "name": "/opportunities@375"
+  }
+ ],
+ "notes": [
+  "[/] landed / in 2651ms; h1=TURN ATTENTION.\nINTO\nACTION.; text: Skip to main content Menu Sign in TURN ATTENTION. INTO ACTION. SOLUTIONARY ACTION · SHARED OWNERSHIP · SOCIAL ECOLOGY Not an endless scroll of outrage. ArdaNova is where people who care about a real-world problem bring together collaborators, guilds, and community sponsors to plan it, build it, govern it together, and agree terms for what is shared. The economy on the deployed service is simulated. A record is not a promise of payment. Read essays on ownership, solutionary thinking & social ecology · Stewardship & governance patterns · Part of the PrimusNeo stack Describe a problem Discover projects DRAFT / REVIEW / AGREE / RECORD AN FIND IT. FUND IT. BUILD IT. THE SOLUTIONARY LOOP DISCOVER ",
+  "[/] focus order: [{\"at\":\"a\",\"l\":\"Skip to main content\",\"ring\":true},{\"at\":\"a\",\"l\":\"ArdaNova home\",\"ring\":true},{\"at\":\"button\",\"l\":\"Menu\",\"ring\":true},{\"at\":\"a\",\"l\":\"Sign in\",\"ring\":true},{\"at\":\"a\",\"l\":\"Read essays on ownership, solu\",\"ring\":true},{\"at\":\"a\",\"l\":\"Stewardship & governance patte\",\"ring\":true},{\"at\":\"a\",\"l\":\"Part of the PrimusNeo stack\",\"ring\":true},{\"at\":\"a\",\"l\":\"Describe a problem\",\"ring\":true},{\"at\":\"a\",\"l\":\"Discover projects\",\"ring\":true},{\"at\":\"a\",\"l\":\"Pattern: A record is not a rig\",\"ring\":true}]",
+  "[/projects] landed /projects in 2231ms; h1=Projects; text: Skip to main content Projects Projects, opportunities and governance records are visible after you sign in. Each project starts with a problem, then a proposed solution others can test, then iterations in public. The work, and who did it, goes in one record, and the community's say goes in another. The economy on the deployed service is simulated. A record is not a promise of payment. Create an account with Google Sign in Read the patterns first Projects Opportunities Governance Method Workspace Terms of use Privacy notice Contact Notes Patterns News AN ESCHERBRIDGE PROJECT PrimusNeo, the technology innovation lab NEOS, a workspace for agreements and decisions AZOA, an engine for structured ",
+  "[/terms] landed /terms in 2147ms; h1=Terms of use; text: Terms of use EFFECTIVE 10 NOVEMBER 2026 Who operates ArdaNova Escherbridge, LLC operates the ArdaNova workspace. Questions about these terms go to the contact below. Escherbridge, LLC Ahmed Zaher contact@escherbridge.com (509) 578-4603 Boise, Idaho What you are agreeing to ArdaNova is a workspace for describing a problem, coordinating work on it, and keeping records of decisions and activity. Creating an account, posting, voting, or saving a project record means you agree to these terms. Records in a simulated economy The economy on the deployed service is simulated. Balances, unit counts, and funding records are bookkeeping inside the workspace. Platform records do not automatically create ",
+  "[/privacy] landed /privacy in 2149ms; h1=Privacy notice; text: Privacy notice EFFECTIVE 10 NOVEMBER 2026 Who operates ArdaNova Escherbridge, LLC operates ArdaNova. This notice lists information the application stores when you use it. It does not state a retention period or an age rule. The settings page does not offer account closure. Escherbridge, LLC Ahmed Zaher contact@escherbridge.com (509) 578-4603 Boise, Idaho Sign-in You sign in with Google. When Google reports a verified email, the application stores that email, the name Google sends if it sends one, the profile image address Google sends if it sends one, the time the email was marked verified, and the Google account identifier and account type used to recognize the same sign-in later. The sessi",
+  "[/contact] landed /contact in 2407ms; h1=Contact; text: Notes Patterns News Home / Contact Contact Escherbridge, LLC operates ArdaNova. Questions about the workspace go to the operator. Escherbridge, LLC, Boise, Idaho contact@escherbridge.com There is no form on this page. Terms of use and the privacy notice name the same operator. Projects Opportunities Governance Method Workspace Terms of use Privacy notice Contact Notes Patterns News AN ESCHERBRIDGE PROJECT PrimusNeo, the technology innovation lab NEOS, a workspace for agreements and decisions AZOA, an engine for structured workflows Aevani, a marketplace for growing tools PlantGeo, a 3D map for planning a site OverseasGenAI, a venture shipyard Glitxz, an artist-led market for work in progress",
+  "[/news] landed /news in 2183ms; h1=News; text: Notes Patterns News Home / News UPDATES News There are no announcements yet. Essays on cooperative ownership, solutionary thinking, and social ecology are listed below. Essays & field notes — Long-form writing on why communities stall in outrage feeds, how social ecology informs shared guilds, and why ownership never requires surveillance. Stewardship & governance patterns (15 guides) — Practical guides to keeping shared value (Record A) apart from community voice (Record B), preserving open decisions, and writing honest agreements. RSS feed — Subscribe directly for new essays and pattern updates. PRACTICE MODE: NOTHING HERE HAS REAL VALUE. Platform records inside the hosted ArdaNova workspa",
+  "[/notes] landed /notes in 2155ms; h1=Notes on building, owning, and stewarding together.; text: Notes Patterns News Home / Notes ESSAYS · OWNERSHIP, SOLUTIONARY THINKING & SOCIAL ECOLOGY Notes on building, owning, and stewarding together. Essays on what happens when communities stop scrolling past problems and start building shared responses: organizing guilds around social ecology instead of extraction, keeping democratic voice apart from money contributed, and sharing in what a project creates without turning participants into tracked data. 2026-11-29 · ESCHERBRIDGE Why a quorum needs a floor, not just a percentage A percentage quorum can let one person decide alone in a small group. A floor of two ballots on top of it stops that. Here is a rule to take to your own bylaws. Read note ",
+  "[/patterns] landed /patterns in 2241ms; h1=Patterns for shared stewardship.; text: Notes Patterns News Home / Patterns STEWARDSHIP LIBRARY · COOPERATIVE AGREEMENTS & COMMONS MEMORY Patterns for shared stewardship. When a neighborhood land project, watershed coalition, or worker guild relies on half-remembered calls and scattered group chats, newcomers inherit guesswork and distrust instead of shared memory. Good intentions alone rarely hold a commons together across seasons. These fifteen guides explore how durable projects keep power and value transparent: separating stewardship contributions (Record A) from one-member, one-voice governance (Record B), preserving open amendments, and pointing every claim back to explicit human agreements. Shared Value & Agreements Why coo",
+  "[/auth/signin] landed /auth/signin in 2149ms; h1=Back to the work.; text: Skip to sign in Sign in Create account WELCOME BACK. Use the Google account you joined with. Continue with Google ArdaNova uses Google sign-in for now. If you don't have a Google account, write to contact@escherbridge.com. By continuing you agree to the Terms of use and Privacy notice. Signing in authenticates your account. Publishing, approving, and settlement actions remain separate, deliberate steps in the workspace. Go home",
+  "[/auth/signin] focus order: [{\"at\":\"a\",\"l\":\"Skip to sign in\",\"ring\":true},{\"at\":\"a\",\"l\":\"ArdaNova home\",\"ring\":true},{\"at\":\"a\",\"l\":\"Sign in\",\"ring\":true},{\"at\":\"a\",\"l\":\"Create account\",\"ring\":true},{\"at\":\"button\",\"l\":\"Continue with Google\",\"ring\":true},{\"at\":\"a\",\"l\":\"contact@escherbridge.com\",\"ring\":true},{\"at\":\"a\",\"l\":\"Terms of use\",\"ring\":true},{\"at\":\"a\",\"l\":\"Privacy notice\",\"ring\":true},{\"at\":\"a\",\"l\":\"Go home\",\"ring\":true},{\"at\":\"body\"}]",
+  "[signin] controls: [\"Skip to sign in\",\"ArdaNova home\",\"ArdaNova home\",\"Sign in\",\"Create account\",\"$ACTION_REF_1\",\"$ACTION_1:1\",\"$ACTION_1:0\",\"$ACTION_1:2\",\"Continue with Google\",\"contact@escherbridge.com\",\"Terms of use\",\"Privacy notice\",\"Go home\"]",
+  "[/auth/signup] landed /auth/signin?mode=signup&callbackUrl=%2Fdashboard in 2215ms; h1=Start with a problem.; text: Skip to sign in Sign in Create account WELCOME. You will review project and rights-changing actions separately inside the workspace. Create account with Google ArdaNova uses Google sign-in for now. If you don't have a Google account, write to contact@escherbridge.com. By creating an account you agree to the Terms of use and Privacy notice. Signing in authenticates your account. Publishing, approving, and settlement actions remain separate, deliberate steps in the workspace. Go home",
+  "[/opportunities] landed /auth/signin?callbackUrl=%2Fopportunities in 2196ms; h1=Back to the work.; text: Skip to sign in Sign in Create account WELCOME BACK. Use the Google account you joined with. Continue with Google ArdaNova uses Google sign-in for now. If you don't have a Google account, write to contact@escherbridge.com. By continuing you agree to the Terms of use and Privacy notice. Signing in authenticates your account. Publishing, approving, and settlement actions remain separate, deliberate steps in the workspace. Go home",
+  "[/] links: #main-content | Skip to main content ; / |  ; #method | Method ; #rights | Rights ; /projects | Projects ; /notes | Notes ; /patterns | Patterns ; #method | Method ; #rights | Rights ; /projects | Projects ; /notes | Notes ; /patterns | Patterns ; /auth/signin?mode=signup&callbackUrl=%2Fdashboard | Create account ; /auth/signin | Sign in ; /notes | Read essays on ownership, solu ; /patterns | Stewardship & governance patte ; https://primusneo.com | Part of the PrimusNeo stack ; /auth/signin?mode=signup&callbackUrl=%2Fdashboard | Describe a problem ; /projects | Discover projects ; /patterns/a-record-is-not-a-right | Pattern: A record is not a rig ; https://azoa.ardanova.com/workflows | Inspect workflow execution on  ; /auth/signin?mode=signup&callbackUrl=%2Fdashboard | Start with a problem ; /notes | Read the essays ; /projects | Projects ; /projects | Opportunities ; /projects | Governance ; /#method | Method ; /auth/signin | Workspace ; /terms | Terms of use ; /privacy | Privacy notice ; /contact | Contact ; /notes | Notes ; /patterns | Patterns ; /news | News ; https://primusneo.com | PrimusNeo, the technology inno ; https://neos.primusneo.com | NEOS, a workspace for agreemen ; https://azoa.ardanova.com | AZOA, an engine for structured ; https://aevani.com | Aevani, a marketplace for grow ; https://plantgeo.aevani.com | PlantGeo, a 3D map for plannin ; https://overseasgenai.com | OverseasGenAI, a venture shipy"
+ ],
+ "goldPredicates": null
+}

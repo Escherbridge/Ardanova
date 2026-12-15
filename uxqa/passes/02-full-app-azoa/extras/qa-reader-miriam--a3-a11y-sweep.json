@@ -1,0 +1,451 @@
+{
+ "handle": "qa-reader-miriam",
+ "task": "a3-a11y-sweep",
+ "audits": [
+  {
+   "path": "/dashboard",
+   "title": "Solutionary action and shared ownership — ArdaNova",
+   "h1": 1,
+   "hscroll": null,
+   "smallTargets": 155,
+   "smallTargetSamples": [
+    {
+     "l": "ArdaNova home",
+     "tag": "a",
+     "w": 40,
+     "h": 44
+    },
+    {
+     "l": "Notifications",
+     "tag": "button",
+     "w": 40,
+     "h": 40
+    },
+    {
+     "l": "All",
+     "tag": "a",
+     "w": 18,
+     "h": 44
+    },
+    {
+     "l": "Mine",
+     "tag": "a",
+     "w": 33,
+     "h": 44
+    },
+    {
+     "l": "Rahul Chaudhary",
+     "tag": "a",
+     "w": 116,
+     "h": 20
+    },
+    {
+     "l": "Referral Loop Tracker",
+     "tag": "a",
+     "w": 140,
+     "h": 32
+    },
+    {
+     "l": "Follow Referral Loop Tracker",
+     "tag": "button",
+     "w": 77,
+     "h": 32
+    },
+    {
+     "l": "Like Rahul Chaudhary's post",
+     "tag": "button",
+     "w": 53,
+     "h": 32
+    }
+   ],
+   "controls": 246,
+   "imgsNoAlt": 0,
+   "imgsBroken": 0,
+   "imgs": 2,
+   "unnamedControls": [],
+   "spinners": 0,
+   "lang": "en",
+   "landmarks": [
+    1,
+    6,
+    41
+   ],
+   "name": "/dashboard"
+  },
+  {
+   "path": "/events",
+   "title": "Events — ArdaNova",
+   "h1": 1,
+   "hscroll": null,
+   "smallTargets": 16,
+   "smallTargetSamples": [
+    {
+     "l": "ArdaNova home",
+     "tag": "a",
+     "w": 40,
+     "h": 44
+    },
+    {
+     "l": "Notifications",
+     "tag": "button",
+     "w": 40,
+     "h": 40
+    },
+    {
+     "l": "eeeeeeeeeeeeee",
+     "tag": "a",
+     "w": 143,
+     "h": 21
+    },
+    {
+     "l": "Seed sorting and cleaning day",
+     "tag": "a",
+     "w": 250,
+     "h": 21
+    },
+    {
+     "l": "Site walk: kitchen extension, Glasgow",
+     "tag": "a",
+     "w": 311,
+     "h": 21
+    },
+    {
+     "l": "PlantGeo atlas: open house and field-rec",
+     "tag": "a",
+     "w": 411,
+     "h": 21
+    },
+    {
+     "l": "Fixture swap and open shop morning",
+     "tag": "a",
+     "w": 307,
+     "h": 21
+    },
+    {
+     "l": "Co-design session: the triage summary",
+     "tag": "a",
+     "w": 326,
+     "h": 21
+    }
+   ],
+   "controls": 74,
+   "imgsNoAlt": 0,
+   "imgsBroken": 0,
+   "imgs": 2,
+   "unnamedControls": [],
+   "spinners": 0,
+   "lang": "en",
+   "landmarks": [
+    1,
+    5,
+    2
+   ],
+   "name": "/events"
+  },
+  {
+   "path": "/events/5b15d926-705e-45a5-84a7-b23dc8484949",
+   "title": "Events — ArdaNova",
+   "h1": 1,
+   "hscroll": null,
+   "smallTargets": 4,
+   "smallTargetSamples": [
+    {
+     "l": "ArdaNova home",
+     "tag": "a",
+     "w": 40,
+     "h": 44
+    },
+    {
+     "l": "Notifications",
+     "tag": "button",
+     "w": 40,
+     "h": 40
+    },
+    {
+     "l": "Events",
+     "tag": "a",
+     "w": 64,
+     "h": 20
+    },
+    {
+     "l": "Ivo Marchetti",
+     "tag": "a",
+     "w": 86,
+     "h": 17
+    }
+   ],
+   "controls": 37,
+   "imgsNoAlt": 0,
+   "imgsBroken": 0,
+   "imgs": 1,
+   "unnamedControls": [],
+   "spinners": 0,
+   "lang": "en",
+   "landmarks": [
+    1,
+    5,
+    2
+   ],
+   "name": "/events/<id>"
+  },
+  {
+   "path": "/governance",
+   "title": "Solutionary action and shared ownership — ArdaNova",
+   "h1": 1,
+   "hscroll": null,
+   "smallTargets": 29,
+   "smallTargetSamples": [
+    {
+     "l": "ArdaNova home",
+     "tag": "a",
+     "w": 40,
+     "h": 44
+    },
+    {
+     "l": "Notifications",
+     "tag": "button",
+     "w": 40,
+     "h": 40
+    },
+    {
+     "l": "View Ivo Marchetti's profile",
+     "tag": "a",
+     "w": 40,
+     "h": 40
+    },
+    {
+     "l": "Ivo Marchetti",
+     "tag": "a",
+     "w": 100,
+     "h": 24
+    },
+    {
+     "l": "uxqa-p2 Hall project",
+     "tag": "a",
+     "w": 135,
+     "h": 20
+    },
+    {
+     "l": "View Leilani Kahale's profile",
+     "tag": "a",
+     "w": 40,
+     "h": 40
+    },
+    {
+     "l": "Leilani Kahale",
+     "tag": "a",
+     "w": 106,
+     "h": 24
+    },
+    {
+     "l": "Block Battery Commons",
+     "tag": "a",
+     "w": 159,
+     "h": 20
+    }
+   ],
+   "controls": 92,
+   "imgsNoAlt": 0,
+   "imgsBroken": 0,
+   "imgs": 1,
+   "unnamedControls": [],
+   "spinners": 24,
+   "lang": "en",
+   "landmarks": [
+    1,
+    5,
+    2
+   ],
+   "name": "/governance"
+  },
+  {
+   "path": "/chats",
+   "title": "Solutionary action and shared ownership — ArdaNova",
+   "h1": 1,
+   "hscroll": null,
+   "smallTargets": 2,
+   "smallTargetSamples": [
+    {
+     "l": "ArdaNova home",
+     "tag": "a",
+     "w": 40,
+     "h": 44
+    },
+    {
+     "l": "Notifications",
+     "tag": "button",
+     "w": 40,
+     "h": 40
+    }
+   ],
+   "controls": 40,
+   "imgsNoAlt": 0,
+   "imgsBroken": 0,
+   "imgs": 1,
+   "unnamedControls": [],
+   "spinners": 0,
+   "lang": "en",
+   "landmarks": [
+    1,
+    5,
+    2
+   ],
+   "name": "/chats"
+  },
+  {
+   "path": "/settings/profile",
+   "title": "Profile settings — ArdaNova",
+   "h1": 1,
+   "hscroll": null,
+   "smallTargets": 2,
+   "smallTargetSamples": [
+    {
+     "l": "ArdaNova home",
+     "tag": "a",
+     "w": 40,
+     "h": 44
+    },
+    {
+     "l": "Notifications",
+     "tag": "button",
+     "w": 40,
+     "h": 40
+    }
+   ],
+   "controls": 42,
+   "imgsNoAlt": 0,
+   "imgsBroken": 0,
+   "imgs": 1,
+   "unnamedControls": [
+    "input"
+   ],
+   "spinners": 0,
+   "lang": "en",
+   "landmarks": [
+    1,
+    6,
+    1
+   ],
+   "name": "/settings"
+  },
+  {
+   "path": "/dashboard/profile",
+   "title": "Solutionary action and shared ownership — ArdaNova",
+   "h1": 1,
+   "hscroll": null,
+   "smallTargets": 2,
+   "smallTargetSamples": [
+    {
+     "l": "ArdaNova home",
+     "tag": "a",
+     "w": 40,
+     "h": 44
+    },
+    {
+     "l": "Notifications",
+     "tag": "button",
+     "w": 40,
+     "h": 40
+    }
+   ],
+   "controls": 42,
+   "imgsNoAlt": 0,
+   "imgsBroken": 0,
+   "imgs": 1,
+   "unnamedControls": [],
+   "spinners": 0,
+   "lang": "en",
+   "landmarks": [
+    1,
+    5,
+    1
+   ],
+   "name": "/settings/profile"
+  },
+  {
+   "path": "/settings/verification",
+   "title": "Verification — ArdaNova",
+   "h1": 1,
+   "hscroll": null,
+   "smallTargets": 2,
+   "smallTargetSamples": [
+    {
+     "l": "ArdaNova home",
+     "tag": "a",
+     "w": 40,
+     "h": 44
+    },
+    {
+     "l": "Notifications",
+     "tag": "button",
+     "w": 40,
+     "h": 40
+    }
+   ],
+   "controls": 41,
+   "imgsNoAlt": 0,
+   "imgsBroken": 0,
+   "imgs": 1,
+   "unnamedControls": [],
+   "spinners": 0,
+   "lang": "en",
+   "landmarks": [
+    1,
+    6,
+    1
+   ],
+   "name": "/settings/verification"
+  }
+ ],
+ "notes": [
+  {
+   "route": "/dashboard",
+   "note": "tree: {\"landmarks\":{\"main\":true,\"banner\":true,\"nav\":5,\"contentinfo\":true,\"complementary\":true},\"h1\":1,\"headingCount\":43,\"headingJumps\":[],\"unnamed\":0,\"live\":[\"- status\"],\"dialogs\":0,\"lines\":1034}; focus after navigation=BODY:; title=Solutionary action and shared ownership — ArdaNova"
+  },
+  {
+   "route": "/events",
+   "note": "tree: {\"landmarks\":{\"main\":true,\"banner\":true,\"nav\":4,\"contentinfo\":true,\"complementary\":true},\"h1\":1,\"headingCount\":17,\"headingJumps\":[\"eeeeeeeeeeeeee\"],\"unnamed\":0,\"live\":[\"- status: End of current results · 14 shown from 14 loaded ·\",\"- alert: Events — ArdaNova\"],\"dialogs\":0,\"lines\":223}; focus after navigation=BODY:; title=Events — ArdaNova"
+  },
+  {
+   "route": "/events/<id>",
+   "note": "tree: {\"landmarks\":{\"main\":true,\"banner\":true,\"nav\":4,\"contentinfo\":true,\"complementary\":true},\"h1\":1,\"headingCount\":1,\"headingJumps\":[],\"unnamed\":0,\"live\":[\"- alert: Events — ArdaNova\"],\"dialogs\":0,\"lines\":95}; focus after navigation=BODY:; title=Events — ArdaNova"
+  },
+  {
+   "route": "/events/<id>",
+   "note": "event time exposed in tree:   - button \"Register\" |   - definition: Saturday, December 12, 2026, 7:00 PM - 8:30 PM MST |   - term: Attending"
+  },
+  {
+   "route": "/governance",
+   "note": "tree: {\"landmarks\":{\"main\":true,\"banner\":true,\"nav\":4,\"contentinfo\":true,\"complementary\":true},\"h1\":1,\"headingCount\":10,\"headingJumps\":[\"uxqa-p2 Open Proposal\"],\"unnamed\":0,\"live\":[\"- alert: Solutionary action and shared ownership — ArdaNova\"],\"dialogs\":0,\"lines\":321}; focus after navigation=BODY:; title=Solutionary action and shared ownership — ArdaNova"
+  },
+  {
+   "route": "/chats",
+   "note": "tree: {\"landmarks\":{\"main\":true,\"banner\":true,\"nav\":4,\"contentinfo\":true,\"complementary\":true},\"h1\":1,\"headingCount\":2,\"headingJumps\":[],\"unnamed\":0,\"live\":[\"- alert: Solutionary action and shared ownership — ArdaNova\"],\"dialogs\":0,\"lines\":90}; focus after navigation=BODY:; title=Solutionary action and shared ownership — ArdaNova"
+  },
+  {
+   "route": "/settings",
+   "note": "tree: {\"landmarks\":{\"main\":true,\"banner\":true,\"nav\":5,\"contentinfo\":true,\"complementary\":true},\"h1\":1,\"headingCount\":1,\"headingJumps\":[],\"unnamed\":0,\"live\":[\"- alert: Profile settings — ArdaNova\"],\"dialogs\":0,\"lines\":130}; focus after navigation=BODY:; title=Profile settings — ArdaNova"
+  },
+  {
+   "route": "/settings/profile",
+   "note": "tree: {\"landmarks\":{\"main\":true,\"banner\":true,\"nav\":4,\"contentinfo\":true,\"complementary\":true},\"h1\":1,\"headingCount\":2,\"headingJumps\":[],\"unnamed\":0,\"live\":[\"- status: Creating this account does not move money or appro\",\"- alert: Solutionary action and shared ownership — ArdaNova\"],\"dialogs\":0,\"lines\":122}; focus after navigation=BODY:; title=Solutionary action and shared ownership — ArdaNova"
+  },
+  {
+   "route": "/settings/verification",
+   "note": "no link named Verification in settings tree; reached by URL (workaround)"
+  },
+  {
+   "route": "/settings/verification",
+   "note": "tree: {\"landmarks\":{\"main\":true,\"banner\":true,\"nav\":5,\"contentinfo\":true,\"complementary\":true},\"h1\":1,\"headingCount\":2,\"headingJumps\":[],\"unnamed\":0,\"live\":[\"- status: \\\"Practice mode: nothing here has real value.\\\"\",\"- status: Identity verification isn't available yet. Check b\",\"- status: Payment permission is inactive. New payment instru\",\"- alert\"],\"dialogs\":0,\"lines\":101}; focus after navigation=BODY:; title=Verification — ArdaNova"
+  },
+  {
+   "route": "notifications",
+   "note": "bell: expanded=true, region \"Notifications\" present=true, focus=BUTTON:Notifications"
+  },
+  {
+   "route": "notifications",
+   "note": "after Escape: expanded still=false"
+  }
+ ],
+ "goldPredicates": null
+}

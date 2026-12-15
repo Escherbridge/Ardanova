@@ -1,0 +1,249 @@
+{
+ "handle": "qa-poster-hana",
+ "task": "a4-task-poster",
+ "audits": [
+  {
+   "path": "/tasks",
+   "title": "Solutionary action and shared ownership — ArdaNova",
+   "h1": 1,
+   "hscroll": null,
+   "smallTargets": 2,
+   "smallTargetSamples": [
+    {
+     "l": "ArdaNova home",
+     "tag": "a",
+     "w": 40,
+     "h": 44
+    },
+    {
+     "l": "Notifications",
+     "tag": "button",
+     "w": 40,
+     "h": 40
+    }
+   ],
+   "controls": 41,
+   "imgsNoAlt": 0,
+   "imgsBroken": 0,
+   "imgs": 1,
+   "unnamedControls": [],
+   "spinners": 0,
+   "lang": "en",
+   "landmarks": [
+    1,
+    5,
+    2
+   ],
+   "name": "/tasks@390"
+  },
+  {
+   "path": "/tasks/create",
+   "title": "Solutionary action and shared ownership — ArdaNova",
+   "h1": 0,
+   "hscroll": null,
+   "smallTargets": 2,
+   "smallTargetSamples": [
+    {
+     "l": "ArdaNova home",
+     "tag": "a",
+     "w": 40,
+     "h": 44
+    },
+    {
+     "l": "Notifications",
+     "tag": "button",
+     "w": 40,
+     "h": 40
+    }
+   ],
+   "controls": 35,
+   "imgsNoAlt": 0,
+   "imgsBroken": 0,
+   "imgs": 1,
+   "unnamedControls": [],
+   "spinners": 0,
+   "lang": "en",
+   "landmarks": [
+    1,
+    5,
+    1
+   ],
+   "name": "/tasks/create@390"
+  },
+  {
+   "path": "/dashboard/tasks",
+   "title": "Solutionary action and shared ownership — ArdaNova",
+   "h1": 1,
+   "hscroll": null,
+   "smallTargets": 2,
+   "smallTargetSamples": [
+    {
+     "l": "ArdaNova home",
+     "tag": "a",
+     "w": 40,
+     "h": 44
+    },
+    {
+     "l": "Notifications",
+     "tag": "button",
+     "w": 40,
+     "h": 40
+    }
+   ],
+   "controls": 44,
+   "imgsNoAlt": 0,
+   "imgsBroken": 0,
+   "imgs": 1,
+   "unnamedControls": [],
+   "spinners": 0,
+   "lang": "en",
+   "landmarks": [
+    1,
+    5,
+    2
+   ],
+   "name": "/dashboard/tasks@390"
+  },
+  {
+   "path": "/projects/create",
+   "title": "Projects — ArdaNova",
+   "h1": 1,
+   "hscroll": null,
+   "smallTargets": 3,
+   "smallTargetSamples": [
+    {
+     "l": "ArdaNova home",
+     "tag": "a",
+     "w": 40,
+     "h": 44
+    },
+    {
+     "l": "Notifications",
+     "tag": "button",
+     "w": 40,
+     "h": 40
+    },
+    {
+     "l": "INPUT",
+     "tag": "input",
+     "w": 1,
+     "h": 44
+    }
+   ],
+   "controls": 46,
+   "imgsNoAlt": 0,
+   "imgsBroken": 0,
+   "imgs": 1,
+   "unnamedControls": [
+    "input.sr-only"
+   ],
+   "spinners": 0,
+   "lang": "en",
+   "landmarks": [
+    1,
+    6,
+    1
+   ],
+   "name": "/projects/create@390"
+  }
+ ],
+ "notes": [
+  "Task create form unreachable: /tasks/create renders only the \"You need a project to add a task\" gate for a member with no project; every New Item / New task / New Task control routes there. Nothing submitted anywhere; no fixture created."
+ ],
+ "goldPredicates": null,
+ "capture": {
+  "tasks": "My tasks New Item Search tasks All Items All Projects Refresh Board List 0 completed 0 in progress 0 remaining No tasks yet New task",
+  "afterNewItem": {
+   "path": "/tasks/create",
+   "text": "You need a project to add a task Tasks live inside a project. Define one, then add work to it. Define a project"
+  },
+  "dashTasks": "Tasks New Task My Tasks Workspace Tasks Search tasks All Statuses All Priorities All Types Due Date 0 TOTAL 0 IN PROGRESS 0 BLOCKED 0 DONE THIS WEEK Showing 0 tasks No tasks yet New task",
+  "dashControls": [
+   "Search tasks…",
+   "Filter by status",
+   "Filter by priority",
+   "Filter by task type",
+   "Sort tasks"
+  ],
+  "emptyNext": {
+   "path": "/projects/create",
+   "alerts": [
+    "Title is required",
+    "Min 10 characters",
+    "Min 10 characters"
+   ],
+   "step": "1\nBasic Info",
+   "nativeInvalid": [
+    "INPUT",
+    "TEXTAREA",
+    "TEXTAREA"
+   ]
+  },
+  "titleValueLen": 200,
+  "titleMaxLength": "200",
+  "goal": {
+   "0": {
+    "value": "0",
+    "alerts": [
+     "Min 10 characters",
+     "Min 10 characters",
+     "Funding goal in US dollars",
+     "Funding goal must be a positive dollar amount"
+    ],
+    "step": "1\nBasic Info",
+    "movedOn": false
+   },
+   "0.001": {
+    "value": "0.001",
+    "alerts": [
+     "Min 10 characters",
+     "Min 10 characters",
+     "Funding goal in US dollars",
+     "Funding goal must be at least $1.00"
+    ],
+    "step": "1\nBasic Info",
+    "movedOn": false
+   },
+   "1,50": {
+    "value": "1,50",
+    "alerts": [
+     "Min 10 characters",
+     "Min 10 characters"
+    ],
+    "step": "1\nBasic Info",
+    "movedOn": false
+   },
+   "-1": {
+    "value": "-1",
+    "alerts": [
+     "Min 10 characters",
+     "Min 10 characters",
+     "Funding goal in US dollars",
+     "Funding goal must be a positive dollar amount"
+    ],
+    "step": "1\nBasic Info",
+    "movedOn": false
+   },
+   "1e9": {
+    "value": "1e9",
+    "alerts": [
+     "Min 10 characters",
+     "Min 10 characters"
+    ],
+    "step": "1\nBasic Info",
+    "movedOn": false
+   },
+   "99999999999": {
+    "value": "99999999999",
+    "alerts": [
+     "Min 10 characters",
+     "Min 10 characters",
+     "Funding goal in US dollars",
+     "Funding goal cannot be more than $1,000,000,000"
+    ],
+    "step": "1\nBasic Info",
+    "movedOn": false
+   }
+  }
+ }
+}

@@ -1,0 +1,68 @@
+{
+ "handle": "qa-organizer-lena",
+ "task": "a2-publish-project",
+ "audits": [
+  {
+   "path": "/projects/uxqa-p2-tool-hall-a24bd3c5",
+   "title": "Projects — ArdaNova",
+   "h1": 1,
+   "hscroll": null,
+   "smallTargets": 6,
+   "smallTargetSamples": [
+    {
+     "l": "ArdaNova home",
+     "tag": "a",
+     "w": 40,
+     "h": 44
+    },
+    {
+     "l": "Notifications",
+     "tag": "button",
+     "w": 40,
+     "h": 40
+    },
+    {
+     "l": "#construction",
+     "tag": "a",
+     "w": 112,
+     "h": 32
+    },
+    {
+     "l": "#temporary",
+     "tag": "a",
+     "w": 90,
+     "h": 32
+    },
+    {
+     "l": "Lena Ostrowski",
+     "tag": "a",
+     "w": 104,
+     "h": 20
+    },
+    {
+     "l": "uxqa-p2 Tool Hall",
+     "tag": "a",
+     "w": 117,
+     "h": 32
+    }
+   ],
+   "controls": 57,
+   "imgsNoAlt": 0,
+   "imgsBroken": 0,
+   "imgs": 1,
+   "unnamedControls": [],
+   "spinners": 0,
+   "lang": "en",
+   "landmarks": [
+    1,
+    5,
+    3
+   ],
+   "name": "project-after-publish"
+  }
+ ],
+ "notes": [
+  "after Publish: Skip to workspace | Nova | Back to projects | PUBLISHED | uxqa-p2 Tool Hall | A community tool library run from the hall | #construction | #temporary | Share to feed | Edit | Add shop item | L | Lena Ostrowski | Supporters | 0 | Votes | 0 | Views | 0 | Funding | $0 | Credentials | 0 | Feed | Overview | Team | Funding | Your stake | Proposals | Work | Tasks | R"
+ ],
+ "goldPredicates": null
+}

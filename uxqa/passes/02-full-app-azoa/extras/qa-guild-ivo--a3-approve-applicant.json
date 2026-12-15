@@ -1,0 +1,12 @@
+{
+ "handle": "qa-guild-ivo",
+ "task": "a3-approve-applicant",
+ "audits": [],
+ "notes": [
+  {
+   "route": "/projects/<slug> Team tab",
+   "note": "Pending application row labels the applicant \"Unknown User\" (name missing) so Ivo cannot tell who applied; no notification of the application (bell says \"Nothing new.\"). Accept/Reject buttons are not tied to the person by accessible name."
+  }
+ ],
+ "goldPredicates": null
+}

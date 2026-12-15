@@ -1,0 +1,63 @@
+{
+ "handle": "qa-backer-tomas",
+ "task": "gold-see-balance-honest",
+ "audits": [
+  {
+   "path": "/portfolio",
+   "title": "Portfolio — ArdaNova",
+   "h1": 1,
+   "hscroll": null,
+   "smallTargets": 2,
+   "smallTargetSamples": [
+    {
+     "l": "ArdaNova home",
+     "tag": "a",
+     "w": 40,
+     "h": 44
+    },
+    {
+     "l": "Notifications",
+     "tag": "button",
+     "w": 40,
+     "h": 40
+    }
+   ],
+   "controls": 42,
+   "imgsNoAlt": 0,
+   "imgsBroken": 0,
+   "imgs": 1,
+   "unnamedControls": [],
+   "spinners": 0,
+   "lang": "en",
+   "landmarks": [
+    1,
+    5,
+    2
+   ],
+   "name": "portfolio@1280"
+  }
+ ],
+ "notes": [
+  "CLS-ish: first amount y over time [[300,null,null,false,0],[800,null,null,false,0],[1500,461,\"$0.00\",true,0],[3000,461,\"$0.00\",true,0],[5000,461,\"$0.00\",true,0]]; final y 461",
+  "amount lines: [\"Your money and units on ArdaNova, in one place. Un  <=  RECORDED POSITIONS PORTFOLIO Your money and units on ArdaNova, in one place. Units are wha\",\"$0.00  <=  RECORDED TOTAL USD $0.00 The platform's total figure; not a sum of the cards below.\",\"$0.00  <=  RECORDED LIQUID USD $0.00 Value currently marked as available to use.\",\"$0.00  <=  RECORDED LOCKED USD $0.00 Value currently marked as locked.\",\"Not available  <=  YOUR BALANCE Not available ARDA is the unit ArdaNova keeps your balance in: $1 adds 100 AR\",\"ARDA is the unit ArdaNova keeps your balance in: $  <=  YOUR BALANCE Not available ARDA is the unit ArdaNova keeps your balance in: $1 adds 100 AR\",\"$0.00  <=  STILL GOING THROUGH (USD) $0.00 0 sales have not finished yet. Don't count this money as y\",\"$0.00  <=  MARKED FINISHED (USD) $0.00 Our record says these sales finished. We don't yet double-chec\"]",
+  "all money-ish network: [[200,\"tokenBalances.getPortfolio\"]]",
+  "tokenBalances.getArdaBalance travels in ONE batched tRPC GET with 9 other procedures (notification.getUnread, nova.status, money.invoices/paymentRequests/ownershipReceipts/accountDocuments/deferrals, tokenBalances.getPortfolio, payouts.getPayoutsByUser): HTTP 200 for the batch; per-procedure result not readable (streamed body aborted in-page), so a per-procedure failure would not show at HTTP level.",
+  "Page renders \"$0.00\" in RECORDED TOTAL/LIQUID/LOCKED (from getPortfolio) while YOUR BALANCE says \"Not available\" with sub-copy \"Nothing to show yet. Add funds to start backing projects.\" (not the \"couldn't read\" copy). Strict gold predicate ($0.00) is satisfied by the RECORDED cards, not by a balance read; the figure the user asked about (available money) is Not available.",
+  "Loading: at 300ms and 800ms main shows heading only (no skeleton, no loading text); money cards appear at ~1.2-1.5s and page grows 3361px -> 4037px (no reserved space).",
+  "Code: ardanova-client/src/app/portfolio/page.tsx:248-254 (ardaLoading \"—\", ardaError or null balance both \"Not available\")."
+ ],
+ "goldPredicates": {
+  "ok": true,
+  "parts": {
+   "url": true,
+   "text": true,
+   "role": true
+  },
+  "verifyUi": [
+   "balance read (getArdaBalance/tokenBalances) in same load: [[200,\"tokenBalances.getPortfolio\",\"{\\\"json\\\":{\\\"0\\\":[[0],[null,0,0]],\\\"1\\\":[[0],[null,0,1]],\\\"2\\\":[[0],[null,0,2]],\\\"3\\\":[[0],[null,0,3]],\\\"4\\\":[[0],[null,0,4]],\\\"5\\\":[[\"]]",
+   "portfolio read in same load: [[200,\"tokenBalances.getPortfolio\",\"{\\\"json\\\":{\\\"0\\\":[[0],[null,0,0]],\\\"1\\\":[[0],[null,0,1]],\\\"2\\\":[[0],[null,0,2]],\\\"3\\\":[[0],[null,0,3]],\\\"4\\\":[[0],[null,0,4]],\\\"5\\\":[[\"]]",
+   "YOUR BALANCE card renders: YOUR BALANCE Not available ARDA is the unit ArdaNova keeps your balance in: $1 adds 100 ARDA. Nothing to show yet. Add funds to start backing projects.",
+   "'$0.00' present only in RECORDED totals while YOUR BALANCE says 'Not available': true"
+  ]
+ }
+}

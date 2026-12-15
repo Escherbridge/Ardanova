@@ -1,0 +1,130 @@
+{
+ "handle": "qa-worker-chidi",
+ "task": "gold-keyboard-reach-portfolio",
+ "audits": [
+  {
+   "path": "/dashboard",
+   "title": "Solutionary action and shared ownership — ArdaNova",
+   "h1": 1,
+   "hscroll": null,
+   "smallTargets": 154,
+   "smallTargetSamples": [
+    {
+     "l": "ArdaNova home",
+     "tag": "a",
+     "w": 40,
+     "h": 44
+    },
+    {
+     "l": "Notifications",
+     "tag": "button",
+     "w": 40,
+     "h": 40
+    },
+    {
+     "l": "All",
+     "tag": "a",
+     "w": 18,
+     "h": 44
+    },
+    {
+     "l": "Mine",
+     "tag": "a",
+     "w": 33,
+     "h": 44
+    },
+    {
+     "l": "Rahul Chaudhary",
+     "tag": "a",
+     "w": 116,
+     "h": 20
+    },
+    {
+     "l": "Referral Loop Tracker",
+     "tag": "a",
+     "w": 140,
+     "h": 32
+    },
+    {
+     "l": "Follow Referral Loop Tracker",
+     "tag": "button",
+     "w": 77,
+     "h": 32
+    },
+    {
+     "l": "Like Rahul Chaudhary's post",
+     "tag": "button",
+     "w": 53,
+     "h": 32
+    }
+   ],
+   "controls": 246,
+   "imgsNoAlt": 0,
+   "imgsBroken": 0,
+   "imgs": 2,
+   "unnamedControls": [],
+   "spinners": 0,
+   "lang": "en",
+   "landmarks": [
+    1,
+    6,
+    41
+   ],
+   "name": "dashboard@375"
+  },
+  {
+   "path": "/portfolio",
+   "title": "Portfolio — ArdaNova",
+   "h1": 1,
+   "hscroll": "393/375",
+   "smallTargets": 2,
+   "smallTargetSamples": [
+    {
+     "l": "ArdaNova home",
+     "tag": "a",
+     "w": 40,
+     "h": 44
+    },
+    {
+     "l": "Notifications",
+     "tag": "button",
+     "w": 40,
+     "h": 40
+    }
+   ],
+   "controls": 42,
+   "imgsNoAlt": 0,
+   "imgsBroken": 0,
+   "imgs": 1,
+   "unnamedControls": [],
+   "spinners": 0,
+   "lang": "en",
+   "landmarks": [
+    1,
+    5,
+    2
+   ],
+   "name": "portfolio@375"
+  }
+ ],
+ "notes": [
+  "Tab stops from page load to bottom-nav Menu button going forward: 227 (reached=true); skip link goes to #workspace-content only",
+  "after 3x Shift+Tab/adjust focus on: {\"at\":\"button\",\"l\":\"Menu\",\"href\":null,\"exp\":\"false\",\"ring\":true,\"inView\":true}",
+  "drawer opened; focus moved to {\"at\":\"a\",\"l\":\"Home\",\"href\":\"/dashboard\",\"exp\":null,\"ring\":true,\"inView\":true}",
+  "drawer text: ArdaNova workspace navigation Home Tasks Chats Projects Opportunities Guilds People Events Governance Portfolio Studio Settings C Chidi Eze qa-worker-chidi@qa.ardanova.test Close",
+  "Escape closed=true; focus after close={\"at\":\"button\",\"l\":\"Menu\",\"href\":null,\"exp\":\"false\",\"ring\":true,\"inView\":true}",
+  "drawer Tab stops until Portfolio link: 10 (found=true); labels: Home > Tasks > Chats > Projects > Opportunities > Guilds > People > Events > Governance > Portfolio"
+ ],
+ "goldPredicates": {
+  "ok": true,
+  "parts": {
+   "url": true,
+   "text": true,
+   "role": true
+  },
+  "verifyUi": [
+   "focus ring on every recorded stop: true (missing: )",
+   "drawer opens with Enter: true; Escape closes: true; focus returns to Menu: true"
+  ]
+ }
+}

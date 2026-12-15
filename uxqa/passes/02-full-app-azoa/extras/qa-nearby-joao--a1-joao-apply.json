@@ -1,0 +1,48 @@
+{
+ "handle": "qa-nearby-joao",
+ "task": "a1-joao-apply",
+ "audits": [
+  {
+   "path": "/opportunities/uxqa-p2-hall-volunteers-b997320a",
+   "title": "Solutionary action and shared ownership — ArdaNova",
+   "h1": 1,
+   "hscroll": null,
+   "smallTargets": 2,
+   "smallTargetSamples": [
+    {
+     "l": "ArdaNova home",
+     "tag": "a",
+     "w": 40,
+     "h": 44
+    },
+    {
+     "l": "Notifications",
+     "tag": "button",
+     "w": 40,
+     "h": 40
+    }
+   ],
+   "controls": 36,
+   "imgsNoAlt": 0,
+   "imgsBroken": 0,
+   "imgs": 1,
+   "unnamedControls": [],
+   "spinners": 0,
+   "lang": "en",
+   "landmarks": [
+    1,
+    5,
+    1
+   ],
+   "name": "opp-detail-after-apply@375"
+  }
+ ],
+ "notes": [
+  "send disabled before input: false",
+  "fields: [{\"t\":\"textarea\",\"label\":\"Why you\",\"req\":true},{\"t\":\"url\",\"label\":\"Portfolio link\",\"req\":false},{\"t\":\"textarea\",\"label\":\"Proposal\",\"req\":true},{\"t\":\"number\",\"label\":\"Proposed award\",\"req\":true},{\"t\":\"number\",\"label\":\"Estimated hours\",\"req\":false},{\"t\":\"text\",\"label\":\"Timeline\",\"req\":false},{\"t\":\"textarea\",\"label\":\"Deliverables\",\"req\":false}]",
+  "empty submit -> Required Skills | Why you",
+  "after submit: Skip to workspace | Nova | Back to opportunities | OPEN | uxqa-p2 Hall volunteers | Posted by Lena Ostrowski | Project Role | Entry | Hall Road, Brightwater | Contributor | Description | Two helpers to build shelves for the tool library at the hall on Saturday morning. Bring gloves. | Required Skills | CARPENTRY | SHELVING | CARPENTRY | Compensation | Model | Fixed Shares | Details | Applications | 0 | Posted | 02/12/2026 | Application sent. The team will accept or decline it here. | Propose paid terms | Proposal | Proposed award | Estimated hours | Timeline | Deliverables | The opportunity ow",
+  "html lang=en"
+ ],
+ "goldPredicates": null
+}
